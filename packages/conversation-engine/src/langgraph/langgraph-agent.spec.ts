@@ -267,3 +267,71 @@ test("LangGraphChatAgent returns AgentState typed result", async () => {
   ];
   assert.ok(states.includes(result.state));
 });
+
+const reviewedInput = { merchantId: "review_merchant", sessionId: "review_session", userMessage: "Oi", history: [] };
+const reviewedFallback = "Como posso ajudar com o seu pedido?";
+
+test("reviewed delivery waits for async approval", async () => {
+  const tokens: string[] = [], reviewed: string[] = [];
+  let allow!: (verdict: { safe: boolean }) => void, entered!: () => void, settled = false;
+  const verdict = new Promise<{ safe: boolean }>(resolve => { allow = resolve; });
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  const candidate = "Posso ajudar a escolher um produto?";
+  const agent = new LangGraphChatAgent({ ...baseDeps, provider: makeProvider(candidate) as never,
+    safety: { isSafe: text => { reviewed.push(text); entered(); return verdict; } } });
+  const pending = agent.run({ ...reviewedInput, callbacks: { onToken: text => { tokens.push(text); } } })
+    .then(result => { settled = true; return result; });
+  await started;
+  try {
+    assert.deepEqual(tokens, []); assert.equal(settled, false); assert.deepEqual(reviewed, [candidate]);
+  } finally { allow({ safe: true }); }
+  const result = await pending;
+  assert.equal(result.message, candidate); assert.deepEqual(tokens, [candidate]);
+  assert.deepEqual(result.usage, { promptTokens: 10, completionTokens: 5, totalTokens: 15 });
+});
+
+test("reviewed delivery rejects before the callback", async t => {
+  for (const asyncReview of [false, true]) await t.test(asyncReview ? "async" : "sync", async () => {
+    const tokens: string[] = [], candidate = "PRIVATE_UNREVIEWED_CANDIDATE";
+    const agent = new LangGraphChatAgent({ ...baseDeps, provider: makeProvider(candidate) as never,
+      safety: { isSafe: text => { assert.equal(text, candidate); return asyncReview ? Promise.resolve({ safe: false }) : { safe: false }; } } });
+    const result = await agent.run({ ...reviewedInput, callbacks: { onToken: text => { tokens.push(text); } } });
+    assert.equal(result.message, reviewedFallback); assert.deepEqual(tokens, [reviewedFallback]);
+    assert.equal(JSON.stringify(result).includes(candidate), false);
+  });
+});
+
+test("reviewed delivery fails closed on reviewer errors", async t => {
+  for (const asyncReview of [false, true]) await t.test(asyncReview ? "async rejection" : "sync throw", async () => {
+    const tokens: string[] = [];
+    const agent = new LangGraphChatAgent({ ...baseDeps, provider: makeProvider("PRIVATE_UNREVIEWED_CANDIDATE") as never,
+      safety: { isSafe: () => { const error = new Error("PRIVATE_REVIEW_ERROR"); if (asyncReview) return Promise.reject(error); throw error; } } });
+    const result = await agent.run({ ...reviewedInput, callbacks: { onToken: text => { tokens.push(text); } } });
+    assert.equal(result.message, reviewedFallback); assert.deepEqual(tokens, [reviewedFallback]);
+    assert.deepEqual(result.usage, { promptTokens: 10, completionTokens: 5, totalTokens: 15 });
+    assert.equal(JSON.stringify(result).includes("PRIVATE_"), false);
+  });
+});
+
+test("reviewed delivery preserves committed tool effects", async () => {
+  const committed: number[] = [], tokens: string[] = [], receipts: unknown[] = [];
+  let calls = 0, reviews = 0;
+  const receipt = { approved: true, discount_percent: 10, offerId: "backend_offer" };
+  const provider = { chat: async () => ({
+    content: ++calls === 1 ? "" : "PRIVATE_UNREVIEWED_CANDIDATE",
+    ...(calls === 1 ? { toolCalls: [{ id: "operation", name: "apply_discount", args: { discount_percent: 10 } }] } : {}),
+    usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
+  }) };
+  const agent = new LangGraphChatAgent({ ...baseDeps, provider: provider as never,
+    toolHandlers: { ...baseDeps.toolHandlers, applyDiscount: async ({ discount_percent }, context) => {
+      assert.deepEqual(context, { merchantId: "review_merchant", sessionId: "review_session" });
+      committed.push(discount_percent); return receipt;
+    } }, safety: { isSafe: async () => { reviews++; throw new Error("PRIVATE_REVIEW_ERROR"); } } });
+  const result = await agent.run({ ...reviewedInput, callbacks: { onToken: text => { tokens.push(text); },
+    onToolResult: (name, value) => { receipts.push({ name, value }); } } });
+  assert.deepEqual(committed, [10]); assert.deepEqual(receipts, [{ name: "apply_discount", value: { ok: true, data: receipt } }]);
+  assert.equal(result.message, reviewedFallback); assert.deepEqual(tokens, [reviewedFallback]);
+  assert.deepEqual(result.toolsUsed, ["apply_discount"]);
+  assert.deepEqual(result.usage, { promptTokens: 20, completionTokens: 10, totalTokens: 30 });
+  assert.equal(calls, 2); assert.equal(reviews, 1);
+});

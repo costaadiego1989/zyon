@@ -40,7 +40,7 @@ export interface ChatAgentCallbacks {
 }
 
 export interface SafetyValidator {
-  isSafe: (text: string) => { safe: boolean; reason?: string };
+  isSafe: (text: string) => { safe: boolean; reason?: string } | Promise<{ safe: boolean; reason?: string }>;
 }
 
 export interface ChatAgentDeps {
@@ -210,16 +210,18 @@ export class LangGraphChatAgent {
       break;
     }
 
-    // Emit token callback (best-effort, non-streaming).
-    if (finalContent && input.callbacks?.onToken) {
-      input.callbacks.onToken(finalContent);
-    }
-
-    // Safety check.
-    const safetyResult = this.safety.isSafe(finalContent);
-    if (!safetyResult.safe) {
+    // Never publish candidate text before the injected review has completed.
+    // A review failure must not repeat tools that may already have committed.
+    try {
+      const safetyResult = await this.safety.isSafe(finalContent);
+      if (safetyResult.safe !== true) finalContent = FALLBACK_MESSAGE;
+    } catch {
       finalContent = FALLBACK_MESSAGE;
     }
+    finalContent = finalContent || FALLBACK_MESSAGE;
+
+    // Emit only the final approved text or server-owned fallback.
+    input.callbacks?.onToken?.(finalContent);
 
     // Update state based on final analysis.
     if (toolsUsed.length > 0) {
