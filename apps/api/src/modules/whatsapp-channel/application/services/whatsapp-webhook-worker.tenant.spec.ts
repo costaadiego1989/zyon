@@ -163,3 +163,139 @@ test("T57 lease refusal while validating configuration grants no tenant executio
   // A lost lease cannot be changed by the former owner, including its failure.
   assert.deepEqual(f.completed, []); assert.deepEqual(f.failures, []); assert.deepEqual(f.thrown, []);
 });
+
+// Additional HUM-02/HUM-03 regressions. Existing T50 SQL/HTTP scenarios remain
+// the persistence and authenticated-provider evidence; these isolate the real
+// worker -> intake envelope guard and delivery state-machine interaction.
+import { WhatsAppHumanIntakeService } from "./whatsapp-human-intake.service.js";
+import { WhatsAppDeliveryService } from "./whatsapp-delivery.service.js";
+import { WhatsAppTurnContext } from "../../domain/services/whatsapp-turn-context.js";
+import { HandleIncomingMessageUseCase, type IncomingMessageInput } from "../use-cases/handle-incoming-message.use-case.js";
+import { SendWhatsAppResponseUseCase } from "../use-cases/send-whatsapp-response.use-case.js";
+import { AcceptBubbleWhatsWebhookUseCase } from "../use-cases/accept-bubblewhats-webhook.use-case.js";
+import type { WhatsAppInboxEvent } from "../../domain/ports/whatsapp-webhook-inbox.port.js";
+
+function legacyTurnFixture(provider: "BUBBLEWHATS" | "TWILIO", human: boolean) {
+  const merchantId = "legacy-turn-merchant", configId = "legacy-turn-config", deviceId = provider + ":" + configId;
+  const payload: IncomingMessageInput = { merchantId, deviceId, fromNumber: "5511999998888", provider,
+    body: "Tenho uma dúvida; providerMessageId=forged-client-id", messageType: "text", timestamp: 1_800_000_000_000 };
+  const claim: WhatsAppInboxClaim = { id: "legacy-turn-inbox", eventId: "verified-provider-event", dedupKey: "legacy-turn-dedup",
+    kind: "message", merchantId, configId, deviceId, streamKey: "legacy-turn-stream", payloadHash: "synthetic-canonical-payload",
+    leaseToken: "legacy-turn-lease", attempts: 1, payload };
+  const session = { id: "legacy-turn-session", merchantId, deviceId, checkoutSessionId: "legacy-turn-checkout",
+    currentOptions: [], previousOptions: [], currentPage: 0,
+    conversationState: { conversationId: "legacy-turn-conversation" } };
+  const completed: string[] = [], failed: string[] = [], sends: unknown[] = [], engineRequests: any[] = [], turns: unknown[] = [];
+  let row: any = null, next: WhatsAppInboxClaim | null = claim;
+  const clone = <T>(value: T): T => structuredClone(value);
+  const prisma = { whatsAppDelivery: {
+    findUnique: async () => clone(row),
+    findUniqueOrThrow: async () => { assert.ok(row); return clone(row); },
+    create: async ({ data }: any) => { assert.equal(row, null); row = { ...clone(data), providerMessageId: null, response: null }; return clone(row); },
+    updateMany: async ({ where, data }: any) => {
+      if (!row || !Object.entries(where).every(([key, value]) => row[key] === value)) return { count: 0 };
+      Object.assign(row, clone(data)); return { count: 1 };
+    },
+    update: async ({ where, data }: any) => { assert.equal(where.id, claim.id); Object.assign(row, clone(data)); return clone(row); },
+  } };
+  const sender = { sendText: async (input: unknown) => { sends.push(clone(input)); return { status: "sent", messageId: "actual-unit-send" }; },
+    sendMedia: async () => assert.fail("a plain legacy input cannot send media") };
+  const delivery = new WhatsAppDeliveryService(prisma as never, sender as never);
+  const context = new WhatsAppTurnContext(), intake = new WhatsAppHumanIntakeService({} as never, context, delivery);
+  const receipt = { inboxId: claim.id, sessionId: session.id, bindingId: "existing-binding", ticketId: "existing-ticket", epoch: 3,
+    messageId: "existing-unit-human-message" };
+  const router = { route: async () => {
+    if (!human) return undefined;
+    turns.push(clone(context.current()));
+    await delivery.acknowledgeHumanInput(receipt);
+    return { kind: "received", receipt };
+  } };
+  const incoming = new HandleIncomingMessageUseCase(
+    { execute: async () => ({ whatsappSession: session }) } as never,
+    new SendWhatsAppResponseUseCase(sender as never, delivery),
+    { updateMenuState: async () => { assert.equal(human, false); } } as never,
+    { respond: async (input: unknown) => { assert.equal(human, false); engineRequests.push(clone(input));
+      return { agentMessage: "Resposta registrada", quickReplies: [] }; } } as never,
+    undefined, undefined, undefined, undefined, undefined, delivery, intake, router as never,
+  );
+  const worker = new WhatsAppWebhookWorker({
+    claimNext: async () => { const value = next; next = null; return value; },
+    renew: async () => true,
+    complete: async () => { completed.push(claim.id); return true; },
+    fail: async (_: unknown, code: string) => { failed.push(code); return true; },
+  } as never, { findById: async () => ({ id: configId, merchantId, provider, deviceId, enabled: true,
+    webhookSecret: "synthetic-only-secret" }) } as never, incoming,
+  { execute: async () => assert.fail("message cannot run the status handler") } as never, delivery, new TenantContextService());
+  return { worker, claim, session, intake, context, receipt, completed, failed, sends, engineRequests, turns,
+    row: () => clone(row), payloadBefore: clone(payload) };
+}
+
+for (const provider of ["BUBBLEWHATS", "TWILIO"] as const) {
+  test("T50 " + provider + " canonical input reaches the existing human receipt without an outgoing delivery", async () => {
+    const f = legacyTurnFixture(provider, true), beforeSession = structuredClone(f.session);
+    await f.worker.drain();
+    assert.deepEqual(f.failed, []); assert.deepEqual(f.completed, [f.claim.id]);
+    assert.deepEqual(f.row(), { id: f.claim.id, merchantId: f.claim.merchantId, configId: f.claim.configId,
+      deviceId: f.claim.deviceId, state: "acknowledged", processingToken: f.claim.leaseToken,
+      providerMessageId: null, response: { purpose: "human_received", receipt: f.receipt } });
+    assert.deepEqual(f.turns, [{ scope: { merchantId: f.claim.merchantId, configId: f.claim.configId,
+      whatsappSessionId: f.session.id }, inboxId: f.claim.id, leaseToken: f.claim.leaseToken,
+      conversationId: f.session.conversationState.conversationId, message: f.payloadBefore.body, origin: "text" }]);
+    assert.deepEqual(f.sends, []); assert.deepEqual(f.engineRequests, []);
+    assert.deepEqual(f.claim.payload, f.payloadBefore); assert.deepEqual(f.session, beforeSession);
+    assert.equal(f.context.current(), undefined);
+  });
+
+  test("T50 " + provider + " AI dedup uses the durable provider event without adding it to the public envelope", async () => {
+    const f = legacyTurnFixture(provider, false);
+    await f.worker.drain();
+    assert.deepEqual(f.failed, []); assert.deepEqual(f.completed, [f.claim.id]);
+    assert.deepEqual(f.engineRequests, [{ merchantId: f.claim.merchantId, checkoutSessionId: f.session.checkoutSessionId,
+      message: f.payloadBefore.body, requestId: f.claim.eventId }]);
+    assert.equal(f.row().state, "sent"); assert.equal(f.row().providerMessageId, "actual-unit-send");
+    assert.equal(f.sends.length, 1); assert.deepEqual(f.claim.payload, f.payloadBefore);
+    assert.equal(Object.hasOwn(f.claim.payload, "providerMessageId"), false);
+    assert.equal(f.context.current(), undefined);
+  });
+
+  test("T50 " + provider + " acceptance drops body-supplied internal claim and provider-ID fields", async () => {
+    const f = legacyTurnFixture(provider, false), events: WhatsAppInboxEvent[] = [];
+    const config = { id: f.claim.configId, merchantId: f.claim.merchantId, deviceId: f.claim.deviceId, provider,
+      enabled: true, webhookSecret: "synthetic-only-secret", credentials: {} };
+    const accept = new AcceptBubbleWhatsWebhookUseCase({ findByDeviceId: async () => config } as never,
+      { accept: async (values: WhatsAppInboxEvent[]) => { events.push(...values); } } as never);
+    const spoof = { providerMessageId: "forged-client-id", inboxClaim: { ...f.claim, eventId: "forged-client-id" } };
+    if (provider === "BUBBLEWHATS") {
+      await accept.message(config.webhookSecret, { id: f.claim.eventId, deviceID: config.deviceId,
+        fromNumber: f.payloadBefore.fromNumber, isGroup: false, timestamp: f.payloadBefore.timestamp,
+        messageType: "text", body: f.payloadBefore.body, ...spoof });
+    } else {
+      await accept.messageForAuthenticatedConfig(config as never, "TWILIO", f.claim.eventId, { ...f.payloadBefore, ...spoof } as never);
+    }
+    assert.equal(events.length, 1); assert.equal(events[0]!.eventId, f.claim.eventId);
+    assert.equal(events[0]!.merchantId, f.claim.merchantId); assert.equal(events[0]!.configId, f.claim.configId);
+    assert.equal((events[0]!.payload as IncomingMessageInput).body, f.payloadBefore.body);
+    assert.equal(Object.hasOwn(events[0]!.payload, "providerMessageId"), false);
+    assert.equal(Object.hasOwn(events[0]!.payload, "inboxClaim"), false);
+    assert.deepEqual(f.sends, []);
+  });
+}
+
+test("T50 immutable turn guard still rejects a spoofed provider ID, changed envelope or invalid claim", () => {
+  const f = legacyTurnFixture("BUBBLEWHATS", true);
+  const attempts: IncomingMessageInput[] = [
+    { ...f.payloadBefore, providerMessageId: "forged-client-id", inboxClaim: f.claim },
+    { ...f.payloadBefore, body: "changed after durable acceptance", inboxClaim: f.claim },
+    { ...f.payloadBefore, inboxClaim: { ...f.claim, merchantId: "foreign-merchant" } },
+    { ...f.payloadBefore, inboxClaim: { ...f.claim, deviceId: "foreign-device" } },
+    { ...f.payloadBefore, inboxClaim: { ...f.claim, leaseToken: "" } },
+  ];
+  let entered = 0;
+  for (const input of attempts) {
+    assert.throws(() => f.intake.runTurn(input, { whatsappSession: f.session } as never,
+      () => { entered++; }), /whatsapp_turn_context_invalid/);
+    assert.equal(f.context.current(), undefined);
+  }
+  assert.equal(entered, 0); assert.deepEqual(f.sends, []); assert.deepEqual(f.engineRequests, []);
+  assert.deepEqual(f.claim.payload, f.payloadBefore);
+});

@@ -234,6 +234,7 @@ export class HandleIncomingMessageUseCase {
 
       const messageId =
         input.providerMessageId ??
+        (input.inboxClaim ?? this.humanIntake?.currentClaim())?.eventId ??
         createHash("sha256")
           .update(
             JSON.stringify([
