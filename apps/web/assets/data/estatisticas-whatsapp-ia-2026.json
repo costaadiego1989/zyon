@@ -1,0 +1,127 @@
+{
+  "reviewed": "2026-11-29",
+  "publisher": "Compilação editorial da Zyon; pesquisas dos autores indicados",
+  "statistics": [
+    {
+      "id": "instalacao",
+      "value": 98.3,
+      "label": "Têm WhatsApp instalado",
+      "base": "Pessoas de 16 anos ou mais com smartphone; n = 4.138",
+      "period": "4 a 24/03/2026",
+      "source": {
+        "name": "Mobile Time/Opinion Box — Super Panorama, junho de 2026",
+        "url": "https://pesquisas.mobiletime.com.br/download/36289/",
+        "note": "PDF original. Coleta online de 4 a 24/03/2026; 4.138 pessoas com smartphone, 16 anos ou mais; margem geral de 1,5 ponto percentual."
+      },
+      "page": 12,
+      "meaning": "Presença no aparelho; não mede compras."
+    },
+    {
+      "id": "conversa-empresa",
+      "value": 79.5,
+      "label": "Conversaram com marcas no WhatsApp em 12 meses",
+      "base": "Quem tem WhatsApp instalado; n = 4.068",
+      "period": "4 a 24/03/2026",
+      "source": {
+        "name": "Mobile Time/Opinion Box — Super Panorama, junho de 2026",
+        "url": "https://pesquisas.mobiletime.com.br/download/36289/",
+        "note": "PDF original. Coleta online de 4 a 24/03/2026; 4.138 pessoas com smartphone, 16 anos ou mais; margem geral de 1,5 ponto percentual."
+      },
+      "page": 14,
+      "meaning": "Contato comercial; não é taxa de conversão."
+    },
+    {
+      "id": "compra-finalidade",
+      "value": 57,
+      "label": "Citaram comprar como finalidade da conversa",
+      "base": "Quem conversa com marcas no WhatsApp; n = 3.234",
+      "period": "4 a 24/03/2026",
+      "source": {
+        "name": "Mobile Time/Opinion Box — Super Panorama, junho de 2026",
+        "url": "https://pesquisas.mobiletime.com.br/download/36289/",
+        "note": "PDF original. Coleta online de 4 a 24/03/2026; 4.138 pessoas com smartphone, 16 anos ou mais; margem geral de 1,5 ponto percentual."
+      },
+      "page": 14,
+      "meaning": "Finalidade declarada; admite outras respostas."
+    },
+    {
+      "id": "ia-uso",
+      "value": 75.6,
+      "label": "Usaram IA generativa em 12 meses",
+      "base": "Pessoas de 16 anos ou mais com smartphone; n = 4.138",
+      "period": "4 a 24/03/2026",
+      "source": {
+        "name": "Mobile Time/Opinion Box — Super Panorama, junho de 2026",
+        "url": "https://pesquisas.mobiletime.com.br/download/36289/",
+        "note": "PDF original. Coleta online de 4 a 24/03/2026; 4.138 pessoas com smartphone, 16 anos ou mais; margem geral de 1,5 ponto percentual."
+      },
+      "page": 20,
+      "meaning": "Uso de assistentes em geral; não só no WhatsApp."
+    },
+    {
+      "id": "ia-comprar",
+      "value": 15,
+      "label": "Confiariam à IA realizar uma compra",
+      "base": "Pessoas de 16 anos ou mais com smartphone; n = 4.138",
+      "period": "4 a 24/03/2026",
+      "source": {
+        "name": "Mobile Time/Opinion Box — Super Panorama, junho de 2026",
+        "url": "https://pesquisas.mobiletime.com.br/download/36289/",
+        "note": "PDF original. Coleta online de 4 a 24/03/2026; 4.138 pessoas com smartphone, 16 anos ou mais; margem geral de 1,5 ponto percentual."
+      },
+      "page": 22,
+      "meaning": "Disposição declarada; não é adoção observada."
+    },
+    {
+      "id": "compra-repetida",
+      "value": 58,
+      "label": "Já compraram produtos mais de uma vez pelo WhatsApp",
+      "base": "Usuários de WhatsApp com smartphone, maiores de 18 anos; amostra geral n = 1.000",
+      "period": "Julho/2026",
+      "source": {
+        "name": "Opinion Box — pesquisa WhatsApp no Brasil 2026",
+        "url": "https://blog.opinionbox.com/pesquisa-whatsapp-no-brasil/",
+        "note": "Publicada em 05/10/2026. Coleta em julho de 2026; 1.000 usuários de WhatsApp com smartphone, maiores de 18 anos; margem de 3 pontos percentuais."
+      },
+      "meaning": "Relato dos entrevistados; não informa valor vendido."
+    },
+    {
+      "id": "servico",
+      "value": 75,
+      "label": "Já contrataram serviço pelo WhatsApp",
+      "base": "Usuários de WhatsApp com smartphone, maiores de 18 anos; amostra geral n = 1.000",
+      "period": "Julho/2026",
+      "source": {
+        "name": "Opinion Box — pesquisa WhatsApp no Brasil 2026",
+        "url": "https://blog.opinionbox.com/pesquisa-whatsapp-no-brasil/",
+        "note": "Publicada em 05/10/2026. Coleta em julho de 2026; 1.000 usuários de WhatsApp com smartphone, maiores de 18 anos; margem de 3 pontos percentuais."
+      },
+      "meaning": "Contratação de serviço; não somar com produtos."
+    },
+    {
+      "id": "meta-ia",
+      "value": 49,
+      "label": "Já testaram a Meta IA",
+      "base": "Usuários de WhatsApp com smartphone, maiores de 18 anos; amostra geral n = 1.000",
+      "period": "Julho/2026",
+      "source": {
+        "name": "Opinion Box — pesquisa WhatsApp no Brasil 2026",
+        "url": "https://blog.opinionbox.com/pesquisa-whatsapp-no-brasil/",
+        "note": "Publicada em 05/10/2026. Coleta em julho de 2026; 1.000 usuários de WhatsApp com smartphone, maiores de 18 anos; margem de 3 pontos percentuais."
+      },
+      "meaning": "Assistente do usuário; não é o Meta Business Agent."
+    }
+  ],
+  "methodologies": [
+    {
+      "name": "Mobile Time/Opinion Box — Super Panorama, junho de 2026",
+      "url": "https://pesquisas.mobiletime.com.br/download/36289/",
+      "note": "PDF original. Coleta online de 4 a 24/03/2026; 4.138 pessoas com smartphone, 16 anos ou mais; margem geral de 1,5 ponto percentual."
+    },
+    {
+      "name": "Opinion Box — pesquisa WhatsApp no Brasil 2026",
+      "url": "https://blog.opinionbox.com/pesquisa-whatsapp-no-brasil/",
+      "note": "Publicada em 05/10/2026. Coleta em julho de 2026; 1.000 usuários de WhatsApp com smartphone, maiores de 18 anos; margem de 3 pontos percentuais."
+    }
+  ]
+}

@@ -3,6 +3,9 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { site, guides, webRoot } from './seo.mjs';
+import { articles as authorityArticles, cluster, pillarSlug } from '../content/whatsapp-articles.mjs';
+import { authorityTools, statistics, glossary, reviewed } from '../content/authority-data.mjs';
+import { calculate, defaults } from '../assets/whatsapp-cost-core.mjs';
 
 const attrs = tag => Object.fromEntries([...tag.matchAll(/([\w:-]+)\s*=\s*(["'])([\s\S]*?)\2/g)].map(match => [match[1].toLowerCase(), match[3]]));
 const clean = html => html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -113,6 +116,38 @@ export async function checkSEO(output = path.join(webRoot, 'dist')) {
     if (pages.has(target) && !reachable.has(target)) { reachable.add(target); queue.push(target); }
   }
   for (const url of pages.keys()) fail(reachable.has(url), `Page unreachable through internal links: ${url}`);
+  for (const item of [...authorityTools, ...authorityArticles]) {
+    const page = pages.get(`${site.url}/${item.slug}`);
+    fail(Boolean(page), `Authority page missing: ${item.slug}`);
+    fail(page?.links.some(link => link.pathname === `/${pillarSlug}`), `Authority page does not link to pillar: ${item.slug}`);
+    if (authorityArticles.includes(item)) {
+      const article = page?.schema.find(node => node['@id'] === `${page.url}#article`);
+      fail(article?.['@type'] === 'Article' && article.isPartOf?.['@id'] === `${site.url}/${pillarSlug}#article`, `Article relationship missing: ${item.slug}`);
+      fail(Boolean(article?.citation?.length), `Article sources missing: ${item.slug}`);
+    }
+  }
+  const pillar = pages.get(`${site.url}/${pillarSlug}`);
+  fail(cluster.length === 10, 'Expected ten topic guides');
+  for (const item of cluster) fail(pillar?.links.some(link => link.pathname === `/${item.slug}`), `Pillar lacks topic guide: ${item.slug}`);
+  const datasetPage = pages.get(`${site.url}/estatisticas-whatsapp-ia-2026`);
+  fail(datasetPage?.schema.some(node => node['@type'] === 'Dataset'), 'Statistics Dataset missing');
+  const dataset = JSON.parse(await readFile(path.join(output, 'assets/data/estatisticas-whatsapp-ia-2026.json'), 'utf8'));
+  fail(dataset.statistics.length === statistics.length && dataset.reviewed === reviewed, 'Statistics export is stale');
+  for (const row of dataset.statistics) {
+    fail(row.base && row.period && row.meaning && row.source?.url && row.source?.note, `Statistics provenance missing: ${row.id}`);
+    fail(datasetPage?.ids.has(row.id), `Visible statistic missing: ${row.id}`);
+  }
+  const glossPage = pages.get(`${site.url}/glossario-ecommerce-agentico`);
+  const termSet = glossPage?.schema.find(node => node['@type'] === 'DefinedTermSet');
+  fail(termSet?.hasDefinedTerm?.length === glossary.length, 'Glossary schema and content differ');
+  for (const [id] of glossary) fail(glossPage?.ids.has(id), `Glossary term missing: ${id}`);
+  const rates = JSON.parse(await readFile(path.join(output, 'assets/data/whatsapp-rates-2026-10.json'), 'utf8'));
+  fail(rates.sourceFiles.length === 4 && rates.sourceFiles.every(file => /^[a-f0-9]{64}$/.test(file.sha256)), 'Rate evidence manifest missing');
+  fail(rates.effectiveFrom === '2026-10-01' && rates.checkedAt === reviewed, 'Unexpected rate version');
+  const calc = pages.get(`${site.url}/calculadora-custo-whatsapp-business`);
+  const embeddedRates = JSON.parse(calc?.html.match(/<script type="application\/json" id="calculator-data">([\s\S]*?)<\/script>/)?.[1] ?? '{}');
+  fail(JSON.stringify(embeddedRates) === JSON.stringify(rates), 'Calculator and downloadable rates differ');
+  fail(calculate(defaults, rates).total === 461.7 && calc?.body.includes('461,70'), 'Server-side worked calculation differs');
   for (const name of ['templates', 'content', 'scripts', 'locales', 'public', '.env.local', '.vercel']) fail(!await exists(path.join(output, name)), `Source/private file leaked into output: ${name}`);
   const robots = await readFile(path.join(output, 'robots.txt'), 'utf8');
   fail(robots.includes('User-agent: *') && /Allow:\s*\//.test(robots) && robots.includes(site.url + '/sitemap.xml'), 'Robots discovery policy changed unexpectedly');

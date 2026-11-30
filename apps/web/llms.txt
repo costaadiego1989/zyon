@@ -41,3 +41,20 @@ Atualizado em 2026-11-29. Operador: ATOM TECHNOLOGIES LTDA, CNPJ 60.016.077/0001
 - [Termos](https://www.zyon-payments.com.br/termos)
 - [Cookies](https://www.zyon-payments.com.br/cookies)
 - [Exclusão de dados](https://www.zyon-payments.com.br/exclusao-de-dados)
+
+## Ferramentas, pesquisa e guias de WhatsApp
+
+- [Calculadora de custo do WhatsApp Business em 2026](https://www.zyon-payments.com.br/calculadora-custo-whatsapp-business): Calcule mensagens entregues no Brasil com as tarifas Meta de outubro de 2026 em BRL e USD. Inclui serviço, franquia, faixas, tokens de IA e exportação CSV.
+- [Estatísticas de vendas por WhatsApp e IA em 2026](https://www.zyon-payments.com.br/estatisticas-whatsapp-ia-2026): Oito estatísticas de 2026 sobre WhatsApp, compras e IA, com pesquisas originais, base de respondentes, coleta, limites e dados para download.
+- [Glossário de e-commerce agêntico: UCP, ACP, AP2 e WhatsApp](https://www.zyon-payments.com.br/glossario-ecommerce-agentico): Entenda 24 termos de e-commerce agêntico, de UCP, ACP e AP2 a templates e janela de 24 horas, com definições, exemplos e fontes oficiais.
+- [Quanto custa o WhatsApp Business API em 2026?](https://www.zyon-payments.com.br/custo-whatsapp-business-api): Entenda a cobrança de outubro de 2026: mensagens entregues, franquia de serviço, BRL, USD, faixas por volume e custo de IA. Veja um exemplo calculado.
+- [Como preparar o catálogo para vender no WhatsApp com IA](https://www.zyon-payments.com.br/catalogo-whatsapp-com-ia): Organize variantes, estoque, preço, frete e políticas para um agente responder com precisão. Checklist e exemplo de cadastro para vendas pelo WhatsApp.
+- [Recuperação de carrinho pelo WhatsApp: custo e limites](https://www.zyon-payments.com.br/recuperar-carrinho-whatsapp): Planeje uma recuperação de carrinho pelo WhatsApp com permissão, frequência, classificação de template, custo incremental e medição de pedidos confirmados.
+- [Checkout e pagamento pelo WhatsApp: o que confirmar](https://www.zyon-payments.com.br/checkout-pagamento-whatsapp): Entenda catálogo, carrinho, frete, link de checkout, Pix e confirmação do provedor. Saiba o que uma conversa de IA pode e não pode comprovar.
+- [Quando transferir o atendimento da IA para uma pessoa](https://www.zyon-payments.com.br/atendimento-humano-ia-whatsapp): Defina transferência humana no WhatsApp com critérios, pausa da automação, contexto, retorno e métricas. Inclui roteiro de teste para uma loja.
+- [Métricas de vendas pelo WhatsApp: conversão, custo e margem](https://www.zyon-payments.com.br/metricas-vendas-whatsapp): Defina conversão, custo por pedido, margem, atribuição e qualidade no WhatsApp. Fórmulas, exemplo didático e cuidados para não confundir mensagem com venda.
+- [Meta Business Agent ou agente da loja: como escolher](https://www.zyon-payments.com.br/meta-business-agent-ou-agente-da-loja): Compare modalidade, catálogo, checkout, custo, controle e transferência humana. Entenda Meta Business Agent no app, plataforma e agentes de terceiros.
+- [Zyon ou Nuvemshop: comparação para vender com IA](https://www.zyon-payments.com.br/zyon-ou-nuvemshop): Compare loja virtual, WhatsApp, Nuvem Chat, teste, planos, regras comerciais e custos. Veja quando manter a Nuvemshop e quando avaliar a Zyon.
+
+Dados com contexto e fontes: https://www.zyon-payments.com.br/assets/data/estatisticas-whatsapp-ia-2026.json
+Tarifas Meta verificadas: https://www.zyon-payments.com.br/assets/data/whatsapp-rates-2026-10.json

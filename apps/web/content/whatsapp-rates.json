@@ -1,0 +1,150 @@
+{
+  "version": "2026-10-01",
+  "effectiveFrom": "2026-10-01",
+  "checkedAt": "2026-11-29",
+  "market": "Brazil",
+  "callingCode": "55",
+  "source": "https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing",
+  "freeServicePerPhone": 1000,
+  "agentUSDPerMillionTokens": 2,
+  "rateCards": {
+    "USD": {
+      "marketing": 0.0625,
+      "utility": 0.0068,
+      "authentication": 0.0068,
+      "service": 0.0068,
+      "utilityTiers": [
+        {
+          "upTo": 250000,
+          "rate": 0.0068
+        },
+        {
+          "upTo": 2000000,
+          "rate": 0.0065
+        },
+        {
+          "upTo": 17000000,
+          "rate": 0.0061
+        },
+        {
+          "upTo": 35000000,
+          "rate": 0.0058
+        },
+        {
+          "upTo": 70000000,
+          "rate": 0.0054
+        },
+        {
+          "upTo": null,
+          "rate": 0.0051
+        }
+      ],
+      "authenticationTiers": [
+        {
+          "upTo": 500000,
+          "rate": 0.0068
+        },
+        {
+          "upTo": 3000000,
+          "rate": 0.0065
+        },
+        {
+          "upTo": 5250000,
+          "rate": 0.0061
+        },
+        {
+          "upTo": 10000000,
+          "rate": 0.0058
+        },
+        {
+          "upTo": 20000000,
+          "rate": 0.0054
+        },
+        {
+          "upTo": null,
+          "rate": 0.0051
+        }
+      ]
+    },
+    "BRL": {
+      "marketing": 0.3217,
+      "utility": 0.035,
+      "authentication": 0.035,
+      "service": 0.035,
+      "utilityTiers": [
+        {
+          "upTo": 250000,
+          "rate": 0.035
+        },
+        {
+          "upTo": 2000000,
+          "rate": 0.0333
+        },
+        {
+          "upTo": 17000000,
+          "rate": 0.0315
+        },
+        {
+          "upTo": 35000000,
+          "rate": 0.0298
+        },
+        {
+          "upTo": 70000000,
+          "rate": 0.028
+        },
+        {
+          "upTo": null,
+          "rate": 0.0263
+        }
+      ],
+      "authenticationTiers": [
+        {
+          "upTo": 500000,
+          "rate": 0.035
+        },
+        {
+          "upTo": 3000000,
+          "rate": 0.0333
+        },
+        {
+          "upTo": 5250000,
+          "rate": 0.0315
+        },
+        {
+          "upTo": 10000000,
+          "rate": 0.0298
+        },
+        {
+          "upTo": 20000000,
+          "rate": 0.028
+        },
+        {
+          "upTo": null,
+          "rate": 0.0263
+        }
+      ]
+    }
+  },
+  "sourceFiles": [
+    {
+      "name": "usd-list.xlsx",
+      "url": "https://scontent.fsdu8-1.fna.fbcdn.net/v/t39.8562-6/829311379_1537421421402610_366484812346475911_n.csv?_nc_cat=111&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=b8d81d&_nc_ohc=jtCwWnkdfAAQ7kNvwF8Xj64&_nc_oc=AdrC6A7xBlrZfYaiEWMvmNxOX1TkH7-yugce9qNOfD4-mSb2ftc4A4o5jHlr5fJBI7mrrkmldLou0Qq88S1RUNvw&_nc_zt=14&_nc_ht=scontent.fsdu8-1.fna&_nc_gid=giJjvhk5NoKzNYh9tOaRQw&_nc_ss=7e30f&oh=00_AQX4aZSZC7Ot3O3WVFVUcBGwXPVujS4c323npIPKdnCdBw&oe=6B128982",
+      "sha256": "3e996b56a86d9e7f70a9cfded896c8f39a19cb0e88683ed06b28f191856c9260"
+    },
+    {
+      "name": "usd-tiers.xlsx",
+      "url": "https://scontent.fsdu8-1.fna.fbcdn.net/v/t39.8562-6/830197941_1665057081977768_2267409043178611359_n.csv?_nc_cat=108&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=b8d81d&_nc_ohc=R5uDD5oUBqMQ7kNvwHbx1Ol&_nc_oc=AdoV4Li_M8Ve0ZwT8t4X2XlMglku2QBKH3tT2fnpE6VD-ecxr8SodbZwABf5V2QjwbKjkH2sZtK0e3zCNioW6yFO&_nc_zt=14&_nc_ht=scontent.fsdu8-1.fna&_nc_gid=giJjvhk5NoKzNYh9tOaRQw&_nc_ss=7e30f&oh=00_AQU_Yn7wAz6JgdbyhxWHtS6lzSGvEdRwKMw_dgvD_Li8og&oe=6B12A357",
+      "sha256": "c0dd7ee46c143b1ea3f1ef7458b7286db1e86d0e074dc9629ce2892b190b2a39"
+    },
+    {
+      "name": "brl-list.xlsx",
+      "url": "https://scontent.fsdu8-1.fna.fbcdn.net/v/t39.8562-6/829788045_1617107983472492_8786695655875075995_n.csv?_nc_cat=110&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=b8d81d&_nc_ohc=9WImPKx8REsQ7kNvwFxbQFo&_nc_oc=Ado5QICyAgCOzoDO_r1yHIgO3vi-w7Ur2a58i6vyXi1WzXz59P6BSRWe2KT-KX98gReGqc9bw4Z59anWpNHHYGP_&_nc_zt=14&_nc_ht=scontent.fsdu8-1.fna&_nc_gid=giJjvhk5NoKzNYh9tOaRQw&_nc_ss=7e30f&oh=00_AQWrVqajovkHGftYA8qqA9_qRCqqqUnmWCGckz2qeYVNvg&oe=6B12A200",
+      "sha256": "cc1391207c66fa1744b139a8e029f7080390d104c86e16897bd479d873a387be"
+    },
+    {
+      "name": "brl-tiers.xlsx",
+      "url": "https://scontent.fsdu8-2.fna.fbcdn.net/v/t39.8562-6/829269450_2510706652768127_6060894304695032806_n.csv?_nc_cat=107&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=b8d81d&_nc_ohc=beF-ZslYMVgQ7kNvwHJ_OfM&_nc_oc=AdrpVOUpmj5ADDOCSCJEI9e0XJDn-7fYcz8Odfaaaun5fPyHPPIqJUnnQ0yK9ikWYsWNZjGunmJcz_b-fx-lZG22&_nc_zt=14&_nc_ht=scontent.fsdu8-2.fna&_nc_gid=giJjvhk5NoKzNYh9tOaRQw&_nc_ss=7e30f&oh=00_AQWh5RLZ0UV2Yu2zYpixPN8aWUWjbP7RxeTRKTIdPa2YqQ&oe=6B12BD51",
+      "sha256": "295bda8d1cc5062be7ce58bad19d8fcd74a32b5e9f4671151029ee5f6cf3ed2a"
+    }
+  ]
+}

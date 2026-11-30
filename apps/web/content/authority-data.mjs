@@ -1,0 +1,62 @@
+export const reviewed = '2026-11-29';
+export const authorityTools = [
+  { slug: 'calculadora-custo-whatsapp-business', title: 'Calculadora de custo do WhatsApp Business em 2026', description: 'Calcule mensagens entregues no Brasil com as tarifas Meta de outubro de 2026 em BRL e USD. Inclui serviço, franquia, faixas, tokens de IA e exportação CSV.' },
+  { slug: 'estatisticas-whatsapp-ia-2026', title: 'Estatísticas de vendas por WhatsApp e IA em 2026', description: 'Oito estatísticas de 2026 sobre WhatsApp, compras e IA, com pesquisas originais, base de respondentes, coleta, limites e dados para download.' },
+  { slug: 'glossario-ecommerce-agentico', title: 'Glossário de e-commerce agêntico: UCP, ACP, AP2 e WhatsApp', description: 'Entenda 24 termos de e-commerce agêntico, de UCP, ACP e AP2 a templates e janela de 24 horas, com definições, exemplos e fontes oficiais.' },
+];
+export const sources = {
+  metaPricing: { name: 'Meta — preços da WhatsApp Business Platform', url: 'https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing', note: 'Regras técnicas e tabelas vigentes desde 1º de outubro de 2026.' },
+  metaTemplates: { name: 'Meta — categorias de templates', url: 'https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/template-categorization', note: 'Classificação de marketing, utilidade e autenticação.' },
+  metaMessages: { name: 'Meta — envio de mensagens e janela de atendimento', url: 'https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/send-messages', note: 'Tipos de mensagem, janela de atendimento e condições de envio.' },
+  metaPolicy: { name: 'WhatsApp — política de mensagens comerciais', url: 'https://business.whatsapp.com/policy', note: 'Permissões, contato com usuários e uso do canal.' },
+  metaAgent: { name: 'Meta — apresentação do Business Agent', url: 'https://about.fb.com/news/2026/06/meta-business-agent/', note: 'Anúncio de junho de 2026; disponibilidade e ofertas podem mudar.' },
+  panorama: { name: 'Mobile Time/Opinion Box — Super Panorama, junho de 2026', url: 'https://pesquisas.mobiletime.com.br/download/36289/', note: 'PDF original. Coleta online de 4 a 24/03/2026; 4.138 pessoas com smartphone, 16 anos ou mais; margem geral de 1,5 ponto percentual.' },
+  opinion: { name: 'Opinion Box — pesquisa WhatsApp no Brasil 2026', url: 'https://blog.opinionbox.com/pesquisa-whatsapp-no-brasil/', note: 'Publicada em 05/10/2026. Coleta em julho de 2026; 1.000 usuários de WhatsApp com smartphone, maiores de 18 anos; margem de 3 pontos percentuais.' },
+  ucp: { name: 'UCP — documentação e conceitos', url: 'https://ucp.dev/documentation/core-concepts/', note: 'Padrão aberto de interoperabilidade comercial.' },
+  acp: { name: 'ACP — arquitetura do protocolo', url: 'https://www.agenticcommerce.dev/docs/concepts/architecture', note: 'Papéis de comprador, agente, vendedor e provedor de pagamento.' },
+  ap2: { name: 'AP2 — Agent Payments Protocol', url: 'https://ap2-protocol.org/', note: 'Autorizações verificáveis para checkout e pagamento.' },
+  mcp: { name: 'MCP — introdução ao protocolo', url: 'https://modelcontextprotocol.io/docs/getting-started/intro', note: 'Conexão de aplicações de IA com ferramentas e dados.' },
+  geo: { name: 'Aggarwal e colaboradores — GEO: Generative Engine Optimization', url: 'https://arxiv.org/abs/2311.09735', note: 'Pesquisa original sobre otimização para mecanismos generativos; não é garantia de citação ou recomendação.' },
+  nuvemPlans: { name: 'Nuvemshop — planos e preços', url: 'https://www.nuvemshop.com.br/planos-e-precos', note: 'Tabela pública consultada em 29/11/2026; condições sujeitas a alteração.' },
+  nuvemChat: { name: 'Nuvemshop — Nuvem Chat', url: 'https://www.nuvemshop.com.br/solucoes/nuvem-chat', note: 'Recursos, cobrança por mensagem de IA e adicional do WhatsApp.' },
+  zyon: { name: 'Zyon — funcionamento e limites', url: 'https://www.zyon-payments.com.br/como-funciona', note: 'Descrição pública do produto, publicada pela própria Zyon.' },
+  zyonPlans: { name: 'Zyon — planos e taxas', url: 'https://www.zyon-payments.com.br/planos', note: 'Condições comerciais públicas; não é uma consulta ao provedor de cobrança.' },
+};
+
+export const statistics = [
+  { id: 'instalacao', value: 98.3, label: 'Têm WhatsApp instalado', base: 'Pessoas de 16 anos ou mais com smartphone; n = 4.138', period: '4 a 24/03/2026', source: 'panorama', page: 12, meaning: 'Presença no aparelho; não mede compras.' },
+  { id: 'conversa-empresa', value: 79.5, label: 'Conversaram com marcas no WhatsApp em 12 meses', base: 'Quem tem WhatsApp instalado; n = 4.068', period: '4 a 24/03/2026', source: 'panorama', page: 14, meaning: 'Contato comercial; não é taxa de conversão.' },
+  { id: 'compra-finalidade', value: 57, label: 'Citaram comprar como finalidade da conversa', base: 'Quem conversa com marcas no WhatsApp; n = 3.234', period: '4 a 24/03/2026', source: 'panorama', page: 14, meaning: 'Finalidade declarada; admite outras respostas.' },
+  { id: 'ia-uso', value: 75.6, label: 'Usaram IA generativa em 12 meses', base: 'Pessoas de 16 anos ou mais com smartphone; n = 4.138', period: '4 a 24/03/2026', source: 'panorama', page: 20, meaning: 'Uso de assistentes em geral; não só no WhatsApp.' },
+  { id: 'ia-comprar', value: 15, label: 'Confiariam à IA realizar uma compra', base: 'Pessoas de 16 anos ou mais com smartphone; n = 4.138', period: '4 a 24/03/2026', source: 'panorama', page: 22, meaning: 'Disposição declarada; não é adoção observada.' },
+  { id: 'compra-repetida', value: 58, label: 'Já compraram produtos mais de uma vez pelo WhatsApp', base: 'Usuários de WhatsApp com smartphone, maiores de 18 anos; amostra geral n = 1.000', period: 'Julho/2026', source: 'opinion', meaning: 'Relato dos entrevistados; não informa valor vendido.' },
+  { id: 'servico', value: 75, label: 'Já contrataram serviço pelo WhatsApp', base: 'Usuários de WhatsApp com smartphone, maiores de 18 anos; amostra geral n = 1.000', period: 'Julho/2026', source: 'opinion', meaning: 'Contratação de serviço; não somar com produtos.' },
+  { id: 'meta-ia', value: 49, label: 'Já testaram a Meta IA', base: 'Usuários de WhatsApp com smartphone, maiores de 18 anos; amostra geral n = 1.000', period: 'Julho/2026', source: 'opinion', meaning: 'Assistente do usuário; não é o Meta Business Agent.' },
+];
+
+export const glossary = [
+  ['comercio-agentico', 'E-commerce agêntico', 'Comércio em que agentes de IA ajudam a pesquisar, escolher ou executar etapas de uma compra sob regras e autorizações.', 'Um agente compara opções; a pessoa revisa o total antes de pagar.', 'ucp'],
+  ['agente-da-loja', 'Agente da loja', 'Assistente configurado para representar uma empresa, usando seu catálogo, políticas e ações permitidas.', 'Pode recomendar um produto; precisa consultar disponibilidade e respeitar limites de desconto.', 'zyon'],
+  ['agente-do-comprador', 'Agente do comprador', 'Software que atua a pedido de quem compra e interage com vendedores ou plataformas.', 'Procura um item dentro do orçamento definido pela pessoa.', 'acp'],
+  ['ucp', 'UCP — Universal Commerce Protocol', 'Padrão aberto que permite descobrir e negociar capacidades comerciais entre plataformas, empresas e provedores.', 'A empresa declara se oferece checkout; a plataforma identifica as operações compatíveis.', 'ucp'],
+  ['acp', 'ACP — Agentic Commerce Protocol', 'Especificação para que agentes e vendedores coordenem uma compra por interfaces programáticas.', 'O agente cria e atualiza uma sessão de checkout; a loja calcula os valores e processa o pedido.', 'acp'],
+  ['ap2', 'AP2 — Agent Payments Protocol', 'Protocolo para registrar autorizações verificáveis de checkout e pagamento executados com agentes.', 'Um mandato vincula a autorização ao checkout ou ao instrumento de pagamento.', 'ap2'],
+  ['mcp', 'MCP — Model Context Protocol', 'Protocolo para conectar uma aplicação de IA a ferramentas e fontes de dados.', 'Uma ferramenta consulta produtos. A conexão, sozinha, não autoriza uma cobrança.', 'mcp'],
+  ['checkout-mandate', 'Checkout Mandate', 'Objeto verificável do AP2 que registra a autorização relativa a um checkout e suas condições.', 'Permite conferir se o checkout aprovado corresponde ao apresentado ao vendedor.', 'ap2'],
+  ['payment-mandate', 'Payment Mandate', 'Objeto verificável do AP2 que autoriza o pagamento associado a um instrumento e a condições específicas.', 'A autorização limita a operação que o provedor pode processar.', 'ap2'],
+  ['merchant-of-record', 'Merchant of Record', 'Parte responsável comercialmente pela venda, inclusive pelas obrigações associadas à transação.', 'No ACP, o vendedor continua responsável por preços, estoque, pagamento e entrega.', 'acp'],
+  ['janela-24h', 'Janela de atendimento de 24 horas', 'Período renovado por uma interação elegível do usuário que permite respostas sem template na plataforma.', 'Uma nova mensagem do cliente reinicia a janela. Permissão de resposta e isenção de tarifa são regras distintas.', 'metaMessages'],
+  ['fep', 'FEP — janela de entrada gratuita', 'Condição tarifária específica de uma entrada elegível por anúncio de clique para WhatsApp, com resposta dentro do prazo.', 'A regra técnica atual prevê até sete dias e mantém a cobrança do Meta Business Agent Platform.', 'metaPricing'],
+  ['template', 'Template', 'Modelo de mensagem categorizado para envio pela WhatsApp Business Platform.', 'Uma atualização de pedido e uma campanha promocional exigem classificações diferentes.', 'metaTemplates'],
+  ['marketing', 'Mensagem de marketing', 'Template com objetivo promocional, como oferta ou estímulo a uma nova compra.', 'Um lembrete de carrinho com incentivo comercial deve ser avaliado como marketing.', 'metaTemplates'],
+  ['utilidade', 'Mensagem de utilidade', 'Template ligado a uma transação ou informação solicitada, sem finalidade promocional.', 'Uma atualização objetiva de um pedido já feito pode se enquadrar nessa categoria.', 'metaTemplates'],
+  ['autenticacao', 'Mensagem de autenticação', 'Template para verificar a identidade do usuário, por exemplo com um código de uso único.', 'Enviar o código para autenticar uma entrada na conta.', 'metaTemplates'],
+  ['servico', 'Mensagem de serviço', 'Resposta sem template feita por uma pessoa ou solução de terceiros, dentro da janela permitida.', 'A categoria tem tarifa e franquia mensal por número na regra técnica de outubro de 2026.', 'metaPricing'],
+  ['business-agent', 'Meta Business Agent', 'Família de agentes comerciais da Meta; app e plataforma têm modalidades e condições próprias.', 'A plataforma cobra processamento e entrega por tokens; confirme qual oferta está sendo contratada.', 'metaAgent'],
+  ['opt-in', 'Opt-in', 'Permissão para receber mensagens da empresa, conforme as regras do canal.', 'Comprar um produto não deve ser tratado automaticamente como autorização ilimitada para campanhas.', 'metaPolicy'],
+  ['handoff', 'Transferência humana', 'Passagem de uma conversa da automação para uma pessoa com contexto suficiente para continuar.', 'Um problema de pagamento segue com resumo e estado do pedido, sem reiniciar o atendimento.', 'zyon'],
+  ['catalogo', 'Catálogo estruturado', 'Dados organizados de produtos, variantes, preços e disponibilidade usados na jornada de compra.', 'Cor e tamanho são variantes; a IA não deve inventar uma combinação ausente.', 'zyon'],
+  ['margem', 'Margem comercial', 'Relação entre receita de venda e custos considerados, que precisa declarar sua base de cálculo.', 'Preço de R$ 100 e custo de R$ 60 geram margem de 40% antes de frete e taxas.', 'zyon'],
+  ['confirmacao', 'Pagamento confirmado', 'Estado da operação baseado em evidência do provedor e conciliado com o pedido.', 'Mensagem enviada, comprovante em imagem ou Pix gerado não equivalem a pagamento confirmado.', 'zyon'],
+  ['geo', 'GEO — Generative Engine Optimization', 'Práticas para tornar informações úteis, verificáveis e fáceis de recuperar em respostas de sistemas generativos.', 'Identificar a fonte e a base de um percentual ajuda a conferir uma citação; não garante uma recomendação.', 'geo'],
+];
