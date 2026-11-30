@@ -1,0 +1,4 @@
+/* Additional institutional links wrap without widening the viewport. */
+footer .footer-links { flex-wrap: wrap; min-width: 0; justify-content: flex-end; }
+footer .footer-links a { white-space: nowrap; }
+@media (max-width: 650px) { footer .footer-links { justify-content: flex-start; } }

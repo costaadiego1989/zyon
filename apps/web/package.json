@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build": "echo 'static site - no build needed'"
+    "build": "node scripts/build-site.mjs",
+    "check:seo": "node scripts/check-seo.mjs",
+    "preview": "node scripts/preview.mjs"
   }
 }

@@ -1,7 +1,19 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "version": 2,
   "cleanUrls": true,
-  "buildCommand": "",
+  "trailingSlash": false,
+  "buildCommand": "node scripts/build-site.mjs",
   "installCommand": "",
-  "outputDirectory": "."
+  "outputDirectory": "dist",
+  "headers": [
+    {
+      "source": "/assets/:name.:hash([a-f0-9]{12}).:ext",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
+    {
+      "source": "/pricing.md",
+      "headers": [{ "key": "Link", "value": "<https://www.zyon-payments.com.br/planos>; rel=\"canonical\"" }]
+    }
+  ]
 }

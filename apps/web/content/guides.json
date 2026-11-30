@@ -1,0 +1,110 @@
+[
+  {
+    "slug": "ecommerce-agentico",
+    "title": "E-commerce agêntico: como funciona na prática | Zyon",
+    "description": "Entenda o e-commerce agêntico: uma IA conecta intenção, catálogo e checkout enquanto regras comerciais protegem preço, margem e frete da loja.",
+    "answer": "E-commerce agêntico é uma jornada de compra em que agentes de IA usam informações de catálogo e o contexto do cliente para orientar escolhas e executar etapas autorizadas. Na Zyon, a conversa pode apresentar produtos e conduzir ao carrinho e ao checkout; preço, desconto, margem e frete continuam sujeitos às regras definidas pela loja. Uma resposta da IA não substitui a autorização comercial nem a confirmação de pagamento.",
+    "related": [
+      "governanca-de-ia-no-ecommerce",
+      "agentes-de-compra"
+    ],
+    "source": "https://www.zyon-payments.com.br/como-funciona",
+    "question": "O que ? e-commerce ag?ntico?"
+  },
+  {
+    "slug": "governanca-de-ia-no-ecommerce",
+    "title": "Governança de IA no e-commerce: regras e margem | Zyon",
+    "description": "Veja como organizar regras de desconto, margem, frete e aprovação para usar IA no e-commerce com condições comerciais verificáveis.",
+    "answer": "Governança de IA no e-commerce é o conjunto de regras que define quais dados um agente pode usar, quais condições pode apresentar e quando uma ação exige confirmação. Na Zyon, a IA interpreta a necessidade do comprador; os motores comerciais verificam as políticas configuradas pela empresa. Essa separação permite orientar a compra sem deixar preço, margem ou frete sob a decisão livre de uma resposta gerada.",
+    "related": [
+      "ecommerce-agentico",
+      "agente-ia-para-ecommerce"
+    ],
+    "source": "https://www.zyon-payments.com.br/como-funciona#regras",
+    "question": "O que ? governan?a de IA no e-commerce?"
+  },
+  {
+    "slug": "agentes-de-compra",
+    "title": "Agentes de compra: intenção e autorização | Zyon",
+    "description": "Saiba como agentes de compra organizam preferências, comparam opções e avançam em etapas autorizadas sem retirar o controle do comprador.",
+    "answer": "Um agente de compra é um sistema que usa as preferências e as autorizações de uma pessoa para ajudá-la a encontrar produtos e organizar uma compra. Descobrir uma opção, adicionar um item ao carrinho e confirmar um pagamento são etapas diferentes. A Zyon estrutura catálogo e checkout para jornadas assistidas por agentes, mantendo as regras da loja e a confirmação da pessoa nas decisões que exigem autorização.",
+    "related": [
+      "ecommerce-agentico",
+      "governanca-de-ia-no-ecommerce"
+    ],
+    "source": "https://www.zyon-payments.com.br/como-funciona",
+    "question": "O que ? um agente de compra?"
+  },
+  {
+    "slug": "plataforma-ecommerce-com-ia",
+    "title": "Plataforma de e-commerce com IA: como escolher | Zyon",
+    "description": "Compare os critérios para escolher uma plataforma de e-commerce com IA: catálogo, atendimento, checkout, integrações e controle comercial.",
+    "answer": "Uma plataforma de e-commerce com IA reúne a loja virtual, as informações dos produtos e um agente que ajuda o cliente a escolher e comprar. Para avaliar uma plataforma, verifique se catálogo, disponibilidade, carrinho, checkout e regras comerciais trabalham com o mesmo contexto. A Zyon conecta essas etapas e oferece teste de 7 dias; após a avaliação, Starter, Growth ou Scale mantêm a loja publicada conforme as condições de cada plano.",
+    "related": [
+      "agente-ia-para-ecommerce",
+      "migrar-loja-virtual"
+    ],
+    "source": "https://www.zyon-payments.com.br/planos",
+    "question": "O que ? uma plataforma de e-commerce com IA?"
+  },
+  {
+    "slug": "migrar-loja-virtual",
+    "title": "Migrar loja virtual: catálogo, SEO e checkout | Zyon",
+    "description": "Planeje a migração da loja virtual com inventário de URLs, catálogo, domínio, checkout e integrações. Saiba o que validar antes da mudança.",
+    "answer": "Migrar uma loja virtual é transferir sua operação para outra plataforma preservando produtos, informações de compra e caminhos importantes para o cliente. O plano de migração deve mapear URLs e redirecionamentos, catálogo, domínio, pagamentos, frete e integrações antes da troca. Na avaliação da Zyon, valide os recursos necessários com seu próprio catálogo e confirme o escopo das integrações; a existência de um conector não garante a migração automática de todos os dados.",
+    "related": [
+      "plataforma-ecommerce-com-ia",
+      "integrar-whatsapp-loja-virtual"
+    ],
+    "source": "https://developers.google.com/search/docs/crawling-indexing/site-move-with-url-changes",
+    "question": "O que significa migrar uma loja virtual?"
+  },
+  {
+    "slug": "agente-ia-para-ecommerce",
+    "title": "Agente de IA para e-commerce: funções e limites | Zyon",
+    "description": "Entenda como um agente de IA usa catálogo e contexto para atender, recomendar produtos e orientar a compra com as regras comerciais da loja.",
+    "answer": "Um agente de IA para e-commerce usa dados da loja e o contexto da conversa para responder dúvidas, recomendar produtos e orientar o próximo passo da compra. Na Zyon, ele trabalha com catálogo, conhecimento da empresa, carrinho e checkout. A loja continua definindo disponibilidade, condições comerciais e limites de desconto. Exceções que exigem julgamento humano precisam seguir para a equipe, e uma recomendação não deve prometer algo que a operação não pode cumprir.",
+    "related": [
+      "plataforma-ecommerce-com-ia",
+      "governanca-de-ia-no-ecommerce"
+    ],
+    "source": "https://www.zyon-payments.com.br/como-funciona",
+    "question": "O que faz um agente de IA para e-commerce?"
+  },
+  {
+    "slug": "como-vender-pelo-whatsapp-com-ia",
+    "title": "Como vender pelo WhatsApp com IA: um guia | Zyon",
+    "description": "Organize vendas pelo WhatsApp com IA: catálogo atualizado, contexto da conversa, carrinho, confirmação de pagamento e atendimento humano.",
+    "answer": "Vender pelo WhatsApp com IA exige conectar a conversa ao catálogo, à disponibilidade e às condições reais da loja. O agente pode esclarecer uma dúvida e orientar a escolha; carrinho, frete e pagamento precisam manter estados verificáveis. Na Zyon, o canal depende de configuração e habilitação da integração. Ter uma página ou um conector não comprova a autorização de uma conta da Meta nem a entrega de uma mensagem a um comprador.",
+    "related": [
+      "chatbot-whatsapp-loja-virtual",
+      "integrar-whatsapp-loja-virtual"
+    ],
+    "source": "https://developers.facebook.com/documentation/business-messaging/whatsapp/about-the-platform",
+    "question": "Como vender pelo WhatsApp com IA?"
+  },
+  {
+    "slug": "chatbot-whatsapp-loja-virtual",
+    "title": "Chatbot para WhatsApp de loja virtual: critérios | Zyon",
+    "description": "Avalie um chatbot para WhatsApp de loja virtual pelo acesso ao catálogo, limites de atuação, transferência humana e continuidade da compra.",
+    "answer": "Um chatbot para WhatsApp de loja virtual automatiza parte do atendimento, mas sua utilidade depende do acesso a informações confiáveis e da ligação com a operação. Compare respostas a perguntas, recomendações por contexto e capacidade de avançar ao carrinho ou ao checkout. Na Zyon, regras comerciais limitam o que pode ser ofertado. A configuração do canal, a transferência para pessoas e a confirmação do pagamento devem ser verificadas separadamente.",
+    "related": [
+      "como-vender-pelo-whatsapp-com-ia",
+      "integrar-whatsapp-loja-virtual"
+    ],
+    "source": "https://developers.facebook.com/documentation/business-messaging/whatsapp/about-the-platform",
+    "question": "Como avaliar um chatbot para WhatsApp de loja virtual?"
+  },
+  {
+    "slug": "integrar-whatsapp-loja-virtual",
+    "title": "Integrar WhatsApp à loja virtual: etapas | Zyon",
+    "description": "Veja o que conectar entre WhatsApp e loja virtual: catálogo, estoque, carrinho, pedidos e confirmação de pagamento, com escopo definido.",
+    "answer": "Integrar WhatsApp à loja virtual significa manter a conversa ligada a produtos, disponibilidade, carrinho, pedidos e confirmação de pagamento. Um botão que abre o aplicativo facilita o contato, mas não sincroniza esses dados. Para integrar a Zyon, confirme a habilitação da conta, os recursos do plano e os dados cobertos pelo conector. Valide um fluxo completo antes de depender da integração para atender clientes reais.",
+    "related": [
+      "como-vender-pelo-whatsapp-com-ia",
+      "migrar-loja-virtual"
+    ],
+    "source": "https://developers.facebook.com/documentation/business-messaging/whatsapp/about-the-platform",
+    "question": "O que significa integrar WhatsApp ? loja virtual?"
+  }
+]

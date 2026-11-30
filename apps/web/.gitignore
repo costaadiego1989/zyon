@@ -3,3 +3,4 @@
 
 # Force-include assets that root .gitignore excludes
 !assets/*.png
+dist/

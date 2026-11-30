@@ -23,11 +23,15 @@
 (()=>{
 'use strict';
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const localeMessages=JSON.parse($('#localeMessages')?.textContent||'{}');
+const t=value=>localeMessages[value]||value;
+const pageLanguage=document.documentElement.lang.split('-')[0];
+const numberLocale=pageLanguage==='en'?'en-US':pageLanguage==='es'?'es-ES':'pt-BR';
 const reducedQuery=matchMedia('(prefers-reduced-motion: reduce)');
 const motionPreference=window.__zyonMotionPreference||'full';
 let motionOff=motionPreference==='reduce'||(motionPreference!=='full'&&reducedQuery.matches), gsapContext=null, sceneTimer=null;
 let hasGsap=!!(window.gsap&&window.ScrollTrigger);
-const money=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const money=n=>n.toLocaleString(numberLocale,{style:'currency',currency:'BRL'});
 
 // Native disclosures work with keyboard and without an animation library.
 const headerDisclosures=$$('.topbar details');
@@ -57,7 +61,7 @@ matchMedia('(min-width:1151px)').addEventListener('change',()=>headerDisclosures
 // immediately; assistive technology receives that final result, not each frame.
 const counterPanel=$('#rulePanel');
 const counterNodes={discount:$('#discountValue'),price:$('#salePrice'),margin:$('#marginValue'),minimum:$('#minimumMargin')};
-const decimal=new Intl.NumberFormat('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});
+const decimal=new Intl.NumberFormat(numberLocale,{minimumFractionDigits:1,maximumFractionDigits:1});
 let counterTarget={discount:10,price:90,margin:100/3,minimum:25};
 let counterDisplay={...counterTarget},counterFrame=0,counterStarted=false,counterVisible=false;
 function paintDiscountCounters(values){
@@ -89,12 +93,12 @@ function updateDiscount(animate=false){
  const discount=Number($('#discount').value),price=100-discount,margin=(price-60)/price*100,blocked=margin<25-1e-9;
  counterTarget={discount,price,margin,minimum:25};
  counterPanel.classList.toggle('blocked',blocked);
- const result=blocked?'Condição bloqueada. A margem ficou abaixo de 25%.':'Condição permitida. A margem está protegida.';
+ const result=t(blocked?'Condição bloqueada. A margem ficou abaixo de 25%.':'Condição permitida. A margem está protegida.');
  if($('#ruleResult').lastElementChild.textContent!==result){
   $('#ruleResult').firstElementChild.textContent=blocked?'×':'✓';
   $('#ruleResult').lastElementChild.textContent=result;
  }
- $('#discount').setAttribute('aria-valuetext',discount+'% de desconto. Margem de '+decimal.format(margin)+'%. '+result);
+ $('#discount').setAttribute('aria-valuetext',discount+'% '+t('de desconto. Margem de')+' '+decimal.format(margin)+'%. '+result);
  $('#salePriceAccessible').textContent=money(price);
  $('#marginValueAccessible').textContent=decimal.format(margin)+'%';
  if(animate){counterStarted=true;animateDiscountCounters()}else settleDiscountCounters();
@@ -122,8 +126,8 @@ const screens={
 };
 let currentScreen='catalog';
 function setScreen(key,focus=false){
- currentScreen=key;const s=screens[key];$('#dashboardImage').src=s.src;$('#dashboardImage').alt=s.alt;
- $('#dashboardPanel').setAttribute('aria-labelledby',s.tab);$('#openDashboard').setAttribute('aria-label','Ampliar '+s.title);
+ currentScreen=key;const s=screens[key];$('#dashboardImage').src=s.src;$('#dashboardImage').alt=t(s.alt);
+ $('#dashboardPanel').setAttribute('aria-labelledby',s.tab);$('#openDashboard').setAttribute('aria-label',t('Explorar tela')+': '+t(s.title));
  $$('[data-screen]').forEach(tab=>{const selected=tab.dataset.screen===key;tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1});
  if(focus)$('#'+s.tab).focus();
 }
@@ -131,7 +135,7 @@ $$('[data-screen]').forEach(tab=>{
  tab.addEventListener('click',()=>setScreen(tab.dataset.screen));
  tab.addEventListener('keydown',event=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const key=event.key==='Home'?'catalog':event.key==='End'?'agent':currentScreen==='catalog'?'agent':'catalog';setScreen(key,true)}});
 });
-$('#openDashboard').addEventListener('click',()=>{const s=screens[currentScreen];$('#dialogImage').src=s.src;$('#dialogImage').alt=s.alt;$('#dialogTitle').textContent=s.title;$('#dashboardDialog').showModal()});
+$('#openDashboard').addEventListener('click',()=>{const s=screens[currentScreen];$('#dialogImage').src=s.src;$('#dialogImage').alt=t(s.alt);$('#dialogTitle').textContent=t(s.title);$('#dashboardDialog').showModal()});
 $('#closeDashboard').addEventListener('click',()=>$('#dashboardDialog').close());
 $('#dashboardDialog').addEventListener('close',()=>$('#openDashboard').focus({preventScroll:true}));
 $$('dialog').forEach(dialog=>dialog.addEventListener('click',event=>{if(event.target!==dialog)return;const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close()}));
@@ -145,12 +149,12 @@ const frame=$('#demo-store'),liveShell=$('#liveShell'),liveDialog=$('#liveDialog
 let liveTimer=null,liveStarted=false,liveReady=false,liveReturnFocus=null;
 function setLiveState(state){
  liveShell.dataset.state=state;liveShell.setAttribute('aria-busy',String(state==='loading'));
- $('#demo-state span').textContent=state==='ready'?'Athom conectada':state==='loading'?'Conectando à loja':state==='error'?'Conexão indisponível':'Atendimento na loja Athom';
+ $('#demo-state span').textContent=t(state==='ready'?'Athom conectada':state==='loading'?'Conectando à loja':state==='error'?'Conexão indisponível':'Atendimento na loja Athom');
  $('#demo-fallback').hidden=state==='ready';$('#demo-retry').hidden=state!=='error';
  frame.tabIndex=state==='ready'?0:-1;frame.setAttribute('aria-hidden',String(state!=='ready'));
  const titles={loading:'Sua próxima conversa começa aqui.',error:'A conexão não foi concluída.',external:'Conheça a Zyon em uma loja real.'};
  const notes={loading:'Conectando ao catálogo e à assistente da Athom.',error:'Tente novamente ou continue diretamente na loja em outra aba.',external:location.protocol==='file:'?'Nesta prévia local, o atendimento abre na loja Athom em outra aba.':'Abra a Athom para explorar os produtos e conversar com a assistente.'};
- if(state!=='ready'){$('#liveStateTitle').textContent=titles[state];$('#liveStateNote').textContent=notes[state]}
+ if(state!=='ready'){$('#liveStateTitle').textContent=t(titles[state]);$('#liveStateNote').textContent=t(notes[state])}
  if(state!=='loading')clearTimeout(liveTimer);
 }
 function connectLive(){
@@ -251,7 +255,8 @@ function buildMagic(){
 
 // A projected, layered Z. The custom canvas is independent of external libraries.
 const canvas=$('#coreCanvas'),ctx=canvas.getContext('2d');
-let width=0,height=0,raf=0,visible=true,lastFrame=0,clockTime=0,pointerX=0,pointerY=0,targetX=0,targetY=0;
+let width=0,height=0,raf=0,visible=false,lastFrame=0,clockTime=0,pointerX=0,pointerY=0,targetX=0,targetY=0;
+const coarsePointer=matchMedia('(pointer:coarse)').matches;
 const BRAND_GREEN='#04D228',BRAND_GREEN_LIGHT='#B8FFC5',BRAND_GREEN_BRIGHT='#62EE80';
 const outline=[[-.79,-.83],[.79,-.83],[.79,-.48],[-.26,.47],[.79,.47],[.79,.83],[-.79,.83],[-.79,.48],[.27,-.47],[-.79,-.47]];
 function project(x,y,z){
@@ -305,23 +310,24 @@ function drawCore(){
 }
 function animate(timestamp){
  raf=0;if(motionOff||!visible||document.hidden)return;
- if(timestamp-lastFrame>31){const dt=Math.min((timestamp-lastFrame)/1000,.06);lastFrame=timestamp;clockTime+=dt;heroImpulse*=.94;pointerX+=(targetX-pointerX)*.06;pointerY+=(targetY-pointerY)*.06;drawCore()}
+ if(coarsePointer&&openingProgress()>=1&&heroImpulse<.02){drawCore();return}
+ if(timestamp-lastFrame>(coarsePointer?66:40)){const dt=Math.min((timestamp-lastFrame)/1000,.08);lastFrame=timestamp;clockTime+=dt;heroImpulse*=.88;pointerX+=(targetX-pointerX)*.06;pointerY+=(targetY-pointerY)*.06;drawCore()}
  raf=requestAnimationFrame(animate);
 }
 function startCore(){if(!motionOff&&visible&&!document.hidden&&!raf){lastFrame=performance.now();raf=requestAnimationFrame(animate)}}
-function stopCore(){cancelAnimationFrame(raf);raf=0;drawCore()}
+function stopCore(){cancelAnimationFrame(raf);raf=0;if(visible)drawCore()}
 function resizeCore(){
  const bounds=canvas.getBoundingClientRect();width=bounds.width;height=bounds.height;
- const dpr=Math.min(devicePixelRatio||1,2),pixelWidth=Math.round(width*dpr),pixelHeight=Math.round(height*dpr);
+ const dpr=Math.min(devicePixelRatio||1,coarsePointer?1:1.5),pixelWidth=Math.round(width*dpr),pixelHeight=Math.round(height*dpr);
  // Assigning even the same dimensions recreates the canvas backing store.
  // Repeated layout/observer callbacks stalled Edge's first painted frames.
  if(canvas.width===pixelWidth&&canvas.height===pixelHeight)return;
  if(canvas.width!==pixelWidth)canvas.width=pixelWidth;
  if(canvas.height!==pixelHeight)canvas.height=pixelHeight;
- ctx?.setTransform(dpr,0,0,dpr,0,0);drawCore();
+ ctx?.setTransform(dpr,0,0,dpr,0,0);if(visible)drawCore();
 }
 new ResizeObserver(resizeCore).observe(canvas);
-new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;if(visible)startCore();else stopCore()},{rootMargin:'80px'}).observe(canvas);
+new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;if(visible){resizeCore();if(motionOff)drawCore();else startCore()}else stopCore()},{rootMargin:'0px'}).observe(canvas);
 $('.hero-art').addEventListener('pointermove',event=>{const r=event.currentTarget.getBoundingClientRect();targetX=(event.clientX-r.left)/r.width-.5;targetY=(event.clientY-r.top)/r.height-.5},{passive:true});
 $('.hero-art').addEventListener('pointerleave',()=>{targetX=targetY=0},{passive:true});
 
@@ -346,7 +352,7 @@ addEventListener('scroll',()=>{if(!scrollPending){scrollPending=true;requestAnim
 const morphCanvas=$('#morphCanvas'),morphCtx=morphCanvas.getContext('2d');
 const morphProgress={value:0};
 let morphW=0,morphH=0,morphTargets=[],morphCount=0;
-const morphWords=['DÚVIDA','ESCOLHA','COMPRA'];
+const morphWords=pageLanguage==='en'?['QUESTION','CHOICE','PURCHASE']:pageLanguage==='es'?['DUDA','ELECCIÓN','COMPRA']:['DÚVIDA','ESCOLHA','COMPRA'];
 const morphCaptions=['A dúvida encontra informação para avançar.','O catálogo encontra o contexto de cada cliente.','A escolha encontra o caminho para o checkout.'];
 function sampleMorph(){
  if(!morphCtx)return;
@@ -380,11 +386,13 @@ function drawMorph(){
   if(travel>.3&&i%13===0){morphCtx.globalAlpha=travel*.19;morphCtx.fillRect(x-bend*20,y,Math.abs(bend)*25+2,.6)}
  }
  morphCtx.globalAlpha=1;
- const active=Math.min(2,Math.round(scaled));$('#morphIndex').textContent=String(active+1).padStart(2,'0')+' / 03';$('#morphCaption').textContent=morphCaptions[active];
+ const active=Math.min(2,Math.round(scaled));$('#morphIndex').textContent=String(active+1).padStart(2,'0')+' / 03';$('#morphCaption').textContent=t(morphCaptions[active]);
  $$('.morph-stages li').forEach((el,i)=>el.classList.toggle('active',i===active));
 }
-new ResizeObserver(sampleMorph).observe(morphCanvas);
-document.fonts?.ready.then(sampleMorph);
+let morphNear=false;
+new ResizeObserver(()=>{if(morphNear)sampleMorph()}).observe(morphCanvas);
+new IntersectionObserver(entries=>{if(entries[0].isIntersecting&&!morphNear){morphNear=true;sampleMorph()}},{rootMargin:'400px'}).observe(morphCanvas);
+document.fonts?.ready.then(()=>{if(morphNear)sampleMorph()});
 
 const networkContent={
  erp:{title:'Gestão, estoque e pedidos.',text:'Bling, Tiny e Olist conectam a gestão da sua empresa ao ecossistema comercial da Zyon.',tab:'networkErp'},
@@ -396,7 +404,7 @@ function selectNetwork(key,focus=false){
  currentNetwork=key;const selected=networkContent[key];
  $$('[data-network]').forEach(tab=>{const active=tab.dataset.network===key;tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1});
  $$('[data-network-group]').forEach(node=>node.classList.toggle('active',node.dataset.networkGroup===key));
- $('#networkPanelTitle').textContent=selected.title;$('#networkPanelText').textContent=selected.text;$('#networkPanel').setAttribute('aria-labelledby',selected.tab);
+ $('#networkPanelTitle').textContent=t(selected.title);$('#networkPanelText').textContent=t(selected.text);$('#networkPanel').setAttribute('aria-labelledby',selected.tab);
  if(focus)$('#'+selected.tab).focus();
  if(hasGsap&&!motionOff)gsap.fromTo('#networkPanel',{y:6},{y:0,duration:.25,ease:'power2.out',clearProps:'transform',overwrite:true});
 }
@@ -519,7 +527,7 @@ function buildDashboardEntrance(){
 // Verified public catalog snapshot; checkout remains on the official dashboard.
 const planCatalog=JSON.parse($('#planCatalog').textContent);
 const planOffers=$$('.plan-offer'),billingSwitch=$('.billing-switch');
-const priceFormat=new Intl.NumberFormat('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const priceFormat=new Intl.NumberFormat(numberLocale,{minimumFractionDigits:2,maximumFractionDigits:2});
 let billingCycle='monthly',priceAnimation=0,priceCurrent={starter179:17900,growth:44900,scale:74900};
 let plansTimelines=[],plansExplored=false;
 const billingOffer=(plan,cycle)=>plan.billing_options.find(offer=>offer.cycle===(plan.plan_id==='starter'?'monthly':cycle));
@@ -537,6 +545,12 @@ function stopPlanPrices(){
  paintPlanPrices(values,billingCycle);
 }
 function changeBilling(cycle,animate=true){
+ const copy={
+  pt:{unit:'/mês',annualUnit:'/mês*',charge:'Cobrança mensal de ',upfront:'Pagamento único de ',year:'/ano. Economia de ',saving:' na assinatura.',equivalent:' por mês equivalente. ',perYear:' por ano.',perMonth:' por mês.',annualContext:'*Equivalente mensal no anual. Pagamento único de 12 meses, com 15% de desconto na assinatura.',monthlyContext:'Assinatura mensal. Você confere todas as condições antes de contratar.',annualSelected:'Plano anual selecionado. Os totais anuais estão indicados em cada plano.',monthlySelected:'Plano mensal selecionado.'},
+  en:{unit:'/month',annualUnit:'/month*',charge:'Monthly charge of ',upfront:'One annual payment of ',year:'. Save ',saving:' on the subscription.',equivalent:' monthly equivalent. ',perYear:' per year.',perMonth:' per month.',annualContext:'*Monthly equivalent on the annual plan. One payment for 12 months, with a 15% subscription discount.',monthlyContext:'Monthly subscription. Review all terms before subscribing.',annualSelected:'Annual billing selected. Each plan shows its full annual total.',monthlySelected:'Monthly billing selected.'},
+  es:{unit:'/mes',annualUnit:'/mes*',charge:'Cobro mensual de ',upfront:'Pago único de ',year:'/año. Ahorro de ',saving:' en la suscripción.',equivalent:' al mes equivalente. ',perYear:' al año.',perMonth:' al mes.',annualContext:'*Equivalente mensual en el plan anual. Pago único de 12 meses, con 15% de descuento en la suscripción.',monthlyContext:'Suscripción mensual. Revisa todas las condiciones antes de contratar.',annualSelected:'Plan anual seleccionado. Cada plan muestra su total anual.',monthlySelected:'Plan mensual seleccionado.'}
+ }[pageLanguage]||null;
+ if(!copy)return;
  const paid=planCatalog.filter(plan=>plan.plan_id!=='starter');
  if(!['monthly','annual'].includes(cycle)||!paid.every(plan=>billingOffer(plan,cycle)))return;
  billingCycle=cycle;billingSwitch.dataset.cycle=cycle;
@@ -545,13 +559,13 @@ function changeBilling(cycle,animate=true){
  paid.forEach(plan=>{
   const card=$('[data-offer="'+plan.plan_id+'"]'),offer=billingOffer(plan,cycle);
   targets[plan.plan_id]=offer.equivalentMonthlyCents;
-  card.querySelector('.plan-unit').textContent=cycle==='annual'?'/mês*':'/mês';
-  card.querySelector('.plan-billing-detail').textContent=cycle==='annual'?'Pagamento único de '+centsMoney(offer.amountCents)+'/ano. Economia de '+centsMoney(offer.savingsCents)+' na assinatura.':'Cobrança mensal de '+centsMoney(offer.amountCents)+'.';
-  card.querySelector('.plan-price-accessible').textContent=plan.name+': '+centsMoney(offer.equivalentMonthlyCents)+(cycle==='annual'?' por mês equivalente. Pagamento único de '+centsMoney(offer.amountCents)+' por ano.':' por mês.');
+  card.querySelector('.plan-unit').textContent=cycle==='annual'?copy.annualUnit:copy.unit;
+  card.querySelector('.plan-billing-detail').textContent=cycle==='annual'?copy.upfront+centsMoney(offer.amountCents)+copy.year+centsMoney(offer.savingsCents)+copy.saving:copy.charge+centsMoney(offer.amountCents)+'.';
+  card.querySelector('.plan-price-accessible').textContent=plan.name+': '+centsMoney(offer.equivalentMonthlyCents)+(cycle==='annual'?copy.equivalent+copy.upfront+centsMoney(offer.amountCents)+copy.perYear:copy.perMonth);
   const link=card.querySelector('.plan-action'),destination=new URL(link.href);destination.searchParams.set('cycle',cycle);link.href=destination.href;
  });
- $('#billingContext').textContent=cycle==='annual'?'*Equivalente mensal no anual. Pagamento único de 12 meses, com 15% de desconto na assinatura.':'Assinatura mensal. Você confere todas as condições antes de contratar.';
- if(animate)$('#billingAnnouncement').textContent=cycle==='annual'?'Plano anual selecionado. Os totais anuais estão indicados em cada plano.':'Plano mensal selecionado.';
+ $('#billingContext').textContent=cycle==='annual'?copy.annualContext:copy.monthlyContext;
+ if(animate)$('#billingAnnouncement').textContent=cycle==='annual'?copy.annualSelected:copy.monthlySelected;
  cancelAnimationFrame(priceAnimation);
  if(!animate||motionOff||document.hidden){paintPlanPrices(targets,cycle);return}
  const initial={...priceCurrent},started=performance.now();
@@ -725,9 +739,9 @@ function settleTitleReveals(target){
   timeline.progress(1).pause();
  });
 }
-function buildTitleReveals(){
- titleReveals=[];
- $$(titleSelector).forEach((title,index)=>{
+function buildTitleReveals({append=false,targets=$$(titleSelector)}={}){
+ if(!append)titleReveals=[];
+ targets.forEach((title,index)=>{
   const masks=prepareTitleWords(title);
   if(!masks.length)return;
   title.dataset.titleReveal=completedTitles.has(title)?'complete':'ready';
@@ -840,7 +854,9 @@ function buildNarrativeEntrances(){
  });
 }
 
+let scrollMotionReady=false,sceneGeneration=0,titleObserver=null;
 function setupMotion(){
+ const generation=++sceneGeneration;scrollMotionReady=false;titleObserver?.disconnect();
  gsapContext?.revert();gsapContext=null;resetCinema();dashboardEntrance=null;plansTimelines=[];
  document.body.classList.toggle('motion-off',motionOff);syncEngineFlow();syncStoryMotion();
  if(motionOff){stopPlanPrices();settleDiscountCounters();clearTimeout(openingTimer);settleOpening();stopCore();return}
@@ -848,17 +864,21 @@ function setupMotion(){
  if(!hasGsap)return;
  gsap.registerPlugin(ScrollTrigger);
  gsapContext=gsap.context(()=>{
-  buildCinema();
-  buildMagic();
-  buildDashboardEntrance();
-  buildPlansEntrance();
-  buildStoryPolish();
-  buildNarrativeEntrances();
-  if(innerWidth>650){
-   gsap.fromTo('.hero-art',{y:0},{y:65,ease:'none',scrollTrigger:{trigger:'.hero',start:'top top',end:'bottom top',scrub:1}});
-  }
-  buildTitleReveals();
+  buildTitleReveals({targets:[$('#heroTitle')]});
  });
+ // The first screen does not need geometry for every scene further down.
+ // Stage those measurements after an actual scroll, one builder per frame.
+ const activate=()=>{
+  if(scrollMotionReady||generation!==sceneGeneration||motionOff||!hasGsap)return;
+  scrollMotionReady=true;
+  const builders=[buildCinema,buildMagic,buildDashboardEntrance,buildPlansEntrance,buildStoryPolish,buildNarrativeEntrances];
+  const next=()=>{if(generation!==sceneGeneration||motionOff)return;const builder=builders.shift();if(builder){gsapContext.add(builder);requestAnimationFrame(next)}else ScrollTrigger.refresh()};
+  requestAnimationFrame(next);
+  titleObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{if(!entry.isIntersecting)return;titleObserver.unobserve(entry.target);gsapContext.add(()=>buildTitleReveals({append:true,targets:[entry.target]}))}),{rootMargin:'250px'});
+  $$(titleSelector).filter(title=>title.id!=='heroTitle').forEach(title=>titleObserver.observe(title));
+ };
+ addEventListener('scroll',activate,{once:true,passive:true});
+ if(scrollY>80||location.hash&&location.hash!=='#inicio')activate();
 }
 reducedQuery.addEventListener('change',event=>{if(motionPreference==='system'){motionOff=event.matches;setupMotion()}});
 // Safari and mobile browsers can restore a page from their back-forward cache
@@ -901,6 +921,9 @@ function autoOpening(){
 // network call, or visual motion dependency. Browsers that require a gesture
 // simply ignore the request without affecting the opening scene.
 function speakWelcome(){
+ // Timed autoplay is blocked in modern browsers and produces a deprecation.
+ // Do not queue speech without a contemporaneous, explicit user activation.
+ if(!navigator.userActivation?.isActive)return;
  if(window.top!==window.self||!('speechSynthesis' in window)||!('SpeechSynthesisUtterance' in window))return;
  const welcomeKey='zyon.attention.welcome.spoken.v1';
  if(window.__zyonWelcomeScheduled)return;

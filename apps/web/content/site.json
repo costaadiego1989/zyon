@@ -1,0 +1,23 @@
+{
+  "url": "https://www.zyon-payments.com.br",
+  "updated": "2026-11-29",
+  "name": "Zyon",
+  "legalName": "ATOM TECHNOLOGIES LTDA",
+  "taxID": "60.016.077/0001-81",
+  "email": "contato@zyon-payments.com.br",
+  "signup": "https://app.zyon-payments.com.br/",
+  "trialDays": 7,
+  "currency": "BRL",
+  "annualDiscountPercent": 15,
+  "buyerServiceFeeCents": 99,
+  "plans": [
+    { "id": "starter179", "name": "Starter", "monthlyCents": 17900, "transactionFeeCents": 199, "purchasesPerMonth": 100, "summary": "Domínio próprio, pós-venda e recursos essenciais para uma operação enxuta." },
+    { "id": "growth", "name": "Growth", "monthlyCents": 44900, "transactionFeeCents": 149, "purchasesPerMonth": 500, "summary": "Texto e voz, base de conhecimento, planilhas com IA e regras comerciais avançadas." },
+    { "id": "scale", "name": "Scale", "monthlyCents": 74900, "transactionFeeCents": 99, "purchasesPerMonth": null, "summary": "Mais capacidade, Revenue Manager, experimentação e compras sem limite mensal." }
+  ],
+  "locales": {
+    "pt": { "path": "/", "lang": "pt-BR", "ogLocale": "pt_BR", "title": "Plataforma de e-commerce com IA | Zyon", "description": "Crie sua loja virtual com IA para atender, recomendar e vender. Catálogo, carrinho e checkout conectados, com regras da sua empresa. Teste a Zyon por 7 dias." },
+    "en": { "path": "/en", "lang": "en", "ogLocale": "en_US", "title": "AI e-commerce platform for online stores | Zyon", "description": "Build an online store with AI customer assistance, product recommendations and connected checkout. Your business sets the rules. Try Zyon free for 7 days." },
+    "es": { "path": "/es", "lang": "es", "ogLocale": "es_ES", "title": "Plataforma de e-commerce con IA | Zyon", "description": "Crea tu tienda online con IA para atender, recomendar y vender. Catálogo, carrito y checkout conectados, con las reglas de tu empresa. Prueba Zyon por 7 días." }
+  }
+}
