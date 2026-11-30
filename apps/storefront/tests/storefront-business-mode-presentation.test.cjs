@@ -49,6 +49,7 @@ function actualViewModel(props, experiment = null) {
     '@/lib/widget-config':{useWidgetConfig:()=>({config:{}})},
     '@/lib/cart-store':{useCart:()=>({cart:{cartId:null,itemCount:0},updateFromBlocks:unexpected,
       captureConversationCartProjection:unexpected,updateItemQuantity:unexpected,clearCart:unexpected})},
+    '@/lib/buyer-auth':{getValidBuyer:unexpected},
     '@/lib/api/api-client':{checkoutApi:{create:unexpected}},
     '@/lib/scoped-conversation':{ScopedConversationSession:Session,ScopedConversationUnavailable:class extends Error{}},
     '@/lib/prepare-conversation-turn':{prepareConversationTurn:unexpected},
