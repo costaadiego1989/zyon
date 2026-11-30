@@ -41,7 +41,7 @@ test('T66',{timeout:SERVICE_LOCAL_TEST_MS},async t=>{
     const canonical=(type,id)=>as(()=>jobs.normalizeCurrent(own,type,id));
     driver=await graph.createProjectionAdapter([own,foreign]);
     for(const statement of ALL_GRAPH_SCHEMA_STATEMENTS)await graph.query(statement);
-    assert.equal((await graph.query('SHOW CONSTRAINTS YIELD name WHERE name STARTS WITH "zyon_" RETURN name')).length,8);
+    assert.equal((await graph.query('SHOW CONSTRAINTS YIELD name WHERE name STARTS WITH "zyon_" RETURN name')).length,10);
     let calls=0,pauseNext,afterGraph,available=true;
     const embeddings={modelId:GRAPH_EMBEDDING_ID,dimensions:384,generate:async()=>{
       calls++;if(!available)return null;
