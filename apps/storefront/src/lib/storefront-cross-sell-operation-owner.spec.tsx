@@ -74,7 +74,7 @@ it('S3 unchanged original buyer may publish after the new canonical applied-cart
   expect(f.applied).toEqual([after()]);expect(f.published).toEqual([block()]);expect(ports.accept).toHaveBeenCalledTimes(1);
 });
 
-it('S3 five-tool v1 advertisement retains exact catalog actions without a question-write grant',async()=>{
+it('S3 five-tool v1 advertisement preserves catalog actions and explicit scoped question envelopes',async()=>{
   const {rememberStorefrontReadUiActionCapability,storefrontReadUiActionRequest,forgetStorefrontReadUiActionCapability}=await import('./storefront-read-ui-action');
   const conversationId='s3-v1-capability-'+Date.now()+'-'+Math.random(),merchantId='s3-capability-merchant';
   const capability={version:1,tools:['search_products','get_product_details','get_product_questions','ask_product_question','create_question']};
@@ -84,7 +84,13 @@ it('S3 five-tool v1 advertisement retains exact catalog actions without a questi
     for(const action of actions)expect(storefrontReadUiActionRequest(conversationId,merchantId,action)).toEqual({ui_action_version:1,ui_action:action});
     expect(storefrontReadUiActionRequest(conversationId,'foreign-merchant',actions[0])).toBeUndefined();
     expect(storefrontReadUiActionRequest(conversationId+'-foreign',merchantId,actions[0])).toBeUndefined();
-    expect(()=>storefrontReadUiActionRequest(conversationId,merchantId,{tool:'create_question',args:{productId:'complement-product',question:'Synthetic question'}})).toThrow('invalid_storefront_ui_action');
+    const question={tool:'create_question',args:{productId:'complement-product',question:'Synthetic question'}}as const;
+    expect(storefrontReadUiActionRequest(conversationId,merchantId,question)).toEqual({ui_action_version:1,ui_action:question});
+    expect(()=>storefrontReadUiActionRequest(conversationId,'foreign-merchant',question)).toThrow('question_submission_unavailable');
+    expect(()=>storefrontReadUiActionRequest(conversationId+'-foreign',merchantId,question)).toThrow('question_submission_unavailable');
+    rememberStorefrontReadUiActionCapability(conversationId,merchantId,{version:1,tools:capability.tools.filter(tool=>tool!=='create_question')});
+    expect(()=>storefrontReadUiActionRequest(conversationId,merchantId,question)).toThrow('question_submission_unavailable');
+    expect(()=>storefrontReadUiActionRequest(conversationId,merchantId,{...question,args:{...question.args,question:' '}})).toThrow('invalid_storefront_ui_action');
   }finally{forgetStorefrontReadUiActionCapability(conversationId);}
   expect(storefrontReadUiActionRequest(conversationId,merchantId,actions[0])).toBeUndefined();
 });
