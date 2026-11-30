@@ -2,6 +2,7 @@ import {test,expect,type APIRequestContext,type BrowserContext,type Page,type Lo
 import {mkdir} from 'node:fs/promises';
 import {basename,resolve} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
+import {appointmentPreparationCaseKey} from './service-appointment-preparation.mjs';
 export const origin='http://127.0.0.1:5187';
 export const localLabel='Aplicação, API e banco locais · Dados sintéticos · Sem conexão com produção';
 export interface JourneyFixture {fixtureId:string;runId:string;email:string;password:string;access_token:string;merchant_id:string;user_id:string;mode:'services'|'products';role:'OWNER'|'STAFF';storeName:string;productId:string;productName:string;variantId:string;professionalId:string;professionalName:string;professionalVersion:number;categoryId:string;policyVersion:number;baseDate:string;toDate:string;operationsDate:string;manualDate:string;knownCustomerId:string;foreignCustomerId:string;foreignMerchantId:string;childStoreId:string;childStoreName:string;appointments:Record<string,string>}
@@ -18,7 +19,7 @@ export async function fixture(request:APIRequestContext,name:string):Promise<Jou
   const boardNavigationLocal=name==='local'&&basename(info.file)==='service-appointments-navigation.spec.ts';
   // Both pagination cases keep the original32; board/non-pagination owners are private per case.
   const purpose=manualLocal?'manual-local':operationsLocal?'operations-local':routesLocal?'routes-local':routesStaff?'routes-staff':boardLocal?'board-local':boardNavigationLocal?'board-navigation-local':undefined;
-  const caseHeaders:Record<string,string>=purpose?{'x-service-local-journey-purpose':purpose,'x-service-local-journey-case':createHash('sha256').update(info.testId).digest('hex')}:{};
+  const caseHeaders:Record<string,string>=purpose?{'x-service-local-journey-purpose':purpose,'x-service-local-journey-case':boardLocal||boardNavigationLocal?appointmentPreparationCaseKey(basename(info.file),info.title,purpose):createHash('sha256').update(info.testId).digest('hex')}:{};
   const reply=await request.get('/__service/appointment-journeys/'+name,{headers:{...fixtureHeaders(),...caseHeaders}});expect(reply.status()).toBe(200);const value=await reply.json();expect(value.runId).toBe(owned.runId);return value;
 }
 export async function snapshot(request:APIRequestContext,seed:JourneyFixture):Promise<JourneySnapshot>{const reply=await request.get(`/__service/appointment-journeys/${seed.fixtureId}/snapshot`,{headers:fixtureHeaders()});expect(reply.status()).toBe(200);const value=await reply.json();expect(value.runId).toBe(seed.runId);return value;}

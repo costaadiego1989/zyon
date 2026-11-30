@@ -86,6 +86,11 @@ export default async function setup(options={}){
     const appointmentJourneyFixtures=appointmentJourneyModule?await appointmentJourneyModule.prepareAppointmentJourneyFixtures(runtime):undefined;
     const appointmentBoardModule=options.appointmentBoard===true?await import('./service-appointments-board-fixture.mjs'):undefined;
     const appointmentBoardFixtures=appointmentBoardModule?await appointmentBoardModule.prepareAppointmentBoardFixtures(runtime,appointmentJourneyFixtures):undefined;
+    if(appointmentBoardFixtures)await appointmentBoardFixtures.prewarm();
+    if(appointmentJourneyFixtures){
+      const quotaWindow=await appointmentJourneyFixtures.preparationQuota.waitForNaturalReset();
+      console.log('service_appointment_preparation_quota_window',JSON.stringify(quotaWindow));
+    }
     process.env.VITE_API_BASE_URL=origin;
     process.env.SERVICE_LOCAL_ORIGIN=origin;
     process.env.SERVICE_LOCAL_RUN_ID=runtime.db.runId;

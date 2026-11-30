@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {BOARD_PREPARATION_CASES,appointmentPreparationCaseKey} from './service-appointment-preparation.mjs';
 
 const sql=value=>"'"+String(value).replaceAll("'","''")+"'";
 /** Adds T103 preconditions to the owned real journey runtime. New appointments,
@@ -28,6 +29,7 @@ export async function prepareAppointmentBoardFixtures(runtime,journeys){
   let seedOrdinal=0;
   const request=async(path,method='GET',body,auth=owner)=>{
     const response=await fetch(runtime.apiOrigin+path,{method,redirect:'error',signal:AbortSignal.timeout(10000),headers:{authorization:'Bearer '+auth.access_token,...(body===undefined?{}:{'content-type':'application/json','idempotency-key':body.commandId??randomUUID()})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+    journeys.preparationQuota.observe(response);
     const ordinal=++seedOrdinal,expected=method==='POST'?201:200;
     if(response.status!==expected){const remaining=response.headers.get('x-ratelimit-remaining');console.error('owned_board_seed_failure',JSON.stringify({ordinal,method,status:response.status,expected,quotaRemaining:remaining!==null&&/^[0-9]{1,6}$/.test(remaining)?Number(remaining):null}));}
     const value=await response.json();assert.equal(response.status,method==='POST'?201:200,'owned_board_seed_http_status');return value;
@@ -78,9 +80,21 @@ export async function prepareAppointmentBoardFixtures(runtime,journeys){
     })());
     return boardCases.get(key);
   };
-  journeys.boardLocal=caseKey=>boardCase(caseKey,false);
-  journeys.boardNavigationLocal=caseKey=>boardCase(caseKey,true);
-  return{metadata,journeys};
+  // All five existing private owners are prepared before browser cases start.
+  // Each test retains its own merchant and the same canonical writers/snapshots.
+  const preparedCase=(caseKey,navigation)=>{
+    const key=(navigation?'navigation:':'board:')+caseKey;
+    assert.ok(boardCases.has(key),'owned_board_case_not_prewarmed');
+    return boardCases.get(key);
+  };
+  journeys.boardLocal=caseKey=>preparedCase(caseKey,false);
+  journeys.boardNavigationLocal=caseKey=>preparedCase(caseKey,true);
+  const prewarm=async()=>{
+    for(const entry of BOARD_PREPARATION_CASES){
+      await boardCase(appointmentPreparationCaseKey(entry.file,entry.title,entry.purpose),entry.purpose==='board-navigation-local');
+    }
+  };
+  return{metadata,journeys,prewarm};
 }
 
 export function installAppointmentBoardFixture(vite,runtime,prepared){

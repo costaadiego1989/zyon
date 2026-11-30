@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {AppointmentPreparationQuotaWindow} from './service-appointment-preparation.mjs';
 
 const sql=value=>"'"+String(value).replaceAll("'","''")+"'";
 const day=(base,offset)=>new Date(Date.parse(base+'T12:00:00Z')+offset*86400000).toISOString().slice(0,10);
@@ -15,9 +16,10 @@ export async function prepareAppointmentJourneyFixtures(runtime){
   const origin=new URL(runtime.apiOrigin);assert.equal(origin.protocol,'http:');assert.equal(origin.hostname,'127.0.0.1');
   const marker=JSON.parse(await runtime.db.sql(`SELECT json_build_object('runId',run_id) FROM synthetic_native_marker;`));assert.equal(marker.runId,runtime.db.runId);
   assert.equal(runtime.evidence().canonicalAppModule,true);assert.equal(runtime.evidence().authOverrides,false);assert.equal(runtime.evidence().repositoryOverrides,false);assert.equal(runtime.evidence().providerCalls,0);
-  const scenarios=new Map(),fixtures=new Map(),inventory=[];
+  const scenarios=new Map(),fixtures=new Map(),inventory=[],preparationQuota=new AppointmentPreparationQuotaWindow();
   const request=async(path,method='GET',body,auth,expected=method==='POST'?201:200)=>{
     const began=Date.now(),response=await fetch(runtime.apiOrigin+path,{method,redirect:'error',signal:AbortSignal.timeout(10000),headers:{...(auth?{authorization:'Bearer '+auth.access_token}:{}),...(body===undefined?{}:{'content-type':'application/json','idempotency-key':body.commandId??randomUUID()})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+    preparationQuota.observe(response);
     inventory.push({method,path:path.split('?')[0].replace(/\/merchants\/(?!me(?:\/|$))[^/]+/g,'/merchants/:owned').replace(/\/service-professionals\/[^/]+/g,'/service-professionals/:owned'),status:response.status,elapsedMs:Date.now()-began,remaining:response.headers.get('x-ratelimit-remaining')});
     const value=await response.json();assert.equal(response.status,expected,'owned_journey_seed_http_status');return value;
   };
@@ -208,7 +210,7 @@ export async function prepareAppointmentJourneyFixtures(runtime){
     fixtures.set(value.fixtureId,value);return value;
   };
   console.log('service_appointment_journey_seed_inventory',JSON.stringify({registrations:6,canonicalAppointmentAdmissions:32,totalHttp:inventory.length,actualStatuses:inventory.map(row=>row.status),noQuotaReset:true}));
-  return{scenarios,fixtures,inventory,manualLocal,operationsLocal,routesLocal,routesStaff,boardBase};
+  return{scenarios,fixtures,inventory,preparationQuota,manualLocal,operationsLocal,routesLocal,routesStaff,boardBase};
 }
 
 /** Private opt-in test-server reads; never installed in AppModule/production. */
