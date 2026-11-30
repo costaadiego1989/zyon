@@ -261,3 +261,86 @@ for (const rawUsage of [{ prompt_tokens: 12, completion_tokens: 4, total_tokens:
     assert.deepEqual(result.usage, { promptTokens: rawUsage.prompt_tokens, completionTokens: rawUsage.completion_tokens, totalTokens: rawUsage.total_tokens });
   });
 }
+
+const boundaryUsage = { prompt_tokens: 12, completion_tokens: 4, total_tokens: 16 };
+const validBoundaryCall = { id: "call_boundary", type: "function", function: { name: "list_categories", arguments: "{}" } };
+function toolBoundaryProvider(toolCalls: unknown, overrides: { finish?: string; refusal?: string } = {}) {
+  let attempts = 0;
+  const provider = new OpenRouterProvider({ apiKey: "synthetic-no-network", fetchFn: (async () => {
+    attempts++;
+    return new Response(JSON.stringify({ choices: [{ finish_reason: overrides.finish ?? "tool_calls",
+      message: { content: "PRIVATE_UNVALIDATED_CANDIDATE", tool_calls: toolCalls, refusal: overrides.refusal } }], usage: boundaryUsage }));
+  }) as typeof fetch });
+  return { provider, attempts: () => attempts };
+}
+
+test("tool boundary rejects malformed arguments", async t => {
+  for (const [label, args] of [
+    ["invalid JSON", "{"], ["truncated JSON", '{"cartId":"private"'], ["array", "[]"],
+    ["null", "null"], ["number", "42"], ["boolean", "false"], ["JSON string", '"private"'],
+    ["missing", undefined], ["null wire", null], ["object wire", {}], ["empty", ""],
+  ] as const) await t.test(label, async () => {
+    const f = toolBoundaryProvider([{ ...validBoundaryCall, function: { name: "list_categories", arguments: args } }]);
+    const result = await f.provider.chat({ messages: [] });
+    assert.equal(result.outputError, "invalid_tool_calls");
+    assert.equal(result.content, ""); assert.equal(result.toolCalls, undefined);
+    assert.equal(f.attempts(), 1);
+  });
+});
+
+test("tool boundary rejects the entire mixed batch", async t => {
+  for (const [label, invalid] of [
+    ["bad JSON", { ...validBoundaryCall, id: "invalid", function: { name: "list_categories", arguments: "{" } }],
+    ["missing ID", { type: "function", function: validBoundaryCall.function }],
+    ["empty ID", { ...validBoundaryCall, id: " " }],
+    ["non-string ID", { ...validBoundaryCall, id: 42 }],
+    ["duplicate ID", validBoundaryCall],
+    ["missing function", { id: "invalid", type: "function" }],
+    ["missing name", { id: "invalid", type: "function", function: { arguments: "{}" } }],
+    ["non-string name", { id: "invalid", type: "function", function: { name: 42, arguments: "{}" } }],
+    ["empty name", { id: "invalid", type: "function", function: { name: " ", arguments: "{}" } }],
+    ["unknown type", { ...validBoundaryCall, id: "invalid", type: "custom" }],
+    ["null entry", null],
+  ] as const) await t.test(label, async () => {
+    for (const calls of [[validBoundaryCall, invalid], [invalid, validBoundaryCall]]) {
+      const f = toolBoundaryProvider(calls), result = await f.provider.chat({ messages: [] });
+      assert.equal(result.outputError, "invalid_tool_calls");
+      assert.equal(result.content, ""); assert.equal(result.toolCalls, undefined); assert.equal(f.attempts(), 1);
+    }
+  });
+  for (const calls of [{}, "private", null, 1]) {
+    const result = await toolBoundaryProvider(calls).provider.chat({ messages: [] });
+    assert.equal(result.outputError, "invalid_tool_calls");
+    assert.equal(result.content, ""); assert.equal(result.toolCalls, undefined);
+  }
+});
+
+test("tool boundary refuses incomplete or refused batches", async () => {
+  for (const overrides of [{ finish: "length" }, { finish: "content_filter" }, { finish: "unknown" }, { refusal: "PRIVATE_REFUSAL" }]) {
+    const f = toolBoundaryProvider([validBoundaryCall], overrides), result = await f.provider.chat({ messages: [] });
+    assert.equal(result.outputError, "incomplete_tool_calls");
+    assert.equal(result.content, ""); assert.equal(result.toolCalls, undefined);
+    assert.equal(result.finishReason, overrides.finish ?? "tool_calls");
+    assert.equal(result.refusal, overrides.refusal); assert.equal(f.attempts(), 1);
+  }
+});
+
+test("tool boundary preserves measured usage without retry", async () => {
+  const f = toolBoundaryProvider([{ ...validBoundaryCall, function: { name: "list_categories", arguments: "{" } }]);
+  const result = await f.provider.chat({ messages: [] });
+  assert.equal(result.outputError, "invalid_tool_calls");
+  assert.deepEqual(result.usage, { promptTokens: 12, completionTokens: 4, totalTokens: 16 });
+  assert.equal(result.usageKnown, true); assert.equal(result.finishReason, "tool_calls"); assert.equal(f.attempts(), 1);
+  assert.equal(JSON.stringify(result).includes("PRIVATE_"), false);
+});
+
+test("tool boundary preserves valid object arguments, IDs and value types", async () => {
+  const args = { variantId: "variant", quantity: 2, nested: { enabled: false }, selectedOptionItemIds: ["option"] };
+  const f = toolBoundaryProvider([{ id: "chosen_id", type: "function", function: { name: "add_item_to_cart", arguments: JSON.stringify(args) } },
+    validBoundaryCall]);
+  const result = await f.provider.chat({ messages: [] });
+  assert.equal(result.outputError, undefined);
+  assert.deepEqual(result.toolCalls, [{ id: "chosen_id", name: "add_item_to_cart", args },
+    { id: "call_boundary", name: "list_categories", args: {} }]);
+  assert.equal(result.content, "PRIVATE_UNVALIDATED_CANDIDATE"); assert.equal(f.attempts(), 1);
+});

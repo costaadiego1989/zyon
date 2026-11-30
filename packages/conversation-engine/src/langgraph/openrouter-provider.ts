@@ -54,6 +54,8 @@ export interface OpenRouterChatResult {
   content: string;
   finishReason?: string;
   refusal?: string;
+  /** Local decoding failure. No candidate text or executable tools are exposed. */
+  outputError?: "invalid_tool_calls" | "incomplete_tool_calls";
   toolCalls?: OpenRouterToolCall[];
   /** Internal provenance: normalized fallback zeros are not measured usage. */
   usageKnown?: boolean;
@@ -74,6 +76,25 @@ export interface OpenRouterProviderOptions {
 
 const DEFAULT_BASE_URL = "https://openrouter.ai/api/v1";
 const DEFAULT_MODEL = "anthropic/claude-sonnet-4";
+
+function decodeToolCalls(value: unknown): OpenRouterToolCall[] {
+  if (!Array.isArray(value)) throw new Error("invalid_tool_calls");
+  const ids = new Set<string>();
+  return value.map((call: unknown) => {
+    if (!call || typeof call !== "object" || Array.isArray(call)) throw new Error("invalid_tool_calls");
+    const raw = call as Record<string, unknown>;
+    if (raw.type !== "function" || typeof raw.id !== "string" || !raw.id.trim() || ids.has(raw.id)) {
+      throw new Error("invalid_tool_calls");
+    }
+    if (!raw.function || typeof raw.function !== "object" || Array.isArray(raw.function)) throw new Error("invalid_tool_calls");
+    const fn = raw.function as Record<string, unknown>;
+    if (typeof fn.name !== "string" || !fn.name.trim() || typeof fn.arguments !== "string") throw new Error("invalid_tool_calls");
+    const args: unknown = JSON.parse(fn.arguments);
+    if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("invalid_tool_calls");
+    ids.add(raw.id);
+    return { id: raw.id, name: fn.name, args: args as Record<string, unknown> };
+  });
+}
 
 export class OpenRouterProvider {
   readonly apiKey: string;
@@ -162,11 +183,7 @@ export class OpenRouterProvider {
         message?: {
           refusal?: string | null;
           content?: string | null;
-          tool_calls?: Array<{
-            id?: string;
-            type?: string;
-            function?: { name?: string; arguments?: string };
-          }>;
+          tool_calls?: unknown;
         };
       }>;
       usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
@@ -179,30 +196,26 @@ export class OpenRouterProvider {
       .every(value => typeof value === "number" && Number.isSafeInteger(value) && value >= 0)
       && (usage.prompt_tokens ?? -1) + (usage.completion_tokens ?? -1) === usage.total_tokens;
 
-    const toolCalls: OpenRouterToolCall[] | undefined = message.tool_calls
-      ?.map((tc) => {
-        if (!tc.function?.name) return null;
-        let parsedArgs: Record<string, unknown> = {};
-        try {
-          const raw = tc.function.arguments ?? "{}";
-          const obj = JSON.parse(raw);
-          parsedArgs = typeof obj === "object" && obj !== null ? (obj as Record<string, unknown>) : {};
-        } catch {
-          parsedArgs = {};
+    let toolCalls: OpenRouterToolCall[] | undefined;
+    let outputError: OpenRouterChatResult["outputError"];
+    if (message.tool_calls !== undefined) {
+      try {
+        // Decode the complete batch before exposing any call to a handler.
+        toolCalls = decodeToolCalls(message.tool_calls);
+        if (toolCalls.length && (message.refusal || (choice?.finish_reason && !["stop", "tool_calls"].includes(choice.finish_reason)))) {
+          outputError = "incomplete_tool_calls";
         }
-        return {
-          id: tc.id ?? `call_${Math.random().toString(36).slice(2, 10)}`,
-          name: tc.function.name,
-          args: parsedArgs
-        };
-      })
-      .filter((tc): tc is OpenRouterToolCall => tc !== null);
+      } catch {
+        outputError = "invalid_tool_calls";
+      }
+    }
 
     return {
-      content: typeof message.content === "string" ? message.content : "",
+      content: !outputError && typeof message.content === "string" ? message.content : "",
       ...(typeof choice?.finish_reason === "string" ? { finishReason: choice.finish_reason } : {}),
       ...(typeof message.refusal === "string" ? { refusal: message.refusal } : {}),
-      toolCalls: toolCalls && toolCalls.length > 0 ? toolCalls : undefined,
+      ...(outputError ? { outputError } : {}),
+      toolCalls: !outputError && toolCalls && toolCalls.length > 0 ? toolCalls : undefined,
       usageKnown,
       usage: {
         promptTokens: usage.prompt_tokens ?? 0,
