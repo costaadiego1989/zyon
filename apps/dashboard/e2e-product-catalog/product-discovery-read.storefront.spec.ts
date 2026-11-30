@@ -20,7 +20,7 @@ scenario2Test.describe('C60 S2B private product-close composer focus boundary',(
   const test = scenario2Test;
   test('a delayed composer callback preserves the buyer-selected real welcome control',async({page,journey})=>{
     const {expect}=await import('@playwright/test');
-    const {declineOptionalStorefrontConsent}=await import('../e2e/service-buyer-storefront-helpers.js');
+    const {declineOptionalStorefrontConsent,declineStorefrontMarketingOpening}=await import('../e2e/service-buyer-storefront-helpers.js');
     const modelBefore=journey.modelEvents();let messagePosts=0;
     await page.context().route('**/*',route=>new URL(route.request().url()).origin===journey.origin?route.continue():route.abort('blockedbyclient'));
     page.on('request',request=>{const url=new URL(request.url());if(url.origin===journey.origin&&url.pathname.endsWith('/messages')&&request.method()==='POST')messagePosts++;});
@@ -40,6 +40,7 @@ scenario2Test.describe('C60 S2B private product-close composer focus boundary',(
     // This published deep-link performs actual product reads without consuming another classifier step.
     await page.goto(journey.origin+'/store/'+journey.slug+'?show=content&product='+encodeURIComponent(journey.ids.a));
     await declineOptionalStorefrontConsent(page);
+    await declineStorefrontMarketingOpening(page);
     const dialog=page.getByRole('dialog',{name:'Detalhes do produto',exact:true});await expect(dialog).toBeVisible();await expect(dialog).toContainText(journey.names.a);
     await expect(dialog.getByRole('button',{name:'Adicionar ao carrinho',exact:true}).first()).toBeEnabled();
     await page.evaluate(()=>Reflect.get(window,'__c60ProductCloseComposer80').arm());
