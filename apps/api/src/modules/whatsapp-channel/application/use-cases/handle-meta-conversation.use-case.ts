@@ -28,6 +28,7 @@ import { currentWhatsAppExecution } from "../../../../shared/whatsapp/whatsapp-a
 
 import { buildServiceBookingControls, isServiceBookingView, checkServiceControlFreshness } from "../../domain/ui/service-booking-controls.js";
 import { WhatsAppTurnContext } from "../../domain/services/whatsapp-turn-context.js";
+import { isHumanSupportDiscussion } from "../../domain/services/whatsapp-human-intent.js";
 
 export interface PreparedWhatsAppMedia { attempted: true; result?: MetaInboundMediaResult }
 
@@ -155,8 +156,12 @@ export class HandleMetaConversationUseCase {
         ? interpreted.context : undefined;
       const unreadMedia = !!input.metaMedia && !spokenMessage && !attachmentContext;
       let message = spokenMessage ?? input.body;
+      // A current typed human discussion reaches the normal model/tool
+      // admission before optional marketing. A model reason, attachment
+      // context or unread audio label never supplies human authority.
+      const humanDiscussion = !unreadMedia && (!input.metaMedia || spokenMessage !== undefined) && isHumanSupportDiscussion(message);
       let relationship: MarketingInboundDecision | undefined;
-      if (this.marketing && await this.marketing.enabled(input.merchantId)) {
+      if (!humanDiscussion && this.marketing && await this.marketing.enabled(input.merchantId)) {
         const conversationKey = route.whatsappSession.conversationState?.conversationId ?? route.whatsappSession.checkoutSessionId ?? state.conversationId;
         relationship = await this.marketing.inbound({merchantId:input.merchantId, channel:"whatsapp", conversationKey,
           messageId:input.providerMessageId ?? claim.eventId, text:conversationHistoryText(message,8000),

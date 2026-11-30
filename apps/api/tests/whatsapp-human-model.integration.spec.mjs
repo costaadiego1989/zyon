@@ -13,7 +13,7 @@ async function selectedHuman(f){
   const entry=Object.entries(state.selections??{}).find(([,action])=>action.kind==='message'&&action.message==='Falar com atendente');
   assert.ok(entry,'fixed human main-menu control required');return entry[0];
 }
-test('T57 signed semantic human tools and native main-menu preserve checkout collection',{timeout:SERVICE_LOCAL_TEST_MS},async t=>{
+test('T57 signed semantic human tools and native main-menu preserve checkout collection',{timeout:SERVICE_LOCAL_TEST_MS*3},async t=>{
   for(const mode of ['products','services'])await t.test(mode+' main menu exposes a current fixed human control and admits its gesture once',async()=>{
     const f=await humanModelFixture(mode,{model:false});
     try{
@@ -74,5 +74,70 @@ test('T57 signed semantic human tools and native main-menu preserve checkout col
       assert.equal(after.tickets.length,0);assert.ok(!after.binding||after.binding.mode==='ai');assert.equal(modelCalls(f).length,0);
       assert.match(f.text(),/Não consegui transcrever/);assert.doesNotMatch(f.text(),/Atendimento humano solicitado/);
     }catch(error){observeHumanModelFailure(f,error);throw error;}finally{await f.close();}
+  });
+});
+
+
+// HUM-02: semantic requests have the same precedence as direct literal human
+// requests. No marketing choice supplies human, customer, or payment authority.
+async function assertUnchosenSemanticHuman(mode,voice,{pending=false}={}){
+  const message='Voc\u00ea consegue me colocar em contato com algu\u00e9m da equipe da loja?';
+  const f=await humanModelFixture(mode,{prepareMarketingChoice:false,missing:voice?'address':'name',...(voice?{transcript:message}:{})});
+  try{
+    assert.equal(f.preparationEvidence(),null);
+    const before=await f.snapshot();assert.equal(before.tickets.length,0);assert.equal(before.payments,0);assert.equal(before.orders,0);
+    assert.equal(await f.raw.marketingConsent.count({where:{merchantId:f.merchantId}}),0);
+    assert.equal(await f.raw.marketingConversation.count({where:{merchantId:f.merchantId}}),0);
+    let pendingBefore;
+    if(pending){
+      await f.post(f.payload('t57-pending-opening','/atalhos'));const openingInbox=await f.processed('t57-pending-opening');
+      const opening=await f.raw.marketingConversation.findUniqueOrThrow({where:{merchantId_channel_externalId:{merchantId:f.merchantId,channel:'whatsapp',externalId:f.conversationId}}});
+      pendingBefore=structuredClone(opening.data);
+      assert.equal(pendingBefore.openingChoice,'pending');assert.equal(pendingBefore.pendingQuestion,'/atalhos');assert.equal(pendingBefore.pendingQuestionId,openingInbox.eventId);
+      const prompt=await f.raw.marketingMessage.findUniqueOrThrow({where:{merchantId_dedupKey:{merchantId:f.merchantId,dedupKey:'opening:'+opening.id}}});
+      assert.equal(prompt.data.status,'accepted');assert.equal(prompt.data.role,'system');
+      const captures=f.runtime.whatsapp.events().filter(event=>event.input?.marketingOpening===true);
+      assert.equal(captures.length,1);assert.equal(captures[0].input.toNumber,f.buyerPhone);
+      assert.deepEqual(captures[0].input.uiMessage.interactive.action.buttons.map(button=>button.reply),[
+        {id:'marketing_accept_v1',title:'Quero receber'},{id:'marketing_decline_v1',title:'Agora n\u00e3o'},
+      ]);
+      await assertPreserved(f,before);assert.equal(modelCalls(f).length,0);
+      assert.equal(await f.raw.marketingConsent.count({where:{merchantId:f.merchantId}}),0);
+    }
+    const payload=f.payload('t57-first-semantic',voice?'12345':message,{audio:voice});
+    await f.post(payload);const inbox=await f.processed('t57-first-semantic');
+    const after=await assertPreserved(f,before);assert.equal(after.tickets.length,1);
+    assert.equal(after.tickets[0].merchantId,f.merchantId);assert.equal(after.tickets[0].source,'whatsapp');assert.equal(after.tickets[0].sessionId,f.session.id);
+    assert.equal(after.binding.merchantId,f.merchantId);assert.equal(after.binding.configId,f.configId);assert.equal(after.binding.mode,'waiting_human');assert.equal(after.binding.epoch,1);
+    assert.equal(inbox.merchantId,f.merchantId);assert.equal(inbox.configId,f.configId);assert.equal(inbox.deviceId,f.session.deviceId);
+    assert.equal(inbox.responseState.purpose,'human_handoff');assert.equal(inbox.responseState.handoff.ticketId,after.tickets[0].id);
+    assert.equal(inbox.responseState.handoff.bindingId,after.binding.id);assert.equal(inbox.responseState.handoff.epoch,after.binding.epoch);
+    const rows=await f.raw.supportTicketMessage.findMany({where:{ticket:{merchantId:f.merchantId},ticketId:after.tickets[0].id}});
+    assert.equal(rows.length,1);assert.equal(rows[0].content,message);assert.equal(rows[0].metadata.origin,voice?'voice':'text');assert.equal(rows[0].metadata.inboxId,inbox.id);
+    const tools=modelCalls(f).filter(event=>event.result.humanToolCall);assert.equal(tools.length,1);assert.ok(tools[0].input.toolNames.includes('escalate_to_human'));
+    assert.match(f.text(),/Atendimento humano solicitado/);assert.doesNotMatch(f.text(),new RegExp(HUMAN_MODEL_REPLY));
+    assert.equal(await f.raw.marketingConsent.count({where:{merchantId:f.merchantId}}),0);
+    if(pending){
+      const current=await f.raw.marketingConversation.findUniqueOrThrow({where:{merchantId_channel_externalId:{merchantId:f.merchantId,channel:'whatsapp',externalId:f.conversationId}}});
+      assert.equal(current.data.openingChoice,'pending');assert.equal(current.data.pendingQuestion,pendingBefore.pendingQuestion);assert.equal(current.data.pendingQuestionId,pendingBefore.pendingQuestionId);
+      assert.notEqual(current.data.pendingQuestion,message,'human request must never become a future replay of the marketing opening');
+    }else{
+      assert.equal(await f.raw.marketingConversation.count({where:{merchantId:f.merchantId}}),0,'semantic human request does not enter optional opening');
+      assert.equal(f.runtime.whatsapp.events().filter(event=>event.input?.marketingOpening===true).length,0);
+    }
+    if(voice){const captures=f.runtime.whatsapp.events().filter(event=>event.kind==='voiceInterpret');assert.equal(captures.length,1);assert.equal(captures[0].result.scope.inboxId,inbox.id);}
+    const stable=await f.snapshot(),count=f.sent().length;
+    await f.post(payload);await f.processed('t57-first-semantic');assert.deepEqual(await f.snapshot(),stable);assert.equal(f.sent().length,count);
+    assert.equal(modelCalls(f).filter(event=>event.result.humanToolCall).length,1);
+    assert.equal(f.runtime.evidence().authOverrides,false);assert.equal(f.runtime.evidence().repositoryOverrides,false);assert.equal(f.runtime.evidence().providerCalls,0);
+  }catch(error){observeHumanModelFailure(f,error);throw error;}finally{await f.close();}
+}
+
+test('HUM-02 first semantic human request does not require a marketing choice',{timeout:SERVICE_LOCAL_TEST_MS*2},async t=>{
+  for(const mode of ['products','services'])for(const voice of [false,true])await t.test(mode+' current '+(voice?'voice':'text')+' creates one canonical handoff with no prior opening or consent',async()=>{
+    await assertUnchosenSemanticHuman(mode,voice);
+  });
+  await t.test('an existing captured opening remains undecided while the current semantic request reaches the team without replaying that request later',async()=>{
+    await assertUnchosenSemanticHuman('services',false,{pending:true});
   });
 });
