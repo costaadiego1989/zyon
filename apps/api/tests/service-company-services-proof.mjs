@@ -41,7 +41,8 @@ const workingTree=execFileSync('git',['status','--porcelain'],{cwd:root,encoding
 const metadata={criterion:'ONB-06',capturedAt,revision,workingTreeDirty:Boolean(workingTree),workingTreePaths:workingTree.split('\n').filter(Boolean),environment:'owned-local-only',toolSha256,uiSources:uiInput,checkedApiArtifact:artifact};
 async function run(label,command,cwd){
  let stdout='',stderr='';
- const child=spawn(process.execPath,command,{env,cwd,windowsHide:true,stdio:['ignore','pipe','pipe']});
+ const childEnv=label==='browser'?{...env,...Object.fromEntries(['PROGRAMFILES','PROGRAMFILES(X86)'].filter(name=>process.env[name]!==undefined).map(name=>[name,process.env[name]]))}:env;
+ const child=spawn(process.execPath,command,{env:childEnv,cwd,windowsHide:true,stdio:['ignore','pipe','pipe']});
  child.stdout.on('data',bytes=>{stdout+=String(bytes);process.stdout.write(bytes);});child.stderr.on('data',bytes=>{stderr+=String(bytes);process.stderr.write(bytes);});
  const code=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',code=>resolve(code));});
  writeFileSync(resolve(directory,label+'.log'),stdout+stderr);
