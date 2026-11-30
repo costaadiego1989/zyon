@@ -1,0 +1,18 @@
+{
+  "htmlLang": "pt-BR",
+  "path": "/",
+  "seo": {
+    "title": "Zyon — E-commerce agêntico e lojas autônomas com IA",
+    "description": "Crie lojas autônomas com IA que atendem, recomendam e fecham vendas com regras comerciais e proteção de margem sob seu controle.",
+    "keywords": "e-commerce agêntico, agentic commerce, agentic shop, loja autônoma, checkout com IA, agentes de vendas com IA, Zyon",
+    "ogLocale": "pt_BR",
+    "siteName": "Zyon E-commerce Agêntico",
+    "imageAlt": "Zyon, plataforma de e-commerce agêntico e lojas autônomas com IA"
+  },
+  "language": {
+    "current": "PT",
+    "label": "Selecionar idioma",
+    "menuLabel": "Idiomas"
+  },
+  "replacements": {}
+}

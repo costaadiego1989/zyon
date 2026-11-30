@@ -3,6 +3,6 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build": "node scripts/sync-legal-pages.mjs && node scripts/build-locales.mjs"
+    "build": "echo 'static site - no build needed'"
   }
 }
