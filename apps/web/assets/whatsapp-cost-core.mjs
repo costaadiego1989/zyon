@@ -52,5 +52,6 @@ export function calculate(input, rates) {
 export function scenarioCSV(result, rates) {
   if (!result.valid) throw new Error('Revise os campos antes de exportar.');
   const rows = [['categoria', 'entregues', 'isentas', 'cobradas', 'custo', 'moeda'], ...result.rows.map(row => [row.category, row.delivered, row.exempt, row.billed, row.cost.toFixed(6), result.values.currency]), ['Meta Business Agent', result.values.agentMessages, 0, result.values.agentMessages, result.agentCost.toFixed(6), result.values.currency], ['Provedor fixo', '', '', '', result.values.providerFixed, result.values.currency], ['Acrescimo provedor sobre mensagens', '', '', '', result.providerMarkupCost.toFixed(6), result.values.currency], ['Outros custos IA', '', '', '', result.values.otherAI, result.values.currency], ['Total antes de impostos', '', '', '', result.total.toFixed(6), result.values.currency], ['Cambio hipotetico BRL por USD', result.values.exchange], ['Tokens por mensagem do agente', result.values.tokensPerMessage], ['Franquia disponivel de servico', result.values.serviceAllowance], ['Vigencia', rates.effectiveFrom], ['Consulta', rates.checkedAt], ['Fonte', rates.source]];
-  return '\uFEFF' + rows.map(row => row.map(value => `"${String(value).replaceAll('"', '""')}"`).join(';')).join('\r\n');
+  rows.push(['Mercado', rates.market], ...Object.entries(result.values).map(([key, value]) => [`Parametro: ${key}`, value]));
+  return '\uFEFF' + rows.map(row => Array.from({ length: 6 }, (_, i) => `"${String(row[i] ?? '').replaceAll('"', '""')}"`).join(';')).join('\r\n');
 }

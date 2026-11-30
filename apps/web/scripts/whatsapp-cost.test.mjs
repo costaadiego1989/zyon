@@ -42,4 +42,6 @@ test('invalid, non-finite, fractional and inconsistent input never yields a resu
 });
 test('CSV includes assumptions, six-decimal calculation, source and date', () => {
   const csv = scenarioCSV(calculate(defaults, rates), rates); assert.ok(csv.includes('461.700000')); assert.ok(csv.includes(rates.source)); assert.ok(csv.includes('2026-10-01')); assert.ok(csv.includes('Franquia disponivel'));
+  for (const key of Object.keys(defaults)) assert.ok(csv.includes(`Parametro: ${key}`), `Missing reproducible input: ${key}`);
+  assert.ok(csv.includes('Brazil')); assert.ok(csv.split('\r\n').every(line => line.split(';').length === 6));
 });
