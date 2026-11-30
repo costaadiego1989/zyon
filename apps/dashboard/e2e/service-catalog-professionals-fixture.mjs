@@ -64,7 +64,11 @@ export async function prepareCatalogProfessionalFixtures(runtime){
   Object.assign(staff,staffAuth,{role:'STAFF'});
   const scope=JSON.parse(await runtime.db.sql(`SELECT json_build_object('userId',id,'merchantId',merchant_id,'role',role) FROM merchant_users WHERE id=${sql(staff.user_id)};`));
   if(scope.userId!==staff.user_id||scope.merchantId!==partial.merchant_id||scope.role!=='staff')throw Error('synthetic_catalog_professional_staff_scope_required');
-  const denied=await request('/merchants/me','GET',undefined,staff,403);
+  const rawStaffProfile=await request('/merchants/me','GET',undefined,staff,200),staffProfile=rawStaffProfile.data??rawStaffProfile;
+  if(Object.keys(staffProfile).sort().join(',')!=='id,name,role,slug,userId'
+    ||staffProfile.id!==partial.merchant_id||staffProfile.id!==staff.merchant_id||staffProfile.userId!==staff.user_id||staffProfile.role!=='staff'
+    ||!['name','slug'].every(key=>typeof staffProfile[key]==='string'&&staffProfile[key].trim()))throw Error('synthetic_catalog_professional_staff_minimal_profile_required');
+  const denied=await request('/auth/me','GET',undefined,staff,403);
   if(denied.code!=='staff_operation_not_permitted'||denied.detail!=='staff_operation_not_permitted')throw Error('synthetic_catalog_professional_staff_denial_required');
 
   function save(name,auth,extra={}){
