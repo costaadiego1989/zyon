@@ -26,9 +26,9 @@ test("native public browsing before account disambiguation", { timeout: SERVICE_
     assert.equal(accounts[0]!.phoneLookupHash, accounts[1]!.phoneLookupHash); assert.ok(accounts[0]!.phoneLookupHash);
     return accounts;
   };
-  const noBusinessWrites = async (c: NativeJourneyCase, accounts: Awaited<ReturnType<typeof addRealAmbiguousAccount>>) => {
+  const noBusinessWrites = async (c: NativeJourneyCase, accounts: Awaited<ReturnType<typeof addRealAmbiguousAccount>>, inventoryBefore: Awaited<ReturnType<typeof f.snapshot>>["inventoryLedger"]) => {
     const snapshot = await f.snapshot(c);
-    assert.deepEqual(snapshot, { appointments: [], payments: [], audits: [], events: [], orders: 0, inventory: 0 });
+    assert.deepEqual(snapshot, { appointments: [], payments: [], audits: [], events: [], orders: 0, inventory: 0, inventoryLedger: inventoryBefore });
     assert.equal(await f.prisma.checkoutSession.count({ where: { merchantId: c.merchantId } }), 0);
     assert.equal(await f.prisma.storefrontCart.count({ where: { merchantId: c.merchantId } }), 0);
     assert.deepEqual(await f.slots.active(c.merchantId, "professional:" + c.professionalId), []);
@@ -40,11 +40,12 @@ test("native public browsing before account disambiguation", { timeout: SERVICE_
     for (const hold of [false, true]) await t.test("ambiguous signed guest browses and previews with hold " + (hold ? "on" : "off") + "; Continue alone requires identity", async () => {
       const c = await f.make("public-ambiguous-" + (hold ? "on" : "off"), { hold });
       const accounts = await addRealAmbiguousAccount(c);
+      const inventoryBefore = (await f.snapshot(c)).inventoryLedger;
       const unsigned = f.wire(c, "/servicos"); await f.post(unsigned, false);
       assert.equal(await f.prisma.whatsAppWebhookInbox.count({ where: { eventId: unsigned.eventId } }), 0);
       await f.message(c, "/servicos");
       let state = await f.state(c); assert.equal(step(state), "services");
-      assert.doesNotMatch(body(state), /Meus dados|identificar.*cadastro|informe.*e-mail/i); await noBusinessWrites(c, accounts);
+      assert.doesNotMatch(body(state), /Meus dados|identificar.*cadastro|informe.*e-mail/i); await noBusinessWrites(c, accounts, inventoryBefore);
       await f.choose(c, "offer", action => action.productId === c.productId && action.variantId === c.variantId);
       state = await f.state(c); assert.equal(step(state), "professionals");
       assert.equal(model(state).source.professionals[0].id, c.professionalId);
@@ -64,12 +65,12 @@ test("native public browsing before account disambiguation", { timeout: SERVICE_
       assert.equal(model(state).source.authorizesConfirmation, false); assert.equal(model(state).source.authorizesPayment, false);
       assert.doesNotMatch(body(state), /Meus dados|identificar.*cadastro|informe.*e-mail/i);
       assert.doesNotMatch(JSON.stringify(model(state)), /globalUserId|passwordHash|phoneLookupHash|email|phone|fingerprint/);
-      await noBusinessWrites(c, accounts);
+      await noBusinessWrites(c, accounts, inventoryBefore);
       const continueControl = await f.control(c, action => f.operation(action, "continue"));
       await f.message(c, "Continuar agendamento", { interactiveId: continueControl.id });
       state = await f.state(c); assert.match(body(state), /Meus dados|identificar.*cadastro|informe.*e-mail/i);
       assert.notEqual(step(state), "prepared"); assert.notEqual(step(state), "confirmed");
-      await noBusinessWrites(c, accounts);
+      await noBusinessWrites(c, accounts, inventoryBefore);
     });
   } finally { await f.close(); }
 });
