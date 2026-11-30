@@ -115,8 +115,15 @@ export async function exerciseFaqPolicyWriterCases(t,f){
 
   await t.test('RAG-11 policy work uses resolved canonical precedence and keeps hash-identical public chunks',async()=>{
     const current=await f.prisma.merchant.findUnique({where:{id:merchantId}});
-    await f.prisma.merchant.update({where:{id:merchantId},data:{storeSettings:{...current.storeSettings,company:{...current.storeSettings.company,serviceNames:['Public informational service']},policies:{...current.storeSettings.policies,general:'Canonical storefront override'},privateOwnerNote:'private-policy-canary'}}});
-    const result=await mutate('/knowledge/policies',{general:'Hidden legacy policy text',returns:'Updated shared returns'});
+    // Named company/private precondition; this raw seed is not editor proof.
+    await f.prisma.merchant.update({where:{id:merchantId},data:{storeSettings:{...current.storeSettings,company:{...current.storeSettings.company,serviceNames:['Public informational service']},privateOwnerNote:'private-policy-canary'}}});
+    // Publish the general source/work through the actual authenticated writer.
+    await mutate('/merchants/'+merchantId+'/store-settings',{policies:{general:'Canonical storefront override'}});
+    // Historical raw legacy text is deliberately different from the public override.
+    await f.prisma.merchantPolicy.update({where:{merchantId},data:{general:'Hidden legacy policy text'}});
+    // The current knowledge editor synchronizes supplied fields in both sources.
+    // Updating only returns must preserve the independently published general.
+    const result=await mutate('/knowledge/policies',{returns:'Updated shared returns'});
     assert.equal(result.body.general,'Canonical storefront override');assert.equal(result.body.returns,'Updated shared returns');
     const first=await expectCurrent('policy','general');assert.equal(first.source.publicData.content,'Canonical storefront override');
     assert.equal((await expectCurrent('policy','returns')).source.publicData.content,'Updated shared returns');
@@ -125,7 +132,9 @@ export async function exerciseFaqPolicyWriterCases(t,f){
     const before=await latest('policy','general');
     // Isolate the writer transaction from the separate post-commit legacy
     // IndexPolicyUseCase, whose embedding lifecycle belongs to other gates.
-    await as(()=>policy.upsert(merchantId,{general:'Another hidden legacy body'}));
+    // Another named historical legacy-only seed, not a legacy editor mutation.
+    await f.prisma.merchantPolicy.update({where:{merchantId},data:{general:'Another hidden legacy body'}});
+    await as(()=>policy.upsert(merchantId,{returns:'Updated shared returns'}));
     assert.deepEqual(await latest('policy','general'),before);
     assert.deepEqual(await f.prisma.knowledgeChunk.findUnique({where:{id:valid.id}}),valid);
     const stored=await f.prisma.merchant.findUnique({where:{id:merchantId}});
