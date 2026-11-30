@@ -4,6 +4,13 @@ import {mkdir} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import type {ServiceProfessionalDTO} from '../src/api/endpoints/service-attendance.js';
 
+function assertMinimalStaffProfile(profile: Record<string, unknown>, merchantId: string, userId: unknown) {
+  expect(Object.keys(profile).sort()).toEqual(['id', 'name', 'role', 'slug', 'userId'].sort());
+  expect(profile.id).toBe(merchantId); expect(profile.userId).toBe(userId); expect(profile.role).toBe('staff');
+  expect(typeof userId).toBe('string'); expect(String(userId).trim()).not.toBe('');
+  for (const key of ['name', 'slug']) { expect(typeof profile[key]).toBe('string'); expect(String(profile[key]).trim()).not.toBe(''); }
+}
+
 const origin='http://127.0.0.1:5187';
 type Fixture={fixtureId:string;email:string;password:string;access_token:string;merchant_id:string;mode:'services'|'products';role:'OWNER'|'STAFF';professionalId?:string;professionalName?:string;otherProductId?:string;productId?:string;productName?:string;page2Professional?:ServiceProfessionalDTO;orderedProfessionals?:ServiceProfessionalDTO[];retainedProductId?:string;concurrentProductId?:string;foreignProfessionalId?:string};
 type SqlProfessional={id:string;version:number;public_name:string;is_active:boolean;is_published:boolean;public_profile:unknown;time_zone:string};
@@ -45,8 +52,8 @@ async function signIn(page:Page,f:Fixture,hash:string){
   const login=page.waitForResponse(value=>is(value.request(),'/v1/auth/login','POST'));
   try{
     const [loggedIn]=await Promise.all([login,page.getByRole('button',{name:'Entrar',exact:true}).last().click()]);expect(loggedIn.status()).toBe(201);
-    const loaded=await profile.get();expect(loaded.status()).toBe(f.role==='STAFF'?403:200);const raw=await loaded.json();
-    if(f.role==='STAFF')expect(raw).toMatchObject({code:'staff_operation_not_permitted',detail:'staff_operation_not_permitted'});
+    const loaded=await profile.get();expect(loaded.status()).toBe(200);const raw=await loaded.json();
+    if(f.role==='STAFF'){assertMinimalStaffProfile(raw,f.merchant_id,(await loggedIn.json()).user_id);const denied=await page.request.get('/v1/auth/me');expect(denied.status()).toBe(403);expect(await denied.json()).toMatchObject({code:'staff_operation_not_permitted',detail:'staff_operation_not_permitted'});}
     else{const me=raw.data??raw;expect(me.id).toBe(f.merchant_id);expect(me.businessMode).toBe(f.mode);expect(me.businessModeSelectionState).toBe('selected');expect(String(me.role).toUpperCase()).toBe(f.role);}
   }finally{profile.close();}
 }

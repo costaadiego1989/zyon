@@ -42,7 +42,11 @@ export async function prepareAttendanceFixtures(runtime){
     if(role==='STAFF'){
       const persisted=JSON.parse(await runtime.db.sql(`SELECT json_build_object('userId',id,'merchantId',merchant_id,'role',role) FROM merchant_users WHERE id=${sql(auth.user_id)};`));
       if(persisted.userId!==auth.user_id||persisted.merchantId!==owner.merchant_id||persisted.role!=='staff')throw Error('synthetic_attendance_staff_scope_required');
-      const denied=await fetch(runtime.apiOrigin+'/merchants/me',{headers:{authorization:'Bearer '+auth.access_token},signal:AbortSignal.timeout(10000)});
+      const profile=await request('/merchants/me','GET',undefined,auth);
+      assert.deepEqual(Object.keys(profile).sort(),['id','name','role','slug','userId'].sort());
+      assert.equal(profile.id,owner.merchant_id);assert.equal(profile.userId,auth.user_id);assert.equal(profile.role,'staff');
+      for(const key of ['name','slug']){assert.equal(typeof profile[key],'string');assert.ok(profile[key].trim());}
+      const denied=await fetch(runtime.apiOrigin+'/auth/me',{headers:{authorization:'Bearer '+auth.access_token},signal:AbortSignal.timeout(10000)});
       const denial=await denied.json();
       if(denied.status!==403||denial.code!=='staff_operation_not_permitted'||denial.detail!=='staff_operation_not_permitted')throw Error('synthetic_attendance_staff_profile_denial_required');
     }

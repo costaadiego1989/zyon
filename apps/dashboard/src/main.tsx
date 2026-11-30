@@ -15,7 +15,7 @@ import { friendlyAuthError } from "./auth/auth-error.js";
 import { authModeFromUrl, authUrlForMode, authUrlAfterLogin } from "./auth/auth-navigation.js";
 import { DashboardShell } from "./shell/DashboardShell.js";
 import { WhatsAppStaffWorkspace } from "./pages/whatsapp-seller/WhatsAppStaffWorkspace.js";
-import { resolveStaffConversationContext } from "./pages/whatsapp-seller/conversation-bootstrap.js";
+import { resolveStaffConversationContext, resolveStaffProfileConversationContext } from "./pages/whatsapp-seller/conversation-bootstrap.js";
 import type { ConversationContext } from "./pages/whatsapp-seller/conversation-types.js";
 import { useConversationNavigation } from "./pages/whatsapp-seller/useConversationNavigation.js";
 import { LoadingSplash } from "./components/LoadingSplash.js";
@@ -109,7 +109,11 @@ export function App({ api }: AppProps) {
       const profile = await api.merchantProfile();
       if (generation !== sessionGeneration.current) return;
       if (profile.role === "STAFF") {
-        setMe(profile);
+        pendingStaffGeneration.current = generation;
+        setMe(null);
+        const context = await resolveStaffProfileConversationContext(profile, api);
+        if (generation !== sessionGeneration.current) return;
+        setStaffContext(context);
         setAuthHint(null);
         setPlanSelectionPending(false);
         setSubscriptionRequired(false);

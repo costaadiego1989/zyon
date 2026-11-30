@@ -3,6 +3,13 @@ import {randomUUID} from 'node:crypto';
 import {mkdir} from 'node:fs/promises';
 import {resolve} from 'node:path';
 
+function assertMinimalStaffProfile(profile: Record<string, unknown>, merchantId: string, userId: unknown) {
+  expect(Object.keys(profile).sort()).toEqual(['id', 'name', 'role', 'slug', 'userId'].sort());
+  expect(profile.id).toBe(merchantId); expect(profile.userId).toBe(userId); expect(profile.role).toBe('staff');
+  expect(typeof userId).toBe('string'); expect(String(userId).trim()).not.toBe('');
+  for (const key of ['name', 'slug']) { expect(typeof profile[key]).toBe('string'); expect(String(profile[key]).trim()).not.toBe(''); }
+}
+
 const origin='http://127.0.0.1:5187';
 type Fixture={fixtureId:string;email:string;password:string;access_token:string;merchant_id:string;mode:'services'|'products';role:'OWNER'|'STAFF';professionalId:string;professionalName:string;secondProfessionalId:string;secondProfessionalName:string;productId:string;productName:string;variantId:string;foreignCategoryId:string;foreignCategoryMerchantId:string};
 const matches=(value:{url():string;request():{method():string}},path:string,method='GET')=>{const url=new URL(value.url());return url.origin===origin&&url.pathname===path&&value.request().method()===method;};
@@ -27,7 +34,7 @@ async function enter(page:Page,context:BrowserContext,request:APIRequestContext,
   try{
     const[result]=await Promise.all([login,page.getByRole('button',{name:'Entrar',exact:true}).last().click()]);expect(result.status()).toBe(201);
     const response=await profile.get('/v1/merchants/me');
-    if(f.role==='STAFF'){expect(response.status()).toBe(403);expect(await response.json()).toMatchObject({code:'staff_operation_not_permitted',detail:'staff_operation_not_permitted'});}
+    if(f.role==='STAFF'){expect(response.status()).toBe(200);assertMinimalStaffProfile(await response.json(),f.merchant_id,(await result.json()).user_id);const denied=await page.request.get('/v1/auth/me');expect(denied.status()).toBe(403);expect(await denied.json()).toMatchObject({code:'staff_operation_not_permitted',detail:'staff_operation_not_permitted'});}
     else{expect(response.status()).toBe(200);const raw=await response.json(),me=raw.data??raw;expect(me.id).toBe(f.merchant_id);expect(me.businessMode).toBe(f.mode);expect(String(me.role).toUpperCase()).toBe(f.role);}
     if(f.mode==='services'&&f.role==='OWNER')for(const path of management(f))expect((await loaded.get(path)).status()).toBe(200);
     await expect(page.getByRole('heading',{name:'Atendimento',exact:true})).toBeVisible();

@@ -2,6 +2,13 @@ import { test, expect, type Page, type APIRequestContext } from "@playwright/tes
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 
+function assertMinimalStaffProfile(profile: Record<string, unknown>, merchantId: string, userId: unknown) {
+  expect(Object.keys(profile).sort()).toEqual(['id', 'name', 'role', 'slug', 'userId'].sort());
+  expect(profile.id).toBe(merchantId); expect(profile.userId).toBe(userId); expect(profile.role).toBe('staff');
+  expect(typeof userId).toBe('string'); expect(String(userId).trim()).not.toBe('');
+  for (const key of ['name', 'slug']) { expect(typeof profile[key]).toBe('string'); expect(String(profile[key]).trim()).not.toBe(''); }
+}
+
 const origin = "http://127.0.0.1:5187";
 const captures = resolve(process.cwd(), "../../.specs/features/whatsapp-service-booking-business-rag/captures/artifacts");
 interface Seed { fixtureId: string; email: string; password: string; ticketId: string; merchantId: string; role: "STAFF" | "OWNER" | "ADMIN"; mode: "products" | "services" }
@@ -34,9 +41,11 @@ async function capture(page: Page, name: string, dialog = false) {
 test("T62 Staff uses the real main route, canonical operation, direct URL, refresh, back and logout", async ({ page, request }) => {
   const { seed, calls } = await signIn(page, request, "staff"); const before = await snapshot(request, seed);
   await expect(page.getByRole("dialog")).toBeVisible(); expect(new URLSearchParams(new URL(page.url()).hash.split("?")[1]).get("ticketId")).toBe(seed.ticketId);
-  expect((await page.request.get("/v1/merchants/me")).status()).toBe(403); expect((await page.request.get("/v1/auth/me")).status()).toBe(403);
+  const staffProfileResponse = await page.request.get("/v1/merchants/me"); expect(staffProfileResponse.status()).toBe(200);
+  const staffProfile = await staffProfileResponse.json(); expect((await page.request.get("/v1/auth/me")).status()).toBe(403);
   const context = await page.request.get("/v1/support/whatsapp/conversations/context"); expect(context.status()).toBe(200);
   const actor = await context.json(); expect(Object.keys(actor).sort()).toEqual(["merchant_id", "role", "user_id"]); expect(actor.role).toBe("STAFF"); expect(actor.merchant_id).toBe(seed.merchantId);
+  assertMinimalStaffProfile(staffProfile, actor.merchant_id, actor.user_id);
   expect(calls.some(value => /store-settings|billing|whatsapp-channel|whatsapp-usage/.test(value.path))).toBe(false);
   // Observe the already-required reload response; do not issue another quota read.
   const listed = page.waitForResponse(response => matches(response, "/v1/support/whatsapp/conversations"));

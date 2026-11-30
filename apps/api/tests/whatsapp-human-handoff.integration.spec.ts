@@ -8,6 +8,16 @@ import {operatorDiagnosticError,observeProviderTrapFailure} from './whatsapp-ope
 
 // Real AppModule/auth/HMAC/SQL/outbox, with only the explicit local sender.
 // This does not establish external Meta eligibility, delivery or buyer reading.
+async function assertMinimalStaffProfile(f: Awaited<ReturnType<typeof createWhatsAppOperatorHttpFixture>>, auth: { merchant_id: string; user_id: string; access_token: string }) {
+  const response = await f.request('/merchants/me', undefined, auth, 'GET');
+  assert.equal(response.status, 200); const profile = response.body;
+  assert.deepEqual(Object.keys(profile).sort(), ['id', 'name', 'role', 'slug', 'userId'].sort());
+  assert.equal(profile.id, auth.merchant_id); assert.equal(profile.userId, auth.user_id); assert.equal(profile.role, 'staff');
+  assert.equal(typeof profile.userId, 'string'); assert.ok(profile.userId.trim());
+  for (const key of ['name', 'slug']) { assert.equal(typeof profile[key], 'string'); assert.ok(profile[key].trim()); }
+  assert.equal((await f.request('/merchants/me/service-business-policy', undefined, auth, 'GET')).status, 403);
+}
+
 test('T56',{timeout:SERVICE_LOCAL_TEST_MS},async t=>{
   const f=await createWhatsAppOperatorHttpFixture({provider:'META_CLOUD',operatorDelivery:true,whatsapp:true});
   try{
@@ -79,7 +89,7 @@ test('T56',{timeout:SERVICE_LOCAL_TEST_MS},async t=>{
     });
     await t.test('owner override, foreign tenant, stale epoch and body grants cannot close another claimed case',async()=>{
       const value=await make(f.staffAuth,'staff-claimed'),before=await f.snapshot(value);
-      const profile=await f.request('/merchants/me',undefined,f.staffAuth,'GET');assert.equal(profile.status,403);
+      await assertMinimalStaffProfile(f, f.staffAuth);
       assert.equal((await close(value,{expectedEpoch:2},f.ownerAuth)).status,403);
       assert.equal((await close(value,{expectedEpoch:2},f.foreignAuth)).status,404);
       assert.equal((await close(value,{expectedEpoch:2},null)).status,401);
@@ -87,7 +97,7 @@ test('T56',{timeout:SERVICE_LOCAL_TEST_MS},async t=>{
       assert.equal((await close(value,{expectedEpoch:2,accountId:'body-sender-grant'},f.staffAuth)).status,400);
       assert.deepEqual(await f.snapshot(value),before);
       const result=await close(value,{expectedEpoch:2},f.staffAuth);assert.equal(result.status,201);assert.equal(result.body.mode,'ai');
-      assert.equal((await f.request('/merchants/me',undefined,f.staffAuth,'GET')).status,403);
+      await assertMinimalStaffProfile(f, f.staffAuth);
     });
     await t.test('unavailable sender closes the case but never adopts a subsequently connected account',async()=>{
       const value=await make(f.productAuth,'unavailable',false),before=await f.snapshot(value);

@@ -3,6 +3,13 @@ import {randomUUID} from 'node:crypto';
 import {mkdir} from 'node:fs/promises';
 import {resolve} from 'node:path';
 
+function assertMinimalStaffProfile(profile: Record<string, unknown>, merchantId: string, userId: unknown) {
+  expect(Object.keys(profile).sort()).toEqual(['id', 'name', 'role', 'slug', 'userId'].sort());
+  expect(profile.id).toBe(merchantId); expect(profile.userId).toBe(userId); expect(profile.role).toBe('staff');
+  expect(typeof userId).toBe('string'); expect(String(userId).trim()).not.toBe('');
+  for (const key of ['name', 'slug']) { expect(typeof profile[key]).toBe('string'); expect(String(profile[key]).trim()).not.toBe(''); }
+}
+
 const origin='http://127.0.0.1:5187',day='2030-02-04';
 type Fixture={fixtureId:string;email:string;password:string;access_token:string;merchant_id:string;user_id:string;mode:'products'|'services';role:'OWNER'|'STAFF';actor:string;tenantActor:string;productId?:string;productName?:string;variantId?:string;professionalId?:string;professionalName?:string;professionalVersion?:number;policyVersion?:number;originalMetadata?:Record<string,unknown>;foreignProfessionalId?:string;appointmentSeed?:{id:string;kind:string};seededBlockId?:string};
 type DbRow=Record<string,unknown>;
@@ -31,7 +38,7 @@ async function safety(page:Page,context:BrowserContext,f:Fixture){
 async function signIn(page:Page,f:Fixture,hash:string){
   await page.goto('/?mode=signin'+hash);await page.getByLabel('E-mail',{exact:true}).fill(f.email);await page.getByLabel('Senha',{exact:true}).fill(f.password);
   const profile=observe(page,request=>is(request,'/v1/merchants/me')),login=observe(page,request=>is(request,'/v1/auth/login','POST'));
-  try{await page.getByRole('button',{name:'Entrar',exact:true}).last().click();expect((await login.get()).status()).toBe(201);const response=await profile.get();expect(response.status()).toBe(f.role==='STAFF'?403:200);const raw=await response.json();if(f.role==='STAFF')expect(raw).toMatchObject({code:'staff_operation_not_permitted',detail:'staff_operation_not_permitted'});else{const me=raw.data??raw;expect(me.id).toBe(f.merchant_id);expect(me.businessMode).toBe(f.mode);expect(me.businessModeSelectionState).toBe('selected');expect(String(me.role).toUpperCase()).toBe('OWNER');}}
+  try{await page.getByRole('button',{name:'Entrar',exact:true}).last().click();const loggedIn=await login.get();expect(loggedIn.status()).toBe(201);const response=await profile.get();expect(response.status()).toBe(200);const raw=await response.json();if(f.role==='STAFF'){assertMinimalStaffProfile(raw,f.merchant_id,(await loggedIn.json()).user_id);const denied=await page.request.get('/v1/auth/me');expect(denied.status()).toBe(403);expect(await denied.json()).toMatchObject({code:'staff_operation_not_permitted',detail:'staff_operation_not_permitted'});}else{const me=raw.data??raw;expect(me.id).toBe(f.merchant_id);expect(me.businessMode).toBe(f.mode);expect(me.businessModeSelectionState).toBe('selected');expect(String(me.role).toUpperCase()).toBe('OWNER');}}
   finally{profile.close();login.close();}
 }
 const management=(f:Fixture)=>[`/v1/merchants/${f.merchant_id}/service-professionals`,`/v1/merchants/${f.merchant_id}/categories`,'/v1/merchants/me/service-business-policy'];

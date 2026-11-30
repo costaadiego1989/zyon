@@ -25,10 +25,10 @@ test('ATEND-12 product menu and command search keep Orders while cold service UR
   const history=page.waitForResponse(response=>matches(response,'/v1/orders'));await sidebar.getByRole('button',{name:/Pedidos e envios/}).click();expect((await history).status()).toBe(200);await expect(page.getByRole('heading',{name:'Pedidos e envios',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:new RegExp('Ver pedido '+facts.externalOrderId)})).toBeVisible();expect(await boardSnapshot(request,seed)).toEqual(before);
 });
 
-test('ATEND-12 real Staff profile403 cannot mount private service modules or read a foreign appointment',async({page,request})=>{
+test('ATEND-12 real Staff minimal200 profile cannot mount private service modules or read a foreign appointment',async({page,request})=>{
   const seed=await fixture(request,'staff'),before=await snapshot(request,seed),privateReads:string[]=[],modules:string[]=[];
   page.on('request',value=>{const path=new URL(value.url()).pathname;if(management(path))privateReads.push(path);if(serviceModule(path))modules.push(path);});
-  await login(page,seed,'#service-appointments',403);await api(request,seed,`/merchants/${seed.merchant_id}/service-appointments?fromDate=${seed.baseDate}&toDate=${seed.toDate}`,'GET',undefined,403);await expect(page.locator('[data-appointment-id]')).toHaveCount(0);expect(privateReads).toEqual([]);expect(modules).toEqual([]);expect(await snapshot(request,seed)).toEqual(before);
+  await login(page,seed,'#service-appointments',200);await api(request,seed,`/merchants/${seed.merchant_id}/service-appointments?fromDate=${seed.baseDate}&toDate=${seed.toDate}`,'GET',undefined,403);await expect(page.locator('[data-appointment-id]')).toHaveCount(0);expect(privateReads).toEqual([]);expect(modules).toEqual([]);expect(await snapshot(request,seed)).toEqual(before);
 });
 
 for(const name of ['review','expired'])test('ATEND-12 real '+name+' boundary survives direct URL and refresh without appointment reads',async({page,request})=>{

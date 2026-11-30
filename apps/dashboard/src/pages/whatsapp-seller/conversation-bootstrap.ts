@@ -15,3 +15,18 @@ export async function resolveStaffConversationContext(
     return { merchant_id: context.merchant_id, user_id: context.user_id, role: "STAFF" };
   } catch { return null; }
 }
+
+/** A successful minimal Staff profile still enters only the conversation host.
+ * Bind both canonical context IDs to the verified normalized session profile. */
+export async function resolveStaffProfileConversationContext(
+  profile: { role?: unknown; id?: unknown; user_id?: unknown },
+  api: Pick<ConversationApi, "getWhatsAppConversationContext">,
+): Promise<ConversationContext | null> {
+  if (profile.role !== "STAFF" || typeof profile.id !== "string" || !profile.id.trim()
+    || typeof profile.user_id !== "string" || !profile.user_id.trim()) return null;
+  try {
+    const context = await api.getWhatsAppConversationContext();
+    if (context?.role !== "STAFF" || context.merchant_id !== profile.id || context.user_id !== profile.user_id) return null;
+    return { merchant_id: context.merchant_id, user_id: context.user_id, role: "STAFF" };
+  } catch { return null; }
+}

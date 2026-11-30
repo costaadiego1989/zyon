@@ -4,6 +4,16 @@ import { randomUUID } from 'node:crypto';
 import { createWhatsAppOperatorHttpFixture } from './whatsapp-operator-http-fixture.mjs';
 import { SERVICE_LOCAL_TEST_MS } from './service-test-startup.mjs';
 
+async function assertMinimalStaffProfile(f, auth) {
+  const response = await f.request('/merchants/me', undefined, auth, 'GET');
+  assert.equal(response.status, 200); const profile = response.body;
+  assert.deepEqual(Object.keys(profile).sort(), ['id', 'name', 'role', 'slug', 'userId'].sort());
+  assert.equal(profile.id, auth.merchant_id); assert.equal(profile.userId, auth.user_id); assert.equal(profile.role, 'staff');
+  assert.equal(typeof profile.userId, 'string'); assert.ok(profile.userId.trim());
+  for (const key of ['name', 'slug']) { assert.equal(typeof profile[key], 'string'); assert.ok(profile[key].trim()); }
+  assert.equal((await f.request('/merchants/me/service-business-policy', undefined, auth, 'GET')).status, 403);
+}
+
 test('T58 signed current membership bootstrap without private profile or authorization grants', { timeout: SERVICE_LOCAL_TEST_MS }, async t => {
   const f = await createWhatsAppOperatorHttpFixture({ provider: 'META_CLOUD', operatorDelivery: true, whatsapp: true });
   const endpoint = '/support/whatsapp/conversations/context';
@@ -28,7 +38,7 @@ test('T58 signed current membership bootstrap without private profile or authori
       await f.raw.merchantTeamMember.update({ where: membership(f.staffAuth), data: { role: 'STAFF' } });
       await f.raw.merchantUser.update({ where: { id: f.staffAuth.user_id }, data: { role: 'staff' } });
       Object.assign(f.staffAuth, await login(f.staffAuth));
-      assert.equal((await f.request('/merchants/me', undefined, f.staffAuth, 'GET')).status, 403);
+      await assertMinimalStaffProfile(f, f.staffAuth);
       assert.equal((await f.request('/auth/me', undefined, f.staffAuth, 'GET')).status, 403);
       const email = 'context-products-staff@example.test', password = 'SyntheticPassword123!';
       const registered = await f.request('/auth/register', { merchant_name: 'Synthetic product operator', email, password, business_mode: 'products' });
@@ -38,7 +48,7 @@ test('T58 signed current membership bootstrap without private profile or authori
       const productStaff = await login({ email, password });
       const actual = await get(productStaff); assert.equal(actual.status, 200);
       assert.deepEqual(actual.body, { merchant_id: f.productAuth.merchant_id, user_id: registered.body.user_id, role: 'STAFF' });
-      assert.equal((await f.request('/merchants/me', undefined, productStaff, 'GET')).status, 403);
+      await assertMinimalStaffProfile(f, productStaff);
     });
     await t.test('foreign authority and missing authentication never select a workspace', async () => {
       assert.equal((await get(undefined)).status, 401);
@@ -68,7 +78,7 @@ test('T58 signed current membership bootstrap without private profile or authori
         for (const state of [{ enabled: false, status: 'ACTIVE' }, { enabled: true, status: 'DISCONNECTED' }, { enabled: true, status: 'ERROR' }]) {
           await f.raw.whatsAppChannelConfig.update({ where: { id: original.id }, data: state });
           const actual = await get(f.staffAuth); assert.equal(actual.status, 200); assert.deepEqual(actual.body, expected);
-          assert.equal((await f.request('/merchants/me', undefined, f.staffAuth, 'GET')).status, 403);
+          await assertMinimalStaffProfile(f, f.staffAuth);
         }
       } finally { await f.raw.whatsAppChannelConfig.update({ where: { id: original.id }, data: { enabled: original.enabled, status: original.status } }); }
     });
@@ -88,7 +98,7 @@ test('T58 signed current membership bootstrap without private profile or authori
           const baseline = await read(), actual = await get(f.staffAuth);
           assert.equal(actual.status, 200); assert.deepEqual(actual.body, { merchant_id: f.staffAuth.merchant_id, user_id: f.staffAuth.user_id, role: 'STAFF' });
           assert.deepEqual(await read(), baseline);
-          assert.equal((await f.request('/merchants/me', undefined, f.staffAuth, 'GET')).status, 403);
+          await assertMinimalStaffProfile(f, f.staffAuth);
         }
       } finally { await f.raw.merchant.update({ where: { id: f.staffAuth.merchant_id }, data: { plan: before.merchant.plan } }); }
     });

@@ -5,6 +5,16 @@ import {setTimeout as pause} from 'node:timers/promises';
 import {createWhatsAppOperatorHttpFixture} from './whatsapp-operator-http-fixture.mjs';
 import {SERVICE_LOCAL_TEST_MS} from './service-test-startup.mjs';
 
+async function assertMinimalStaffProfile(f, auth) {
+  const response = await f.request('/merchants/me', undefined, auth, 'GET');
+  assert.equal(response.status, 200); const profile = response.body;
+  assert.deepEqual(Object.keys(profile).sort(), ['id', 'name', 'role', 'slug', 'userId'].sort());
+  assert.equal(profile.id, auth.merchant_id); assert.equal(profile.userId, auth.user_id); assert.equal(profile.role, 'staff');
+  assert.equal(typeof profile.userId, 'string'); assert.ok(profile.userId.trim());
+  for (const key of ['name', 'slug']) { assert.equal(typeof profile[key], 'string'); assert.ok(profile[key].trim()); }
+  assert.equal((await f.request('/merchants/me/service-business-policy', undefined, auth, 'GET')).status, 403);
+}
+
 test('T58 actual served scoped conversation queue and minimal context',{timeout:SERVICE_LOCAL_TEST_MS},async t=>{
   const f=await createWhatsAppOperatorHttpFixture({provider:'META_CLOUD',operatorDelivery:true,whatsapp:true});
   try{
@@ -16,7 +26,7 @@ test('T58 actual served scoped conversation queue and minimal context',{timeout:
         const actual=await get('/context',auth);assert.equal(actual.status,200);
         assert.deepEqual(actual.body,{merchant_id:auth.merchant_id,user_id:auth.user_id,role:auth===f.staffAuth?'STAFF':'OWNER'});
       }
-      assert.equal((await f.request('/merchants/me',undefined,f.staffAuth,'GET')).status,403);
+      await assertMinimalStaffProfile(f, f.staffAuth);
       assert.equal((await get('/context',null)).status,401);
       assert.equal((await get('/context?merchant_id='+f.foreignAuth.merchant_id)).status,403);
       assert.equal((await get('/context?role=OWNER',f.staffAuth)).status,400);

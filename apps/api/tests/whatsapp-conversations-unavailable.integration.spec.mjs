@@ -4,6 +4,16 @@ import {randomUUID} from 'node:crypto';
 import {createWhatsAppOperatorHttpFixture} from './whatsapp-operator-http-fixture.mjs';
 import {SERVICE_LOCAL_TEST_MS} from './service-test-startup.mjs';
 
+async function assertMinimalStaffProfile(f, auth) {
+  const response = await f.request('/merchants/me', undefined, auth, 'GET');
+  assert.equal(response.status, 200); const profile = response.body;
+  assert.deepEqual(Object.keys(profile).sort(), ['id', 'name', 'role', 'slug', 'userId'].sort());
+  assert.equal(profile.id, auth.merchant_id); assert.equal(profile.userId, auth.user_id); assert.equal(profile.role, 'staff');
+  assert.equal(typeof profile.userId, 'string'); assert.ok(profile.userId.trim());
+  for (const key of ['name', 'slug']) { assert.equal(typeof profile[key], 'string'); assert.ok(profile[key].trim()); }
+  assert.equal((await f.request('/merchants/me/service-business-policy', undefined, auth, 'GET')).status, 403);
+}
+
 test('T58 real AppModule DI and failed durable projection',{timeout:SERVICE_LOCAL_TEST_MS},async t=>{
   const f=await createWhatsAppOperatorHttpFixture({provider:'META_CLOUD',operatorDelivery:true,whatsapp:true});
   try{
@@ -11,7 +21,7 @@ test('T58 real AppModule DI and failed durable projection',{timeout:SERVICE_LOCA
     const base='/support/whatsapp/conversations',get=(path,auth=f.ownerAuth)=>f.request(base+path,undefined,auth,'GET');
     await t.test('actual controller and injected reader/claim/close resolve through served auth routes',async()=>{
       const context=await get('/context',f.staffAuth);assert.equal(context.status,200);assert.equal(context.body.role,'STAFF');
-      assert.equal((await f.request('/merchants/me',undefined,f.staffAuth,'GET')).status,403);
+      await assertMinimalStaffProfile(f, f.staffAuth);
       assert.equal((await get('')).status,200);assert.equal((await get('/'+value.ticket.id)).status,200);
       assert.equal((await f.request(base+'/'+value.ticket.id+'/claim',{expectedEpoch:1},f.ownerAuth)).status,201);
       assert.equal((await f.request(base+'/'+value.ticket.id+'/close',{expectedEpoch:2},f.ownerAuth)).status,201);
