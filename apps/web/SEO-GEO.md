@@ -58,7 +58,7 @@ node scripts/preview.mjs
 
 A prévia fica em `http://127.0.0.1:43829`; outro porto pode ser passado como argumento a `preview.mjs`. O servidor é local e serve somente o diretório compilado.
 
-A Vercel deve usar a raiz `apps/web`, comando `node scripts/build-site.mjs`, instalação vazia e diretório de saída `dist`, conforme `vercel.json`. A publicação não foi executada por esta tarefa.
+A Vercel usa a raiz `apps/web`, comando `node scripts/build-site.mjs`, instalação vazia e diretório de saída `dist`, conforme `vercel.json`. A publicação autorizada foi concluída; os detalhes estão na seção de publicação abaixo.
 
 O verificador examina as 20 URLs do sitemap e o conteúdo estático: canonicals, H1, duplicação de título/description, links e fragmentos, recursos, fingerprint dos scripts, reciprocidade de idioma, campos dos artigos, preços no HTML e no schema, ofertas com destinos reais, condições nos arquivos de descoberta e ausência de fontes/credenciais no diretório publicável. Um erro interrompe o build.
 
@@ -70,6 +70,7 @@ Os resultados completos ficam na pasta local `../../.task/evidence/`, junto do r
 - Navegador: 28 cenários, cobrindo 20 páginas desktop, sete móveis e a home sem JavaScript. Nos três idiomas foram exercitados limites da margem por teclado, mensal/anual, destino dos links de contratação, categorias de integração e abertura/fechamento do painel.
 - Capturas da home e das novas páginas em desktop e mobile, com verificação de transbordamento horizontal.
 - Duas gerações consecutivas comparadas por hash para verificar determinismo.
+- Build adicional a partir de um `git archive` do commit final, sem dependências instaladas nem acesso ao checkout principal: 141 arquivos emitidos, idênticos ao resultado do worktree com as quebras de linha normalizadas conforme `.gitattributes`.
 - Manifesto final comparado com a origem para verificar que os arquivos do checkout principal não foram modificados por esta tarefa.
 
 Comparação Lighthouse 13.6.0 em Edge, móvel, CPU 4× e rede simulada, na mesma máquina e em previews locais isolados:
@@ -117,6 +118,20 @@ Perguntas iniciais para a medição:
 | ES | ¿Cómo se conectan el catálogo, la IA y el checkout en Zyon? | `/es`, `/como-funciona` |
 
 As perguntas são um plano de verificação, não resultados observados. Não foram programadas consultas recorrentes, submissões ao índice ou comunicações externas.
+
+## Publicação e preservação dos outros serviços
+
+Publicação autorizada pelo usuário em 29/11/2026, no projeto Vercel `zyon-agentic-checkout`, domínio `https://www.zyon-payments.com.br`.
+
+- Código publicado: `d604db5cdcf45e2a4f9201c82b519f861917276a`.
+- Implantação: `dpl_HetgffCST1PxSEccMQ2geenXrigL`, estado `READY`.
+- O artefato foi compilado pela Vercel com os comandos e o diretório de saída versionados. Antes da troca de domínio, 26 verificações HTTP conferiram as 20 páginas, arquivos de descoberta, runtime e a resposta 404 das fontes privadas.
+- Após a promoção, as mesmas 26 verificações públicas passaram. O conteúdo servido corresponde, por SHA-256, ao artefato local. O header canônico de `pricing.md` e o cache imutável do runtime foram conferidos no domínio público.
+- Navegador no domínio público: os mesmos 28 cenários passaram, incluindo desktop, mobile, três idiomas, interações de margem, preços, integrações, painel e leitura da home sem JavaScript. Não houve erro JavaScript nem transbordamento horizontal nas páginas verificadas.
+- A branch remota `release/service-business-final-20261127` já existia, com validações e publicação ainda pendentes no seu registro de passagem. Ela não continha alterações de `apps/web` a incorporar nesta publicação.
+- Nenhuma implantação de API, dashboard ou storefront foi iniciada por esta tarefa. Antes e depois da publicação, a API Railway permaneceu em `432d147a`, o dashboard Railway em `31d819ad`, ambos com a implantação vigente em `SUCCESS`; o storefront Vercel permaneceu em `dpl_2jRX8qoz9Hw14z5JXA248QhFjvsL`.
+
+Evidências locais adicionais: `../../.task/evidence/clean-build.json`, `candidate-http-check.json`, `production-http-check.json`, `deployments-before.json` e `deployments-after.json`. A compilação a partir do Git e o diretório de upload são isolados; as credenciais e as alterações concorrentes do workspace principal não foram incluídas.
 
 ## Referências utilizadas
 
