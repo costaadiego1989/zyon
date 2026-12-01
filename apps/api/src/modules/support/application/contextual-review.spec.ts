@@ -17,7 +17,7 @@ function fixture({ candidate = "Não oferecemos frete grátis. Você pode confer
     if (request.purpose !== "semantic_review") return { content: JSON.stringify({ schemaVersion: 1, message: candidate }), finishReason: "stop", usageKnown: true, usage };
     const envelope = JSON.parse(request.messages[1].content), evidence = envelope.facts.find((fact: { source: string }) => fact.source === reviewSource);
     return { content: JSON.stringify({ schemaVersion: 1, reviewId: envelope.reviewId, verdict, confidence: 0.99,
-      reason: verdict === "ALLOW" ? "SUPPORTED" : "UNSUPPORTED_CLAIM",
+      reason: verdict === "ALLOW" ? "SUPPORTED" : "UNSUPPORTED_CLAIM", humanHandoff: "NOT_REQUIRED",
       claims: verdict === "ALLOW" && evidence ? [{ quote: candidate, evidenceIds: [evidence.id], entity: evidence.entity }] : [] }),
       finishReason: "stop", usageKnown: true, usage, ...reviewMeta };
   } };

@@ -190,3 +190,17 @@ test("review accounts once in a real tracker with prior charges and existing res
   assert.deepEqual(tracker.snapshot(), { budgetCents: 100, promptTokens: 36, completionTokens: 18, spentCents: 0.072, turns: 2 });
   assert.ok(Math.abs(budget.reservedCents - 0.076) < 1e-12);
 });
+test("residual review handoff requires a structured assessment and never guesses from candidate words", async () => {
+  for (const item of [
+    { assessment: "REQUIRED", allowed: true, expected: "REQUIRED" },
+    { assessment: "NOT_REQUIRED", allowed: true, expected: "NOT_REQUIRED" },
+    { assessment: "UNCLEAR", allowed: false, expected: undefined },
+    { assessment: undefined, allowed: false, expected: undefined },
+    { assessment: true, allowed: false, expected: undefined },
+  ]) {
+    const raw = input(); raw.policy = { ...raw.policy, handoffAssessmentRequired: true } as any; let attempts = 0;
+    const result = await reviewGeneratedText(async request => { attempts++; return allow(request, { humanHandoff: item.assessment }); }, raw);
+    assert.equal(result.allowed, item.allowed); assert.equal(result.humanHandoff, item.expected);
+    assert.equal(result.candidate, item.allowed ? raw.candidate : undefined); assert.equal(attempts, 1);
+  }
+});

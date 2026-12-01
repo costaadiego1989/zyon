@@ -2,7 +2,7 @@ import { withAiMetering } from "../../../shared/ai-metering.js";
 import { Inject, Injectable , Logger, Optional} from "@nestjs/common";
 import { createHash } from "node:crypto";
 import type { SemanticReviewFact } from "@zyon/contracts";
-import { generateStructuredText, parseStructuredCompletion, reviewGeneratedText } from "../../../shared/llm/semantic-review.js";
+import { generateStructuredText, parseStructuredCompletion, reviewGeneratedText, type SemanticReviewDecision } from "../../../shared/llm/semantic-review.js";
 import type { SupportFaqItem, SupportTicketStatus } from "@zyon/shared-types";
 import { faqLookup } from "./support-faq.service.js";
 import { smartFallback } from "./support-fallback.service.js";
@@ -36,12 +36,6 @@ export interface SupportMessageOutput {
     ticketId: string;
     status: SupportTicketStatus;
   };
-}
-
-function needsHumanHandoff(text: string): boolean {
-  return /n[aã]o sei|nao tenho certeza|suporte humano|equipe|entrar em contato|contatar o suporte/i.test(
-    text.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, ""),
-  );
 }
 
 const BASE_SYSTEM_PROMPT = `Você é um assistente de suporte ao cliente de uma loja. Responda dúvidas sobre entrega, pagamento, devoluções e pedidos de forma objetiva e empática.
@@ -187,7 +181,8 @@ export class SendSupportMessageUseCase {
     ]);
     const aiReply = rawReply ? stripHtmlFromReply(rawReply) : null;
 
-    if (!aiReply || !await this.reviewReply(input, aiReply, facts)) {
+    const review = aiReply ? await this.reviewReply(input, aiReply, facts) : undefined;
+    if (!aiReply || !review?.allowed) {
       const faqFallback = faqLookup(input.message, ctx?.faqItems ?? []);
       if (faqFallback) return finish({ reply: faqFallback, safe: true });
 
@@ -202,7 +197,7 @@ export class SendSupportMessageUseCase {
       });
     }
 
-    if (needsHumanHandoff(aiReply)) {
+    if (review.humanHandoff === "REQUIRED") {
       const result = await this.handoff.createHandoff(
         { merchantId: input.merchant_id, sessionId: input.session_id, buyerMessage: input.message },
         aiReply,
@@ -219,15 +214,15 @@ export class SendSupportMessageUseCase {
     });
   }
 
-  private async reviewReply(input: SupportMessageInput, candidate: string, facts: SemanticReviewFact[], publicBusiness = false): Promise<boolean> {
+  private async reviewReply(input: SupportMessageInput, candidate: string, facts: SemanticReviewFact[], publicBusiness = false): Promise<SemanticReviewDecision> {
     const policy = { authorization: "backend_only", publishedFactsOnly: true, allowPaymentConfirmation: false,
-      allowProfessionalDecision: false, publicBusiness, allowBookingOrSending: false };
+      allowProfessionalDecision: false, publicBusiness, allowBookingOrSending: false, handoffAssessmentRequired: !publicBusiness };
     const contextVersion = createHash("sha256").update(JSON.stringify({ facts, policy })).digest("hex");
     const review = await reviewGeneratedText(this.chat.completeStructured?.bind(this.chat), {
       schemaVersion: 1, scope: "support", kind: "reply", merchantId: input.merchant_id,
       sessionId: input.session_id ?? "support-request", contextVersion, candidate, userRequest: input.message, policy, facts,
     });
-    return review.allowed;
+    return review;
   }
 
   private businessClarification(): SupportMessageOutput {
@@ -306,6 +301,6 @@ export class SendSupportMessageUseCase {
       merchantId: input.merchant_id, sessionId, entity: source.sourceType === "service" ? { productId: source.sourceId }
         : source.sourceType === "professional" ? { professionalId: source.sourceId } : {},
       value: { sourceType: source.sourceType, sourceId: source.sourceId, content: source.publicText, linkedPairs: selected.linkedPairs as string[][] } }));
-    return finish(reply && await this.reviewReply(input, reply, facts, true) ? { reply, safe: true } : safe());
+    return finish(reply && (await this.reviewReply(input, reply, facts, true)).allowed ? { reply, safe: true } : safe());
   }
 }

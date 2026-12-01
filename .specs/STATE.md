@@ -2,13 +2,11 @@
 
 ## Handoff
 
-- Feature: llm-contextual-review. Local implementation in C:/tmp/zyon-llm-semantic-validation-20261130 on feat/llm-semantic-validation-20261130; all fourteen task implementations have focused commits.
-- Scope: structured generation and contextual review in audited storefront, checkout, support, recovery, post-sale, hypotheses, publication and prompt preparation. Backend authority and human approval remain separate. Runtime review budgets and tenant registration are included.
-- Evidence: expanded affected regression 459/459, owned PostgreSQL publication 25/25, revision 4/4 and runtime budget 11/11, zero skips. Contracts/engine and scoped strict API types passed. No whole API build/lint or historical production migration replay is inferred.
-- Final status is determined by .specs/features/llm-contextual-review/proofs.md, verification.md and mutations.json at HEAD, followed by validate_verification. Those feature artifacts contain the independent review and any closing commits.
-- Original AACP/concurrent work preserved. Local code/tests/commits only; no push, deployment, remote DB operation, customer message or paid model call. The original nine-case corpus is controlled evidence; real-model accuracy remains unmeasured.
-- Owned PostgreSQL15571/Redis15572 and synthetic fixture databases are documented in the feature artifacts. The working DB uses canonical schema plus exact budget/identity guards, not historical replay. Decisions below remain unchanged.
-- Previous copied-worktree handoff is preserved at .specs/features/llm-contextual-review/prior-state-handoff.md.
+- Active feature: llm-residual-validation in C:/tmp/zyon-llm-semantic-validation-20261130, branch feat/llm-semantic-validation-20261130. User explicitly reiterated that remaining regex gates must be corrected; prior local implementation/test-migration authorization continues.
+- Previous increment llm-contextual-review is verified at f542ddb9. It did not retire every legacy semantic gate; its proofs are preserved and must not be described as global completion.
+- Residual T1 support handoff metadata is implemented and gated; direct sequential work continues through T2-T7. Current spec/tasks and fresh inventory live in .specs/features/llm-residual-validation. No implementation worker was dispatched.
+- Local code/tests/commits only. No paid model call, remote DB write, message, push or deployment. Original dirty AACP workspace remains preserved.
+- Previous Handoff snapshot is saved in the active feature's prior-state.md; Decisions below remain unchanged.
 
 ## Decisions
 
