@@ -45,6 +45,8 @@ export interface HypothesisGenerationResponse {
 
 export interface HypothesisGeneratorPort {
   generate(request: HypothesisGenerationRequest): Promise<HypothesisGenerationResponse>;
+  /** Bound server receipt; never a flag accepted from generated JSON. */
+  review?(request: HypothesisGenerationRequest, response: HypothesisGenerationResponse): Promise<boolean>;
 }
 
 export type HypothesisGenerationCheckpoint = HypothesisGenerationResponse | {
@@ -52,4 +54,10 @@ export type HypothesisGenerationCheckpoint = HypothesisGenerationResponse | {
   baselineReference: string;
   contextHash: string;
   response: HypothesisGenerationResponse;
+  semanticReview?: { version: 1; contextHash: string; responseHash: string };
+} | {
+  definition: "reviewed-hypothesis-cache-v1";
+  contextHash: string;
+  response: HypothesisGenerationResponse;
+  semanticReview: { version: 1; contextHash: string; responseHash: string };
 };

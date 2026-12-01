@@ -1,7 +1,7 @@
 import type { HypothesisGenerationRequest, HypothesisGenerationResponse } from "../domain/ports/hypothesis-generator.port.js";
 import type { RevenueIncentiveOptions } from "../domain/revenue-incentive-options.js";
 import { orchestrationDecision } from "../domain/strategy-orchestration.js";
-import { validateHypothesisResponse, validateHypothesisSafety } from "../domain/services/hypothesis-validator.service.js";
+import { validateHypothesisResponse, validateHypothesisConstraints } from "../domain/services/hypothesis-validator.service.js";
 
 export const STRATEGY_PLANNER_TOOL = "submit_revenue_strategy";
 export const STRATEGY_PLANNER_NARRATIVE_INSTRUCTIONS = "Write every narrative field in qualitative Brazilian Portuguese: "
@@ -57,7 +57,7 @@ export function executeStrategyPlannerTool(message: unknown, request: Hypothesis
       variant_b: { name: "Estratégia sugerida", system_prompt: v.communication_addendum, weight: 50, is_control: false } },
     strategy_plan };
   validateHypothesisResponse(response);
-  validateHypothesisSafety(response, request.constraints, request.current_prompt);
+  validateHypothesisConstraints(request.constraints);
   validateStrategyPlannerNarrative(response);
   return response;
 }

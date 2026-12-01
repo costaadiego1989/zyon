@@ -83,6 +83,15 @@ export const semanticReviewPrompt = {
   ], outputContract: semanticReviewJsonSchema,
 };
 
+function reviewMessages(input: unknown, reviewId: string): StructuredChatRequest["messages"] {
+  return [{ role: "system", content: JSON.stringify(semanticReviewPrompt) },
+    { role: "user", content: JSON.stringify({ ...(input as object), reviewId }) }];
+}
+/** Exact serialized messages with a UUID-sized placeholder, including escaping. */
+export function semanticReviewInputBytes(input: unknown): number {
+  return Buffer.byteLength(JSON.stringify(reviewMessages(input, "00000000-0000-0000-0000-000000000000")), "utf8");
+}
+
 async function untilAbort<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
   let abort!: () => void;
   const interrupted = new Promise<never>((_resolve, reject) => {
@@ -132,10 +141,8 @@ export async function reviewGeneratedText(complete: StructuredCompletion | undef
   const expiresAt = performance.now() + timeoutMs;
   const deadline = AbortSignal.timeout(timeoutMs);
   const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline;
-  const request: StructuredChatRequest = { messages: [
-    { role: "system", content: JSON.stringify(semanticReviewPrompt) },
-    { role: "user", content: JSON.stringify({ ...input, reviewId }) },
-  ], responseFormat: { type: "json_object" }, maxTokens: 600, temperature: 0, purpose: "semantic_review", signal };
+  const request: StructuredChatRequest = { messages: reviewMessages(input, reviewId),
+    responseFormat: { type: "json_object" }, maxTokens: 600, temperature: 0, purpose: "semantic_review", signal };
   const promptBound = Buffer.byteLength(JSON.stringify(request.messages), "utf8") + 256;
   const estimate = { promptTokens: promptBound, completionTokens: 600, totalTokens: promptBound + 600 };
   const budget = options.budget;

@@ -1,7 +1,7 @@
 import type { MerchantRules } from "@zyon/shared-types";
 import type { ObservationSnapshot } from "./entities/observation.entity.js";
 import type { HypothesisGenerationResponse } from "./ports/hypothesis-generator.port.js";
-import { validateHypothesisResponse, validateHypothesisSafety } from "./services/hypothesis-validator.service.js";
+import { validateHypothesisResponse, validateHypothesisConstraints } from "./services/hypothesis-validator.service.js";
 import { assertCheckoutChatBaseline, checkoutBaselineReference, checkoutContractHash,
   type CheckoutChatBaseline } from "../../checkout/domain/services/checkout-chat-baseline.js";
 import { assertStrategyExperimentReview, type StrategyExperimentReview } from "./strategy-measurement.js";
@@ -34,8 +34,7 @@ export function strategyProposal(recommendation: HypothesisGenerationResponse,
   if (!control.is_control || treatment.is_control || control.weight !== 50 || treatment.weight !== 50
     || control.system_prompt === treatment.system_prompt) throw new Error("STRATEGY_INVALID_VARIANTS");
   if (rules.autonomousEngineEnabled !== true) throw new Error("STRATEGY_ENGINE_DISABLED");
-  validateHypothesisSafety(recommendation, { max_discount_percent: rules.maxDiscountPercent,
-    allow_free_shipping: rules.allowFreeShipping }, control.system_prompt);
+  validateHypothesisConstraints({ max_discount_percent: rules.maxDiscountPercent, allow_free_shipping: rules.allowFreeShipping });
   if (checkoutBaseline) {
     assertCheckoutChatBaseline(checkoutBaseline, observation.merchant_id);
     if (control.system_prompt !== checkoutBaselineReference(checkoutBaseline)

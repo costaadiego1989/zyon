@@ -5,7 +5,7 @@ import { STRATEGY_LESSON_REPOSITORY_PORT, type StrategyLessonRepositoryPort } fr
 import { HYPOTHESIS_GENERATOR_PORT, type HypothesisGeneratorPort } from "../../domain/ports/hypothesis-generator.port.js";
 import { HypothesisEntity } from "../../domain/entities/hypothesis.entity.js";
 import { assessHypothesisRisk } from "../../domain/value-objects/hypothesis-risk-level.js";
-import { validateHypothesisResponse, validateHypothesisSafety } from "../../domain/services/hypothesis-validator.service.js";
+import { validateHypothesisResponse, validateHypothesisConstraints } from "../../domain/services/hypothesis-validator.service.js";
 import { HYPOTHESIS_MERCHANT_CONTEXT_PORT, type HypothesisMerchantContextPort } from "../../domain/ports/hypothesis-merchant-context.port.js";
 import { checkoutBaselineReference, checkoutContractHash } from "../../../checkout/domain/services/checkout-chat-baseline.js";
 import { strategyMeasurementEnabled } from "../../infrastructure/strategy-measurement-planning.js";
@@ -99,7 +99,7 @@ export class GenerateHypothesisUseCase {
     };
 
     // Call LLM to generate hypothesis
-    const generationResponse = await this.generator.generate({
+    const generationRequest = {
       analysis_context: input.analysis_context,
       merchant_id: input.merchant_id,
       observation: observation.snapshot(),
@@ -109,7 +109,8 @@ export class GenerateHypothesisUseCase {
       measurement_planning: measurementPlanning,
       incentive_options: incentiveOptions,
       constraints,
-    });
+    };
+    const generationResponse = await this.generator.generate(generationRequest);
 
     validateHypothesisResponse(generationResponse);
     if (!generationResponse.template.variant_a.is_control || generationResponse.template.variant_b.is_control) {
@@ -117,7 +118,8 @@ export class GenerateHypothesisUseCase {
     }
     // The server owns CONTROL even if a generator attempts to rewrite it.
     generationResponse.template.variant_a.system_prompt = currentPrompt;
-    validateHypothesisSafety(generationResponse, constraints, currentPrompt);
+    validateHypothesisConstraints(constraints);
+    if (!await this.generator.review?.(generationRequest, generationResponse)) throw new Error("HYPOTHESIS_SEMANTIC_REVIEW_REQUIRED");
 
     // Revalidate after a potentially slow LLM call: a kill-switch or changed policy
     // must prevent saving a proposal based on stale commercial authorization.

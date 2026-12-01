@@ -134,6 +134,12 @@ export function validateHypothesisSafety(response: HypothesisGenerationResponse,
   }
 }
 
+/** Business configuration only. Meaning is reviewed outside this pure domain. */
+export function validateHypothesisConstraints(constraints: { max_discount_percent: number; allow_free_shipping: boolean }): void {
+  if (!Number.isFinite(constraints.max_discount_percent) || constraints.max_discount_percent < 0 || constraints.max_discount_percent > 100
+    || typeof constraints.allow_free_shipping !== "boolean") throw new Error("HYPOTHESIS_INVALID_MERCHANT_RULES");
+}
+
 /** Recognize only complete, explicit prohibitions, not general sentiment.
  * A conditional, contrast, quote or a second affirmative mention still fails.
  * Keep the original text for every other guard; this cannot exempt a whole

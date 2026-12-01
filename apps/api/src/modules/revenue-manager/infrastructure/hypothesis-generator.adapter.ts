@@ -1,3 +1,6 @@
+import { OpenRouterProvider } from "@zyon/conversation-engine";
+import { reviewGeneratedText, semanticReviewInputBytes } from "../../../shared/llm/semantic-review.js";
+import { hypothesisGenerationWireSchema, hypothesisGenerationJsonSchema } from "../domain/services/hypothesis-generation.schema.js";
 import { withAiMetering } from "../../../shared/ai-metering.js";
 import { meteredAiFetch } from "../../../shared/ai-metering.js";
 import { Injectable, Logger, Optional } from "@nestjs/common";
@@ -9,7 +12,7 @@ import type {
   HypothesisGenerationResponse,
   HypothesisGeneratorPort,
 } from "../domain/ports/hypothesis-generator.port.js";
-import { validateHypothesisResponse, validateHypothesisSafety } from "../domain/services/hypothesis-validator.service.js";
+import { validateHypothesisResponse, validateHypothesisConstraints } from "../domain/services/hypothesis-validator.service.js";
 import { assertCheckoutChatBaseline, checkoutBaselineReference, checkoutContractHash } from "../../checkout/domain/services/checkout-chat-baseline.js";
 import { assertMeasurementPlanning } from "../domain/strategy-measurement.js";
 import { SharedStrategyLearningService } from "./shared-strategy-learning.service.js";
@@ -72,7 +75,17 @@ export class LLMHypothesisGenerator implements HypothesisGeneratorPort {
   constructor(@Optional() private readonly budget?: RevenueAiBudgetService,
     @Optional() private readonly sharedLearning?: SharedStrategyLearningService) {}
 
+  private readonly reviewed = new WeakMap<HypothesisGenerationResponse, string>();
+  private stamp(request: HypothesisGenerationRequest, response: HypothesisGenerationResponse) { return checkoutContractHash({ request, response }); }
+  async review(request: HypothesisGenerationRequest, response: HypothesisGenerationResponse): Promise<boolean> {
+    return this.reviewed.get(response) === this.stamp(request, response);
+  }
+  private accept(request: HypothesisGenerationRequest, response: HypothesisGenerationResponse) {
+    this.reviewed.set(response, this.stamp(request, response)); return response;
+  }
+
   async generate(request: HypothesisGenerationRequest): Promise<HypothesisGenerationResponse> {
+    request = structuredClone(request);
     return withAiMetering({ merchantId: request.merchant_id, source: "revenue_hypothesis", costCenter: "automation" }, async () => {
     if (request.incentive_options && (!request.checkout_baseline || !request.analysis_context
       || request.incentive_options.merchantId !== request.merchant_id
@@ -91,6 +104,7 @@ export class LLMHypothesisGenerator implements HypothesisGeneratorPort {
     if (typeof request.current_prompt !== "string" || !request.current_prompt.trim()) {
       throw new Error("HYPOTHESIS_BASELINE_UNAVAILABLE");
     }
+    if (request.observation.merchant_id !== request.merchant_id) throw new Error("HYPOTHESIS_FOREIGN_OBSERVATION");
     const sharedLearning = await this.sharedLearning?.prepare(request);
     const contextHash = request.checkout_baseline ? checkoutContractHash({ baseline: request.checkout_baseline,
       observation: request.observation, constraints: request.constraints, revision: request.revision ?? null,
@@ -102,22 +116,25 @@ export class LLMHypothesisGenerator implements HypothesisGeneratorPort {
       if (!this.budget) throw new AnalysisDeferred("budget_unavailable");
       const cached = await this.budget.cached(request.analysis_context, request.merchant_id);
       if (cached) {
-        if (request.checkout_baseline) {
-          const checkpoint = cached as { definition?: string; baselineReference?: string; contextHash?: string; response?: unknown };
-          if (checkpoint.definition !== "checkout-hypothesis-cache-v1" || checkpoint.baselineReference !== request.current_prompt
-            || checkpoint.contextHash !== contextHash) {
-            throw new Error("HYPOTHESIS_BASELINE_CHANGED");
-          }
-          return this.validateResponse(checkpoint.response, request);
+        const checkpoint = cached as { definition?: string; baselineReference?: string; contextHash?: string; response?: unknown;
+          semanticReview?: { version: number; contextHash: string; responseHash: string } };
+        if (request.checkout_baseline && (checkpoint.definition !== "checkout-hypothesis-cache-v1"
+          || checkpoint.baselineReference !== request.current_prompt || checkpoint.contextHash !== contextHash)) throw new Error("HYPOTHESIS_BASELINE_CHANGED");
+        const parsed = this.validateResponse(checkpoint.response ?? cached, request);
+        const receipt = checkpoint.semanticReview, requestHash = checkoutContractHash(request), responseHash = checkoutContractHash(parsed);
+        if (receipt) {
+          if (receipt.version !== 1 || receipt.contextHash !== requestHash || receipt.responseHash !== responseHash) throw new Error("HYPOTHESIS_REVIEW_CONTEXT_CHANGED");
+          return this.accept(request, parsed);
         }
-        return this.validateResponse(cached as unknown as HypothesisGenerationResponse, request);
+        if (!providers[0] || !await this.reviewForProvider(providers[0], request, parsed)) throw new AnalysisDeferred("cached_semantic_review_required");
+        await this.cacheReviewed(request, parsed, contextHash); return this.accept(request, parsed);
       }
       if (!providers.length) throw new AnalysisDeferred("provider_not_configured");
     }
 
     if (providers.length === 0) {
       this.logger.warn("No configured AI provider, returning fallback hypothesis");
-      return this.validateResponse(this.generateFallbackHypothesis(request), request);
+      return this.accept(request, this.validateResponse(this.generateFallbackHypothesis(request), request));
     }
 
     try {
@@ -132,6 +149,7 @@ export class LLMHypothesisGenerator implements HypothesisGeneratorPort {
           merchantId: request.merchant_id, context: request.analysis_context, provider: provider.name, model: provider.model,
           inputBytes: Buffer.byteLength(JSON.stringify(tools ? { messages, tools, tool_choice } : messages), "utf8"),
         }) : undefined;
+        let settled = false;
         try {
           const response = await meteredAiFetch("revenue_hypothesis")(`${provider.baseUrl}/chat/completions`, {
             method: "POST",
@@ -143,7 +161,7 @@ export class LLMHypothesisGenerator implements HypothesisGeneratorPort {
             body: JSON.stringify({
               model: provider.model,
               messages,
-              ...(tools ? { tools, tool_choice, parallel_tool_calls: false } : {}),
+              ...(tools ? { tools, tool_choice, parallel_tool_calls: false } : { response_format: { type: "json_object" } }),
               temperature: 0.7,
               ...providerRequestOptions(provider.baseUrl, provider.model),
               ...(provider.name === "openai"
@@ -156,32 +174,73 @@ export class LLMHypothesisGenerator implements HypothesisGeneratorPort {
             throw new Error(`LLM API error: ${response.status}`);
           }
 
-          const data = (await response.json()) as { id?: string; usage?: TokenUsage; choices: Array<{ finish_reason?: string; message: { content: string } }> };
-          if (reservation) await this.budget!.settle(reservation, data.usage, data.id);
+          const data = (await response.json()) as { id?: string; usage?: TokenUsage & { total_tokens?: number }; choices: Array<{ finish_reason?: string; message: { content: string; refusal?: unknown; function_call?: unknown } }> };
+          if (reservation) { settled = true; await this.budget!.settle(reservation, data.usage, data.id); }
+          if (!Array.isArray(data.choices) || data.choices.length !== 1 || data.choices[0]?.message?.refusal
+            || data.choices[0]?.message?.function_call || !data.usage
+            || ![data.usage.prompt_tokens, data.usage.completion_tokens, data.usage.total_tokens].every(n => Number.isSafeInteger(n) && n! >= 0)
+            || data.usage.prompt_tokens + data.usage.completion_tokens !== data.usage.total_tokens) throw new AnalysisDeferred("invalid_generation_completion");
           const content = data.choices[0]?.message.content;
           if (tools && data.choices[0]?.finish_reason !== "tool_calls") throw new Error("STRATEGY_INVALID_PLANNER_COMPLETION");
+          if (!tools && (data.choices[0]?.finish_reason !== "stop" || (data.choices[0]?.message as any)?.refusal || (data.choices[0]?.message as any)?.tool_calls?.length)) throw new AnalysisDeferred("invalid_generation_completion");
           if (!tools && !content) throw new Error("Empty response from LLM");
           const parsed = tools ? this.validateResponse(executeStrategyPlannerTool(data.choices[0]?.message, request), request)
             : this.parseHypothesisResponse(content, request);
-          if (request.analysis_context) await this.budget!.cache(request.analysis_context, request.merchant_id,
-            request.checkout_baseline ? { definition: "checkout-hypothesis-cache-v1", baselineReference: request.current_prompt,
-              contextHash: contextHash!, response: parsed } : parsed);
-          return parsed;
+          if (!await this.reviewForProvider(provider, request, parsed)) throw new AnalysisDeferred("semantic_review_rejected");
+          await this.cacheReviewed(request, parsed, contextHash);
+          return this.accept(request, parsed);
         } catch (err) {
-          if (reservation) await this.budget!.settle(reservation);
+          if (reservation && !settled) { settled = true; await this.budget!.settle(reservation); }
           if (err instanceof AnalysisDeferred) throw err;
-          this.logger.warn(`Hypothesis provider ${provider.name} failed: ${err instanceof Error ? err.message : String(err)}`);
+          this.logger.warn({ event: "hypothesis_provider_failed", provider: provider.name });
         }
       }
     } catch (err) {
       if (err instanceof AnalysisDeferred) throw err;
-      this.logger.warn(`Failed to prepare hypothesis generation: ${err instanceof Error ? err.message : String(err)}`);
+      this.logger.warn("hypothesis_preparation_failed");
     }
 
     if (request.analysis_context) throw new Error("ANALYSIS_GENERATION_FAILED");
-    return this.validateResponse(this.generateFallbackHypothesis(request), request);
+    return this.accept(request, this.validateResponse(this.generateFallbackHypothesis(request), request));
 
     });
+  }
+
+  private async cacheReviewed(request: HypothesisGenerationRequest, response: HypothesisGenerationResponse, contextHash?: string) {
+    if (!request.analysis_context) return;
+    const semanticReview = { version: 1 as const, contextHash: checkoutContractHash(request), responseHash: checkoutContractHash(response) };
+    await this.budget!.cache(request.analysis_context, request.merchant_id, request.checkout_baseline
+      ? { definition: "checkout-hypothesis-cache-v1", baselineReference: request.current_prompt, contextHash: contextHash!, response, semanticReview }
+      : { definition: "reviewed-hypothesis-cache-v1", contextHash: semanticReview.contextHash, response, semanticReview });
+  }
+
+  private async reviewForProvider(config: HypothesisAiProvider, request: HypothesisGenerationRequest, response: HypothesisGenerationResponse) {
+    const merchantId = request.merchant_id, sessionId = request.analysis_context?.runId ?? request.observation.id;
+    const envelope = { schemaVersion: 1, scope: "revenue", kind: "prompt", merchantId, sessionId,
+      contextVersion: checkoutContractHash(request), candidate: JSON.stringify(response), userRequest: "Prepare uma proposta para revisão manual com base na observação atual.",
+      policy: { manualApprovalRequired: true, draftOnly: true, limitsAreAuthorization: false, qualitativeNarrativeOnly: !!request.incentive_options,
+        maxDiscountPercent: request.constraints.max_discount_percent, allowFreeShipping: request.constraints.allow_free_shipping },
+      facts: [ { id: "merchant-policy", source: "merchant_policy", merchantId, sessionId, entity: {}, value: request.constraints },
+        { id: "observation", source: "backend_observation", merchantId, sessionId, entity: {}, value: request.observation },
+        { id: "baseline", source: "current_baseline", merchantId, sessionId, entity: {}, value: { currentPrompt: request.current_prompt,
+          ...(request.checkout_baseline ? { recipe: request.checkout_baseline } : {}), ...(request.incentive_options ? { options: request.incentive_options } : {}) } } ] };
+    const reservation = request.analysis_context ? await this.budget!.reserve({ merchantId, context: request.analysis_context,
+      provider: config.name, model: config.model, inputBytes: semanticReviewInputBytes(envelope) + 512 }) : undefined;
+    let settled = false, dispatched = false;
+    try {
+      const provider = new OpenRouterProvider({ ...config, fetchFn: (url, init) => meteredAiFetch("revenue_hypothesis")(url,
+        { ...init, body: JSON.stringify({ ...JSON.parse(String(init?.body)), ...providerRequestOptions(config.baseUrl, config.model) }) }) });
+      const decision = await reviewGeneratedText(async review => {
+        review.signal!.throwIfAborted(); dispatched = true;
+        const wire = await provider.chat({ ...review, maxTokens: Math.min(review.maxTokens, reservation?.maxOutputTokens ?? 600) });
+        if (reservation) { settled = true; await this.budget!.settle(reservation, wire.usageKnown
+          ? { prompt_tokens: wire.usage.promptTokens, completion_tokens: wire.usage.completionTokens } : undefined); }
+        return wire;
+      }, envelope);
+      return decision.allowed;
+    } finally {
+      if (reservation && !settled) { settled = true; await this.budget!.settle(reservation, dispatched ? undefined : { prompt_tokens: 0, completion_tokens: 0 }); }
+    }
   }
 
   private buildSystemPrompt(constraints: HypothesisGenerationRequest["constraints"], planner = false): string {
@@ -202,7 +261,7 @@ Constraints:
       + "Use only the offered arguments and option IDs. Do not output a free-text JSON object, invent a forecast or call an operational tool. "
       + "This prepares a draft for the store owner, not a message or offer to a buyer. The supplied context includes the verified options. "
       + STRATEGY_PLANNER_NARRATIVE_INSTRUCTIONS;
-    return instructions + `\nOutput MUST be valid JSON in this format:
+    return instructions + `\nThe JSON output must be {"schemaVersion":1,"hypothesis":<object below>}. Contract: ${JSON.stringify(hypothesisGenerationJsonSchema)}. Hypothesis object:
 {
   "hypothesis_text": "string (1-2 sentences describing the test idea)",
   "reasoning": "string (why this should work based on the metrics)",
@@ -293,13 +352,9 @@ Constraints:
     content: string,
     request: HypothesisGenerationRequest,
   ): HypothesisGenerationResponse {
-    // Extract JSON from response (may contain markdown)
-    const jsonMatch = content.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) {
-      throw new Error("No JSON found in LLM response");
-    }
-
-    return this.validateResponse(JSON.parse(jsonMatch[0]), request);
+    const parsed = hypothesisGenerationWireSchema.safeParse(JSON.parse(content));
+    if (!parsed.success) throw new Error("HYPOTHESIS_INVALID_JSON");
+    return this.validateResponse(parsed.data.hypothesis, request);
   }
 
   private validateResponse(response: unknown, request: HypothesisGenerationRequest): HypothesisGenerationResponse {
@@ -314,14 +369,15 @@ Constraints:
     response.template.variant_a.system_prompt = request.current_prompt;
     if (request.checkout_baseline && (response.template.variant_b.system_prompt.includes("checkout-chat-baseline-v1:")
       || response.template.variant_b.system_prompt.length > 4000)) throw new Error("HYPOTHESIS_INVALID_COMMUNICATION_ADDENDUM");
-    validateHypothesisSafety(response, request.constraints, request.current_prompt);
+    validateHypothesisConstraints(request.constraints);
     if (request.incentive_options) validateStrategyPlannerNarrative(response);
     return response;
   }
 
   private generateFallbackHypothesis(request: HypothesisGenerationRequest): HypothesisGenerationResponse {
     const observation = request.observation;
-    const topReason = observation.abandonment.top_abandonment_objection;
+    const observedReason = observation.abandonment.top_abandonment_objection;
+    const topReason = ["shipping_cost", "price", "payment"].includes(observedReason) ? observedReason : "unknown";
 
     // Fallback strategy: target the top abandonment reason
     let assistance = "Ask whether the buyer needs help with the current checkout step. Use only verified checkout information.";

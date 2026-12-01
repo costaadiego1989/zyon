@@ -17,6 +17,8 @@ import { digest } from "../../../experiments/domain/services/measurement-plan.js
 import { toCheckoutSession } from "../../infrastructure/prisma/checkout-session.mapper.js";
 import type { StrategyExecutionContract } from "../../../revenue-manager/domain/strategy-execution.js";
 import { lockCheckoutSessionAnchor } from "../../../../shared/persistence/checkout-session-lock.js";
+import { StrategyAiBudget } from "../../../revenue-manager/infrastructure/strategy-ai-budget.js";
+import { semanticReviewInputBytes } from "../../../../shared/llm/semantic-review.js";
 
 /** Narrow, disabled-by-default connection to the real chat. Once an assignment
  * owns a primary turn, no legacy provider/tool/payment fallback is allowed.
@@ -25,10 +27,22 @@ export class StrategyCheckoutChatService {
   private readonly dispatcher: StrategyChatDispatcher;
   private readonly publisher: StrategyChatPublisher;
 
-  constructor(private readonly prisma: PrismaClient, gateway: Pick<ChatLlmGatewayService, "callPinned">,
+  constructor(private readonly prisma: PrismaClient, gateway: Pick<ChatLlmGatewayService, "callPinned"> & Partial<Pick<ChatLlmGatewayService, "reviewPinnedText">>,
     private readonly clock = executionClock) {
     this.dispatcher = new StrategyChatDispatcher(new StrategyExecutionLedger(prisma), gateway);
-    this.publisher = new StrategyChatPublisher(prisma);
+    const budget = new StrategyAiBudget(prisma);
+    this.publisher = new StrategyChatPublisher(prisma, undefined, gateway.reviewPinnedText ? async value => {
+      await budget.reserveReview(value.merchantId, value.turnId, { inputBytes: semanticReviewInputBytes(value.envelope) + 256,
+        inputHash: digest(value.envelope), responseHash: value.responseHash, contextHash: value.contextHash, maxOutputTokens: 600 });
+      let settled = false;
+      try {
+        const { decision, evidence } = await gateway.reviewPinnedText!(value.merchantId, value.baseline, value.envelope);
+        settled = true; await budget.settleReview(value.merchantId, value.turnId, evidence, decision.reviewId);
+        return { allowed: decision.allowed, reviewId: decision.reviewId };
+      } finally {
+        if (!settled) { settled = true; await budget.settleReview(value.merchantId, value.turnId, { outcome: "provider_unknown" }); }
+      }
+    } : undefined);
   }
 
   /** Only a fresh, durable request may leave a terminal/expired experiment or

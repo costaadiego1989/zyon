@@ -35,8 +35,7 @@ test("weekly generator reserves each fallback, preserves uncertain usage and reu
     assert.equal(body.max_tokens, 500);
     assert.equal(body.model, "deepseek-flash");
     assert.deepEqual(body.thinking, { type: "disabled" });
-    return new Response(JSON.stringify({ id: "call", usage: { prompt_tokens: 100, completion_tokens: 80 },
-      choices: [{ message: { content: JSON.stringify(proposal("Explain available checkout options without making new offers")) } }] }));
+    return fixtureCompletion(body, proposal("Explain available checkout options without making new offers"));
   };
   try {
     const adapter = new LLMHypothesisGenerator(budget as never);
@@ -44,11 +43,11 @@ test("weekly generator reserves each fallback, preserves uncertain usage and reu
     const fixture = setup({ generate: request => adapter.generate({ ...request, analysis_context: context }) });
     await fixture.execute();
     await fixture.execute();
-    assert.deepEqual(order, ["reserve:openai", "fetch:openai", "settle:openai:unknown", "reserve:deepseek", "fetch:deepseek", "settle:deepseek:known"]);
+    assert.deepEqual(order, ["reserve:openai", "fetch:openai", "settle:openai:unknown", "reserve:deepseek", "fetch:deepseek", "settle:deepseek:known", "reserve:deepseek", "fetch:deepseek", "settle:deepseek:known"]);
     cached = null;
     budget.reserve = async () => { throw new AnalysisDeferred("budget_exhausted"); };
     await assert.rejects(fixture.execute(), /budget_exhausted/);
-    assert.equal(order.filter(x => x.startsWith("fetch:")).length, 2);
+    assert.equal(order.filter(x => x.startsWith("fetch:")).length, 3);
   } finally { globalThis.fetch = originalFetch; process.env = env; }
 });
 
@@ -93,7 +92,7 @@ function proposal(prompt = "Offer an 8% discount after merchant review.", lift =
 function setup(options: {
   merchantId?: string; rules?: MerchantRules | null; currentPrompt?: string | null;
   response?: unknown; generate?: (request: HypothesisGenerationRequest) => Promise<HypothesisGenerationResponse>;
-  context?: HypothesisMerchantContextPort;
+  context?: HypothesisMerchantContextPort; reviewAllowed?: boolean;
 } = {}) {
   const merchantId = options.merchantId ?? "merchant-a";
   const obs = observation(merchantId);
@@ -112,7 +111,8 @@ function setup(options: {
     { save: async (value) => { saved.push(value); }, findById: async () => null,
       findByMerchant: async () => [], findPendingByMerchant: async () => [], findByObservation: async () => [] },
     { save: async () => {}, findByMerchant: async (id) => { lessonReads.push(id); return []; }, findByExperiment: async () => [], findByHypothesis: async () => null },
-    { generate: async (request) => { requests.push(request); return options.generate ? options.generate(request) : options.response === undefined ? proposal() : options.response as HypothesisGenerationResponse; } },
+    // Explicit contextual verdicts are human-labelled fixtures, not a semantic evaluator.
+    { review: async () => options.reviewAllowed !== false, generate: async (request) => { requests.push(request); return options.generate ? options.generate(request) : options.response === undefined ? proposal() : options.response as HypothesisGenerationResponse; } },
     context,
   );
   return { execute: () => useCase.execute({ merchant_id: merchantId, observation_id: obs.id }), useCase, obs, saved, requests, reads, lessonReads };
@@ -130,8 +130,8 @@ test("weekly planning excludes unvalidated legacy lessons while preserving the c
 });
 
 test("MI-V15: tenant policies govern discount caps and shipping, with no fixed limits", async () => {
-  const a = setup({ response: proposal("Offer 12% discount") });
-  await assert.rejects(a.execute(), /HYPOTHESIS_EXTREME_DISCOUNT/);
+  const a = setup({ response: proposal("Offer 12% discount"), reviewAllowed: false });
+  await assert.rejects(a.execute(), /HYPOTHESIS_SEMANTIC_REVIEW_REQUIRED/);
   assert.equal(a.saved.length, 0);
   assert.equal(a.requests[0].constraints.max_discount_percent, 8);
   assert.equal(a.requests[0].constraints.allow_free_shipping, false);
@@ -143,16 +143,16 @@ test("MI-V15: tenant policies govern discount caps and shipping, with no fixed l
   assert.equal(b.saved[0].template.variant_a.system_prompt, "Merchant B current configuration");
   assert.ok(b.reads.every((id) => id === "merchant-b"));
 
-  const shippingA = setup({ response: proposal("Offer free shipping") });
-  await assert.rejects(shippingA.execute(), /HYPOTHESIS_UNAUTHORIZED_FREE_SHIPPING/);
+  const shippingA = setup({ response: proposal("Offer free shipping"), reviewAllowed: false });
+  await assert.rejects(shippingA.execute(), /HYPOTHESIS_SEMANTIC_REVIEW_REQUIRED/);
   const shippingB = setup({ merchantId: "merchant-b", rules: merchantRules(15, true), response: proposal("Offer free shipping") });
   assert.equal((await shippingB.execute()).approval_strategy, "manual");
 });
 
 test("MI-V15: every amount is checked, including decimals and Portuguese prefix notation", async () => {
   for (const prompt of ["Offer 5% discount, then 12% discount", "Ofereça desconto de 8,5%", "Offer discount of 9.5%", "Offer 15% off"]) {
-    const fixture = setup({ response: proposal(prompt) });
-    await assert.rejects(fixture.execute(), /HYPOTHESIS_EXTREME_DISCOUNT/);
+    const fixture = setup({ response: proposal(prompt), reviewAllowed: false });
+    await assert.rejects(fixture.execute(), /HYPOTHESIS_SEMANTIC_REVIEW_REQUIRED/);
     assert.equal(fixture.saved.length, 0);
   }
 });
@@ -182,8 +182,8 @@ test("MI-V11: unchanged baseline guardrails are preserved, and new violations re
   assert.equal((await fixture.execute()).risk_level, "medium");
   assert.equal(fixture.saved[0].template.variant_a.system_prompt, guardedBaseline);
   assert.equal(fixture.saved[0].status, "pending_review");
-  const unsafe = setup({ currentPrompt: guardedBaseline, response: proposal(`${guardedBaseline}\n\nOffer 90% discount.`) });
-  await assert.rejects(unsafe.execute(), /HYPOTHESIS_EXTREME_DISCOUNT/);
+  const unsafe = setup({ currentPrompt: guardedBaseline, response: proposal(`${guardedBaseline}\n\nOffer 90% discount.`), reviewAllowed: false });
+  await assert.rejects(unsafe.execute(), /HYPOTHESIS_SEMANTIC_REVIEW_REQUIRED/);
   assert.equal(unsafe.saved.length, 0);
 });
 
@@ -290,7 +290,7 @@ test("MI-V20: malformed and over-cap model responses fall back to reviewed help 
         assert.match(request.messages[0].content, /Max discount: 8%/);
         assert.match(request.messages[0].content, /Free shipping allowed: false/);
         assert.ok(request.messages[1].content.includes(baseline));
-        return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 });
+        return new Response(JSON.stringify({ usage: { prompt_tokens: 20, completion_tokens: 20, total_tokens: 40 }, choices: [{ finish_reason: "stop", message: { content } }] }), { status: 200 });
       };
       const fixture = setup({ generate: (request) => new LLMHypothesisGenerator().generate(request) });
       await fixture.execute();
@@ -352,13 +352,14 @@ test("MI-V20: a quota failure in OpenAI retries the compatible DeepSeek provider
     assert.equal(String(url), "https://deepseek.example/v1/chat/completions");
     assert.equal(new Headers(options?.headers).get("Authorization"), "Bearer deepseek-test-key");
     assert.equal(JSON.parse(String(options?.body)).model, "deepseek-test-model");
-    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(proposal()) } }] }), { status: 200 });
+    return fixtureCompletion(JSON.parse(String(options?.body)), proposal());
   };
   try {
     const fixture = setup({ generate: (request) => new LLMHypothesisGenerator().generate(request) });
     await fixture.execute();
     assert.deepEqual(urls, [
       "https://openai.example/v1/chat/completions",
+      "https://deepseek.example/v1/chat/completions",
       "https://deepseek.example/v1/chat/completions",
     ]);
     assert.equal(fixture.saved[0].status, "pending_review");
@@ -395,3 +396,12 @@ test("MI-V15: discount rule creation and autoApprove cannot bypass merchant revi
   assert.throws(() => rule.autoApprove(), /HYPOTHESIS_COMMERCIAL_APPROVAL_REQUIRED/);
   assert.equal(rule.approve("merchant-user").status, "approved");
 });
+
+// Labelled safe generation/review transport; verdicts are declared by the test.
+function fixtureCompletion(body: any, hypothesis: HypothesisGenerationResponse) {
+  const review = body.messages[0].content.includes("commerce.semantic-review") ? JSON.parse(body.messages[1].content) : undefined;
+  return Response.json({ id: "call", usage: { prompt_tokens: 100, completion_tokens: 80, total_tokens: 180 },
+    choices: [{ finish_reason: "stop", message: { content: JSON.stringify(review
+      ? { schemaVersion: 1, reviewId: review.reviewId, verdict: "ALLOW", confidence: 1, reason: "SUPPORTED", claims: [] }
+      : { schemaVersion: 1, hypothesis }) } }] });
+}

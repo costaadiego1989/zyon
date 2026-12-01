@@ -2704,7 +2704,7 @@ function mainChatFixture(options: {
       calls.payments++; if (options.payment) return options.payment(input); throw new Error("UNEXPECTED_PAYMENT");
     } } as any,
     conversation: { async reply() { calls.conversation++; return { message: "Confira os dados do pedido.", objection: "unknown" }; } } as any,
-    customerService: { async correctCustomerInput() {}, async processCustomerInput(value: CheckoutSession) {
+    customerService: { async saveDeliveryAddress() {}, async correctCustomerInput() {}, async processCustomerInput(value: CheckoutSession) {
       calls.customer++; return options.processCustomer ? options.processCustomer(value) : value;
     } } as any,
     shippingService: { async processShippingState(value: CheckoutSession) { return value; }, summarizeDelivery() {} } as any,
@@ -4170,4 +4170,58 @@ integration("loopback recovery returns a bounded receipt and a repeated send pre
     assert.equal(problem.code, "chat_message_reconciled"); assert.equal(problem.message, undefined);
     assert.equal(await prisma.checkoutChatExchange.count(), 1);
   } finally { await app.close(); }
+});
+
+for (const outcome of ["accepted", "rejected", "changed", "unavailable"] as const) {
+  integration(`contextual revenue publication ${outcome} binds the review to current durable state`, async () => {
+    await activate(); await repo.createSessionIfAbsent(primarySession("one"));
+    const candidate = await boundCandidate(); let reviews = 0;
+    const before = (await repo.getSession("store", "one"))!;
+    const publisher = new StrategyChatPublisher(prisma, undefined, outcome === "unavailable" ? undefined : async value => {
+      reviews++; assert.equal(value.responseHash, digest(candidate.result));
+      assert.equal(value.envelope.merchantId, "store"); assert.equal(value.envelope.sessionId, "one");
+      assert.equal(value.envelope.candidate, completed.result.content);
+      assert.equal(value.envelope.policy.publicationGrantsNoCommercialAction, true);
+      assert.equal(JSON.stringify(value.envelope).includes("fixture@example"), false);
+      if (outcome === "changed") await repo.saveSession({ ...before, cart: { ...before.cart, total: 200 } });
+      return { allowed: outcome !== "rejected", reviewId: "explicit-human-labelled-fixture" };
+    });
+    const result = await publisher.publish(candidate);
+    assert.equal(result.status, outcome === "accepted" ? "persisted" : "suppressed");
+    assert.equal(await prisma.checkoutChatExchange.count(), outcome === "accepted" ? 1 : 0);
+    const after = (await repo.getSession("store", "one"))!;
+    assert.equal(after.chatHistory.length, outcome === "accepted" ? 2 : 0);
+    assert.equal(after.cart.total, outcome === "changed" ? 200 : before.cart.total);
+    assert.equal(await prisma.completedOrder.count(), 0); assert.equal(await prisma.paymentIntent.count(), 0);
+    assert.equal((await publisher.publish(candidate)).status, "already_decided");
+    assert.equal(reviews, outcome === "unavailable" ? 0 : 1);
+  });
+}
+
+integration("contextual revenue main chat reserves and meters its pinned review before publication", async () => {
+  await activate(); await repo.createSessionIfAbsent(primarySession("one"));
+  const { useCase, calls } = mainChatFixture(); const sent: any[] = [];
+  globalThis.fetch = (async (_url, init) => {
+    const body = JSON.parse(String(init?.body)); sent.push(body);
+    const review = body.messages[0].content.includes("commerce.semantic-review") ? JSON.parse(body.messages[1].content) : undefined;
+    if (review) {
+      assert.equal((await prisma.strategyAiReviewReservation.findFirstOrThrow()).state, "dispatched");
+      assert.equal(await prisma.strategyTurnPublication.count(), 0);
+      assert.equal(review.merchantId, "store"); assert.equal(review.sessionId, "one");
+      assert.equal(body.tools, undefined);
+    }
+    return Response.json({ model: "fixture-model", id: review ? "review-receipt" : "generation-receipt",
+      usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 },
+      choices: [{ finish_reason: "stop", message: { role: "assistant", content: review ? JSON.stringify({ schemaVersion: 1,
+        reviewId: review.reviewId, verdict: "ALLOW", confidence: 1, reason: "SUPPORTED", claims: [] }) : completed.result.content } }] });
+  }) as typeof fetch;
+  const result = await useCase.execute(buyerRequest());
+  assert.equal(result.message, completed.result.content); assert.equal(result.turns.length, 2);
+  assert.equal(result.chat_request?.status, "completed"); assert.equal(sent.length, 2);
+  const reservation = await prisma.strategyAiReviewReservation.findFirstOrThrow(); assert.equal(reservation.state, "settled");
+  const event = await prisma.aiUsageEvent.findUniqueOrThrow({ where: { idempotencyKey: reservation.usageKey } });
+  assert.equal(event.totalTokens, 120); assert.equal(event.providerEventId, "review-receipt");
+  assert.equal(event.correlationId, JSON.parse(sent[1].messages[1].content).reviewId);
+  assert.equal(await prisma.checkoutChatExchange.count(), 1); assert.equal(await prisma.strategyTurnPublication.count(), 1);
+  await assertNoMainEffects(calls);
 });

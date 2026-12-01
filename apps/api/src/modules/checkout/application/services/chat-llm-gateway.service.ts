@@ -36,6 +36,38 @@ export class ChatLlmGatewayService {
         signal: request.signal, temperature: request.temperature, maxTokens: request.maxTokens }) : undefined, input));
   }
 
+  /** A reserved strategy review uses the exact captured route, one attempt and
+   * measured provider evidence. Unknown counters never become zero-cost usage. */
+  async reviewPinnedText(merchantId: string, baseline: CheckoutChatBaseline, input: SemanticReviewInput) {
+    return withAiMetering({ merchantId, conversationId: input.sessionId, source: "checkout_strategy" }, async () => {
+      let evidence: PinnedChatResult = { outcome: "provider_not_dispatched" };
+      let route: ReturnType<typeof checkoutChatProviders>[number] | undefined;
+      try {
+        assertCheckoutChatBaseline(baseline, merchantId);
+        const routes = checkoutChatProviders(); route = routes[0];
+        if (input.merchantId !== merchantId || process.env.REVENUE_CHECKOUT_CONTRACT_ENABLED !== "true"
+          || process.env.CHECKOUT_BEHAVIOR_REVISION !== baseline.runtimeRevision || !process.env.CHECKOUT_LLM_PROVIDER?.trim()
+          || routes.length !== 1 || !route || checkoutContractHash({ name: route.name, model: route.model,
+            endpointHash: checkoutContractHash(route.url), timeoutMs: route.timeoutMs }) !== checkoutContractHash(baseline.provider)) route = undefined;
+      } catch { route = undefined; }
+      const selected = route;
+      const provider = selected ? new OpenRouterProvider({ apiKey: selected.key, model: selected.model,
+        baseUrl: selected.url.slice(0, -"/chat/completions".length), fetchFn: async (url, init) => {
+          init?.signal?.throwIfAborted(); evidence = { outcome: "provider_unknown" };
+          const response = await meteredAiFetch("checkout_chat", this.rawFetch ?? globalThis.fetch)(url, { ...init, redirect: "error",
+            body: JSON.stringify({ ...JSON.parse(String(init?.body)), ...providerRequestOptions(selected.url, selected.model) }),
+            signal: AbortSignal.any([init!.signal!, AbortSignal.timeout(selected.timeoutMs)]) });
+          if (!response.ok) return response;
+          const payload: any = await readBoundedProviderResponse(response);
+          evidence = { outcome: "provider_unknown", ...parsePinnedUsage(payload, selected.model) };
+          if (payload?.model !== selected.model) throw new Error("STRATEGY_REVIEW_MODEL_CONFLICT");
+          return Response.json(payload);
+        } }) : undefined;
+      const decision = await reviewGeneratedText(provider ? request => provider.chat(request) : undefined, input);
+      return { decision, evidence };
+    });
+  }
+
   getTools(): LlmToolDefinition[] { return checkoutChatTools(); }
 
   buildSystemPrompt(opts: CheckoutChatPromptInput): string { return buildCheckoutChatPrompt(opts); }

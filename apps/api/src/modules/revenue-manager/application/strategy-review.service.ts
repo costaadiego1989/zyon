@@ -5,7 +5,7 @@ import { PRISMA_CLIENT } from "../../../shared/persistence/persistence.module.js
 import { digest } from "../../experiments/domain/services/measurement-plan.js";
 import { BillingPlanMeteringService } from "../../payment/domain/billing-plan-guard.js";
 import { BILLING_PLANS } from "../../payment/domain/billing-plans.js";
-import { HYPOTHESIS_GENERATOR_PORT, type HypothesisGeneratorPort } from "../domain/ports/hypothesis-generator.port.js";
+import { HYPOTHESIS_GENERATOR_PORT, type HypothesisGeneratorPort, type HypothesisGenerationRequest } from "../domain/ports/hypothesis-generator.port.js";
 import { HYPOTHESIS_MERCHANT_CONTEXT_PORT, type HypothesisMerchantContextPort } from "../domain/ports/hypothesis-merchant-context.port.js";
 import { strategyProposal, type StrategyProposal } from "../domain/strategy-proposal.js";
 import { AnalysisDeferred, LEASE_MS, MAX_RUN_ATTEMPTS, positiveInteger, weeklyAnalysisEnabled, weeklyMerchantAllowed } from "../domain/weekly-analysis-policy.js";
@@ -255,7 +255,7 @@ export class StrategyReviewService {
         throw new Error("STRATEGY_BASELINE_CHANGED");
       }
       if (baseline !== proposal.recommendation.template.variant_a.system_prompt) throw new Error("STRATEGY_BASELINE_CHANGED");
-      const generatedResponse = await this.generator.generate({ merchant_id: work.merchantId,
+      const generationRequest: HypothesisGenerationRequest = { merchant_id: work.merchantId,
         analysis_context: { runId: action.proposal.strategy.runId, revisionId: id, leaseToken: work.leaseToken },
         revision: { preference: action.feedback!, previous_proposal: proposal.recommendation,
           ...(incentiveAlternative?.status === "recommended" ? { incentive_alternative: {
@@ -265,7 +265,9 @@ export class StrategyReviewService {
         observation: proposal.observation, current_prompt: baseline, checkout_baseline: checkoutBaseline,
         measurement_planning: planning, incentive_options: incentiveOptions, past_lessons: [], constraints: {
           max_discount_percent: currentRules.maxDiscountPercent, allow_free_shipping: currentRules.allowFreeShipping,
-          max_running_experiments: 1, merchant_rules: currentRules } });
+          max_running_experiments: 1, merchant_rules: currentRules } };
+      const generatedResponse = await this.generator.generate(generationRequest);
+      if (!await this.generator.review?.(generationRequest, generatedResponse)) throw new AnalysisDeferred("semantic_review_required");
       const { strategy_plan: orchestration, ...generated } = generatedResponse;
       if (!!incentiveOptions !== !!orchestration) throw new Error("STRATEGY_PLANNER_DECISION_REQUIRED");
       const revisedIncentive = incentiveOptions && orchestration ? selectedIncentive(incentiveOptions, orchestration)
