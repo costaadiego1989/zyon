@@ -106,7 +106,7 @@ export class AssistantService {
         completionRequirement=this.deps.context.completionRequirement?.({message:initial.turn.message,suggestedReply:response.reply,campaign:current.thread.campaignProgress,evidence})??null;
         if(completionRequirement)continue;
       }
-      const guidance={message:initial.turn.message,suggestedReply:response.reply,campaign:current.thread.campaignProgress,evidence};
+      const guidance={message:initial.turn.message,turnId:input.turnId,suggestedReply:response.reply,campaign:current.thread.campaignProgress,evidence};
       // Current canonical Cashback tool outcomes do not depend on model-owned citation IDs.
       if(this.deps.context.descriptor.id==='cashback'&&this.deps.context.uncitedResponse?.(guidance)){
         const guided=this.deps.context.guidedResponse?.(guidance);

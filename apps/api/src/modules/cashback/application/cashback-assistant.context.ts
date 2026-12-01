@@ -185,7 +185,6 @@ export class CashbackAssistantContext implements AssistantContextPort {
     if (wantsReport(input.message) && !input.evidence.some(item => item.name === "cashback_report")) return "Não consegui consultar um relatório canônico nesta resposta. Peça o relatório novamente ou consulte as métricas no painel; não vou inferir valores.";
     const canonical = this.uncitedResponse(input);
     if (canonical) return canonical;
-    if (/\b(salvei|salvo|ativei|ativado|publiquei|publicado|concedi|ajustei)\b/i.test(input.suggestedReply)) return "Não confirmei uma alteração no programa. Consulte o rascunho canônico e revise as regras no painel.";
     return null;
   }
 }

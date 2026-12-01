@@ -62,22 +62,36 @@ const result = (data: unknown, ...artifacts: AssistantArtifact[]): AssistantTool
 const normalizedText=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s+/g,' ');
 const destinationQuestion='Vamos começar pelo destino do anúncio. Você prefere vender pela loja ou receber clientes no WhatsApp?';
 const productScopeQuestion='Você quer anunciar um produto específico ou escolher uma categoria do catálogo da loja?';
+function canonicalBriefingQuestion(campaign:AssistantCampaignProgress|null):string|null {
+  const checklist=briefingChecklist(campaign),next=checklist.next;
+  if(!next)return null;
+  if(next==='selection')return campaign?.briefing?.selectionKind==='category'
+    ?'Qual é o nome da categoria que você quer divulgar?':campaign?.briefing?.selectionKind==='product'
+      ?'Qual é o nome do produto que você quer anunciar?':productScopeQuestion;
+  const received=checklist.items.find(item=>item.key===next)?.status==='received';
+  const questions={destination:destinationQuestion,priority:'O resultado orienta as escolhas do anúncio. Você quer mais vendas, gastar menos por compra ou ter mais retorno sobre o valor investido?',
+    amount:'Quanto você quer investir no anúncio?',cadence:'Esse valor é por dia ou para todo o período?',
+    start:received?'Qual é a data completa de início, com dia, mês e ano?':'Em que dia você quer começar a campanha?',
+    end:received?'Qual é a data completa de término, com dia, mês e ano?':'Até que dia a campanha deve ficar no ar?',country:'Em qual país deseja anunciar?'};
+  return questions[next as keyof typeof questions]??null;
+}
 function genericCampaignRequest(message:string){
   const value=normalizedText(message).replace(/\b(?:camapnha|campnha|capanha)\b/g,'campanha').replace(/[.!?,;:]/g,' ');
   if(!/\b(criar|crie|fazer|faca|montar|monte|preparar|prepare|anunciar|anuncie)\b/.test(value)||!/\b(anuncio|anuncios|campanha|campanhas|anunciar|anuncie)\b/.test(value))return false;
   const genericWords=new Set('oi ola eu quero gostaria preciso poderia pode voce me ajude ajudar de em um uma o a os as anuncio anuncios campanha campanhas criar crie fazer faca montar monte preparar prepare anunciar anuncie para mim dos das da do meus minhas minha meu produtos produto loja por favor vamos'.split(' '));
   return value.split(/\s+/).filter(Boolean).every(word=>genericWords.has(word));
 }
-function catalogChoices(evidence:UncitedAssistantResponse['evidence'],facts=''):string|null {
+/** Canonical catalog projection; the second argument is the current merchant request. */
+function catalogChoices(evidence:UncitedAssistantResponse['evidence'],userRequest=''):string|null {
   const data=[...evidence].reverse().find(item=>item.name==='merchant_ads_catalog')?.result.data as {selectionRequired?:boolean;categories?:Array<{name:string}>;products?:Array<{name:string;priceCents:number;currency:string;stockQuantity:number|null}>;hasMore?:boolean}|undefined;
   if(!data||data.selectionRequired)return null;
   const categories=data.categories,items=categories??data.products;
   if(!items)return null;
   if(!items.length)return categories?'Não encontrei categorias nesta busca. Qual produto você gostaria de anunciar?':'Não encontrei produtos disponíveis nesta busca. Qual outro nome ou categoria você quer tentar?';
-  const factual=!categories&&/preco|valor|estoque|unidades|quantidade/.test(normalizedText(facts));
+  const factual=!categories&&/preco|valor|estoque|unidades|quantidade/.test(normalizedText(userRequest));
   const lines=items.slice(0,categories?5:3).map(item=>{if(typeof item.name!=='string'||!item.name.trim())throw new AssistantError('assistant_catalog_invalid');let line=item.name;
-    if(!categories&&'priceCents' in item&&/preco|valor/.test(normalizedText(facts))){if(typeof item.priceCents!=='number'||!Number.isSafeInteger(item.priceCents)||item.priceCents<0||!('currency' in item)||typeof item.currency!=='string')throw new AssistantError('assistant_catalog_invalid');line+=`: ${new Intl.NumberFormat('pt-BR',{style:'currency',currency:item.currency}).format(item.priceCents/100).replace(/\u00a0/g,' ')}`;}
-    if(!categories&&'stockQuantity' in item&&/estoque|unidades|quantidade/.test(normalizedText(facts)))line+=item.stockQuantity===null?', estoque não informado':`, com ${item.stockQuantity} unidades em estoque`;
+    if(!categories&&'priceCents' in item&&/preco|valor/.test(normalizedText(userRequest))){if(typeof item.priceCents!=='number'||!Number.isSafeInteger(item.priceCents)||item.priceCents<0||!('currency' in item)||typeof item.currency!=='string')throw new AssistantError('assistant_catalog_invalid');line+=`: ${new Intl.NumberFormat('pt-BR',{style:'currency',currency:item.currency}).format(item.priceCents/100).replace(/\u00a0/g,' ')}`;}
+    if(!categories&&'stockQuantity' in item&&/estoque|unidades|quantidade/.test(normalizedText(userRequest)))line+=item.stockQuantity===null?', estoque não informado':`, com ${item.stockQuantity} unidades em estoque`;
     return factual?`${line}.`:`• ${line}`;
   });
   if(factual)return lines.join('\n');
@@ -93,31 +107,19 @@ export class MetaAdsAssistantAdapter implements AssistantContextPort {
     const budget=this.budgetResponse(input.evidence);if(budget)return budget;
     if(input.campaign?.planningKind==='automation'&&(!isBriefingHelp(input.message)||isAutomationRequest(input.message))){
       if(this.completionRequirement(input))return automationQuestion(input.campaign);
-      const questions=(input.suggestedReply.match(/\?/g)??[]).length;
-      return questions>1||/^\s*\d+[.)]/m.test(input.suggestedReply)?this.automationResponse(input):null;
+      return this.automationResponse(input);
     }
     const message=input.message.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
     const planning=/\b(crie|criar|monte|montar|fazer|anunciar|anuncie|prepare|preparar)\b/.test(message)&&/\b(anuncio|anuncios|campanha|anunciar)\b/.test(message);
     const saved=input.evidence.some(item=>item.name==='merchant_ads_save_draft');
     const help=/\b(pixel|fundos|saldo|pagamento|conectar|conexao|o que e|como funciona|para que serve|explique|entender)\b/.test(message);
-    if(genericCampaignRequest(message)&&!input.campaign?.campaignId){const draft=input.campaign?.draft;if(!draft?.destination)return destinationQuestion;if(!draft.variantIds?.length)return productScopeQuestion;if(!draft.priority)return 'Qual resultado você quer buscar: mais vendas, gastar menos por compra ou mais retorno por real investido?';if(!draft.budget)return this.uncitedResponse({...input,evidence:[],suggestedReply:input.suggestedReply.trim().endsWith('?')?input.suggestedReply:'Qual será o orçamento?'})??'Qual será o orçamento?';if(!draft.country)return 'Em qual país você quer anunciar?';}
+    if(genericCampaignRequest(message)&&!input.campaign?.campaignId)return canonicalBriefingQuestion(input.campaign);
     if(!help&&!input.campaign?.draft.variantIds?.length){const choices=catalogChoices(input.evidence,input.message);if(choices)return choices;}
     if(help)return null;
-    if(!planning&&!saved&&(!input.campaign||help))return null;
-    const hint=input.suggestedReply.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-    if(input.campaign?.briefing&&!input.campaign.campaignId){
-      const checklist=briefingChecklist(input.campaign);
-      if(checklist.next==='amount'&&!input.campaign.briefing.budget?.cadence&&/por dia|diari|no total/.test(hint))return 'Quanto você quer investir no anúncio?';
-      if(saved&&input.campaign.draft.variantIds?.length&&/estoque|unidades|r\$/.test(hint)&&!/preco|valor|estoque|unidades|quantidade/.test(message))return this.recoveredResponse(input);
-    }
-    const fields=[/produto|catalogo/,/objetivo|prioridade|resultado|roas/,/destino|whatsapp|loja/,/orcamento|por dia|diario|periodo|datas/,/pais|regiao|publico/];
-    const unexplainedGoal=/\b(roas|contribuicao|cpa)\b/.test(hint)&&!/\b(roas|contribuicao|cpa)\b/.test(message);
-    const fieldCount=fields.filter(pattern=>pattern.test(hint)).length,questionCount=(hint.match(/\?/g)??[]).length;
-    const fieldLines=hint.split('\n').filter(line=>/^\s*(?:\d+[.)]\s*)?(?:produtos?|objetivo|prioridade|destino|orcamento|datas?|pais|regiao)\s*:/.test(line)).length;
-    const questionText=hint.split(/(?:[.!]\s+|\n|\\n)/).filter(line=>line.includes('?')).join(' '),questionFields=fields.filter(pattern=>pattern.test(questionText)).length;
-    const imperative=fieldLines>=2||/\b(informe|preciso|preencha|responda|faltam?|obrigatorios|me diga)\b/.test(hint)&&fieldCount>=2;
-    if(!imperative&&(!questionCount||!unexplainedGoal&&questionFields<2&&questionCount<2))return null;
-    return this.uncitedResponse({...input,suggestedReply:input.suggestedReply.trim()+'?'});
+    const captured=Boolean(input.turnId&&input.campaign?.briefing?.capturedTurnId===input.turnId);
+    const continuing=Boolean(input.campaign&&!input.campaign.campaignId&&(input.campaign.awaitingFields?.length??0)>0);
+    if(!planning&&!saved&&!captured&&(!continuing||input.evidence.length>0))return null;
+    return this.uncitedResponse(input)??canonicalBriefingQuestion(input.campaign);
   }
   recoveredResponse({message,campaign,evidence}:UncitedAssistantResponse & {message:string}):string|null {
     const reads=new Set(['merchant_ads_catalog','merchant_ads_overview','merchant_ads_funding','merchant_ads_planning_context','merchant_ads_save_draft','merchant_ads_review_automation']);
@@ -169,27 +171,16 @@ export class MetaAdsAssistantAdapter implements AssistantContextPort {
       return 'O planejamento está completo e o preparo dos criativos foi solicitado. A campanha ficará aguardando sua revisão antes de publicar.';
     }
     if(!campaign?.draft.variantIds?.length){const choices=catalogChoices(evidence);if(choices)return choices;}
-    if(suggestedReply.trim().endsWith('?')){
-      const hint=suggestedReply.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-      const missing=new Set(campaign?.awaitingFields??['priority','variantIds','destination','budget','country']);
-      const questions:string[]=[];
-      if(missing.has('variantIds')&&/produto|catalogo|categoria|anunciar|anuncio/.test(hint))questions.push(/qual categoria|nome da categoria/.test(hint)?'Qual categoria da sua loja você quer divulgar?':/nome do produto|qual produto|produto especifico/.test(hint)&&!hint.includes('categoria')?'Qual é o nome do produto que você quer anunciar?':productScopeQuestion);
-      if(missing.has('priority')&&/objetivo|prioridade|resultado|roas/.test(hint))questions.push('O resultado orienta as escolhas do anúncio. Você quer mais vendas, gastar menos por compra ou ter mais retorno sobre o valor investido?');
-      if(missing.has('destination')&&/loja|whatsapp|destino/.test(hint))questions.push('Na loja, a pessoa compra pelo site. No WhatsApp, ela conversa com você antes. Prefere loja ou WhatsApp?');
-      if(missing.has('budget')&&/orcamento|valor|investir|por dia|diari|total|periodo|datas|comec|inici|termin|encerr|acabar|finaliz|ate que dia|ate quando|ate qual data/.test(hint)){
-        if(campaign?.briefing){
-          const next=briefingChecklist(campaign).items.find(item=>['amount','cadence','start','end'].includes(item.key)&&item.status!=='confirmed');
-          if(next){const questions={amount:'Quanto você quer investir no anúncio?',cadence:'Esse valor é por dia ou para todo o período?',start:next.status==='received'?'Qual é a data completa de início, com dia, mês e ano?':'Em que dia você quer começar a campanha?',end:next.status==='received'?'Qual é a data completa de término, com dia, mês e ano?':'Até que dia a campanha deve ficar no ar?'};return questions[next.key as keyof typeof questions];}
-        }
-        const cadence=/por dia|diari|total/.test(hint),multiple=(hint.match(/\?/g)??[]).length>1;
-        questions.push(cadence&&multiple?'Esse valor é por dia ou para todo o período?':/termin|encerr|acabar|finaliz|ate que dia|ate quando|ate qual data|data final/.test(hint)?'Até que dia a campanha deve ficar no ar?':/comec|inici|data inicial/.test(hint)?'Em que dia você quer começar a campanha?':cadence?'Esse valor é por dia ou para todo o período?':'Qual será o orçamento?');
-      }
-      if(missing.has('country')&&/pais|regiao|publico/.test(hint))questions.push('Vamos escolher quem pode ver o anúncio. Em qual país deseja anunciar?');
-      if(questions.length)return questions[0];
+    const generated=[...evidence].reverse().find(item=>item.name==='merchant_ads_generate');
+    const generation=(generated?.result.data as {generation?:{id?:string;status?:string}}|undefined)?.generation;
+    if(generation?.id&&generated?.result.artifacts.some(artifact=>artifact.type==='generation'&&artifact.generation.id===generation.id)){
+      if(['reserved','running'].includes(generation.status??''))return 'As imagens foram solicitadas. Confira o preparo no painel antes de revisar ou publicar.';
+      if(generation.status==='succeeded')return 'As imagens ficaram prontas. Revise os criativos no painel antes de qualquer publicação.';
+      return 'Ainda não confirmei a conclusão do preparo. Confira o status no painel antes de continuar.';
     }
     const catalog=[...evidence].reverse().find(item=>item.name==='merchant_ads_catalog');
     const products=(catalog?.result.data as {products?:Array<{name:string;priceCents:number;currency:string;stockQuantity:number|null}>}|undefined)?.products;
-    if(!products?.length)return null;
+    if(!products?.length)return campaign?canonicalBriefingQuestion(campaign):null;
     return products.slice(0,3).map(product=>{
       if(typeof product.name!=='string'||!Number.isSafeInteger(product.priceCents)||product.priceCents<0)throw new AssistantError('assistant_catalog_invalid');
       const price=new Intl.NumberFormat('pt-BR',{style:'currency',currency:product.currency}).format(product.priceCents/100).replace(/\u00a0/g,' ');

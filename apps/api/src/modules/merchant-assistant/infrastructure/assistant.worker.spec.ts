@@ -17,7 +17,7 @@ test('ADAS-42 private daily queue cannot starve a human turn behind more than on
     }
     f.setNow('2026-11-14T12:00:00Z');
     const worker = new AssistantWorker({ repo: f.conversations, admission: f.admission, contexts: () => ['meta-ads'], accepts: scope => scope.context === 'meta-ads', respond: input => f.service.respond(input), clock: f.clock });
-    await worker.drain(); assert.equal((await f.saved()).status, 'completed'); assert.equal((await f.saved()).reply, 'O resultado orienta as escolhas do anúncio. Você quer mais vendas, gastar menos por compra ou ter mais retorno sobre o valor investido?'); assert.equal(f.calls(), 1);
+    await worker.drain(); assert.equal((await f.saved()).status, 'completed'); assert.equal((await f.saved()).reply, 'Vamos começar pelo destino do anúncio. Você prefere vender pela loja ou receber clientes no WhatsApp?'); assert.equal(f.calls(), 1);
     const remaining = await f.conversations.pending(f.clock(), 100); assert.equal(remaining.length, 21); assert.equal(remaining.every(job => job.scope.actorId === 'service:meta-ads-agent'), true);
   } finally { await f.close(); }
 });
@@ -36,7 +36,7 @@ async function fixture() {
 test('ADAS-10 persisted queue completes with response and settled measured usage', async () => {
   const f = await fixture(); try {
     await f.worker().drain(); const saved = await f.saved();
-    assert.equal(saved.status, 'completed'); assert.equal(saved.reply, 'O resultado orienta as escolhas do anúncio. Você quer mais vendas, gastar menos por compra ou ter mais retorno sobre o valor investido?');
+    assert.equal(saved.status, 'completed'); assert.equal(saved.reply, 'Vamos começar pelo destino do anúncio. Você prefere vender pela loja ou receber clientes no WhatsApp?');
     assert.equal(saved.budgetState, 'settled'); assert.equal(saved.usageCostMicros, 1n);
     assert.equal(saved.leaseToken, null); assert.equal(f.calls(), 1); assert.equal(saved.error, null);
     await f.worker().drain(); assert.equal(f.calls(), 1);
@@ -123,9 +123,9 @@ test('ADAS-14 restart after generation tool reuses paid steps and the same image
         ?{tool_calls:[{id:'generate-a',type:'function',function:{name:'merchant_ads_generate',arguments:'{"imageCount":2}'}}]}
         :{content:reviewId?JSON.stringify({schemaVersion:1,reviewId,verdict:'ALLOW',confidence:0.99,reason:'SUPPORTED',claims:[]}):'{"reply":"Suas imagens estão na fila.","referenceIds":[]}'}}],usage:{prompt_tokens:50,completion_tokens:25,total_tokens:75}});
     });
-    const response = await f.service.respond(f.input); assert.equal(f.calls(), 3); assert.equal(response.artifacts[0].type, 'generation');
+    const response = await f.service.respond(f.input); assert.equal(f.calls(), 2); assert.equal(response.artifacts[0].type, 'generation'); assert.equal(response.reply,'As imagens foram solicitadas. Confira o preparo no painel antes de revisar ou publicar.');
     f.setNow('2026-11-14T12:02:00Z'); await f.worker().drain();
-    assert.equal((await f.saved()).status, 'completed'); assert.equal(f.calls(), 3);
+    assert.equal((await f.saved()).status, 'completed'); assert.equal(f.calls(), 2);
     const state = await f.repo.read('store-a'); assert.equal(Object.keys(state.generations).length, 1); assert.equal(state.credits.monthlyAvailable, 28);
     assert.equal(Object.keys(state.credits.reservations).length, 2); assert.equal(f.physicalImages(), 0);
   } finally { await f.close(); }

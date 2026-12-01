@@ -15,6 +15,7 @@ import { CashbackAssistantReportService } from "./cashback-assistant-report.serv
 import { cashbackConfigurationChecklist } from "../domain/cashback-configuration-checklist.js";
 import { advance, fingerprint, grantCredit } from "../domain/cashback.js";
 import {AssistantApiService,publicAssistantTurn} from '../../merchant-assistant/application/assistant-api.service.js';
+import {labelledAssistantReview} from '../../../../tests/labelled-assistant-model.fixture.js';
 
 let f: Awaited<ReturnType<typeof cashbackConfigurationFixture>>, repo: PrismaAssistantRepository, now: Date, policy: AiPolicy | null;
 const scope = { merchantId: "merchant-a", actorId: "owner-a", context: "cashback" };
@@ -133,8 +134,8 @@ test("server guidance overrides a cited model claim of activation and keeps revi
 test("a cited claim without a successful tool result cannot confirm a saved or active configuration", async () => {
   const input = await turn("Como funciona o ganho de cashback?"), c = context();
   const service = new AssistantService({ repo, context: c, knowledge: new AssistantKnowledgeRetriever(undefined, clock), clock,
-    model: { complete: async request => ({ reply: "Salvei e deixei o cashback ativado.", referenceIds: request.knowledge.map(k => k.reference.id).slice(0, 1), toolCalls: [], costMicros: 0n, providerRequestId: "local" }) } });
-  const result = await service.respond(input); assert.match(result.reply, /Não confirmei uma alteração/); assert.equal((await f.program()).draft, null); assert.equal((await f.program()).status, "disabled"); await unchanged();
+    model: { review:labelledAssistantReview(false),complete: async request => ({ reply: "Salvei e deixei o cashback ativado.", referenceIds: request.knowledge.map(k => k.reference.id).slice(0, 1), toolCalls: [], costMicros: 0n, providerRequestId: "local" }) } });
+  const result = await service.respond(input); assert.ok(result.reply.endsWith("Não encontrei evidência suficiente nas fontes vigentes para confirmar essa informação. Posso ajudar a verificar os dados da loja ou você pode tentar novamente mais tarde.")); assert.deepEqual(result.references,[]);assert.equal((await f.program()).draft, null); assert.equal((await f.program()).status, "disabled"); await unchanged();
 });
 test("new read and save artifacts expose the complete current checklist including explicit false zero and null", async () => {
   await f.service.saveDraft(scope.merchantId, { minimumEarnCents: 0, expiryDays: null, combination: { allowCoupons: false } }, scope.actorId);

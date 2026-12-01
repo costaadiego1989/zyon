@@ -16,6 +16,8 @@ export interface AssistantToolResult {
 }
 export interface UncitedAssistantResponse {
   suggestedReply:string; campaign:AssistantCampaignProgress|null;
+  /** Current server turn identity, never a model argument. */
+  turnId?:string;
   evidence:ReadonlyArray<{name:string;result:AssistantToolResult}>;
 }
 /** Only server composition registers contexts; neither model nor request chooses authority. */
