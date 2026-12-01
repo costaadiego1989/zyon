@@ -1,6 +1,7 @@
 import { z } from "zod";
 export * from "./normal-checkout-cross-sell.js";
 export * from "./commercial-notice.js";
+export * from "./llm-semantic-review.js";
 
 export const ProblemDetailsFieldErrorsSchema = z.record(
   z.string(),
