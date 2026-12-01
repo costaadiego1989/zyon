@@ -1,11 +1,7 @@
 /**
- * PromptValidator — Injection Protection
- *
- * Validates variant prompts against a blocklist of known injection patterns.
- * Prevents merchants from creating variants that attempt to override system instructions.
- *
- * Defense-in-depth: even if a malicious prompt passes, the safety gates
- * (isSafeGeneratedMessage) still run AFTER generation. This is the first layer.
+ * Legacy lexical scanner retained for offline policy characterization.
+ * A matching word is not a semantic judgement or an authorization receipt.
+ * Runtime prompt preparation uses PromptPreparationReviewService outside entities.
  */
 
 const BLOCKED_PATTERNS: RegExp[] = [

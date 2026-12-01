@@ -1,4 +1,5 @@
-import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, Optional } from "@nestjs/common";
+import { PromptPreparationReviewService } from "./prompt-preparation-review.service.js";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { PRISMA_CLIENT } from "../../../shared/persistence/persistence.module.js";
 import { buildMeasurementPlan, digest, fingerprintVariants, type MeasurementPlan } from "../domain/services/measurement-plan.js";
@@ -8,7 +9,8 @@ import { createExperimentEventEnvelope } from "../domain/events/experiment-domai
 
 @Injectable()
 export class ExperimentActivationService {
-  constructor(@Inject(PRISMA_CLIENT) private readonly prisma: PrismaClient) {}
+  constructor(@Inject(PRISMA_CLIENT) private readonly prisma: PrismaClient,
+    @Optional() @Inject(PromptPreparationReviewService) private readonly reviewer?: Pick<PromptPreparationReviewService, "prepare" | "assertCurrent">) {}
 
   async review(merchantId: string, experimentId: string) {
     // One consistent read snapshot; GET never freezes a plan or approves a draft.
@@ -20,12 +22,23 @@ export class ExperimentActivationService {
   async activate(principal: TenantPrincipal, experimentId: string, input: {
     expected_review_hash: string; request_key: string; acknowledged: true;
   }) {
+    principal = structuredClone(principal); input = structuredClone(input);
     if (principal.kind !== "human" || !["owner", "admin"].includes(principal.role)) {
       throw new ForbiddenException("EXPERIMENT_HUMAN_APPROVAL_REQUIRED");
     }
     if (!input || input.acknowledged !== true || !/^[a-f0-9]{64}$/.test(input.expected_review_hash)
       || !/^[a-zA-Z0-9_-]{8,100}$/.test(input.request_key)) throw new BadRequestException("EXPERIMENT_APPROVAL_INPUT_INVALID");
     const merchantId = principal.tenantId;
+    let semanticReceipt: object | undefined;
+    // Repeated approved requests use the durable receipt under the locks below.
+    // Fresh prompt review runs after the read snapshot has closed.
+    if (!await this.prisma.experimentActivationApproval.findUnique({ where: { experimentId } })) {
+      const prepared = await this.review(merchantId, experimentId);
+      if (prepared.reviewHash !== input.expected_review_hash) throw new ConflictException("EXPERIMENT_REVIEW_STALE");
+      if (prepared.blockers.length) throw new ConflictException(prepared.blockers[0]);
+      if (!this.reviewer) throw new ConflictException("EXPERIMENT_SEMANTIC_REVIEW_REQUIRED");
+      semanticReceipt = await this.reviewer.prepare(merchantId, experimentId, prepared);
+    }
     return this.prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM merchants WHERE id = ${merchantId} FOR UPDATE`;
       const rows = await tx.$queryRaw`SELECT id FROM prompt_experiments WHERE id = ${experimentId} AND merchant_id = ${merchantId} FOR UPDATE`;
@@ -51,6 +64,10 @@ export class ExperimentActivationService {
       const review = await this.reviewOn(tx, merchantId, experimentId);
       if (review.reviewHash !== input.expected_review_hash) throw new ConflictException("EXPERIMENT_REVIEW_STALE");
       if (review.blockers.length) throw new ConflictException(review.blockers[0]);
+      if (!semanticReceipt || !this.reviewer) throw new ConflictException("EXPERIMENT_SEMANTIC_REVIEW_REQUIRED");
+      await tx.$queryRaw`SELECT id FROM merchant_rules WHERE merchant_id = ${merchantId} FOR SHARE`;
+      await tx.$queryRaw`SELECT id FROM checkout_settings WHERE merchant_id = ${merchantId} FOR SHARE`;
+      await this.reviewer.assertCurrent(semanticReceipt, merchantId, experimentId, review, tx);
       const now = new Date();
       const approval = await tx.experimentActivationApproval.create({ data: {
         experimentId, merchantId, requestKey: input.request_key, reviewHash: review.reviewHash,

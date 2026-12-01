@@ -288,8 +288,8 @@ test("METRICS-001: Record 10 sessions per variant → verify conversion_rate (30
   const outboxRepo = new InMemoryOutboxRepository();
   const prisma = new MockPrismaClient();
 
-  const createUseCase = new CreateExperimentUseCase(experimentRepo, outboxRepo);
-  const startUseCase = new StartExperimentUseCase(experimentRepo, outboxRepo);
+  const createUseCase = new CreateExperimentUseCase(experimentRepo, outboxRepo, labelledPromptReviewer);
+  const startUseCase = new StartExperimentUseCase(experimentRepo, outboxRepo, labelledPromptReviewer);
   const recordFunnelUseCase = new RecordFunnelEventUseCase(prisma as any);
   const recordResultUseCase = new RecordExperimentResultUseCase(prisma as any);
   const getResultsUseCase = new GetExperimentResultsUseCase(experimentRepo, prisma as any);
@@ -405,8 +405,8 @@ test("METRICS-002: Verify confidence is calculated (> 0% with enough data)", asy
   const outboxRepo = new InMemoryOutboxRepository();
   const prisma = new MockPrismaClient();
 
-  const createUseCase = new CreateExperimentUseCase(experimentRepo, outboxRepo);
-  const startUseCase = new StartExperimentUseCase(experimentRepo, outboxRepo);
+  const createUseCase = new CreateExperimentUseCase(experimentRepo, outboxRepo, labelledPromptReviewer);
+  const startUseCase = new StartExperimentUseCase(experimentRepo, outboxRepo, labelledPromptReviewer);
   const recordFunnelUseCase = new RecordFunnelEventUseCase(prisma as any);
   const recordResultUseCase = new RecordExperimentResultUseCase(prisma as any);
   const getResultsUseCase = new GetExperimentResultsUseCase(experimentRepo, prisma as any);
@@ -519,8 +519,8 @@ test("METRICS-003: Equal conversions → no winner declared (confidence ≈ 50%)
   const outboxRepo = new InMemoryOutboxRepository();
   const prisma = new MockPrismaClient();
 
-  const createUseCase = new CreateExperimentUseCase(experimentRepo, outboxRepo);
-  const startUseCase = new StartExperimentUseCase(experimentRepo, outboxRepo);
+  const createUseCase = new CreateExperimentUseCase(experimentRepo, outboxRepo, labelledPromptReviewer);
+  const startUseCase = new StartExperimentUseCase(experimentRepo, outboxRepo, labelledPromptReviewer);
   const recordFunnelUseCase = new RecordFunnelEventUseCase(prisma as any);
   const recordResultUseCase = new RecordExperimentResultUseCase(prisma as any);
   const getResultsUseCase = new GetExperimentResultsUseCase(experimentRepo, prisma as any);
@@ -633,3 +633,6 @@ test("METRICS-003: Equal conversions → no winner declared (confidence ≈ 50%)
     `Confidence with tie should be ≈0.5, got ${significance.confidence}`);
   assert.equal(significance.isSignificant, false, "Should not be significant (it's a tie)");
 });
+
+// Explicit safe contextual verdict for these lifecycle fixtures; no model accuracy is inferred.
+const labelledPromptReviewer = { prepare: async () => ({}), assertCurrent: async () => {} };

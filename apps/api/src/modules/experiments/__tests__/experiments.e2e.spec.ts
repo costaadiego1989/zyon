@@ -144,8 +144,8 @@ test("E2E: Full experiment lifecycle (create → start → assign → complete �
   const experimentRepo = new InMemoryExperimentRepository();
   const outboxRepo = new InMemoryOutboxRepository();
 
-  const createUseCase = new CreateExperimentUseCase(experimentRepo, outboxRepo);
-  const startUseCase = new StartExperimentUseCase(experimentRepo, outboxRepo);
+  const createUseCase = new CreateExperimentUseCase(experimentRepo, outboxRepo, labelledPromptReviewer);
+  const startUseCase = new StartExperimentUseCase(experimentRepo, outboxRepo, labelledPromptReviewer);
   const assignUseCase = new AssignVariantToSessionUseCase(experimentRepo);
   const getResultsUseCase = new GetExperimentResultsUseCase(experimentRepo, {
     promptVariantResult: { findMany: async () => [] },
@@ -229,8 +229,8 @@ test("Distribution: Variant routing distributes uniformly (2 variants, weight 1:
   const experimentRepo = new InMemoryExperimentRepository();
   const outboxRepo = new InMemoryOutboxRepository();
 
-  const createUseCase = new CreateExperimentUseCase(experimentRepo, outboxRepo);
-  const startUseCase = new StartExperimentUseCase(experimentRepo, outboxRepo);
+  const createUseCase = new CreateExperimentUseCase(experimentRepo, outboxRepo, labelledPromptReviewer);
+  const startUseCase = new StartExperimentUseCase(experimentRepo, outboxRepo, labelledPromptReviewer);
   const assignUseCase = new AssignVariantToSessionUseCase(experimentRepo);
 
   const merchantId = "mrc_dist_uniform";
@@ -275,8 +275,8 @@ test("Distribution: Variant routing respects weights (2 variants, weight 3:1)", 
   const experimentRepo = new InMemoryExperimentRepository();
   const outboxRepo = new InMemoryOutboxRepository();
 
-  const createUseCase = new CreateExperimentUseCase(experimentRepo, outboxRepo);
-  const startUseCase = new StartExperimentUseCase(experimentRepo, outboxRepo);
+  const createUseCase = new CreateExperimentUseCase(experimentRepo, outboxRepo, labelledPromptReviewer);
+  const startUseCase = new StartExperimentUseCase(experimentRepo, outboxRepo, labelledPromptReviewer);
   const assignUseCase = new AssignVariantToSessionUseCase(experimentRepo);
 
   const merchantId = "mrc_dist_weighted";
@@ -347,8 +347,8 @@ test("Lifecycle: Cannot create second experiment while one is running", async ()
   const experimentRepo = new InMemoryExperimentRepository();
   const outboxRepo = new InMemoryOutboxRepository();
 
-  const createUseCase = new CreateExperimentUseCase(experimentRepo, outboxRepo);
-  const startUseCase = new StartExperimentUseCase(experimentRepo, outboxRepo);
+  const createUseCase = new CreateExperimentUseCase(experimentRepo, outboxRepo, labelledPromptReviewer);
+  const startUseCase = new StartExperimentUseCase(experimentRepo, outboxRepo, labelledPromptReviewer);
 
   const merchantId = "mrc_single_experiment";
 
@@ -436,8 +436,8 @@ test("Integration: Promoted winner becomes default system prompt for new session
   const experimentRepo = new InMemoryExperimentRepository();
   const outboxRepo = new InMemoryOutboxRepository();
 
-  const createUseCase = new CreateExperimentUseCase(experimentRepo, outboxRepo);
-  const startUseCase = new StartExperimentUseCase(experimentRepo, outboxRepo);
+  const createUseCase = new CreateExperimentUseCase(experimentRepo, outboxRepo, labelledPromptReviewer);
+  const startUseCase = new StartExperimentUseCase(experimentRepo, outboxRepo, labelledPromptReviewer);
   const assignUseCase = new AssignVariantToSessionUseCase(experimentRepo);
   const promoteUseCase = new PromoteWinnerUseCase({ revenueAnalysisSchedule: { findUnique: async () => null } } as any, experimentRepo, outboxRepo);
 
@@ -592,8 +592,8 @@ test("Isolation: Experiments are isolated per merchant", async () => {
   const experimentRepo = new InMemoryExperimentRepository();
   const outboxRepo = new InMemoryOutboxRepository();
 
-  const createUseCase = new CreateExperimentUseCase(experimentRepo, outboxRepo);
-  const startUseCase = new StartExperimentUseCase(experimentRepo, outboxRepo);
+  const createUseCase = new CreateExperimentUseCase(experimentRepo, outboxRepo, labelledPromptReviewer);
+  const startUseCase = new StartExperimentUseCase(experimentRepo, outboxRepo, labelledPromptReviewer);
 
   // Create experiment for merchant A
   const expA = await createUseCase.execute({
@@ -635,3 +635,6 @@ test("Isolation: Experiments are isolated per merchant", async () => {
   assert.equal(experimentARunning.merchant_id, "mrc_merchant_a");
   assert.equal(experimentBRunning.merchant_id, "mrc_merchant_b");
 });
+
+// Explicit safe contextual verdict for these lifecycle fixtures; no model accuracy is inferred.
+const labelledPromptReviewer = { prepare: async () => ({}), assertCurrent: async () => {} };

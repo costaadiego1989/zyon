@@ -126,8 +126,8 @@ function buildUseCase(deps: {
   settingsRepo?: CheckoutSettingsRepository;
 }): CreateExperimentFromHypothesisUseCase {
   const outbox = new InMemoryOutboxRepository();
-  const createExp = new CreateExperimentUseCase(deps.experimentRepo, outbox);
-  const startExp = new StartExperimentUseCase(deps.experimentRepo, outbox);
+  const createExp = new CreateExperimentUseCase(deps.experimentRepo, outbox, labelledPromptReviewer);
+  const startExp = new StartExperimentUseCase(deps.experimentRepo, outbox, labelledPromptReviewer);
   // prisma unused on these paths — cast a stub
   const prismaStub = {} as never;
   return new CreateExperimentFromHypothesisUseCase(
@@ -282,3 +282,6 @@ test("discount_rule hypothesis missing discount_rule_json → failed (no experim
   assert.strictEqual(settingsRepo.saveCalls, 0, "no draft persisted");
   assert.strictEqual((await experimentRepo.findByMerchant("m_bad")).length, 0, "no experiment created");
 });
+
+// Explicit safe contextual verdict for these lifecycle fixtures; no model accuracy is inferred.
+const labelledPromptReviewer = { prepare: async () => ({}), assertCurrent: async () => {} };

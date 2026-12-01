@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { ExperimentMeasurementService } from "./application/experiment-measurement.service.js";
 import { ExperimentMeasurementController } from "./presentation/http/experiment-measurement.controller.js";
 import { ExperimentActivationService } from "./application/experiment-activation.service.js";
+import { PromptPreparationReviewService } from "./application/prompt-preparation-review.service.js";
 import { ExperimentActivationController } from "./presentation/http/experiment-activation.controller.js";
 import type { PrismaClient } from "@prisma/client";
 import { PersistenceModule, PRISMA_CLIENT } from "../../shared/persistence/persistence.module.js";
@@ -36,6 +37,7 @@ import { BillingPlanMeteringService, PlanLimitGuard } from "../payment/domain/bi
   providers: [
     ExperimentMeasurementService,
     ExperimentActivationService,
+    PromptPreparationReviewService,
     SignificanceCalculator,
     ExperimentRouterService,
     BillingPlanMeteringService,

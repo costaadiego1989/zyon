@@ -1,4 +1,5 @@
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
+import { PromptPreparationReviewService } from "../prompt-preparation-review.service.js";
 import {
   EXPERIMENT_REPOSITORY_PORT,
   type ExperimentRepositoryPort,
@@ -32,9 +33,11 @@ export class CreateExperimentUseCase {
   constructor(
     @Inject(EXPERIMENT_REPOSITORY_PORT) private readonly repository: ExperimentRepositoryPort,
     @Inject(OUTBOX_REPOSITORY) private readonly outbox: OutboxRepository,
+    @Optional() @Inject(PromptPreparationReviewService) private readonly reviewer?: Pick<PromptPreparationReviewService, "prepare" | "assertCurrent">,
   ) {}
 
   async execute(input: CreateExperimentInput): Promise<CreateExperimentOutput> {
+    input = structuredClone(input);
     // Check if merchant already has a running experiment
     const running = await this.repository.findRunning(input.merchant_id);
     if (running) {
@@ -49,6 +52,10 @@ export class CreateExperimentUseCase {
       variants: input.variants,
     });
 
+    if (!this.reviewer) throw new Error("EXPERIMENT_SEMANTIC_REVIEW_REQUIRED");
+    const prepared = experiment.snapshot();
+    const receipt = await this.reviewer.prepare(input.merchant_id, experiment.id, prepared);
+    await this.reviewer.assertCurrent(receipt, input.merchant_id, experiment.id, experiment.snapshot());
     // Save
     await this.repository.save(experiment);
 

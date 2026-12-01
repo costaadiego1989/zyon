@@ -36,7 +36,7 @@ async function fixture(t: TestContext) {
     await db.merchantUser.deleteMany({ where: { merchantId } });
     await db.merchant.delete({ where: { id: merchantId } });
   });
-  return { merchantId, experiment, user, service: new ExperimentActivationService(db) };
+  return { merchantId, experiment, user, service: new ExperimentActivationService(db, labelledPromptReviewer) };
 }
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 const actor = (f: Fixture): HumanTenantPrincipal => ({ kind: "human", tenantId: f.merchantId, userId: f.user.id, email: f.user.email, role: "owner" });
@@ -176,7 +176,7 @@ test("two different drafts racing cannot both become running", async t => {
 test("outbox failure rolls back approval and running state", async t => {
   const f = await fixture(t);
   const fault = db.$extends({ query: { outboxMessage: { create: async () => { throw Error("injected_outbox_failure"); } } } });
-  const service = new ExperimentActivationService(fault as unknown as typeof db);
+  const service = new ExperimentActivationService(fault as unknown as typeof db, labelledPromptReviewer);
   await assert.rejects(service.activate(actor(f), f.experiment.id, await input(f)), /injected_outbox_failure/);
   assert.equal((await db.promptExperiment.findUniqueOrThrow({ where: { id: f.experiment.id } })).status, "draft");
   assert.equal(await db.experimentActivationApproval.count({ where: { merchantId: f.merchantId } }), 0);
@@ -249,3 +249,6 @@ test("actual HTTP requires session and plan access, rejects forged approval and 
   assert.equal((await fetch(base + "/approve-and-start", { method: "POST", headers, body: JSON.stringify(body) })).status, 401);
   assert.equal(await db.outboxMessage.count({ where: { merchantId: f.merchantId } }), 1);
 });
+
+// Human-labelled semantic approval, independent of the membership/transaction assertions.
+const labelledPromptReviewer = { prepare: async () => ({}), assertCurrent: async () => {} };
