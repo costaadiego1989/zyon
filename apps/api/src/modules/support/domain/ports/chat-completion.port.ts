@@ -11,4 +11,25 @@ export interface ChatMessage {
 
 export interface ChatCompletionPort {
   complete(messages: ChatMessage[]): Promise<string | null>;
+  completeStructured?(request: StructuredChatRequest): Promise<StructuredChatResult | null>;
+}
+
+/** Transport metadata is separate from the model's JSON application contract. */
+export interface StructuredChatRequest {
+  messages: ChatMessage[];
+  responseFormat: { type: "json_object" };
+  signal?: AbortSignal;
+  maxTokens: number;
+  temperature: number;
+  purpose?: "generation" | "semantic_review";
+}
+
+export interface StructuredChatResult {
+  content: string;
+  finishReason?: string;
+  refusal?: string;
+  outputError?: string;
+  toolCalls?: unknown[];
+  usageKnown?: boolean;
+  usage: { promptTokens: number; completionTokens: number; totalTokens: number };
 }

@@ -183,6 +183,7 @@ export class OpenRouterProvider {
         message?: {
           refusal?: string | null;
           content?: string | null;
+          function_call?: unknown;
           tool_calls?: unknown;
         };
       }>;
@@ -211,6 +212,9 @@ export class OpenRouterProvider {
         outputError = "invalid_tool_calls";
       }
     }
+    // The client never advertises legacy function calls. Do not let that
+    // unsupported execution shape disappear beside otherwise valid JSON.
+    if (message.function_call !== undefined && message.function_call !== null) outputError = "invalid_tool_calls";
 
     return {
       content: !outputError && typeof message.content === "string" ? message.content : "",
