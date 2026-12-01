@@ -31,6 +31,7 @@ import { deriveChatStage } from "../../checkout/domain/services/customer-extract
 import { ExperimentMeasurementService } from "../../experiments/application/experiment-measurement.service.js";
 import { StrategyMetricsService } from "./strategy-metrics.service.js";
 import { StrategyAiBudget } from "../infrastructure/strategy-ai-budget.js";
+import { readStrategyMeasurement, strategyAiUsage } from "../../experiments/infrastructure/strategy-measurement.reader.js";
 import { RevenueAiBudgetService } from "../infrastructure/revenue-ai-budget.service.js";
 import { StrategyMonitorService } from "../infrastructure/strategy-monitor.service.js";
 import { ChatToolExecutorService } from "../../checkout/application/services/chat-tool-executor.service.js";
@@ -67,7 +68,8 @@ import { ProductVariantLookupAdapter } from "../../checkout/infrastructure/adapt
 const url = new URL(process.env.REVENUE_EXECUTION_TEST_DATABASE_URL ?? "postgresql://invalid/disabled");
 const enabled = (url.hostname === "127.0.0.1" && url.port === "5557"
   && ["/revenue_recovery_final_0924", "/revenue_release_0928"].includes(url.pathname))
-  || (["localhost", "127.0.0.1"].includes(url.hostname) && url.port === "5432" && url.pathname === "/revenue_merged_0929");
+  || (["localhost", "127.0.0.1"].includes(url.hostname) && url.port === "5432" && url.pathname === "/revenue_merged_0929")
+  || (url.hostname === "127.0.0.1" && url.port === "15571" && url.pathname === "/zyon_llm_review_budget" && !!process.env.LLM_EXECUTION_LOCAL_MARKER);
 // Disposable Docker storage may serialize concurrent writers beyond Prisma's
 // default five seconds. This fixture allowance does not change product limits.
 const prisma = new PrismaClient({ datasources: { db: { url: url.toString() } },
@@ -76,7 +78,13 @@ const env = { ...process.env };
 const repo = new PrismaCheckoutRepository(prisma);
 const ledger = new StrategyExecutionLedger(prisma);
 const originalFetch = globalThis.fetch;
-before(async () => { if (enabled) await prisma.$connect(); });
+before(async () => { if (enabled) {
+  await prisma.$connect();
+  if (url.port === "15571") {
+    const [owner] = await prisma.$queryRawUnsafe<Array<{ marker: string }>>("SELECT marker FROM llm_execution_owner");
+    assert.equal(owner.marker, process.env.LLM_EXECUTION_LOCAL_MARKER, "owned disposable database marker required before truncation");
+  }
+} });
 after(async () => { await prisma.$disconnect(); process.env = env; });
 afterEach(() => { globalThis.fetch = originalFetch; });
 beforeEach(async () => {
@@ -161,6 +169,59 @@ function session(sessionId: string, overrides: Partial<CheckoutSession> = {}): C
 const turn = (sessionId: string, requestKey = "request-one", merchantId = "store") => ({ merchantId, sessionId, requestKey,
   inputHash: digest("buyer message fixture"), route: "primary_llm" as const, turn: { cartInfo: "Carrinho: R$100.00", stage: "payment" } });
 const integration = (name: string, fn: () => Promise<void>) => test(name, { skip: !enabled }, fn);
+
+integration("strategy review budget reserves once and settles an immutable, correlated measured event", async () => {
+  await activate(); await repo.createSessionIfAbsent(session("one"));
+  const dispatched = await new StrategyChatDispatcher(ledger, { async callPinned() { return meteredReply(); } }).dispatch(meteredInput());
+  assert.equal(dispatched.status, "candidate"); if (dispatched.status !== "candidate") assert.fail("candidate required");
+  const budget = new StrategyAiBudget(prisma), input = { inputBytes: 100, inputHash: digest("review-envelope"),
+    responseHash: digest(dispatched.result), contextHash: digest("frozen-checkout"), maxOutputTokens: 600 };
+  const attempts = await Promise.allSettled(Array.from({ length: 6 }, () => budget.reserveReview("store", dispatched.turnId, input)));
+  assert.equal(attempts.filter(value => value.status === "fulfilled").length, 1);
+  const held = await prisma.strategyAiReviewReservation.findUniqueOrThrow({ where: { turnId: dispatched.turnId } });
+  assert.equal(held.state, "dispatched"); assert.equal(held.amountMicros, 202n); assert.equal(held.responseHash, digest(dispatched.result));
+  const review = { ...meteredReply(), usage: { prompt_tokens: 200, completion_tokens: 10, total_tokens: 210 } };
+  await budget.settleReview("store", dispatched.turnId, review, "review-correlation");
+  await budget.settleReview("store", dispatched.turnId, review, "review-correlation");
+  const usage = await prisma.aiUsageEvent.findUniqueOrThrow({ where: { idempotencyKey: `strategy-review:${dispatched.turnId}` } });
+  assert.equal(usage.costMicros, 1n); assert.equal(usage.promptTokens, 200); assert.equal(usage.correlationId, "review-correlation");
+  assert.equal((usage.metadata as any).phase, "semantic_review"); assert.equal(await prisma.aiUsageEvent.count(), 2);
+  assert.equal((await prisma.strategyAiReviewReservation.findUniqueOrThrow({ where: { turnId: dispatched.turnId } })).state, "settled");
+  await assert.rejects(prisma.strategyAiReviewReservation.update({ where: { turnId: dispatched.turnId }, data: { amountMicros: 1 } }), /IMMUTABLE/);
+  await assert.rejects(prisma.aiUsageEvent.update({ where: { id: usage.id }, data: { costMicros: 0 } }), /IMMUTABLE/);
+  const scoped = registerTenantMiddleware(prisma, { get: () => ({ merchantId: "other" }) } as any);
+  assert.equal(await scoped.strategyAiReviewReservation.count({ where: { merchantId: "store" } }), 0);
+  const execution = await prisma.strategyExecution.findFirstOrThrow(), assignment = await prisma.strategyAssignment.findFirstOrThrow();
+  const plan = { conversionWindowHours: 24, controlVariantId: assignment.arm === "control" ? assignment.variantId : "unused-control",
+    treatmentVariantId: assignment.arm === "treatment" ? assignment.variantId : "unused-treatment" } as any;
+  const rows = await readStrategyMeasurement(prisma, execution, plan, new Date(Date.now() + 1000));
+  assert.equal(Number(rows[0].turns), 1); assert.equal(Number(rows[0].ai_cost), 14);
+  const measured = strategyAiUsage(rows, plan)[assignment.arm as "control" | "treatment"];
+  assert.equal(measured.admittedTurns, 1); assert.equal(measured.pricedTurns, 1); assert.equal(measured.estimatedCostMicros, 14);
+});
+
+integration("strategy review budget enforces shared session limits and retains uncertain review cost across periods", async () => {
+  await activate(); await repo.createSessionIfAbsent(session("one"));
+  const dispatched = await new StrategyChatDispatcher(ledger, { async callPinned() { return meteredReply(); } }).dispatch(meteredInput());
+  if (dispatched.status !== "candidate") assert.fail("candidate required");
+  const budget = new StrategyAiBudget(prisma), input = { inputBytes: 100, inputHash: digest("review-envelope"),
+    responseHash: digest(dispatched.result), contextHash: digest("frozen-checkout"), maxOutputTokens: 600 };
+  process.env.REVENUE_STRATEGY_AI_SESSION_MAX_CALLS = "1";
+  await assert.rejects(budget.reserveReview("store", dispatched.turnId, input), /EXECUTION_LIMIT/);
+  assert.equal(await prisma.strategyAiReviewReservation.count(), 0);
+  process.env.REVENUE_STRATEGY_AI_SESSION_MAX_CALLS = "2";
+  await budget.reserveReview("store", dispatched.turnId, input);
+  await budget.settleReview("store", dispatched.turnId, { outcome: "provider_unknown" }, "review-correlation");
+  const held = await prisma.strategyAiReviewReservation.findUniqueOrThrow({ where: { turnId: dispatched.turnId } });
+  assert.equal(held.state, "unknown"); assert.equal(held.settledAt, null);
+  const usage = await prisma.aiUsageEvent.findUniqueOrThrow({ where: { idempotencyKey: held.usageKey } });
+  assert.equal(usage.costMicros, null); assert.equal(usage.totalTokens, null);
+  const tomorrow = new Date(Date.now() + 2 * 86_400_000), context = await plannerRun(tomorrow);
+  process.env.REVENUE_AI_DAILY_LIMIT_MICROS = "403";
+  await assert.rejects(new RevenueAiBudgetService(prisma).reserve({ merchantId: "store", context,
+    provider: "openai", model: "fixture-model", inputBytes: 10 }, tomorrow), /budget_exhausted/);
+  await assert.rejects(budget.reserveReview("store", dispatched.turnId, input), /TURN_NOT_AVAILABLE/);
+});
 
 function atomicCoupon(client = prisma) {
   return new ApplyCouponUseCase(new PrismaCouponRepository(client), new PrismaCouponTransactionRepository(client),

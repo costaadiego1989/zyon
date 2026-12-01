@@ -4489,6 +4489,7 @@ model StrategyTurn {
   outcome StrategyTurnOutcome?
   completion StrategyTurnCompletion?
   aiReservation StrategyAiReservation?
+  aiReviewReservation StrategyAiReviewReservation?
   chatRequest CheckoutChatRequest? @relation(fields: [chatRequestId, merchantId], references: [id, merchantId], onDelete: Restrict, onUpdate: Restrict)
   @@unique([chatRequestId, merchantId])
   @@unique([id, merchantId])
@@ -4519,6 +4520,33 @@ model StrategyAiReservation {
   @@index([currency, createdAt])
   @@index([provider, model, state, createdAt])
   @@map("strategy_ai_reservations")
+}
+
+/// Separate immutable budget claim for the one contextual review of an admitted turn.
+model StrategyAiReviewReservation {
+  turnId String @id @map("turn_id")
+  merchantId String @map("merchant_id")
+  provider String
+  model String
+  currency String
+  priceVersion String @map("price_version")
+  inputRate BigInt @map("input_rate")
+  outputRate BigInt @map("output_rate")
+  maxInputTokens Int @map("max_input_tokens")
+  maxOutputTokens Int @map("max_output_tokens")
+  amountMicros BigInt @map("amount_micros")
+  usageKey String @unique @map("usage_key")
+  payloadHash String @map("payload_hash")
+  responseHash String @map("response_hash")
+  contextHash String @map("context_hash")
+  state String @default("dispatched")
+  createdAt DateTime @default(now()) @map("created_at")
+  settledAt DateTime? @map("settled_at")
+  turn StrategyTurn @relation(fields: [turnId, merchantId], references: [id, merchantId], onDelete: Restrict, onUpdate: Restrict)
+  @@unique([turnId, merchantId])
+  @@index([currency, createdAt])
+  @@index([provider, model, state, createdAt])
+  @@map("strategy_ai_review_reservations")
 }
 
 model StrategyTurnOutcome {

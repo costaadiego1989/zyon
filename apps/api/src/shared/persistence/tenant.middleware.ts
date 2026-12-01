@@ -182,6 +182,7 @@ export const TENANT_SCOPED_MODELS = [
   "StrategyMessageDisplay",
   "StrategyOrderCostSnapshot",
   "StrategyAiReservation",
+  "StrategyAiReviewReservation",
   "RevenueStrategyAction",
   "RevenueStrategyRevision",
   "RevenueStrategyVersion",

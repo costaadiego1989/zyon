@@ -20,7 +20,7 @@ export async function readStrategyMeasurement(tx: Prisma.TransactionClient, exec
         o.linked_payments, o.confirmed_payments, o.platform_fees, o.provider_fees,
         st.reason AS stop_reason,
         t.turns, t.published, t.displayed, t.provider_failed, t.provider_unknown, t.suppressed,
-        t.ai_priced, t.ai_not_dispatched, t.ai_cost, t.ai_held, t.ai_currencies, t.ai_overruns
+        t.ai_priced, t.ai_known_cost_phases, t.ai_not_dispatched, t.ai_cost, t.ai_held, t.ai_currencies, t.ai_overruns
       FROM assigned a
       LEFT JOIN strategy_assignment_stops st ON st.assignment_id = a.assignment_id AND st.merchant_id = ${merchantId}
         AND st.stopped_at <= ${asOf}
@@ -72,21 +72,35 @@ export async function readStrategyMeasurement(tx: Prisma.TransactionClient, exec
           count(*) FILTER (WHERE r.outcome = 'provider_failed' AND r.recorded_at <= ${asOf}) AS provider_failed,
           count(*) FILTER (WHERE r.turn_id IS NULL OR r.recorded_at > ${asOf} OR r.outcome = 'provider_unknown') AS provider_unknown,
           count(*) FILTER (WHERE p.decision = 'suppressed' AND p.recorded_at <= ${asOf}) AS suppressed,
-          count(*) FILTER (WHERE b.state IN ('settled','overrun') AND b.settled_at <= ${asOf}
-            AND u.cost_status = 'estimated' AND u.cost_micros IS NOT NULL) AS ai_priced,
-          count(*) FILTER (WHERE (b.state = 'released' AND b.settled_at <= ${asOf} AND u.cost_status = 'not_incurred')
-            OR (b.turn_id IS NULL AND r.outcome = 'provider_not_dispatched' AND r.recorded_at <= ${asOf})) AS ai_not_dispatched,
-          COALESCE(sum(u.cost_micros) FILTER (WHERE b.state IN ('settled','overrun') AND b.settled_at <= ${asOf}
-            AND u.cost_status = 'estimated'), 0) AS ai_cost,
-          COALESCE(sum(b.amount_micros) FILTER (WHERE b.settled_at IS NULL OR b.settled_at > ${asOf}), 0) AS ai_held,
-          string_agg(DISTINCT b.currency, ',') AS ai_currencies,
-          count(*) FILTER (WHERE b.state = 'overrun' AND b.settled_at <= ${asOf}) AS ai_overruns
+          count(*) FILTER (WHERE budget.all_priced) AS ai_priced,
+          COALESCE(sum(budget.known_phases), 0) AS ai_known_cost_phases,
+          count(*) FILTER (WHERE budget.all_released
+            OR (budget.phases = 0 AND r.outcome = 'provider_not_dispatched' AND r.recorded_at <= ${asOf})) AS ai_not_dispatched,
+          COALESCE(sum(budget.known_cost), 0) AS ai_cost,
+          COALESCE(sum(budget.held), 0) AS ai_held,
+          string_agg(DISTINCT budget.currencies, ',') AS ai_currencies,
+          count(*) FILTER (WHERE budget.overrun) AS ai_overruns
         FROM strategy_turns t
           LEFT JOIN strategy_turn_publications p ON p.turn_id = t.id AND p.merchant_id = t.merchant_id
           LEFT JOIN strategy_message_displays d ON d.turn_id = p.turn_id AND d.merchant_id = p.merchant_id
           LEFT JOIN strategy_turn_outcomes r ON r.turn_id = t.id AND r.merchant_id = t.merchant_id
-          LEFT JOIN strategy_ai_reservations b ON b.turn_id = t.id AND b.merchant_id = t.merchant_id AND b.created_at <= ${asOf}
-          LEFT JOIN ai_usage_events u ON u.idempotency_key = b.usage_key AND u.merchant_id = b.merchant_id AND u.completed_at <= ${asOf}
+          LEFT JOIN LATERAL (
+            SELECT count(*) AS phases,
+              bool_and(b.state IN ('settled','overrun') AND b.settled_at <= ${asOf} AND u.cost_status = 'estimated' AND u.cost_micros IS NOT NULL) AS all_priced,
+              bool_and(b.state = 'released' AND b.settled_at <= ${asOf} AND u.cost_status = 'not_incurred') AS all_released,
+              count(*) FILTER (WHERE b.state IN ('settled','overrun') AND b.settled_at <= ${asOf} AND u.cost_status = 'estimated' AND u.cost_micros IS NOT NULL) AS known_phases,
+              COALESCE(sum(u.cost_micros) FILTER (WHERE b.state IN ('settled','overrun') AND b.settled_at <= ${asOf} AND u.cost_status = 'estimated'), 0) AS known_cost,
+              COALESCE(sum(b.amount_micros) FILTER (WHERE b.settled_at IS NULL OR b.settled_at > ${asOf}), 0) AS held,
+              string_agg(DISTINCT b.currency, ',') AS currencies,
+              bool_or(b.state = 'overrun' AND b.settled_at <= ${asOf}) AS overrun
+            FROM (
+              SELECT turn_id, merchant_id, usage_key, currency, state, settled_at, created_at, amount_micros FROM strategy_ai_reservations
+              UNION ALL
+              SELECT turn_id, merchant_id, usage_key, currency, state, settled_at, created_at, amount_micros FROM strategy_ai_review_reservations
+            ) b
+            LEFT JOIN ai_usage_events u ON u.idempotency_key = b.usage_key AND u.merchant_id = b.merchant_id AND u.completed_at <= ${asOf}
+            WHERE b.turn_id = t.id AND b.merchant_id = t.merchant_id AND b.created_at <= ${asOf}
+          ) budget ON true
         WHERE t.assignment_id = a.assignment_id AND t.merchant_id = ${merchantId} AND t.admitted_at <= ${asOf}
       ) t ON true
     ) SELECT variant_id AS variant, count(*) AS assigned,
@@ -112,7 +126,8 @@ export async function readStrategyMeasurement(tx: Prisma.TransactionClient, exec
       COALESCE(sum(turns), 0) AS turns, COALESCE(sum(published), 0) AS publications,
       COALESCE(sum(displayed), 0) AS displays, COALESCE(sum(provider_failed), 0) AS provider_failed,
       COALESCE(sum(provider_unknown), 0) AS provider_unknown, COALESCE(sum(suppressed), 0) AS suppressed,
-      COALESCE(sum(ai_priced), 0) AS ai_priced, COALESCE(sum(ai_not_dispatched), 0) AS ai_not_dispatched,
+      COALESCE(sum(ai_priced), 0) AS ai_priced,
+      COALESCE(sum(ai_known_cost_phases), 0) AS ai_known_cost_phases, COALESCE(sum(ai_not_dispatched), 0) AS ai_not_dispatched,
       COALESCE(sum(ai_cost), 0) AS ai_cost, COALESCE(sum(ai_held), 0) AS ai_held,
       COALESCE(string_agg(DISTINCT ai_currencies, ','), '') AS ai_currencies,
       COALESCE(sum(ai_overruns), 0) AS ai_overruns,
@@ -152,7 +167,7 @@ export function strategyAiUsage(rows: Array<Record<string, bigint | number | str
     return { admittedTurns, pricedTurns, notDispatchedTurns, unknownTurns, currencies,
       currency: currencies.length === 1 ? currencies[0] : null,
       estimatedCostMicros: admittedTurns > 0 && unknownTurns === 0 ? monetary("ai_cost") : null,
-      knownEstimatedCostMicros: pricedTurns > 0 ? monetary("ai_cost") : null,
+      knownEstimatedCostMicros: n("ai_known_cost_phases") > 0 || pricedTurns > 0 ? monetary("ai_cost") : null,
       heldUpperBoundMicros: monetary("ai_held"), overrunTurns: n("ai_overruns") };
   };
   return { definition: "strategy-chat-ai-usage-v1", scope: "pinned_strategy_chat_calls", tariffBasis: "upper_bound_estimate",
