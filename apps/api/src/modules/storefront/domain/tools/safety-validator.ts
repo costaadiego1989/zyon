@@ -21,6 +21,13 @@ export interface ValidateMessageResult {
   reason?: string; // why unsafe (if not safe)
 }
 
+/** Technical text boundary only; factual/semantic approval happens contextually. */
+export function validateStorefrontTextFormat(message: string, context: StorefrontMessageContext = {}): ValidateMessageResult {
+  return typeof message === "string" && message.trim().length > 0 && message.length <= (context.maxLength ?? 2000)
+    ? { safe: true, message }
+    : { safe: false, message: "Não consegui confirmar essa informação. Como posso ajudar com a loja?", reason: "invalid_text_format" };
+}
+
 const FALLBACK_MESSAGES_PT = [
   "Desculpe, não consegui processar sua mensagem. Como posso ajudá-lo?",
   "Deixa eu tentar novamente. O que você gostaria de fazer?",

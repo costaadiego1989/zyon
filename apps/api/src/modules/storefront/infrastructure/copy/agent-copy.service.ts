@@ -1,14 +1,12 @@
 import type { OpenRouterProvider, OpenRouterChatRequest } from "@zyon/conversation-engine";
-import type { NudgeCopyInput } from "../../domain/ports/conversation.port.js";
+import type { NudgeCopyInput, ReviewedNudgeCopy } from "../../domain/ports/conversation.port.js";
 import { variantCopyInputSchema, nudgeCopyInputSchema, variantCopyOutputSchema, nudgeCopyOutputSchema,
-  copyJsonSchema, parseCopyWireResult, nudgeOfferSuffix } from "../../domain/contracts/storefront-copy.schemas.js";
-import { neutralGeneratedCopy, safeCopyFallback } from "../../domain/services/storefront-copy-policy.js";
+  copyJsonSchema, nudgeOfferSuffix } from "../../domain/contracts/storefront-copy.schemas.js";
+import { safeCopyFallback } from "../../domain/services/storefront-copy-policy.js";
+import { parseStructuredCompletion, reviewGeneratedText } from "../../../../shared/llm/semantic-review.js";
+import { semanticReviewJsonSchema } from "@zyon/contracts";
 import { storefrontCopyPromptV1, storefrontNudgePromptV1 } from "../../domain/prompts/storefront-copy.v1.js";
 import { observeStorefrontChat, recordStorefrontDecision } from "../observability/storefront-observation.js";
-import { storefrontCopyReviewInputSchema,
-  storefrontCopyReviewJsonSchema } from "../../domain/contracts/storefront-secondary-guardrails.schemas.js";
-import { storefrontCopyReviewPromptV1 } from "../../domain/prompts/storefront-secondary-guardrails.v1.js";
-import { allowsStorefrontSemanticReview } from "./storefront-semantic-review.js";
 
 export class AgentCopyService {
   constructor(private readonly copyProvider: Pick<OpenRouterProvider, "chat">,
@@ -18,10 +16,11 @@ export class AgentCopyService {
     experimentSystemPrompt: string | undefined,
     instruction: string,
     fallback: string,
+    scope?: { merchantId: string; sessionId: string },
   ): Promise<string> {
     const safeFallback = safeCopyFallback(fallback);
     const parsed = variantCopyInputSchema.safeParse({ experimentSystemPrompt, instruction, fallback });
-    if (!parsed.success || !parsed.data.experimentSystemPrompt?.trim()) return safeFallback;
+    if (!parsed.success || !parsed.data.experimentSystemPrompt?.trim() || !scope?.merchantId || !scope.sessionId) return safeFallback;
     try {
       const result = await observeStorefrontChat(this.copyProvider, {
         messages: [
@@ -31,11 +30,12 @@ export class AgentCopyService {
         responseFormat: this.responseFormat("storefront_copy_v1", variantCopyOutputSchema),
         temperature: 0.3,
         maxTokens: 220,
+        signal: AbortSignal.timeout(15_000),
       }, "copy", "variant", this.options.model);
-      const output = variantCopyOutputSchema.safeParse(parseCopyWireResult(result));
-      const message = output.success ? neutralGeneratedCopy(output.data.message) : undefined;
+      const output = parseStructuredCompletion(result, variantCopyOutputSchema);
+      const message = output?.message;
       if (!message) recordStorefrontDecision("validation", "fallback", "invalid_output", { phase: "variant" });
-      return message && await this.reviewCopy(message, parsed.data.instruction, "variant") ? message : safeFallback;
+      return message && (await this.reviewCopy(message, parsed.data.instruction, "variant", scope)).allowed ? message : safeFallback;
     } catch {
       recordStorefrontDecision("validation", "fallback", "exception", { phase: "variant" });
       return safeFallback;
@@ -43,6 +43,11 @@ export class AgentCopyService {
   }
 
   async generateNudge(input: NudgeCopyInput): Promise<string> {
+    const result = await this.prepareNudge(input);
+    return typeof result === "string" ? result : result.message + (result.offerIndex === null ? "" : nudgeOfferSuffix(input.availableOffers[result.offerIndex]));
+  }
+
+  async prepareNudge(input: NudgeCopyInput): Promise<ReviewedNudgeCopy | string> {
     const safeFallback = safeCopyFallback(input?.fallback);
     const parsed = nudgeCopyInputSchema.safeParse(input);
     if (!parsed.success) return safeFallback;
@@ -58,12 +63,13 @@ export class AgentCopyService {
         ],
         responseFormat: this.responseFormat("storefront_nudge_v1", nudgeCopyOutputSchema),
         temperature: 0.3, maxTokens: 220,
+        signal: AbortSignal.timeout(15_000),
       }, "copy", "nudge", this.options.model);
-      const output = nudgeCopyOutputSchema.safeParse(parseCopyWireResult(result));
-      if (!output.success) { recordStorefrontDecision("validation", "fallback", "invalid_output", { phase: "nudge" }); return safeFallback; }
-      const message = neutralGeneratedCopy(output.data.message, 18);
+      const output = parseStructuredCompletion(result, nudgeCopyOutputSchema);
+      if (!output) { recordStorefrontDecision("validation", "fallback", "invalid_output", { phase: "nudge" }); return safeFallback; }
+      const message = output.message.split(/\s+/u).length <= 18 ? output.message : undefined;
       if (!message) { recordStorefrontDecision("validation", "fallback", "safety_rejected", { phase: "nudge" }); return safeFallback; }
-      const index = output.data.offerIndex;
+      const index = output.offerIndex;
       const offer = index === null ? undefined : context.availableOffers[index];
       if (index !== null && !offer) {
         recordStorefrontDecision("validation", "fallback", "invalid_output", { phase: "nudge" });
@@ -71,28 +77,32 @@ export class AgentCopyService {
       }
       const task = context.stage === "cart" ? "Ajude o comprador a revisar o carrinho da loja."
         : "Ajude o comprador a escolher produtos da loja.";
-      if (!await this.reviewCopy(message, task, "nudge")) return safeFallback;
-      return offer ? message + nudgeOfferSuffix(offer) : message;
+      const review = await this.reviewCopy(message, task, "nudge", { merchantId: context.merchantId, sessionId: context.reviewRequestId ?? "storefront-nudge" }, context.availableOffers);
+      if (!review.allowed) return safeFallback;
+      return { schemaVersion: 1, merchantId: context.merchantId, requestId: context.reviewRequestId ?? review.reviewId,
+        reviewId: review.reviewId, message, offerIndex: index };
     } catch { recordStorefrontDecision("validation", "fallback", "exception", { phase: "nudge" }); return safeFallback; }
   }
 
   /** Independent semantic decision: JSON format/commercial patterns alone do not
    * establish that a generated answer belongs to this store. No tool execution,
    * repair or alternate provider is allowed on rejection/uncertainty. */
-  private async reviewCopy(candidate: string, task: string, phase: "variant" | "nudge"): Promise<boolean> {
-    const input = storefrontCopyReviewInputSchema.safeParse({ candidate, task });
-    if (!input.success) return false;
-    const responseFormat: NonNullable<OpenRouterChatRequest["responseFormat"]> = this.options.structuredOutputMode === "json_schema"
-      ? { type: "json_schema", json_schema: { name: "storefront_copy_review_v1", strict: true, schema: storefrontCopyReviewJsonSchema } }
-      : { type: "json_object" };
-    const result = await observeStorefrontChat(this.copyProvider, {
-      messages: [{ role: "system", content: JSON.stringify(storefrontCopyReviewPromptV1) },
-        { role: "user", content: JSON.stringify(input.data) }],
-      responseFormat, temperature: 0, maxTokens: 120,
-    }, "copy", phase, this.options.model);
-    const allowed = allowsStorefrontSemanticReview(result);
+  private async reviewCopy(candidate: string, task: string, phase: "variant" | "nudge",
+    scope: { merchantId: string; sessionId: string }, offers: string[] = []) {
+    const result = await reviewGeneratedText(request => {
+      const prompt = JSON.parse(request.messages[0].content);
+      return observeStorefrontChat(this.copyProvider, { ...request,
+        messages: [{ role: "system", content: JSON.stringify({ ...prompt, id: "storefront.copy-review" }) }, ...request.messages.slice(1)],
+        responseFormat: this.options.structuredOutputMode === "json_schema"
+          ? { type: "json_schema", json_schema: { name: "commerce_semantic_review_v1", strict: true, schema: semanticReviewJsonSchema } }
+          : request.responseFormat }, "copy", phase, this.options.model);
+    }, { schemaVersion: 1, scope: "storefront", kind: "reply", ...scope, contextVersion: "microcopy-v2", candidate, userRequest: task,
+      policy: { neutralMicrocopy: true, noCommercialClaims: true, listingIsAuthorization: false, offerRenderedByBackend: true },
+      facts: offers.map((offer, index) => ({ id: `offer:${index}`, source: "listed_public_offer", ...scope,
+        entity: { offerId: String(index) }, value: { description: offer, status: "listed" } })) });
+    const allowed = result.allowed;
     if (!allowed) recordStorefrontDecision("validation", "fallback", "safety_rejected", { phase });
-    return allowed;
+    return result;
   }
 
   private responseFormat(name: string, schema: typeof variantCopyOutputSchema | typeof nudgeCopyOutputSchema): NonNullable<OpenRouterChatRequest["responseFormat"]> {

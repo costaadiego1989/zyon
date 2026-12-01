@@ -22,6 +22,8 @@ import type {
 } from "@zyon/conversation-engine";
 import { ContextManager, DEFAULT_CONTEXT_WINDOW, CostTracker } from "@zyon/conversation-engine";
 import { Logger } from "@nestjs/common";
+import { randomUUID, createHash } from "node:crypto";
+import { storefrontReviewFacts, type ReviewToolCall } from "../copy/storefront-review-facts.js";
 import type { ExecutableTool } from "../../domain/tools/store-tools.js";
 import { buildStoreTools, buildExecutableStoreTools } from "../../domain/tools/store-tools.js";
 import { createCartTurnPolicy } from "../../domain/tools/cart-turn-policy.js";
@@ -30,7 +32,7 @@ import type { StoreToolHandlers } from "../../domain/tools/store-tools.js";
 import { classifyIntent, getModelForIntent, type StoreAgentIntent, type ClassifyIntentResult } from "../ai/intent-classifier.js";
 import { classifyStorefrontIntent, type StructuredIntentResult } from "../ai/structured-intent-classifier.js";
 import { searchShoppingListProducts } from "./shopping-list-search.js";
-import { validateStorefrontMessage, type StorefrontMessageContext } from "../../domain/tools/safety-validator.js";
+import { validateStorefrontTextFormat as validateStorefrontMessage, type StorefrontMessageContext } from "../../domain/tools/safety-validator.js";
 import { buildStoreSystemPrompt } from "../../domain/prompts/store-system-prompt.builder.js";
 import { buildConversationBlocks } from "./conversation-block.builder.js";
 import { hasCareProfile, salesProductFamily, salesRecommendationContext } from "../../domain/services/sales-recommendation-intent.js";
@@ -40,7 +42,8 @@ import { allowsSalesDiscovery, countSalesDiscoveryRounds, isBroadShoppingRequest
   isCatalogBrowsingRequest, unspecifiedShoppingStep, UNSPECIFIED_SHOPPING_QUESTION, SHOPPING_CATEGORIES_QUESTION, type SalesDiscoveryQuestion } from "../../domain/services/sales-discovery.js";
 import { ASK_PRODUCT_PREFERENCES } from "../../domain/tools/definitions/ask-product-preferences.tool.js";
 import { createSalesSearchPolicy } from "../../domain/services/sales-search-policy.js";
-import { parseStorefrontModelOutput, storefrontModelJsonSchema, STOREFRONT_MODEL_FALLBACK } from "../../domain/contracts/storefront-model-output.schema.js";
+import { storefrontModelOutputSchema, storefrontModelJsonSchema, STOREFRONT_MODEL_FALLBACK } from "../../domain/contracts/storefront-model-output.schema.js";
+import { parseStructuredCompletion } from "../../../../shared/llm/semantic-review.js";
 import { observeStorefrontChat, observeStorefrontOperation, recordStorefrontDecision } from "../observability/storefront-observation.js";
 import { isStorefrontDomainAllowed, STOREFRONT_OUT_OF_SCOPE_MESSAGE, STOREFRONT_SCOPE_CLARIFICATION_MESSAGE } from "../../domain/services/storefront-conversation-scope.js";
 import { storefrontPreparedContextSchema } from "../../domain/contracts/storefront-conversation.schemas.js";
@@ -180,7 +183,7 @@ export class StorefrontLangGraphAgent {
   private readonly outputReviewBudget: StorefrontReviewBudget;
 
   private decodeResponse(result: OpenRouterChatResult): string {
-    const message = parseStorefrontModelOutput(result);
+    const message = parseStructuredCompletion(result, storefrontModelOutputSchema)?.message;
     if (message !== undefined) return message;
     recordStorefrontDecision("validation", "fallback", "invalid_output");
     let wire: unknown;
@@ -331,6 +334,13 @@ export class StorefrontLangGraphAgent {
 
     const toolsUsed: string[] = [];
     const toolResults: Record<string, unknown> = {};
+    const reviewCalls: ReviewToolCall[] = [];
+    const executeReviewTool = async (tool: ExecutableTool, args: Record<string, unknown>, callId: string = randomUUID()) => {
+      const capturedArgs = structuredClone(args);
+      const result = await this.executeObservedTool(tool, args);
+      reviewCalls.push({ callId, name: tool.name, args: capturedArgs, result: structuredClone(result) });
+      return result;
+    };
     const canRunModelTools = () => !requiredReadToolName || !toolsUsed.includes(requiredReadToolName);
     let totalPromptTokens = semantic.usage.promptTokens;
     let totalCompletionTokens = semantic.usage.completionTokens;
@@ -672,7 +682,7 @@ export class StorefrontLangGraphAgent {
         if (tool) {
           const args = structuredClone(quantitySelection);
           toolsUsed.push(tool.name); input.callbacks?.onToolCall?.(tool.name, args);
-          const result = await this.executeObservedTool(tool, args);
+          const result = await executeReviewTool(tool, args);
           toolResults[tool.name] = result.ok ? result.data : { error: result.error };
           input.callbacks?.onToolResult?.(tool.name, result);
         }
@@ -687,7 +697,7 @@ export class StorefrontLangGraphAgent {
           if (!tool) { supportReadsConfirmed = false;continue; }
           const args = name === "get_store_policies" ? { policyType: "all" } : {};
           toolsUsed.push(name); input.callbacks?.onToolCall?.(name, args);
-          const result = await this.executeObservedTool(tool, args);
+          const result = await executeReviewTool(tool, args);
           if (!result.ok || !storefrontToolOutputSchemas[name].safeParse(result.data).success) supportReadsConfirmed = false;
           toolResults[name] = result.ok ? result.data : { error: result.error };
           input.callbacks?.onToolResult?.(name, result);
@@ -705,7 +715,7 @@ export class StorefrontLangGraphAgent {
           if (!tool) continue;
           const args = name === "get_daily_deals" ? { limit: 30 } : {};
           toolsUsed.push(name); input.callbacks?.onToolCall?.(name, args);
-          const result = await this.executeObservedTool(tool, args);
+          const result = await executeReviewTool(tool, args);
           toolResults[name] = result.ok ? result.data : { error: result.error };
           input.callbacks?.onToolResult?.(name, result);
         }
@@ -763,7 +773,7 @@ export class StorefrontLangGraphAgent {
             input.callbacks?.onToolCall?.(tc.name, tc.args);
 
             if (execTool) {
-              const toolResult = await this.executeObservedTool(execTool, tc.args);
+              const toolResult = await executeReviewTool(execTool, tc.args, tc.id);
               toolResults[tc.name] = toolResult.ok ? toolResult.data : { error: toolResult.error };
               if (serviceBookingTurn && isServiceBookingTool(tc.name)) { input.callbacks?.onToolResult?.(tc.name, toolResult); return finishServiceBooking(toolResult); }
               input.callbacks?.onToolResult?.(tc.name, toolResult);
@@ -833,7 +843,7 @@ export class StorefrontLangGraphAgent {
               }
               toolsUsed.push(tc.name);
               if (execTool) {
-                const toolResult = await this.executeObservedTool(execTool, tc.args);
+                const toolResult = await executeReviewTool(execTool, tc.args, tc.id);
                 toolResults[tc.name] = toolResult.ok ? toolResult.data : { error: toolResult.error };
               if (serviceBookingTurn && isServiceBookingTool(tc.name)) { input.callbacks?.onToolResult?.(tc.name, toolResult); return finishServiceBooking(toolResult); }
                 if (cartPolicy.mutationOutcome || captureCanonicalSearch(tc.name) || captureCanonicalOrder(tc.name)) break;
@@ -919,7 +929,7 @@ export class StorefrontLangGraphAgent {
                 }
                 toolsUsed.push(tc.name);
                 if (execTool) {
-                  const toolResult = await this.executeObservedTool(execTool, tc.args);
+                  const toolResult = await executeReviewTool(execTool, tc.args, tc.id);
                   toolResults[tc.name] = toolResult.ok ? toolResult.data : { error: toolResult.error };
               if (serviceBookingTurn && isServiceBookingTool(tc.name)) { input.callbacks?.onToolResult?.(tc.name, toolResult); return finishServiceBooking(toolResult); }
                   fbMessages.push({ role: "tool", content: JSON.stringify(toolResult.ok ? toolResult.data : { error: toolResult.error }), name: tc.name, tool_call_id: tc.id });
@@ -1007,72 +1017,25 @@ export class StorefrontLangGraphAgent {
       && toolsUsed.every(name => name === "get_faq" || name === "get_store_policies");
     const mockSupportRead = publicSupportRead
       && /\[MOCK(?:\s|\])/i.test(JSON.stringify([toolResults.get_faq, toolResults.get_store_policies]));
-    const disclosureText = finalContent.replace(/[*_]/g, "");
-    const normalizedDisclosure = disclosureText.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-    const deniesMockDisclosure = mockSupportRead && /\b(?:nao|nunca|jamais|sem)\b[^.!?;\n]{0,120}\b(?:conteudos? simulad|dados? simulad|base de testes?|ambiente de testes?)/.test(normalizedDisclosure);
-    const hasMockDisclosure = !deniesMockDisclosure && (/(?:^|\n)\s*\[MOCK(?:\s|\])/i.test(disclosureText)
-      || /(?:^|\n)\s*Conteúdo simulado(?: para testes)?[.:](?:\s|$)/i.test(disclosureText)
-      || /(?:^|\s)é\s+(?:uma?\s+)?(?:base de testes?|conteúdo simulado|ambiente de testes?)\b/i.test(disclosureText));
-    const needsMockNotice = mockSupportRead && finalContent && finalContent !== STOREFRONT_MODEL_FALLBACK
-      && !hasMockDisclosure;
     const mockNotice = input.messageFormat === "whatsapp" ? "_Conteúdo simulado para testes._" : "Conteúdo simulado para testes.";
-    const messageToValidate = deniesMockDisclosure ? `${mockNotice}\n\nNão consegui confirmar a orientação para esta pergunta.`
-      : needsMockNotice ? `${finalContent}\n\n${mockNotice}` : finalContent || FALLBACK_MESSAGE;
-
-    // When list_promotions / get_daily_deals ran, the discounts they returned are
-    // REAL (from the coupon repo / active product promotions). Authorize those
-    // percentages so the safety validator doesn't reject the agent mentioning them
-    // as if they were fabricated. Coupons/promos are authorized-by-existence.
-    let authorizedDiscountPercent = 0;
-    let freeShippingAuthorized = false;
-    const promoResult = toolResults["list_promotions"] as
-      | { coupons?: Array<{ type?: string; value?: number }>; progressive?: { maxPercent?: number } }
-      | undefined;
-    if (promoResult) {
-      for (const c of promoResult.coupons ?? []) {
-        if (c.type === "percent" && typeof c.value === "number") {
-          authorizedDiscountPercent = Math.max(authorizedDiscountPercent, c.value);
-        }
-        if (typeof c.type === "string" && c.type.startsWith("shipping")) freeShippingAuthorized = true;
-      }
-      if (promoResult.progressive?.maxPercent) {
-        authorizedDiscountPercent = Math.max(authorizedDiscountPercent, promoResult.progressive.maxPercent);
-      }
-    }
-    const dealsResult = toolResults["get_daily_deals"] as { deals?: Array<{ discountPercent?: number }> } | undefined;
-    if (dealsResult?.deals) {
-      for (const d of dealsResult.deals) {
-        if (typeof d.discountPercent === "number") authorizedDiscountPercent = Math.max(authorizedDiscountPercent, d.discountPercent);
-      }
-    }
-
-    const safetyContext: StorefrontMessageContext = {
-      toolResults,
-      authorizedDiscountPercent,
-      freeShippingAuthorized,
-      shippingDiscountAuthorized: freeShippingAuthorized,
-      allowStackDiscountAndFreeShipping: input.merchantPolicy?.allowStackDiscountAndFreeShipping
-    };
-
+    const messageToValidate = finalContent || FALLBACK_MESSAGE;
+    const safetyContext: StorefrontMessageContext = { maxLength: 2000 };
+    const facts = storefrontReviewFacts({ merchantId: input.merchantId, sessionId: input.sessionId }, reviewCalls);
+    const policy = JSON.parse(JSON.stringify({ listingIsAuthorization: false, mockDisclosureRequired: !!mockSupportRead,
+      commercialAuthority: "backend_only", allowStackDiscountAndFreeShipping: input.merchantPolicy?.allowStackDiscountAndFreeShipping,
+      merchantPolicy: input.merchantPolicy ?? {}, amountUnit: "major_currency_except_explicit_InCents", currency: "BRL" }));
+    const envelope = (candidate: string) => ({ schemaVersion: 1, scope: "storefront", kind: "reply",
+      merchantId: input.merchantId, sessionId: input.sessionId,
+      contextVersion: createHash("sha256").update(JSON.stringify({ facts, policy })).digest("hex"),
+      candidate, userRequest: input.userMessage, policy, facts });
     let validation = validateStorefrontMessage(messageToValidate, safetyContext);
-    if (deniesMockDisclosure) validation = { ...validation, safe: false, reason: "mock_disclosure_conflict" };
     if (requiredReadUnconfirmed) validation = { ...validation, safe: false, reason: "required_read_unconfirmed" };
-    if (!validation.safe) recordStorefrontDecision("validation", "rejected", "safety_rejected");
 
     // The fixed contract fallback is server-owned, not generated candidate prose.
     // A textual refusal never revokes/duplicates an already committed tool effect.
     if (validation.safe && !mutationOutcome && !built.canonicalReadMessage && !canonicalOrderMessage && messageToValidate !== STOREFRONT_MODEL_FALLBACK) {
-      const productReferences: string[] = [];
-      const addReference = (value: unknown) => { if (typeof value === "string" && value.trim() && productReferences.length < 12)
-        productReferences.push(value.slice(0, 160)); };
-      const products = (toolResults.search_products as { products?: Array<{ name?: unknown }> } | undefined)?.products;
-      for (const product of products ?? []) addReference(product.name);
-      const comparedProducts = (toolResults.compare_products as { comparison?: Array<{ name?: unknown }> } | undefined)?.comparison;
-      for (const product of comparedProducts ?? []) addReference(product.name);
-      addReference((toolResults.get_product_details as { product?: { name?: unknown } } | undefined)?.product?.name);
-      const review = await reviewStorefrontReply(this.provider, { candidate: validation.message, userRequest: input.userMessage,
-        productReferences, toolsUsed: [...new Set(toolsUsed)].slice(0, 32) },
-      { model: this.fastModel, mode: this.outputMode, budget: this.outputReviewBudget });
+      const review = await reviewStorefrontReply(this.provider, envelope(validation.message),
+        { model: this.fastModel, mode: this.outputMode, budget: this.outputReviewBudget });
       totalPromptTokens += review.usage.promptTokens; totalCompletionTokens += review.usage.completionTokens; totalTokens += review.usage.totalTokens;
       if (!review.allowed) {
         let message = "Posso ajudar com produtos, compras, pedidos e políticas desta loja.";
@@ -1090,7 +1053,11 @@ export class StorefrontLangGraphAgent {
             return "items" in value && Array.isArray(value.items) && "total" in value && typeof value.total === "number" && Number.isFinite(value.total);
           })) message = "Carrinho atualizado. Confira os itens e valores.";
         }
-        validation = { safe: false, message, reason: "output_scope_rejected" };
+        validation = { safe: false, message: review.reason === "mock_disclosure_conflict"
+          ? `${mockNotice}\n\nNão consegui confirmar a orientação para esta pergunta.` : message,
+          reason: review.reason === "mock_disclosure_conflict" ? "mock_disclosure_conflict" : "output_scope_rejected" };
+      } else if (mockSupportRead && review.mockDisclosure === "ABSENT") {
+        validation.message += `\n\n${mockNotice}`;
       }
     }
 
@@ -1109,8 +1076,7 @@ export class StorefrontLangGraphAgent {
         const facts = `${title}\n\n${answer.replace(/^\[MOCK[^\]]*\]\s*/i, "").trim()}${mock ? `\n\n${mockNotice}` : ""}`;
         const checked = validateStorefrontMessage(facts, safetyContext);
         if (checked.safe) {
-          const review = await reviewStorefrontReply(this.provider, { candidate: checked.message, userRequest: input.userMessage,
-            productReferences: [], toolsUsed: [...new Set(toolsUsed)].slice(0, 32) },
+          const review = await reviewStorefrontReply(this.provider, envelope(checked.message),
           { model: this.fastModel, mode: this.outputMode, budget: this.outputReviewBudget });
           totalPromptTokens += review.usage.promptTokens; totalCompletionTokens += review.usage.completionTokens; totalTokens += review.usage.totalTokens;
           if (review.allowed) validation = { ...checked, reason: "canonical_support_fallback" };

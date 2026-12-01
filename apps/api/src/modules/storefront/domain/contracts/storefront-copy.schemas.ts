@@ -14,9 +14,12 @@ export const variantCopyInputSchema = z.strictObject({
 });
 export const generateNudgeInputSchema = z.strictObject({ merchant_id: merchantId, trigger, stage, fallback });
 export const nudgeCopyInputSchema = z.strictObject({
+  reviewRequestId: z.uuid().optional(),
   merchantId, trigger, stage, fallback, experimentSystemPrompt: style,
   agentTone: z.string().max(4000).optional(), availableOffers: z.array(z.string().trim().min(1).max(500)).max(100),
 });
+export const reviewedNudgeCopySchema = z.strictObject({ schemaVersion: z.literal(1), merchantId, requestId: z.uuid(),
+  reviewId: z.uuid(), message: copyMessageSchema, offerIndex: z.number().int().min(0).max(99).nullable() });
 export const variantCopyOutputSchema = z.strictObject({ schemaVersion: z.literal(1), message: copyMessageSchema });
 export const nudgeCopyOutputSchema = z.strictObject({
   schemaVersion: z.literal(1), message: copyMessageSchema, offerIndex: z.number().int().min(0).max(99).nullable(),

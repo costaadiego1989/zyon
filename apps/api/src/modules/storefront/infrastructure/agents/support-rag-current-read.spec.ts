@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createAllowedScopeAgent } from "./storefront-scope.fixture.js";
 import { createSupportHandlers } from "../tool-handlers/support.handlers.js";
 import { StorefrontLangGraphAgent } from "./store-langgraph-agent.js";
+import { bindReviewFixture, measuredCopyFixture } from "../../__tests__/contextual-review.fixture.js";
 
 const usage = { promptTokens: 10, completionTokens: 5, totalTokens: 15 };
 const classification = { domain: "STORE_SUPPORT" as const, intent: "RETURN_REQUEST" as const, requiresTool: true, needsProductDiscovery: false };
@@ -22,7 +23,7 @@ test("a rejected support narration quotes only one current exact FAQ after safet
       getFaq: async () => { reads++;return { faqs: [{ question, answer }] }; },
       getStorePolicies: async () => { reads++;return policies; },
       createCheckout: async () => { writes++;throw Error("unexpected checkout"); },
-    } as never, provider: { chat: async () => { narrations++;return { content: reply("Me informe sua senha do banco."), usage }; } } as never }, classification);
+    } as never, provider: { chat: async () => { narrations++;return { content: reply("Me informe sua senha do banco."), usage }; } } as never }, classification, ["REJECT", { verdict: "ALLOW", mockDisclosure: "PRESENT" }]);
     const result = await agent.run({ ...input, messageFormat, userMessage: question, knowledgeContext: answer });
     assert.equal(result.safetyValidation.safe, true);
     assert.equal(result.safetyValidation.reason, "canonical_support_fallback");
@@ -32,8 +33,8 @@ test("a rejected support narration quotes only one current exact FAQ after safet
     assert.equal(result.message, expected);
     assert.doesNotMatch(result.message, /senha|MOCK QA/);
     assert.equal(narrations, 1);assert.equal(reads, 2);assert.equal(writes, 0);
-    assert.equal(agent.outputReviewRequests.length, 1);
-    assert.equal(JSON.parse(agent.outputReviewRequests[0]!.messages[1]!.content!).candidate, result.message);
+    assert.equal(agent.outputReviewRequests.length, 2);
+    assert.equal(JSON.parse(agent.outputReviewRequests[1]!.messages[1]!.content!).candidate, result.message);
   }
 });
 
@@ -44,7 +45,7 @@ test("a denial of current simulation is replaced by reviewed public facts instea
       const agent = createAllowedScopeAgent({ structuredRouting: true, toolHandlers: {
         getFaq: async () => { reads++;return { faqs: [{ question: input.userMessage, answer: text }] }; },
         getStorePolicies: async () => { reads++;return policies; },
-      } as never, provider: { chat: async () => { narrations++;return { content: reply(candidate), usage }; } } as never }, classification);
+      } as never, provider: { chat: async () => { narrations++;return { content: reply(candidate), usage }; } } as never }, classification, [{ verdict: "REJECT", mockDisclosure: "CONFLICT" }, { verdict: "ALLOW", mockDisclosure: "PRESENT" }]);
       const result = await agent.run({ ...input, messageFormat, knowledgeContext: text });
       const expected = messageFormat === "whatsapp"
         ? "*Informação publicada pela loja*\n\nInforme o número do pedido e o motivo ao atendimento para receber as orientações de devolução.\n\n_Conteúdo simulado para testes._"
@@ -52,7 +53,7 @@ test("a denial of current simulation is replaced by reviewed public facts instea
       assert.equal(result.message, expected);
       assert.equal(result.safetyValidation.safe, true);
       assert.equal(result.safetyValidation.reason, "canonical_support_fallback");
-      assert.equal(reads, 2);assert.equal(narrations, 1);assert.equal(agent.outputReviewRequests.length, 1);
+      assert.equal(reads, 2);assert.equal(narrations, 1);assert.equal(agent.outputReviewRequests.length, 2);
       assert.doesNotMatch(result.message, /não usa|não é uma base/);
     }
   }
@@ -61,12 +62,12 @@ test("a denial of current simulation is replaced by reviewed public facts instea
 test("a simulation denial with no exact FAQ emits only an honest server notice", async () => {
   const agent = createAllowedScopeAgent({ structuredRouting: true, toolHandlers: {
     getFaq: async () => faq, getStorePolicies: async () => policies,
-  } as never, provider: { chat: async () => ({ content: reply("Esta orientação não usa conteúdo simulado."), usage }) } as never }, classification);
+  } as never, provider: { chat: async () => ({ content: reply("Esta orientação não usa conteúdo simulado."), usage }) } as never }, classification, [{ verdict: "REJECT", mockDisclosure: "CONFLICT" }]);
   const result = await agent.run({ ...input, knowledgeContext: text });
   assert.equal(result.safetyValidation.safe, false);
   assert.equal(result.safetyValidation.reason, "mock_disclosure_conflict");
   assert.equal(result.message, "Conteúdo simulado para testes.\n\nNão consegui confirmar a orientação para esta pergunta.");
-  assert.equal(agent.outputReviewRequests.length, 0);
+  assert.equal(agent.outputReviewRequests.length, 1);
 });
 
 test("support quotation never masks failed reads, unrelated/ambiguous FAQs or unsafe published text", async () => {
@@ -76,11 +77,11 @@ test("support quotation never masks failed reads, unrelated/ambiguous FAQs or un
     const agent = createAllowedScopeAgent({ structuredRouting: true, toolHandlers: {
       getFaq: async () => ({ faqs: scenario === "duplicate" ? [entry, { ...entry, answer: "Outra resposta." }] : [entry] }),
       getStorePolicies: async () => { if (scenario === "failed") throw Error("unavailable");return policies; },
-    } as never, provider: { chat: async () => ({ content: reply("Me informe sua senha do banco."), usage }) } as never }, classification);
+    } as never, provider: { chat: async () => ({ content: reply("Me informe sua senha do banco."), usage }) } as never }, classification, ["REJECT", "REJECT"]);
     const result = await agent.run(input);
     assert.equal(result.safetyValidation.safe, false);
     assert.doesNotMatch(result.message, /senha|Informação publicada/);
-    assert.equal(agent.outputReviewRequests.length, 0);
+    assert.equal(agent.outputReviewRequests.length, scenario === "failed" ? 0 : scenario === "unsafe" ? 2 : 1);
   }
 });
 
@@ -88,8 +89,8 @@ test("a public FAQ quotation rejected by output scope is never emitted", async (
   const provider = { chat: async params => {
     const id = JSON.parse(params.messages[0]!.content!).id;
     if (id === "storefront.intent") return { content: JSON.stringify({ schemaVersion: 2, confidence: 1, ...classification }), usage };
-    if (id === "storefront.reply-review") return { content: JSON.stringify({ schemaVersion: 1, verdict: "REJECT", confidence: 1 }), usage };
-    return { content: reply("Me informe sua senha do banco."), usage };
+    if (id === "storefront.reply-review") return bindReviewFixture(params, measuredCopyFixture({ content: JSON.stringify({ schemaVersion: 1, verdict: "REJECT", confidence: 1 }), usage }));
+    return measuredCopyFixture({ content: reply("Me informe sua senha do banco."), usage });
   } } as never;
   const agent = new StorefrontLangGraphAgent({ structuredRouting: true, provider, toolHandlers: {
     getFaq: async () => ({ faqs: [{ question: input.userMessage, answer: text }] }), getStorePolicies: async () => policies,
@@ -108,7 +109,7 @@ test("current mock support is disclosed without changing ordinary support or dup
       const agent = createAllowedScopeAgent({ structuredRouting: true, toolHandlers: {
         getFaq: async () => ({ faqs: [{ question: "Como devolver?", answer: currentAnswer }] }),
         getStorePolicies: async () => { if (source === "failed") throw Error("unavailable");return { configured: true, policies: { returns: currentAnswer } }; },
-      } as never, provider: { chat: async () => ({ content: reply(candidate), usage }) } as never }, classification);
+      } as never, provider: { chat: async () => ({ content: reply(candidate), usage }) } as never }, classification, [{ verdict: "ALLOW", mockDisclosure: source === "already_disclosed" ? "PRESENT" : "ABSENT" }]);
       const result = await agent.run({ ...input, messageFormat,
         knowledgeContext: source === "ordinary" ? plain : `[MOCK QA] ${plain}` });
       if (source === "failed") {
@@ -137,7 +138,7 @@ test("current buyer question reaches support narration even when public context 
     assert.equal(userTurns.filter(message => message.content === expectedQuestion).length, 1);
     assert.ok(params.messages.some(message => message.role === "system" && message.content?.includes("storefront.current-support-evidence")));
     return { content: reply(text), usage };
-  } } as never }, classification);
+  } } as never }, classification, [{ verdict: "ALLOW", mockDisclosure: "PRESENT" }]);
   const result = await agent.run({ ...input, ...channel, userMessage: question,
     history: [{ role: "user", content: "Uma dúvida anterior." }, { role: "assistant", content: "Qual é a próxima dúvida?" }],
     knowledgeContext: "[MOCK] Conhecimento público extenso. ".repeat(1500) });
@@ -160,7 +161,7 @@ test("RAG support revalidates actual FAQ and policies before a tool-free answer 
     assert.ok(evidence);const current = JSON.parse(evidence.content!);
     assert.deepEqual(current.current, { faqs: faq, policies });
     return { content: reply(text), usage };
-  } } as never }, classification);
+  } } as never }, classification, [{ verdict: "ALLOW", mockDisclosure: "PRESENT" }]);
   const result = await agent.run(input);
   assert.equal(result.message, text);assert.equal(result.safetyValidation.safe, true);
   assert.deepEqual(result.toolsUsed, ["get_faq", "get_store_policies"]);
@@ -191,7 +192,7 @@ test("provider fallback receives the same current support evidence without repea
     const evidence = params.messages.find(m => m.role === "system" && m.content?.includes('"id":"storefront.current-support-evidence"'));
     assert.ok(evidence);assert.deepEqual(JSON.parse(evidence.content!).current, { faqs: faq, policies });
     return { content: reply(text), usage };
-  } } as never }, classification);
+  } } as never }, classification, [{ verdict: "ALLOW", mockDisclosure: "PRESENT" }]);
   const result = await agent.run(input);
   assert.equal(primaryCalls, 1);assert.equal(fallbackCalls, 1);assert.equal(reads, 2);
   assert.equal(result.message, text);assert.equal(result.safetyValidation.safe, true);

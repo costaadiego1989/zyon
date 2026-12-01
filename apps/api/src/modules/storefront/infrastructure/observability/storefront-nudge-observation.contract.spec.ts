@@ -1,3 +1,5 @@
+import { bindReviewFixture, measuredCopyFixture } from "../../__tests__/contextual-review.fixture.js";
+import { randomUUID } from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -20,6 +22,7 @@ import { SafeSpanExporter } from "../../../../shared/observability/safe-span-exp
 import { CorrelationIdStorage } from "../../../../shared/logger/correlation-id.storage.js";
 
 const input: GenerateNudgeInput = { merchant_id: "PRIVATE_MERCHANT", trigger: "idle_30_seconds", stage: "browsing", fallback: "Posso ajudar você a escolher?" };
+const receipt = (context: NudgeCopyInput, message: string, offerIndex: number | null = null) => ({ schemaVersion: 1 as const, merchantId: context.merchantId, requestId: context.reviewRequestId!, reviewId: randomUUID(), message, offerIndex });
 const valid = "Vamos escolher juntos?";
 const usage = { promptTokens: 20, completionTokens: 10, totalTokens: 30 };
 function fixture(options: { result?: unknown; enabled?: boolean; record?: () => void; metrics?: MetricsService } = {}) {
@@ -28,10 +31,10 @@ function fixture(options: { result?: unknown; enabled?: boolean; record?: () => 
   const observer = new StorefrontUseCaseObserver({ enabled: options.enabled ?? true, metrics: options.metrics,
     record: event => { events.push(event); options.record?.(); } });
   const adapterObserver = new StorefrontObserver({ enabled: options.enabled ?? true, record: event => events.push(event) });
-  const copy = { generateNudge: async (context: NudgeCopyInput) => {
+  const copy = { prepareNudge: async (context: NudgeCopyInput) => {
     calls.generated.push(context);
     if (options.result instanceof Error) throw options.result;
-    return Object.hasOwn(options, "result") ? options.result : valid;
+    return !Object.hasOwn(options, "result") ? receipt(context, valid) : options.result === input.fallback ? receipt(context, input.fallback) : options.result;
   } };
   // Real adapter entrypoint, without constructing external providers or dependencies.
   const adapter = Object.create(StorefrontConversationAdapter.prototype) as StorefrontConversationAdapter;
@@ -162,10 +165,11 @@ test("nudge joins an active observer without duplicate turn ownership", async ()
 
 test("generation and semantic review usage are both counted once under the nudge turn", async () => {
   const metrics = new MetricsService(), f = fixture({ metrics }); let calls = 0;
-  Object.assign(f.adapter, { copyService: new AgentCopyService({ chat: async () => {
-    calls++; return { content: JSON.stringify(calls === 1
+  Object.assign(f.adapter, { copyService: new AgentCopyService({ chat: async request => {
+    calls++; const result = measuredCopyFixture({ content: JSON.stringify(calls === 1
       ? { schemaVersion: 1, message: valid, offerIndex: null }
-      : { schemaVersion: 1, verdict: "ALLOW", confidence: 0.99 }), usage };
+      : { schemaVersion: 1, verdict: "ALLOW", confidence: 0.99 }), usage });
+    return calls === 1 ? result : bindReviewFixture(request, result);
   } }, { model: "openai/gpt-4o-mini" }) });
   assert.deepEqual(await f.useCase.execute(input), { message: valid });
   const provider = f.events.filter(event => event.kind === "operation" && event.stage === "provider");
@@ -193,7 +197,7 @@ test("provider failure caught by real copy service keeps its evidence without fa
 test("nudge observation preserves trusted offer suffix exactly without new financial authorization", async () => {
   const f = fixture(); const offer = "desconto progressivo de até 10% ao concluir a compra";
   f.prisma.checkoutSetting.findUnique = async () => ({ interventionPolicy: { progressiveDiscount: { enabled: true, maxProgressivePercent: 10, mode: "progressive_only" } } }) as never;
-  f.copy.generateNudge = async context => { f.calls.generated.push(context); return valid + nudgeOfferSuffix(offer); };
+  f.copy.prepareNudge = async context => { f.calls.generated.push(context); return receipt(context, valid, 0); };
   assert.deepEqual(await f.useCase.execute(input), { message: valid + nudgeOfferSuffix(offer) });
   assert.equal(f.calls.generated.length, 1); assert.deepEqual(f.calls.generated[0]?.availableOffers, [offer]);
   assert.equal(f.events.filter(event => event.kind === "decision").length, 0);
@@ -201,8 +205,8 @@ test("nudge observation preserves trusted offer suffix exactly without new finan
 
 test("nudge port cannot mutate offers to validate an invented benefit after observation", async () => {
   const f = fixture();
-  f.copy.generateNudge = async context => { f.calls.generated.push(context); context.availableOffers.push("cupom PRIVATE_FAKE com 90% de desconto");
-    return valid + nudgeOfferSuffix(context.availableOffers[0]!); };
+  f.copy.prepareNudge = async context => { f.calls.generated.push(context); context.availableOffers.push("cupom PRIVATE_FAKE com 90% de desconto");
+    return receipt(context, valid, 0); };
   assert.deepEqual(await f.useCase.execute(input), { message: input.fallback });
   assert.equal(f.calls.generated.length, 1);
   assert.ok(f.events.some(event => event.kind === "decision" && event.boundary === "output" && event.reason === "invalid_output"));

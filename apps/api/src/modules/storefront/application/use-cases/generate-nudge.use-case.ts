@@ -1,11 +1,12 @@
 import { Injectable, Inject, Optional, Logger, BadRequestException } from "@nestjs/common";
 import type { PrismaClient } from "@prisma/client";
+import { randomUUID } from "node:crypto";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
 import { STOREFRONT_CONVERSATION_PORT, type StorefrontConversationPort, type NudgeTrigger } from "../../domain/ports/conversation.port.js";
 import { COUPON_REPOSITORY, type CouponRepository } from "../../../coupons/domain/ports/coupon-repository.port.js";
 import { MERCHANT_REPOSITORY, type MerchantRepository } from "../../../merchant/domain/ports/merchant-repository.port.js";
-import { generateNudgeInputSchema, nudgeCopyInputSchema, nudgePublicOutputSchema } from "../../domain/contracts/storefront-copy.schemas.js";
-import { safeCopyFallback, validNudgePortMessage } from "../../domain/services/storefront-copy-policy.js";
+import { generateNudgeInputSchema, nudgeCopyInputSchema, nudgePublicOutputSchema, reviewedNudgeCopySchema, nudgeOfferSuffix } from "../../domain/contracts/storefront-copy.schemas.js";
+import { safeCopyFallback } from "../../domain/services/storefront-copy-policy.js";
 import { NOOP_STOREFRONT_USE_CASE_OBSERVATION, STOREFRONT_USE_CASE_OBSERVATION, type StorefrontUseCaseObservation,
   type StorefrontObservationBoundary } from "../../domain/ports/storefront-use-case-observation.port.js";
 
@@ -50,6 +51,7 @@ export class GenerateNudgeUseCase {
     const availableOffers = await this.resolveAvailableOffers(input.merchant_id);
 
     const context = await this.validate("context", () => nudgeCopyInputSchema.safeParse({
+      reviewRequestId: randomUUID(),
       merchantId: input.merchant_id,
       trigger: input.trigger,
       stage: input.stage,
@@ -63,12 +65,16 @@ export class GenerateNudgeUseCase {
       return this.publicResponse(fallback);
     }
     const trustedOffers = [...context.data.availableOffers];
+    const reviewRequestId = context.data.reviewRequestId;
     let boundary: StorefrontObservationBoundary = "generation";
     try {
       const generated = await this.observation.operation("generation", "generation", () => this.conversation.generateNudge(context.data));
       boundary = "output";
       const message = await this.observation.operation("validation", "output", async () => {
-        const valid = validNudgePortMessage(generated, trustedOffers);
+        const receipt = reviewedNudgeCopySchema.safeParse(generated);
+        const valid = receipt.success && receipt.data.merchantId === input.merchant_id && receipt.data.requestId === reviewRequestId
+          && (receipt.data.offerIndex === null || trustedOffers[receipt.data.offerIndex] !== undefined)
+          ? receipt.data.message + (receipt.data.offerIndex === null ? "" : nudgeOfferSuffix(trustedOffers[receipt.data.offerIndex])) : undefined;
         if (valid === undefined) this.observation.decision("output", "fallback", "invalid_output");
         return valid ?? fallback;
       });

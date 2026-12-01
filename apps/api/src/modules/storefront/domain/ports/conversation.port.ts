@@ -66,6 +66,7 @@ export type StorefrontDeferredContext = () => Promise<{
 export type NudgeTrigger = "idle_30_seconds" | "exit_intent_detected";
 
 export interface NudgeCopyInput {
+  reviewRequestId?: string;
   merchantId: string;
   trigger: NudgeTrigger;
   stage?: "cart" | "browsing";
@@ -73,6 +74,9 @@ export interface NudgeCopyInput {
   agentTone?: string;
   availableOffers: string[];
   fallback: string;
+}
+export interface ReviewedNudgeCopy {
+  schemaVersion: 1; merchantId: string; requestId: string; reviewId: string; message: string; offerIndex: number | null;
 }
 
 export const STOREFRONT_CONVERSATION_PORT = Symbol("StorefrontConversationPort");
@@ -83,5 +87,5 @@ export interface StorefrontConversationPort {
   /** Server channel only, after a confirmed add; not a model tool or write grant. */
   postCartSuggestions?(scope: { merchantId: string; cartId: string; addedVariantId: string }): Promise<Extract<ConversationBlock, { type: "cross_sell" }> | undefined>;
   reply(input: StorefrontConversationInput, deferredContext?: StorefrontDeferredContext, captureKnowledge?: StorefrontKnowledgeCapture, serviceBooking?: StorefrontServiceBookingFactory): Promise<StorefrontConversationOutput>;
-  generateNudge(input: NudgeCopyInput): Promise<string>;
+  generateNudge(input: NudgeCopyInput): Promise<ReviewedNudgeCopy | string>;
 }

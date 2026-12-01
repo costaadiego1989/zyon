@@ -1,3 +1,4 @@
+import { bindReviewFixture, measuredCopyFixture, reviewFixtureScope } from "../../__tests__/contextual-review.fixture.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { OpenRouterChatRequest } from "@zyon/conversation-engine";
@@ -8,16 +9,18 @@ import { safeCopyFallback, validNudgePortMessage } from "../../domain/services/s
 const fallback = "Posso ajudar você a escolher?";
 const input = { merchantId: "store", trigger: "idle_30_seconds" as const, stage: "browsing" as const,
   agentTone: "amigável", availableOffers: [] as string[], fallback };
-function copy(result: unknown = { content: JSON.stringify({ schemaVersion: 1, message: "Vamos escolher juntos?" }) }, mode?: "json_schema") {
+function copy(result: unknown = { content: JSON.stringify({ schemaVersion: 1, message: "Vamos escolher juntos?" }) }, mode?: "json_schema", verdict = "ALLOW") {
   const calls: OpenRouterChatRequest[] = [];
   const service = new AgentCopyService({ chat: async (request: OpenRouterChatRequest) => {
     calls.push(request);
     if (JSON.parse(request.messages[0].content!).id === "storefront.copy-review") {
-      return { content: JSON.stringify({ schemaVersion: 1, verdict: "ALLOW", confidence: 0.99 }) };
+      return bindReviewFixture(request, measuredCopyFixture({ content: JSON.stringify({ schemaVersion: 1, verdict, confidence: 0.99 }) }));
     }
     if (result instanceof Error) throw result;
-    return result;
+    return measuredCopyFixture(result);
   } } as never, { structuredOutputMode: mode });
+  const generate = service.generateVariantCopy.bind(service);
+  service.generateVariantCopy = (style, instruction, fallback) => generate(style, instruction, fallback, reviewFixtureScope);
   return { service, calls };
 }
 
@@ -58,7 +61,7 @@ for (const result of [
 for (const message of ["Tenho 90% de desconto.", "Frete grátis para você!", "Seu pagamento foi aprovado.",
   "Estoque garantido!", "Qual o CVV do cartão?", "Entrega garantida amanhã."]) {
   test(`copy blocks existing commercial safety violation: ${message}`, async () => {
-    const { service } = copy({ content: JSON.stringify({ schemaVersion: 1, message }) });
+    const { service } = copy({ content: JSON.stringify({ schemaVersion: 1, message }) }, undefined, "REJECT");
     assert.equal(await service.generateVariantCopy("friendly", "present", fallback), fallback);
   });
 }
@@ -83,17 +86,17 @@ test("nudge supports neutral copy and null offer selection", async () => {
   assert.equal(await service.generateNudge(input), "Vamos escolher juntos?");
 });
 
-for (const output of [
-  { schemaVersion: 1, message: "Vamos?", offerIndex: 0 },
-  { schemaVersion: 1, message: "Vamos?", offerIndex: -1 },
-  { schemaVersion: 1, message: "Vamos?", offerIndex: "0" },
-  { schemaVersion: 1, message: "Vamos?" },
-  { schemaVersion: 1, message: "Seu pagamento foi aprovado.", offerIndex: null },
-  { schemaVersion: 1, message: Array(19).fill("palavra").join(" "), offerIndex: null },
-]) test(`nudge rejects invalid selection/content ${JSON.stringify(output)}`, async () => {
-  const { service, calls } = copy({ content: JSON.stringify(output) });
+for (const [output, expectedCalls, verdict] of [
+  [{ schemaVersion: 1, message: "Vamos?", offerIndex: 0 }, 1, "ALLOW"],
+  [{ schemaVersion: 1, message: "Vamos?", offerIndex: -1 }, 1, "ALLOW"],
+  [{ schemaVersion: 1, message: "Vamos?", offerIndex: "0" }, 1, "ALLOW"],
+  [{ schemaVersion: 1, message: "Vamos?" }, 1, "ALLOW"],
+  [{ schemaVersion: 1, message: "Seu pagamento foi aprovado.", offerIndex: null }, 2, "REJECT"],
+  [{ schemaVersion: 1, message: Array(19).fill("palavra").join(" "), offerIndex: null }, 1, "ALLOW"],
+] as const) test(`nudge rejects invalid selection/content ${JSON.stringify(output)}`, async () => {
+  const { service, calls } = copy({ content: JSON.stringify(output) }, undefined, verdict);
   assert.equal(await service.generateNudge(input), fallback);
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, expectedCalls);
 });
 
 for (const change of [{ merchantId: "" }, { trigger: "other" }, { stage: "checkout" },
@@ -181,10 +184,10 @@ test("nudge strict schema requires explicit nullable index", async () => {
 test("port accepts only unchanged server offer suffix, never rewritten conditions", () => {
   const offer = "cupom WELCOME com 10% de desconto (em compras acima de R$100)";
   const valid = `Vamos escolher? Confira as condições: ${offer}.`;
-  assert.equal(validNudgePortMessage(valid, [offer]), valid);
-  assert.equal(validNudgePortMessage(valid.replace("10%", "90%"), [offer]), undefined);
-  assert.equal(validNudgePortMessage(valid, []), undefined);
-  assert.equal(validNudgePortMessage(valid.replace("Vamos escolher?", "Seu pagamento foi aprovado."), [offer]), undefined);
+  assert.equal(validNudgePortMessage(valid, [offer], { message: "Vamos escolher?", reviewId: "labelled-fixture" }), valid);
+  assert.equal(validNudgePortMessage(valid.replace("10%", "90%"), [offer], { message: "Vamos escolher?", reviewId: "labelled-fixture" }), undefined);
+  assert.equal(validNudgePortMessage(valid, [], { message: "Vamos escolher?", reviewId: "labelled-fixture" }), undefined);
+  assert.equal(validNudgePortMessage(valid.replace("Vamos escolher?", "Seu pagamento foi aprovado."), [offer], { message: "Vamos escolher?", reviewId: "labelled-fixture" }), undefined);
 });
 
 for (const result of [{ content: "x".repeat(8001) }, { content: '{}', finishReason: "tool_calls" },
@@ -222,7 +225,7 @@ test("fallback is bounded, type checked and commercially screened", () => {
 
 test("full nudge use case preserves rendered public coupon without rewriting", async () => {
   const { service, calls } = copy({ content: '{"schemaVersion":1,"message":"Vamos escolher?","offerIndex":0}' });
-  const useCase = new GenerateNudgeUseCase({ generateNudge: service.generateNudge.bind(service) } as never,
+  const useCase = new GenerateNudgeUseCase({ generateNudge: service.prepareNudge.bind(service) } as never,
     { promptExperiment: { findFirst: async () => null }, agentRule: { findFirst: async () => ({ identity: { tone: "friendly" } }) },
       checkoutSetting: { findUnique: async () => null } } as never,
     { findAllByMerchant: async (id: string) => {

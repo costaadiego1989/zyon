@@ -261,6 +261,7 @@ async function resolveOffersShortcut(
         ? "Responda em 1 frase curta e amigável que encontrou produtos pra o cliente. Não liste os produtos."
         : "Responda em 1 frase curta e animada apresentando as ofertas do dia. Não liste os produtos.",
       introDefault,
+      { merchantId: input.merchantId, sessionId: input.sessionId },
     );
     return {
       message: introMessage,
@@ -331,6 +332,7 @@ async function resolveDetailsShortcut(
       input.experimentSystemPrompt,
       `Apresente o produto "${product.name}" em 1 frase curta e empolgante. Não repita o nome completo, diga "esse produto" ou algo natural.`,
       `Aqui estão os detalhes de **${product.name}**:`,
+      { merchantId: input.merchantId, sessionId: input.sessionId },
     );
     return {
       message: detailMessage,

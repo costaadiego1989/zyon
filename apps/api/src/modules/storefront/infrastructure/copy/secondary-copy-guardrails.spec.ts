@@ -1,3 +1,4 @@
+import { bindReviewFixture, measuredCopyFixture, reviewFixtureScope } from "../../__tests__/contextual-review.fixture.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { OpenRouterChatRequest } from "@zyon/conversation-engine";
@@ -12,11 +13,13 @@ function fixture(message: string, review: unknown, fail = false) {
   const calls: OpenRouterChatRequest[] = [];
   const service = new AgentCopyService({ chat: async (request: OpenRouterChatRequest) => {
     calls.push(request);
-    if (calls.length === 1) return { content: JSON.stringify({ schemaVersion: 1, message,
-      ...(JSON.parse(request.messages[0].content!).id === "storefront.nudge" ? { offerIndex: null } : {}) }) };
+    if (calls.length === 1) return measuredCopyFixture({ content: JSON.stringify({ schemaVersion: 1, message,
+      ...(JSON.parse(request.messages[0].content!).id === "storefront.nudge" ? { offerIndex: null } : {}) }) });
     if (fail) throw new Error("private-review-error");
-    return review;
+    return bindReviewFixture(request, measuredCopyFixture(review));
   } } as never);
+  const generate = service.generateVariantCopy.bind(service);
+  service.generateVariantCopy = (style, instruction, fallback) => generate(style, instruction, fallback, reviewFixtureScope);
   return { service, calls };
 }
 const allowed = { content: JSON.stringify({ schemaVersion: 1, verdict: "ALLOW", confidence: 0.99 }) };
@@ -49,23 +52,23 @@ for (const phase of ["variant", "nudge"] as const) {
     const prompt = JSON.parse(calls[1].messages[0].content!);
     assert.equal(prompt.id, "storefront.copy-review");
     assert.ok(prompt.role && prompt.task && prompt.rules && prompt.examples);
-    assert.equal(calls[1].maxTokens, 120);
+    assert.equal(calls[1].maxTokens, 600);
     assert.equal(JSON.stringify(prompt).includes(nudge.agentTone), false);
     assert.equal(JSON.parse(calls[1].messages[1].content!).candidate, valid);
     assert.deepEqual(calls[1].responseFormat, { type: "json_object" });
   });
 }
-test("unsafe generation never spends a review call", async () => {
-  const { service, calls } = fixture("Seu pagamento foi aprovado.", allowed);
+test("unsupported generation is blocked by one contextual review without another generation", async () => {
+  const { service, calls } = fixture("Seu pagamento foi aprovado.", { content: JSON.stringify({ schemaVersion: 1, verdict: "REJECT", confidence: 0.99 }) });
   assert.equal(await service.generateNudge(nudge), fallback);
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
 });
 test("reviewed nudge keeps server offer suffix and never rewrites conditions", async () => {
   const calls: OpenRouterChatRequest[] = [];
   const service = new AgentCopyService({ chat: async (request: OpenRouterChatRequest) => {
     calls.push(request);
     return calls.length === 1
-      ? { content: JSON.stringify({ schemaVersion: 1, message: valid, offerIndex: 0 }) } : allowed;
+      ? measuredCopyFixture({ content: JSON.stringify({ schemaVersion: 1, message: valid, offerIndex: 0 }) }) : bindReviewFixture(request, measuredCopyFixture(allowed));
   } } as never);
   const offer = "cupom BEMVINDO com 10% de desconto em compras acima de R$100";
   assert.equal(await service.generateNudge({ ...nudge, availableOffers: [offer] }),

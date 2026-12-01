@@ -1,3 +1,4 @@
+import { bindReviewFixture, measuredCopyFixture } from "../../__tests__/contextual-review.fixture.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { OpenRouterChatRequest, OpenRouterChatResult, OpenRouterProvider } from "@zyon/conversation-engine";
@@ -27,16 +28,16 @@ function fixture(operation:Operation,options:{args?:Record<string,unknown>;outpu
   const provider={chat:async(request:OpenRouterChatRequest):Promise<OpenRouterChatResult>=>{
     requests.push(structuredClone(request));const prompt=JSON.parse(request.messages[0]!.content!).id;
     if(prompt==="storefront.intent")return {content:JSON.stringify({schemaVersion:2,domain:"STORE_COMMERCE",intent:"COMPLEX_QUESTION",
-      confidence:1,requiresTool:!options.generatedOnly,needsProductDiscovery:false}),usage,finishReason:"stop"};
+      confidence:1,requiresTool:!options.generatedOnly,needsProductDiscovery:false}),usage,usageKnown:true,finishReason:"stop"};
     if(prompt==="storefront.reply-review"){
-      reviewCalls++;return {content:JSON.stringify({schemaVersion:1,verdict:"ALLOW",confidence:1}),usage,finishReason:"stop"};
+      reviewCalls++;return {content:JSON.stringify({schemaVersion:1,verdict:"ALLOW",confidence:1,reason:"SUPPORTED",claims:[],reviewId:JSON.parse(request.messages[1].content!).reviewId}),usage,usageKnown:true,finishReason:"stop"};
     }
     mainCalls++;
-    if(options.generatedOnly)return {content:JSON.stringify({schemaVersion:1,message:"Posso ajudar com os produtos desta loja."}),usage,finishReason:"stop"};
+    if(options.generatedOnly)return {content:JSON.stringify({schemaVersion:1,message:"Posso ajudar com os produtos desta loja."}),usage,usageKnown:true,finishReason:"stop"};
     if(mainCalls===1)return {content:"",toolCalls:[{id:"mutation",name:operation,args}],usage,finishReason:"tool_calls"};
     if(options.postWrite==="throw")throw new Error("PRIVATE_POST_COMMIT_PROVIDER_FAILURE");
-    if(options.postWrite==="unrelated")return {content:JSON.stringify({schemaVersion:1,message:"PRIVATE_UNRELATED_ANSWER"}),usage,finishReason:"stop"};
-    return {content:" \n\t",usage,finishReason:"stop"};
+    if(options.postWrite==="unrelated")return {content:JSON.stringify({schemaVersion:1,message:"PRIVATE_UNRELATED_ANSWER"}),usage,usageKnown:true,finishReason:"stop"};
+    return {content:" \n\t",usage,usageKnown:true,finishReason:"stop"};
   }} as unknown as OpenRouterProvider;
   const handler=async(validatedArgs:unknown)=>{
     attempts++;seenArgs.push(structuredClone(validatedArgs));writes++;

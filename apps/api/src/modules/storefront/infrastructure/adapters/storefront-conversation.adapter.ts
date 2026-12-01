@@ -180,12 +180,12 @@ export class StorefrontConversationAdapter implements StorefrontConversationPort
     });
   }
 
-  async generateNudge(input: NudgeCopyInput): Promise<string> {
+  async generateNudge(input: NudgeCopyInput) {
     return withAiMetering({ merchantId: input.merchantId, source: "storefront_nudge" },
-      () => this.observer.turn(() => this.copyService.generateNudge(input)));
+      () => this.observer.turn(() => this.copyService.prepareNudge(input)));
   }
   async reply(input: StorefrontConversationInput, deferredContext?: StorefrontDeferredContext, captureKnowledge?: StorefrontKnowledgeCapture, serviceBooking?: StorefrontServiceBookingFactory): Promise<StorefrontConversationOutput> {
-    return withAiMetering({ merchantId: input.merchantId, conversationId: input.sessionId, source: "storefront" },
+    return withAiMetering({ merchantId: input.merchantId, conversationId: input.sessionId, source: "storefront_agent" },
       () => this.observer ? this.observer.turn(() => this.replyTurn(input, deferredContext, captureKnowledge, serviceBooking)) : this.replyTurn(input, deferredContext, captureKnowledge, serviceBooking));
   }
   private async replyTurn(input: StorefrontConversationInput, deferredContext?: StorefrontDeferredContext, captureKnowledge?: StorefrontKnowledgeCapture, serviceBooking?: StorefrontServiceBookingFactory): Promise<StorefrontConversationOutput> {
