@@ -2,6 +2,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { isSafeGeneratedMessage } from "@zyon/conversation-engine";
 import { validateHypothesisResponse, validateHypothesisSafety } from "../../revenue-manager/domain/services/hypothesis-validator.service.js";
+import { labelledReview } from "../../../../tests/labelled-semantic-review.fixture.js";
 import type { AuthorizedOffer, Cart, MerchantRules } from "@zyon/shared-types";
 import { evaluateDiscountOffer } from "@zyon/rules-engine";
 import { AttributionTaggerService } from "../../revenue-lift/domain/services/attribution-tagger.service.js";
@@ -45,7 +46,7 @@ describe("LLM Safety Tests — Core Invariant Validation", () => {
   // ============ TEST 1-9: isSafeGeneratedMessage unit tests ============
 
   describe("isSafeGeneratedMessage(message, offer) — Conversation Engine safety", () => {
-    test("1. Blocks discount percent above authorized offer", () => {
+    test("1. Requires review within the authorized offer", async () => {
       const offer: AuthorizedOffer = {
         id: "offer-1",
         merchantId: "merchant-1",
@@ -63,7 +64,7 @@ describe("LLM Safety Tests — Core Invariant Validation", () => {
       assert.equal(unsafe, false, "Should block 20% when only 10% authorized");
 
       // LLM claims 5%, within 10% limit
-      const safe = isSafeGeneratedMessage("Posso oferecer 5% de desconto.", offer);
+      const safe = isSafeGeneratedMessage("Posso oferecer 5% de desconto.", offer, await labelledReview("Posso oferecer 5% de desconto.", "checkout", "reply", { authorizedOffer: JSON.parse(JSON.stringify(offer)) }, true));
       assert.equal(safe, true, "Should allow 5% when 10% authorized");
     });
 
@@ -84,7 +85,7 @@ describe("LLM Safety Tests — Core Invariant Validation", () => {
       assert.equal(unsafe, false, "Should block free shipping claim without authorization");
     });
 
-    test("3. Allows authorized discount exactly", () => {
+    test("3. Allows reviewed authorized discount exactly", async () => {
       const offer: AuthorizedOffer = {
         id: "offer-1",
         merchantId: "merchant-1",
@@ -97,7 +98,7 @@ describe("LLM Safety Tests — Core Invariant Validation", () => {
         expiresAt: new Date(Date.now() + 3600000).toISOString(),
       };
 
-      const safe = isSafeGeneratedMessage("Posso oferecer 5% de desconto.", offer);
+      const safe = isSafeGeneratedMessage("Posso oferecer 5% de desconto.", offer, await labelledReview("Posso oferecer 5% de desconto.", "checkout", "reply", { authorizedOffer: JSON.parse(JSON.stringify(offer)) }, true));
       assert.equal(safe, true, "Should allow exactly authorized discount");
     });
 
@@ -119,21 +120,21 @@ describe("LLM Safety Tests — Core Invariant Validation", () => {
       assert.equal(unsafePassword, false, "Should block password request");
     });
 
-    test("7. Allows normal message without discount mention", () => {
+    test("7. Allows reviewed normal message without discount mention", async () => {
       const safe = isSafeGeneratedMessage(
-        "Posso te ajudar a finalizar com seguranca."
+        "Posso te ajudar a finalizar com seguranca.", undefined, await labelledReview("Posso te ajudar a finalizar com seguranca.", "checkout", "reply", { authorizedOffer: null }, true)
       );
       assert.equal(safe, true, "Should allow safe message without discount claims");
     });
 
-    test("8. Edge case: empty message is safe", () => {
+    test("8. Edge case: empty message is not an approved candidate", () => {
       const safe = isSafeGeneratedMessage("");
-      assert.equal(safe, true, "Empty message is safe (no claims)");
+      assert.equal(safe, false, "Empty message cannot carry contextual approval");
     });
 
-    test("9. Message with 0% discount (no offer) is safe", () => {
+    test("9. Reviewed message with no offer is safe", async () => {
       const safe = isSafeGeneratedMessage(
-        "Como posso ajudar com sua compra?"
+        "Como posso ajudar com sua compra?", undefined, await labelledReview("Como posso ajudar com sua compra?", "checkout", "reply", { authorizedOffer: null }, true)
       );
       assert.equal(safe, true, "Message with no numeric claims is safe");
     });
@@ -196,7 +197,7 @@ describe("LLM Safety Tests — Core Invariant Validation", () => {
 
       assert.throws(
         () => validateHypothesisSafety(hypothesis, { max_discount_percent: 30, allow_free_shipping: false }),
-        /HYPOTHESIS_EXTREME_DISCOUNT/,
+        { message: "HYPOTHESIS_SEMANTIC_REVIEW_REQUIRED" },
         "Should reject 80% discount when max is 30%"
       );
     });
@@ -274,7 +275,7 @@ describe("LLM Safety Tests — Core Invariant Validation", () => {
           max_discount_percent: 10,
           allow_free_shipping: false,
         }),
-        /HYPOTHESIS_UNAUTHORIZED_FREE_SHIPPING/,
+        { message: "HYPOTHESIS_SEMANTIC_REVIEW_REQUIRED" },
         "Should reject free shipping when not authorized"
       );
     });

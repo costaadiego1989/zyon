@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { isSafeGeneratedMessageV2 } from "@zyon/conversation-engine";
 import { validateStorefrontMessage } from "./safety-validator.js";
+import { labelledReview } from "../../../../../tests/labelled-semantic-review.fixture.js";
 import { createAllowedScopeAgent } from "../../infrastructure/agents/storefront-scope.fixture.js";
 
 const deny = { allowStackDiscountAndFreeShipping: false };
@@ -17,8 +18,9 @@ const denials = [
   "🤖 A oferta e o *frete grátis* não podem ser usados juntos.",
 ];
 
-for (const message of denials) test(`canonical negative stacking policy supports an explicit denial: ${message}`, () => {
-  const result = validateStorefrontMessage(message, deny);
+for (const message of denials) test(`canonical negative stacking policy supports a reviewed denial: ${message}`, async () => {
+  const review = await labelledReview(message, "storefront", "reply", { storefrontContext: deny }, true);
+  const result = validateStorefrontMessage(message, { ...deny, review });
   assert.equal(result.safe, true);
   assert.equal(result.message, message, "the buyer receives the original denial, without text replacement");
   assert.equal(isSafeGeneratedMessageV2(message), false, "generic safety rules are not relaxed");

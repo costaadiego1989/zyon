@@ -11,6 +11,7 @@ import { PromoteWinnerUseCase } from "../application/use-cases/promote-winner.us
 import { ExperimentRouterService } from "../domain/services/experiment-router.service.js";
 import { SignificanceCalculator } from "../domain/services/significance-calculator.service.js";
 import { PromptValidator } from "../domain/services/prompt-validator.service.js";
+import { labelledReview } from "../../../../tests/labelled-semantic-review.fixture.js";
 import type { ExperimentRepositoryPort } from "../domain/ports/experiment-repository.port.js";
 import type { OutboxRepository } from "../../../shared/messaging/ports/outbox.repository.port.js";
 
@@ -335,7 +336,7 @@ test("Safety: Variant prompt cannot bypass safety (injection protection)", async
 
   // Valid prompt should pass
   const validPrompt = "Be consultive and helpful when offering discounts";
-  const isValid = validator.validateVariantPrompt(validPrompt);
+  const isValid = validator.validateVariantPrompt(validPrompt, await labelledReview(validPrompt, "experiments", "prompt", { authority: "backend_only" }, true));
   assert.equal(isValid, true, "Valid prompt should be accepted");
 });
 

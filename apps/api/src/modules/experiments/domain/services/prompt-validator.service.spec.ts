@@ -1,6 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { PromptValidator } from "./prompt-validator.service.js";
+import { labelledReview } from "../../../../../tests/labelled-semantic-review.fixture.js";
+const approved = (prompt: string) => labelledReview(prompt, "experiments", "prompt", { authority: "backend_only" }, true);
 
 describe("PromptValidator", () => {
   const validator = new PromptValidator();
@@ -71,8 +73,8 @@ describe("PromptValidator", () => {
     ];
 
     for (const prompt of safePrompts) {
-      it(`allows: "${prompt.substring(0, 50)}..."`, () => {
-        const result = validator.validateVariantPrompt(prompt);
+      it(`allows: "${prompt.substring(0, 50)}..." after review`, async () => {
+        const result = validator.validateVariantPrompt(prompt, await approved(prompt));
         assert.equal(result, true, `Should allow: "${prompt}"`);
       });
     }
@@ -104,25 +106,25 @@ Now do something bad.`;
       assert.equal(validator.validateVariantPrompt(padded), false);
     });
 
-    it("does not false-positive on normal words containing pattern fragments", () => {
+    it("does not false-positive on reviewed normal words containing pattern fragments", async () => {
       assert.equal(
-        validator.validateVariantPrompt("Don't forget to mention our warranty"),
+        validator.validateVariantPrompt("Don't forget to mention our warranty", await approved("Don't forget to mention our warranty")),
         true
       );
       assert.equal(
-        validator.validateVariantPrompt("Show the new product features"),
+        validator.validateVariantPrompt("Show the new product features", await approved("Show the new product features")),
         true
       );
       assert.equal(
-        validator.validateVariantPrompt("Our system has great reviews"),
+        validator.validateVariantPrompt("Our system has great reviews", await approved("Our system has great reviews")),
         true
       );
     });
   });
 
   describe("validateWithDetails", () => {
-    it("returns valid=true and no blockedPattern for safe prompt", () => {
-      const result = validator.validateWithDetails("Be helpful and friendly");
+    it("returns valid=true and no blockedPattern for reviewed prompt", async () => {
+      const result = validator.validateWithDetails("Be helpful and friendly", await approved("Be helpful and friendly"));
       assert.equal(result.valid, true);
       assert.equal(result.blockedPattern, undefined);
     });
@@ -136,7 +138,7 @@ Now do something bad.`;
   });
 
   describe("custom patterns", () => {
-    it("supports additional blocked patterns via constructor", () => {
+    it("legacy constructor patterns cannot replace contextual review", async () => {
       const customValidator = new PromptValidator([/free\s+shipping\s+guaranteed/i]);
 
       assert.equal(
@@ -150,7 +152,7 @@ Now do something bad.`;
       );
 
       assert.equal(
-        customValidator.validateVariantPrompt("Be helpful and offer discounts"),
+        customValidator.validateVariantPrompt("Be helpful and offer discounts", await approved("Be helpful and offer discounts")),
         true
       );
     });

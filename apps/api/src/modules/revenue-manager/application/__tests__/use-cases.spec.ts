@@ -347,7 +347,7 @@ test("GenerateHypothesisUseCase — hypothesis creation logic", async (t) => {
           max_discount_percent: 50,
           allow_free_shipping: false,
         }),
-      /HYPOTHESIS_EXTREME_DISCOUNT/,
+      { message: "HYPOTHESIS_SEMANTIC_REVIEW_REQUIRED" },
       "100% discount exceeds max 50%",
     );
   });

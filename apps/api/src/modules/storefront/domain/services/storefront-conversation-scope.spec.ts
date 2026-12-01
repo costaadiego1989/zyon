@@ -3,7 +3,7 @@ import test from "node:test";
 import { isStorefrontDomainAllowed, STOREFRONT_OUT_OF_SCOPE_MESSAGE, STOREFRONT_SCOPE_CLARIFICATION_MESSAGE } from "./storefront-conversation-scope.js";
 import { buildStoreSystemPrompt } from "../prompts/store-system-prompt.builder.js";
 import { parseStorefrontModelOutput } from "../contracts/storefront-model-output.schema.js";
-import { validateStorefrontMessage } from "../tools/safety-validator.js";
+import { validateStorefrontTextFormat } from "../tools/safety-validator.js";
 
 for (const domain of ["STORE_COMMERCE", "STORE_SUPPORT"]) test(`only known shop domain is allowed: ${domain}`, () => {
   assert.equal(isStorefrontDomainAllowed(domain), true);
@@ -16,7 +16,7 @@ for (const domain of ["OUT_OF_SCOPE", "UNCLEAR", undefined, null, "store_commerc
 test("fixed scope responses preserve the public JSON/safety contract without provider output", () => {
   for (const message of [STOREFRONT_OUT_OF_SCOPE_MESSAGE, STOREFRONT_SCOPE_CLARIFICATION_MESSAGE]) {
     assert.equal(parseStorefrontModelOutput({ content: JSON.stringify({ schemaVersion: 1, message }) }), message);
-    assert.equal(validateStorefrontMessage(message).safe, true);
+    assert.equal(validateStorefrontTextFormat(message).safe, true);
   }
   assert.notEqual(STOREFRONT_OUT_OF_SCOPE_MESSAGE, STOREFRONT_SCOPE_CLARIFICATION_MESSAGE);
 });

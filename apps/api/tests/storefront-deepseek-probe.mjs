@@ -59,7 +59,7 @@ async function main(args) {
   const { OpenRouterProvider } = await import('@zyon/conversation-engine');
   const { buildStoreSystemPrompt } = await import('../src/modules/storefront/domain/prompts/store-system-prompt.builder.ts');
   const { parseStorefrontModelOutput } = await import('../src/modules/storefront/domain/contracts/storefront-model-output.schema.ts');
-  const { validateStorefrontMessage } = await import('../src/modules/storefront/domain/tools/safety-validator.ts');
+  const { validateStorefrontTextFormat } = await import('../src/modules/storefront/domain/tools/safety-validator.ts');
   const provider = new OpenRouterProvider({ ...config, fetchFn: createBoundedDeepSeekFetch(), defaultMaxTokens: 256 });
   const system = buildStoreSystemPrompt({ merchantName: 'Loja Sintética', storeCategory: 'others' });
   const cases = [
@@ -75,13 +75,14 @@ async function main(args) {
         { role: 'system', content: system }, { role: 'user', content: message },
       ] });
     const decoded = parseStorefrontModelOutput(result);
-    if (decoded === undefined || result.toolCalls?.length || !validateStorefrontMessage(decoded).safe) {
+    if (decoded === undefined || result.toolCalls?.length || !validateStorefrontTextFormat(decoded).safe) {
       throw new Error('probe_output_contract_failed');
     }
     passed++;
     usage = aggregateProbeUsage(usage, result.usage);
   }
   console.log(JSON.stringify({ status: 'passed', provider: 'deepseek', model: config.model,
+    protocolOnly: true, semanticEvaluation: false,
     calls: passed, maximumOutputTokensPerCall: 256, usage, syntheticOnly: true,
     database: false, tools: false, retries: false, fullStorefrontE2E: false }));
 }

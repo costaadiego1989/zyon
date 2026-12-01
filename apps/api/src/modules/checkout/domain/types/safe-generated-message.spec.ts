@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { AuthorizedOffer } from "@zyon/shared-types";
 import { isSafeGeneratedMessage } from "./safe-generated-message.js";
+import { labelledReview } from "../../../../../tests/labelled-semantic-review.fixture.js";
 
 const approvedDiscount = (value: number): AuthorizedOffer => ({
   id: "off_1",
@@ -15,8 +16,8 @@ const approvedDiscount = (value: number): AuthorizedOffer => ({
   expiresAt: "2999-01-01T00:00:00.000Z",
 });
 
-test("isSafeGeneratedMessage allows empty message", () => {
-  assert.equal(isSafeGeneratedMessage("").safe, true);
+test("isSafeGeneratedMessage cannot approve an empty candidate", () => {
+  assert.equal(isSafeGeneratedMessage("").safe, false);
 });
 
 test("isSafeGeneratedMessage blocks unauthorized percent without offer", () => {
@@ -24,10 +25,12 @@ test("isSafeGeneratedMessage blocks unauthorized percent without offer", () => {
   assert.equal(result.safe, false);
 });
 
-test("isSafeGeneratedMessage allows authorized percent with matching offer", () => {
+test("isSafeGeneratedMessage allows reviewed percent with matching offer", async () => {
+  const review = await labelledReview("Consigo aplicar 10% no seu pedido", "checkout", "reply", { authorizedOffer: JSON.parse(JSON.stringify(approvedDiscount(10))) }, true);
   const result = isSafeGeneratedMessage(
     "Consigo aplicar 10% no seu pedido",
     approvedDiscount(10),
+    review,
   );
   assert.equal(result.safe, true);
 });

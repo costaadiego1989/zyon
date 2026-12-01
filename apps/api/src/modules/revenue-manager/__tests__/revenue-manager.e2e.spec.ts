@@ -1,3 +1,4 @@
+import { validateReviewedHypothesis } from "../../../../tests/labelled-semantic-review.fixture.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { HypothesisEntity } from "../domain/entities/hypothesis.entity.js";
@@ -98,7 +99,7 @@ test("Revenue Manager E2E — Full Autonomous Flow", async (t) => {
   });
 
   // ===== STEP 4: Simulate LLM response for hypothesis =====
-  await t.test("Step 4: Validate LLM-generated hypothesis response", () => {
+  await t.test("Step 4: Validate LLM-generated hypothesis response", async () => {
     const llmResponse = {
       hypothesis_text: "Prominent free shipping offer to shipping-stage abandoners",
       reasoning: "280 shipping cost objections (36.7% of objections). High discount sensitivity in cohort (42%). Test: free shipping vs control.",
@@ -129,7 +130,7 @@ test("Revenue Manager E2E — Full Autonomous Flow", async (t) => {
       max_discount_percent: 30,
       allow_free_shipping: true,
     };
-    assert.doesNotThrow(() => validateHypothesisSafety(llmResponse, constraints));
+    await assert.doesNotReject(() => validateReviewedHypothesis(llmResponse, constraints));
   });
 
   // ===== STEP 5: Assess risk and determine approval strategy =====

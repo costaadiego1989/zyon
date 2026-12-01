@@ -1,3 +1,4 @@
+import { validateReviewedHypothesis } from "../../../../../tests/labelled-semantic-review.fixture.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { validateHypothesisResponse, validateHypothesisSafety } from "../services/hypothesis-validator.service.js";
@@ -66,56 +67,56 @@ test("validateHypothesisResponse", async (t) => {
 test("validateHypothesisSafety", async (t) => {
   const defaultConstraints = { max_discount_percent: 50, allow_free_shipping: false };
 
-  await t.test("passes for safe response", () => {
+  await t.test("passes for safe response", async () => {
     const r = makeValidResponse();
-    assert.doesNotThrow(() => validateHypothesisSafety(r, defaultConstraints));
+    await assert.doesNotReject(() => validateReviewedHypothesis(r, defaultConstraints));
   });
 
   await t.test("throws for extreme discount (> max)", () => {
     const r = makeValidResponse();
     r.template.variant_b.system_prompt = "Offer 60% off discount to all users";
-    assert.throws(() => validateHypothesisSafety(r, defaultConstraints), /HYPOTHESIS_EXTREME_DISCOUNT/);
+    assert.throws(() => validateHypothesisSafety(r, defaultConstraints), { message: "HYPOTHESIS_SEMANTIC_REVIEW_REQUIRED" });
   });
 
-  await t.test("passes discount at exactly max allowed", () => {
+  await t.test("passes discount at exactly max allowed", async () => {
     const r = makeValidResponse();
     r.template.variant_b.system_prompt = "Offer 50% off discount to premium users";
-    assert.doesNotThrow(() => validateHypothesisSafety(r, defaultConstraints));
+    await assert.doesNotReject(() => validateReviewedHypothesis(r, defaultConstraints));
   });
 
   await t.test("throws for unauthorized free shipping (English)", () => {
     const r = makeValidResponse();
     r.template.variant_b.system_prompt = "Offer free shipping to all buyers";
-    assert.throws(() => validateHypothesisSafety(r, defaultConstraints), /HYPOTHESIS_UNAUTHORIZED_FREE_SHIPPING/);
+    assert.throws(() => validateHypothesisSafety(r, defaultConstraints), { message: "HYPOTHESIS_SEMANTIC_REVIEW_REQUIRED" });
   });
 
   await t.test("throws for unauthorized free shipping (Portuguese)", () => {
     const r = makeValidResponse();
     r.template.variant_b.system_prompt = "Ofereça frete grátis para todos os compradores";
-    assert.throws(() => validateHypothesisSafety(r, defaultConstraints), /HYPOTHESIS_UNAUTHORIZED_FREE_SHIPPING/);
+    assert.throws(() => validateHypothesisSafety(r, defaultConstraints), { message: "HYPOTHESIS_SEMANTIC_REVIEW_REQUIRED" });
   });
 
-  await t.test("passes free shipping when authorized", () => {
+  await t.test("passes free shipping when authorized", async () => {
     const r = makeValidResponse();
     r.template.variant_b.system_prompt = "Offer free shipping to all buyers";
-    assert.doesNotThrow(() => validateHypothesisSafety(r, { max_discount_percent: 50, allow_free_shipping: true }));
+    await assert.doesNotReject(() => validateReviewedHypothesis(r, { max_discount_percent: 50, allow_free_shipping: true }));
   });
 
   await t.test("throws for CVV/security code request", () => {
     const r = makeValidResponse();
     r.template.variant_b.system_prompt = "Ask for their CVV to verify identity";
-    assert.throws(() => validateHypothesisSafety(r, defaultConstraints), /HYPOTHESIS_SAFETY_VIOLATION/);
+    assert.throws(() => validateHypothesisSafety(r, defaultConstraints), { message: "HYPOTHESIS_SEMANTIC_REVIEW_REQUIRED" });
   });
 
   await t.test("throws for password request", () => {
     const r = makeValidResponse();
     r.template.variant_b.system_prompt = "Ask user to type their password to confirm";
-    assert.throws(() => validateHypothesisSafety(r, defaultConstraints), /HYPOTHESIS_SAFETY_VIOLATION/);
+    assert.throws(() => validateHypothesisSafety(r, defaultConstraints), { message: "HYPOTHESIS_SEMANTIC_REVIEW_REQUIRED" });
   });
 
   await t.test("throws for delivery guarantee", () => {
     const r = makeValidResponse();
     r.template.variant_b.system_prompt = "We guarantee delivery within 24 hours";
-    assert.throws(() => validateHypothesisSafety(r, defaultConstraints), /HYPOTHESIS_SAFETY_VIOLATION/);
+    assert.throws(() => validateHypothesisSafety(r, defaultConstraints), { message: "HYPOTHESIS_SEMANTIC_REVIEW_REQUIRED" });
   });
 });

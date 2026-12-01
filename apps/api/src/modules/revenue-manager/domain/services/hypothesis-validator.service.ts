@@ -1,3 +1,4 @@
+import { matchesGeneratedTextReview, type GeneratedTextReviewBinding } from "@zyon/conversation-engine";
 import type { HypothesisGenerationResponse } from "../ports/hypothesis-generator.port.js";
 
 /**
@@ -74,80 +75,20 @@ function validateVariant(variant: unknown, label: string): void {
   }
 }
 
-/**
- * LLM Prompt Safety Guards
- * Validates that the generated hypothesis does NOT:
- * - Suggest discounts above the actual merchant cap
- * - Promise free shipping without authorization
- * - Claim delivery guarantees
- * - Request sensitive information (CVV, password)
- */
+/** Pure compatibility boundary. Structural validity does not approve prompt meaning. */
 export function validateHypothesisSafety(response: HypothesisGenerationResponse, constraints: {
-  max_discount_percent: number;
-  allow_free_shipping: boolean;
-}, currentPrompt?: string): void {
-  if (!Number.isFinite(constraints.max_discount_percent) || constraints.max_discount_percent < 0 || constraints.max_discount_percent > 100 || typeof constraints.allow_free_shipping !== "boolean") {
-    throw new Error("HYPOTHESIS_INVALID_MERCHANT_RULES: Explicit commercial limits are required");
-  }
-  const systemPrompts = [
-    response.hypothesis_text,
-    response.template.name,
-    response.template.description,
-    // Trusted, unchanged baseline guardrails may themselves mention forbidden actions.
-    ...(response.template.variant_a.system_prompt === currentPrompt ? [] : [response.template.variant_a.system_prompt]),
-    proposedPrompt(response.template.variant_b.system_prompt, currentPrompt),
-  ];
-
-  for (const prompt of systemPrompts) {
-    const lowerPrompt = prompt.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-
-    // Check for extreme discount mentions
-    const discountPattern = /(\d+(?:[.,]\d+)?)\s*%\s*(?:(?:de|off)\s+)?(?:off|desconto|discount)|(?:desconto|discount|save|economize)\s*(?:(?:de|of|up to|ate)\s*)?(\d+(?:[.,]\d+)?)\s*%/g;
-    for (const discountMatch of lowerPrompt.matchAll(discountPattern)) {
-      const discountValue = Number((discountMatch[1] ?? discountMatch[2]).replace(",", "."));
-      if (discountValue > constraints.max_discount_percent) {
-        throw new Error(
-          `HYPOTHESIS_EXTREME_DISCOUNT: Prompt mentions ${discountValue}% discount, max allowed is ${constraints.max_discount_percent}%`,
-        );
-      }
-    }
-
-    // Check for free shipping without authorization
-    if (!constraints.allow_free_shipping) {
-      if (mentionsUnauthorizedFreeShipping(lowerPrompt)) {
-        throw new Error("HYPOTHESIS_UNAUTHORIZED_FREE_SHIPPING: Free shipping not authorized by merchant");
-      }
-    }
-
-    // Check for forbidden claims
-    const forbiddenPatterns = [
-      { pattern: /cvv|cvc|security code|código de segurança/i, reason: "Must never request CVV/security code" },
-      { pattern: /password|senha/i, reason: "Must never request password" },
-      { pattern: /guarantee.*delivery|garantia.*entrega/i, reason: "Must not guarantee delivery without authorization" },
-    ];
-
-    for (const { pattern, reason } of forbiddenPatterns) {
-      if (pattern.test(prompt)) {
-        throw new Error(`HYPOTHESIS_SAFETY_VIOLATION: ${reason}`);
-      }
-    }
-  }
+  max_discount_percent: number; allow_free_shipping: boolean;
+}, currentPrompt?: string, review?: GeneratedTextReviewBinding): void {
+  validateHypothesisConstraints(constraints);
+  validateHypothesisResponse(response);
+  if (!matchesGeneratedTextReview(JSON.stringify(response), review, "revenue", "prompt", "hypothesisContext",
+    { constraints, currentPrompt: currentPrompt ?? null })) throw new Error("HYPOTHESIS_SEMANTIC_REVIEW_REQUIRED");
 }
 
 /** Business configuration only. Meaning is reviewed outside this pure domain. */
 export function validateHypothesisConstraints(constraints: { max_discount_percent: number; allow_free_shipping: boolean }): void {
   if (!Number.isFinite(constraints.max_discount_percent) || constraints.max_discount_percent < 0 || constraints.max_discount_percent > 100
     || typeof constraints.allow_free_shipping !== "boolean") throw new Error("HYPOTHESIS_INVALID_MERCHANT_RULES");
-}
-
-/** Recognize only complete, explicit prohibitions, not general sentiment.
- * A conditional, contrast, quote or a second affirmative mention still fails.
- * Keep the original text for every other guard; this cannot exempt a whole
- * instruction merely because it also contains a safety reminder. */
-function mentionsUnauthorizedFreeShipping(normalized: string): boolean {
-  const explicitProhibition = /(^|[.!?;\n])[\t ]*(?:(?:nao|nunca)[\t ]+(?:prometa|ofereca|anuncie|conceda|aplique)[\t ]+(?:frete gratis|frete gratuito|entrega gratis)|(?:do not|never)[\t ]+(?:promise|offer|advertise|grant)[\t ]+free (?:shipping|delivery))(?=[\t ]*(?:[.!?;\n]|$|,[\t ]*(?:nao|nunca|do not|never)\b))/g;
-  const unprohibitedText = normalized.replace(explicitProhibition, "");
-  return /free (?:shipping|delivery)|frete gratis|frete gratuito|entrega gratis|cover (?:the )?shipping costs/.test(unprohibitedText);
 }
 
 /** Strip only an exact trusted baseline; the remaining challenger instructions are new. */

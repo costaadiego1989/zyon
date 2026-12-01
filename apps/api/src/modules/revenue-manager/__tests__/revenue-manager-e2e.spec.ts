@@ -1,3 +1,4 @@
+import { validateReviewedHypothesis } from "../../../../tests/labelled-semantic-review.fixture.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { HypothesisEntity } from "../domain/entities/hypothesis.entity.js";
@@ -70,7 +71,7 @@ test("Revenue Manager E2E Flow", async (t) => {
   });
 
   // ===== Step 2: Generate hypothesis (simulated LLM response) =====
-  await t.test("Step 2: GenerateHypothesis — validate LLM response + assess risk", () => {
+  await t.test("Step 2: GenerateHypothesis — validate LLM response + assess risk", async () => {
     const llmResponse: HypothesisGenerationResponse = {
       hypothesis_text: "Offering a 10% discount coupon to users who abandon at the shipping step should reduce shipping-cost objections and improve conversion by 12%",
       reasoning: "47% abandonment rate with shipping_cost as top objection. High discount sensitivity (45%). Targeting the shipping step drop-off specifically.",
@@ -87,7 +88,7 @@ test("Revenue Manager E2E Flow", async (t) => {
     validateHypothesisResponse(llmResponse);
 
     // Validate safety
-    validateHypothesisSafety(llmResponse, { max_discount_percent: 50, allow_free_shipping: false });
+    await validateReviewedHypothesis(llmResponse, { max_discount_percent: 50, allow_free_shipping: false });
 
     // Assess risk
     const riskLevel = assessRiskLevel(llmResponse.expected_lift_percent);
@@ -246,7 +247,7 @@ test("Revenue Manager E2E Flow", async (t) => {
 
     assert.throws(
       () => validateHypothesisSafety(unsafeDiscount, { max_discount_percent: 50, allow_free_shipping: false }),
-      /HYPOTHESIS_EXTREME_DISCOUNT/,
+      { message: "HYPOTHESIS_SEMANTIC_REVIEW_REQUIRED" },
     );
 
     // Extreme lift → high risk → no auto-approve

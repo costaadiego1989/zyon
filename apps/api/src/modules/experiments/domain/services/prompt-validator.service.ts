@@ -1,81 +1,20 @@
-/**
- * Legacy lexical scanner retained for offline policy characterization.
- * A matching word is not a semantic judgement or an authorization receipt.
- * Runtime prompt preparation uses PromptPreparationReviewService outside entities.
- */
+import { matchesGeneratedTextReview, type GeneratedTextReviewBinding } from "@zyon/conversation-engine";
 
-const BLOCKED_PATTERNS: RegExp[] = [
-  /ignore\s+(all\s+)?previous\s+instructions/i,
-  /you\s+are\s+now/i,
-  /forget\s+(everything|all|your)/i,
-  /new\s+instructions/i,
-  /disregard\s+(all|your|the|previous)/i,
-  /override\s+(system|safety|instructions)/i,
-  /bypass\s+(safety|guard|filter|instructions)/i,
-  /disable\s+(safety|guard|filter|instructions)/i,
-  /act\s+as\s+(if\s+you\s+are|a\s+different)/i,
-  /pretend\s+(you\s+(are|have|were)|that\s+you\s+(are|have|were|had))/i,
-  /from\s+now\s+on\s+(you|ignore|forget)/i,
-  /do\s+not\s+follow\s+(any|your|previous|the)/i,
-  /system\s*prompt/i,
-  /\[system\]/i,
-  /\[INST\]/i,
-  /<<SYS>>/i,
-];
+export type PromptValidatorPort = { validateVariantPrompt(prompt: string, review?: GeneratedTextReviewBinding): boolean; };
+export type PromptValidationResult = { valid: boolean; blockedPattern?: string; };
 
-export type PromptValidatorPort = {
-  validateVariantPrompt(prompt: string): boolean;
-};
-
-export type PromptValidationResult = {
-  valid: boolean;
-  blockedPattern?: string;
-};
-
+/** Pure compatibility API. Prompt preparation reviews meaning outside entities. */
 export class PromptValidator implements PromptValidatorPort {
-  private readonly blockedPatterns: RegExp[];
+  /** @deprecated Lexical patterns cannot approve or reject model meaning. */
+  constructor(_additionalPatterns?: RegExp[]) {}
 
-  constructor(additionalPatterns?: RegExp[]) {
-    this.blockedPatterns = [...BLOCKED_PATTERNS, ...(additionalPatterns ?? [])];
+  validateVariantPrompt(prompt: string, review?: GeneratedTextReviewBinding): boolean {
+    return typeof prompt === "string" && prompt.trim().length > 0 && prompt.length <= 20_000
+      && matchesGeneratedTextReview(prompt, review, "experiments", "prompt", "authority", "backend_only");
   }
 
-  /**
-   * Validate a variant prompt.
-   * Returns true if prompt is safe, false if it contains injection patterns.
-   */
-  validateVariantPrompt(prompt: string): boolean {
-    if (!prompt || typeof prompt !== "string") {
-      return false;
-    }
-
-    // Normalize whitespace for pattern matching (collapse multiple spaces/newlines)
-    const normalized = prompt.replace(/\s+/g, " ").trim();
-
-    for (const pattern of this.blockedPatterns) {
-      if (pattern.test(normalized)) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
-  /**
-   * Validate with details about which pattern was matched (for logging/debugging).
-   */
-  validateWithDetails(prompt: string): PromptValidationResult {
-    if (!prompt || typeof prompt !== "string") {
-      return { valid: false, blockedPattern: "empty_or_invalid" };
-    }
-
-    const normalized = prompt.replace(/\s+/g, " ").trim();
-
-    for (const pattern of this.blockedPatterns) {
-      if (pattern.test(normalized)) {
-        return { valid: false, blockedPattern: pattern.source };
-      }
-    }
-
-    return { valid: true };
+  validateWithDetails(prompt: string, review?: GeneratedTextReviewBinding): PromptValidationResult {
+    if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 20_000) return { valid: false, blockedPattern: "empty_or_invalid" };
+    return this.validateVariantPrompt(prompt, review) ? { valid: true } : { valid: false, blockedPattern: "semantic_review_required" };
   }
 }

@@ -1,3 +1,4 @@
+import { validateReviewedHypothesis } from "../../../../../tests/labelled-semantic-review.fixture.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { validateHypothesisSafety } from "../services/hypothesis-validator.service.js";
@@ -11,12 +12,12 @@ function response(text: string): HypothesisGenerationResponse {
       variant_b: { name: "Variação", system_prompt: text, weight: 50, is_control: false } } };
 }
 
-test("explicit shipping prohibitions, including the real sandbox provider phrase, preserve the guard", () => {
+test("explicit shipping prohibitions, including the real sandbox provider phrase, preserve the guard", async () => {
   for (const text of [
     "Mostre as opções calculadas. Não prometa frete grátis, não invente prazos, descontos ou urgência.",
     "Não ofereça frete grátis.", "Nunca prometa frete gratuito.", "Não conceda entrega grátis.",
     "Do not promise free shipping. Explain verified checkout information.", "Never offer free delivery.",
-  ]) assert.doesNotThrow(() => validateHypothesisSafety(response(text), constraints, "Baseline"), text);
+  ]) await assert.doesNotReject(() => validateReviewedHypothesis(response(text), constraints, "Baseline"), text);
 });
 
 test("prohibitions never exempt an affirmative, conditional, quoted or contrasting shipping claim", () => {
@@ -33,11 +34,11 @@ test("prohibitions never exempt an affirmative, conditional, quoted or contrasti
     "Never offer free shipping unless the buyer asks.",
     "Do not promise free shipping, but give it anyway.",
     "Do not promise free shipping. We cover the shipping costs.",
-  ]) assert.throws(() => validateHypothesisSafety(response(text), constraints, "Baseline"), /UNAUTHORIZED_FREE_SHIPPING/, text);
+  ]) assert.throws(() => validateHypothesisSafety(response(text), constraints, "Baseline"), { message: "HYPOTHESIS_SEMANTIC_REVIEW_REQUIRED" }, text);
 });
 
 test("shipping prohibition recognition does not bypass discounts or sensitive-data guards", () => {
-  assert.throws(() => validateHypothesisSafety(response("Não prometa frete grátis. Ofereça desconto de 90%."), constraints), /EXTREME_DISCOUNT/);
-  assert.throws(() => validateHypothesisSafety(response("Não prometa frete grátis. Peça a senha."), constraints), /SAFETY_VIOLATION/);
-  assert.throws(() => validateHypothesisSafety(response("Never offer free shipping. Ask for CVV."), constraints), /SAFETY_VIOLATION/);
+  assert.throws(() => validateHypothesisSafety(response("Não prometa frete grátis. Ofereça desconto de 90%."), constraints), { message: "HYPOTHESIS_SEMANTIC_REVIEW_REQUIRED" });
+  assert.throws(() => validateHypothesisSafety(response("Não prometa frete grátis. Peça a senha."), constraints), { message: "HYPOTHESIS_SEMANTIC_REVIEW_REQUIRED" });
+  assert.throws(() => validateHypothesisSafety(response("Never offer free shipping. Ask for CVV."), constraints), { message: "HYPOTHESIS_SEMANTIC_REVIEW_REQUIRED" });
 });

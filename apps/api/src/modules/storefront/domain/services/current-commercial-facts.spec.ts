@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildCurrentCommercialFacts, type CurrentCommercialFactsInput } from "./current-commercial-facts.js";
-import { validateStorefrontMessage } from "../tools/safety-validator.js";
+import { validateStorefrontTextFormat } from "../tools/safety-validator.js";
 
 const input: CurrentCommercialFactsInput = { intent: "NEGOTIATE_PRICE", requiresTool: true, productDiscovery: false,
   hasWriteAttempt: false, toolsUsed: ["list_promotions", "get_daily_deals"], now: new Date("2026-10-30T17:40:00Z"),
@@ -17,7 +17,7 @@ test("current facts show canonical cents, reference and timezone, but no granted
   assert.match(result, /18:00 \(horário de Brasília\)/); assert.match(result, /não permite acumular/);
   assert.match(result, /não aplica benefícios nem altera/); assert.match(result, /Seleção limitada/);
   assert.doesNotMatch(result, /PRIVATE_UNGRANTED_CEILING|10%|frete grátis|benefício aplicado|dentro do orçamento/);
-  assert.equal(validateStorefrontMessage(result, { toolResults: input.toolResults }).safe, true);
+  assert.equal(validateStorefrontTextFormat(result, { toolResults: input.toolResults }).safe, true);
 });
 
 for (const patch of [{ intent: "ADD_CART" }, { requiresTool: false }, { productDiscovery: true },
