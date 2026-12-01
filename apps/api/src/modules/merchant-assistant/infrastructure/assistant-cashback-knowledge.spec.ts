@@ -12,6 +12,7 @@ import {PrismaAssistantRepository} from './prisma-assistant.repository.js';
 import {assistantDatabase} from './__tests__/database.js';
 import type {AssistantContextPort} from '../domain/context.port.js';
 import type {AssistantModelPort} from '../domain/model.port.js';
+import {labelledAssistantReview} from '../../../../tests/labelled-assistant-model.fixture.js';
 import {AssistantError} from '../domain/assistant.port.js';
 import {CASHBACK_KNOWLEDGE_FALLBACK_NOTICE} from '../domain/knowledge.port.js';
 import {cashbackConfigurationFixture} from '../../cashback/infrastructure/__tests__/cashback-configuration.fixture.js';
@@ -107,7 +108,7 @@ async function responseFixture(retriever:AssistantKnowledgeRetriever,model?:Assi
     await tx.update('cbx-turn',{status:'running',leaseToken:'cbx-lease',leaseUntil:'2026-11-18T12:01:00Z'});});
   const context:AssistantContextPort={descriptor:{id:contextId,label:contextId==='cashback'?'Cashback':'Anúncios',capabilities:[]},knowledgeScope:{...scope,merchantId:'store-b',context:contextId==='cashback'?'cashback':'meta_ads'},
     authorize:async()=>{},authorizeInvocation:async()=>{},tools:()=>[],execute:async()=>{throw Error('no writes');}};
-  const service=new AssistantService({repo,context,knowledge:retriever,clock,model:model??{complete:async input=>({reply:'O uso depende das regras publicadas da loja.',
+  const service=new AssistantService({repo,context,knowledge:retriever,clock,model:model??{review:labelledAssistantReview(true),complete:async input=>({reply:'O uso depende das regras publicadas da loja.',
     referenceIds:input.knowledge.length?[input.knowledge[0]!.reference.id]:[],toolCalls:[],providerRequestId:'controlled-local',costMicros:0n})}});
   return {db,repo,context,actor,thread,service,respond:()=>service.respond({scope:actor,threadId:thread.id,turnId:'cbx-turn',leaseToken:'cbx-lease'})};
 }
@@ -147,7 +148,7 @@ test('assistant uses authenticated server merchant for retrieval validation and 
     const response=await f.respond();assert.equal(response.reply,'O uso depende das regras publicadas da loja.');assert.equal(response.references[0]!.id,'cashback-uso:uso');
     const api=new AssistantApiService({repo:f.repo,context:async()=>f.context,knowledge:retriever,enabled:()=>true,dashboardUrl:'',wake:()=>{},admission:{} as any});
     assert.equal((await api.source(f.actor,'cashback-uso:uso')).id,'cashback-uso');
-    assert.equal(scopes.length,3);assert.ok(scopes.every(s=>(s as any).merchantId==='store-a'));
+    assert.equal(scopes.length,4);assert.ok(scopes.every(s=>(s as any).merchantId==='store-a'));
     assert.deepEqual(graphRequests,[{merchantId:'store-a',context:'cashback',query:'Como usar cashback?',limit:5}]);
   }finally{await f.db.close();}
 });
@@ -159,7 +160,7 @@ test('CBX-18 sequential cashback questions keep their current reviewed topic des
  const observed:string[]=[];
  for(const [message,topic]of topics){
   const retriever=new AssistantKnowledgeRetriever(undefined,clock);
-  const f=await responseFixture(retriever,{complete:async input=>({reply:input.knowledge[0]?.content??'Sem ajuda disponível.',referenceIds:input.knowledge[0]?[input.knowledge[0].reference.id]:[],toolCalls:[],providerRequestId:'controlled-local-current-topic',costMicros:0n})},message,previousReply);
+  const f=await responseFixture(retriever,{review:labelledAssistantReview(true),complete:async input=>({reply:input.knowledge[0]?.content??'Sem ajuda disponível.',referenceIds:input.knowledge[0]?[input.knowledge[0].reference.id]:[],toolCalls:[],providerRequestId:'controlled-local-current-topic',costMicros:0n})},message,previousReply);
   try{
    const response=await f.respond();
    assert.equal(response.references[0]?.id.split(':')[0],`cashback-${topic}`,message);

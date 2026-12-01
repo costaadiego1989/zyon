@@ -18,7 +18,12 @@ export const configurationRules: CashbackRules = {
 
 /** A fresh schema on the dedicated local QA database; never reads project .env. */
 export async function cashbackConfigurationFixture() {
-  const databaseUrl = "postgresql://cashback:cashback-local-test@127.0.0.1:15433/cashback";
+  const databaseUrl = process.env.CASHBACK_TEST_DATABASE_URL ?? "postgresql://cashback:cashback-local-test@127.0.0.1:15433/cashback";
+  if (process.env.CASHBACK_TEST_DATABASE_URL) {
+    const parsed = new URL(databaseUrl);
+    if (!["127.0.0.1", "localhost"].includes(parsed.hostname) || !["postgresql:", "postgres:"].includes(parsed.protocol)
+      || !(parsed.pathname.startsWith("/cashback_test_") || parsed.pathname.startsWith("/prospecting_test_"))) throw new Error("isolated_cashback_test_database_required");
+  }
   const schema = `cashback_config_${process.pid}_${randomUUID().replaceAll("-", "")}`;
   const db = new pg.Client({ connectionString: databaseUrl });
   await db.connect();
@@ -30,7 +35,8 @@ export async function cashbackConfigurationFixture() {
     CREATE TABLE payment_intents(id TEXT PRIMARY KEY,merchant_id TEXT,session_id TEXT,idempotency_key TEXT,status TEXT,amount_cents INTEGER,amount_breakdown JSONB);`);
   await db.query(await readFile(new URL("../../../../../prisma/migrations/20261114091000_buyer_verified_phones/migration.sql", import.meta.url), "utf8"));
   await db.query(await readFile(new URL("../../../../../prisma/migrations/20261114120000_cashback/migration.sql", import.meta.url), "utf8"));
-  const prisma = new PrismaClient({ datasources: { db: { url: `${databaseUrl}?schema=${schema}` } } });
+  const prismaUrl = new URL(databaseUrl); prismaUrl.searchParams.set("schema", schema);
+  const prisma = new PrismaClient({ datasources: { db: { url: prismaUrl.toString() } } });
   const repository = new CashbackRepository(prisma);
   const service = new CashbackService(repository);
   const queries = new CashbackQueriesService(repository, service);

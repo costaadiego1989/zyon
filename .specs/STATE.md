@@ -4,7 +4,8 @@
 
 - Active feature: llm-residual-validation in C:/tmp/zyon-llm-semantic-validation-20261130, branch feat/llm-semantic-validation-20261130. User explicitly reiterated that remaining regex gates must be corrected; prior local implementation/test-migration authorization continues.
 - Previous increment llm-contextual-review is verified at f542ddb9. It did not retire every legacy semantic gate; its proofs are preserved and must not be described as global completion.
-- Residual T1 support handoff metadata is implemented and gated; direct sequential work continues through T2-T7. Current spec/tasks and fresh inventory live in .specs/features/llm-residual-validation. No implementation worker was dispatched.
+- Residual T1-T7 are gated (support, risk, prospecting, narration, legacy engine receipts, legacy validators and governed merchant review). T7 final integration passed156/156 plus scoped strict types. Next are T8 ad/Cashback model-prose shaping and T9 final inventory/verification, under the same all-errors authorization and direct sequential choice.
+- Resume details, current test sessions and remaining work are in .specs/features/llm-residual-validation/working-handoff.md. No implementation worker or residual-feature Verifier has been dispatched. Earlier verifier results belong to llm-contextual-review only.
 - Local code/tests/commits only. No paid model call, remote DB write, message, push or deployment. Original dirty AACP workspace remains preserved.
 - Previous Handoff snapshot is saved in the active feature's prior-state.md; Decisions below remain unchanged.
 

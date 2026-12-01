@@ -1,4 +1,7 @@
 import type { AssistantArtifact, AssistantReference } from '@zyon/shared-types';
+import { createHash } from 'node:crypto';
+import { canonicalJson } from '../../../shared/http/canonical-json.js';
+import { reviewGeneratedText } from '../../../shared/llm/semantic-review.js';
 import { AssistantError, type AssistantRepository } from '../domain/assistant.port.js';
 import type { AssistantContextPort, AssistantToolInput, UncitedAssistantResponse } from '../domain/context.port.js';
 import { CASHBACK_KNOWLEDGE_FALLBACK_NOTICE, type AssistantKnowledgePort, type RetrievedAssistantKnowledge } from '../domain/knowledge.port.js';
@@ -9,6 +12,7 @@ interface Dependencies { repo: AssistantRepository; context: AssistantContextPor
 export interface AssistantResponse { reply: string; references: AssistantReference[]; artifacts: AssistantArtifact[]; }
 export type AssistantResponseInput = Pick<AssistantToolInput, 'scope' | 'threadId' | 'turnId' | 'leaseToken'>;
 const unavailable = 'Não encontrei evidência suficiente nas fontes vigentes para confirmar essa informação. Posso ajudar a verificar os dados da loja ou você pode tentar novamente mais tarde.';
+const digest = (value: unknown) => createHash('sha256').update(canonicalJson(value)).digest('hex');
 const safeCode = (error: unknown) => {
   const value = error as { code?: unknown; status?: unknown };
   return typeof value?.code === 'string' && /^(assistant_|campaign_|creative_|image_|generation_|proposal_|approval_|addon_|meta_|automatic_|automation_)[a-z0-9_]{1,100}$/.test(value.code) ? value.code : 'assistant_tool_failed';
@@ -115,10 +119,26 @@ export class AssistantService {
       if(guided)return {reply:visibleReply(guided),references:[],artifacts:this.latestArtifacts(artifacts)};
       // A question mark or unrelated tool result never validates model-written claims.
       // Without citations the context may emit only its own canonical facts/questions.
-      let canonical:string|null=/^como posso ajudar\?$/i.test(response.reply.trim())?'Como posso ajudar?':null;
+      let canonical:string|null=null;
       if(!references.length&&!canonical){try{canonical=this.deps.context.uncitedResponse?.({suggestedReply:response.reply,campaign:current.thread.campaignProgress,evidence})??null;}catch{canonical=null;}}
       if(!references.length&&!canonical&&current.thread.campaignProgress){try{canonical=this.deps.context.recoveredResponse?.({message:initial.turn.message,suggestedReply:'',campaign:current.thread.campaignProgress,evidence})??null;}catch{canonical=null;}}
-      return { reply: visibleReply(references.length ? response.reply : canonical??unavailable), references, artifacts: this.latestArtifacts(artifacts) };
+      if (canonical) return { reply: visibleReply(canonical), references: [], artifacts: this.latestArtifacts(artifacts) };
+      const candidate=response.reply, identity=digest(input), campaign=digest(current.thread.campaignProgress);
+      const reviewInput={schemaVersion:1,scope:'merchant_assistant',kind:'reply',merchantId:input.scope.merchantId,sessionId:input.threadId,
+        contextVersion:digest({turnId:input.turnId,campaign:current.thread.campaignProgress,evidence,knowledge}),candidate,userRequest:initial.turn.message,
+        policy:{authority:'backend_only',grantsActions:false,manualApprovalRequired:true,context:input.scope.context,campaign:current.thread.campaignProgress},
+        facts:[...knowledge.filter(item=>references.some(ref=>ref.id===item.reference.id&&ref.version===item.reference.version)).map((item,index)=>({id:`source-${index}`,source:'current_published_reference',merchantId:input.scope.merchantId,sessionId:input.threadId,entity:{},value:{reference:item.reference,content:item.content}})),
+          ...evidence.map((item,index)=>({id:`tool-${index}`,source:'authorized_tool_outcome',merchantId:input.scope.merchantId,sessionId:input.threadId,entity:{},value:item}))]};
+      const decision=await reviewGeneratedText(this.deps.model.review?request=>this.deps.model.review!({...input,request}):undefined,reviewInput);
+      if(!decision.allowed||decision.candidate!==candidate||response.reply!==candidate||digest(input)!==identity)
+        return {reply:visibleReply(unavailable),references:[],artifacts:this.latestArtifacts(artifacts)};
+      const afterReview=await this.current(input);
+      if(digest(afterReview.thread.campaignProgress)!==campaign||afterReview.turn.message!==initial.turn.message)
+        return {reply:visibleReply(unavailable),references:[],artifacts:this.latestArtifacts(artifacts)};
+      try{const fresh=await this.deps.knowledge.validateReferences(knowledgeScope,response.referenceIds,knowledge);
+        if(digest(fresh)!==digest(references))throw new Error('stale_references');}
+      catch{return {reply:visibleReply(unavailable),references:[],artifacts:this.latestArtifacts(artifacts)};}
+      return { reply: visibleReply(candidate), references, artifacts: this.latestArtifacts(artifacts) };
     }
     throw new AssistantError('assistant_tool_round_limit', 429);
   }

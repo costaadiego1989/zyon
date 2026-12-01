@@ -5,7 +5,66 @@ import {PrismaAssistantRepository} from './prisma-assistant.repository.js';
 import {TurnAdmissionService} from '../application/turn-admission.service.js';
 import {MerchantAiGateway} from './merchant-ai.gateway.js';
 import {configureAiMetering,type AiMeteringContext} from '../../../shared/ai-metering.js';
+import {AssistantService} from '../application/assistant.service.js';
 const scope={merchantId:'store-a',actorId:'owner-a',context:'meta_ads'};
+
+test('residual merchant incomplete or refused generation exposes no executable tools',async()=>{
+ const f=await fixture();try{
+  for(const choice of [
+    {finish_reason:'length',message:{content:'{"reply":"partial","referenceIds":[]}'}},
+    {finish_reason:'stop',message:{content:'{"reply":"refused","referenceIds":[]}',refusal:'refusal'}},
+    {message:{content:'{"reply":"no terminal metadata","referenceIds":[]}'}},
+    {finish_reason:'tool_calls',message:{content:'',tool_calls:[{id:'call',type:'function',function:{name:'search_catalog',arguments:'{}'}}]},refusal:'ignored'},
+  ]){
+   // The last case is a nonterminal/mixed protocol; no tool is advertised to the model.
+   if('tool_calls' in choice.message)(choice.message as any).refusal='refused tools';
+   f.respond(async()=>Response.json({choices:[choice],usage:{prompt_tokens:50,completion_tokens:25,total_tokens:75}}));
+   await assert.rejects(f.gateway.complete(f.input),{code:'assistant_model_response_invalid'});
+  }
+  const saved=(await f.repo.turns(scope,f.thread.id)).turns[0];assert.equal(saved.providerRequests.length,4);
+  assert.ok(saved.providerRequests.every(item=>item.status==='completed'));assert.equal(saved.usageCostMicros,400n);
+ }finally{await f.close();}
+});
+
+for(const allowed of [true,false]) test(`residual merchant actual gateway and persistence review ${allowed}`,async()=>{
+  const f=await fixture();try{
+    f.respond(async()=>{
+      const messages=f.requests.at(-1)!.body.messages;
+      let review=false;try{review=JSON.parse(messages[0].content).id==='commerce.semantic-review';}catch{}
+      const content=review?JSON.stringify({schemaVersion:1,reviewId:JSON.parse(messages[1].content).reviewId,
+        verdict:allowed?'ALLOW':'REJECT',confidence:0.99,reason:allowed?'SUPPORTED':'UNSUPPORTED_CLAIM',claims:[]}):JSON.stringify({reply:'Confira os pagamentos da sua conta na Meta.',referenceIds:['fundos:tipo']});
+      return Response.json({id:review?'review':'generation',choices:[{finish_reason:'stop',message:{content}}],usage:{prompt_tokens:50,completion_tokens:25,total_tokens:75}});
+    });
+    const service=new AssistantService({repo:f.repo,model:f.gateway,clock:()=>new Date('2026-11-16T12:00:00Z'),
+      context:{descriptor:{id:'meta-ads',label:'Anúncios'},knowledgeScope:{context:'meta_ads',audience:'merchant'},authorizeInvocation:async()=>{},tools:()=>[]} as never,
+      knowledge:{retrieve:async()=>f.input.knowledge,validateReferences:async()=>[f.input.knowledge[0].reference]} as never});
+    const result=await service.respond(f.input);
+    if(allowed)assert.equal(result.reply,'Confira os pagamentos da sua conta na Meta.');else assert.notEqual(result.reply,'Confira os pagamentos da sua conta na Meta.');
+    assert.equal(result.references.length,allowed?1:0);assert.deepEqual(result.artifacts,[]);
+    assert.equal(f.requests.length,2);assert.equal(f.requests[1].body.tools,undefined);assert.equal(f.requests[1].body.tool_choice,undefined);
+    assert.equal(f.requests[1].body.max_completion_tokens,600);assert.equal(f.contexts[1].source,'semantic_review');
+    const saved=(await f.repo.turns(scope,f.thread.id)).turns[0];
+    assert.equal(saved.budgetAmountMicros,1000000n);assert.equal(saved.usageCostMicros,200n);assert.equal(saved.providerRequests.length,2);
+    assert.ok(saved.providerRequests.every(attempt=>attempt.status==='completed'));
+  }finally{await f.close();}
+});
+
+for(const stop of ['budget','calls','unknown'] as const) test(`residual merchant review retains original ${stop} bound`,async()=>{
+  const f=await fixture();try{
+    await f.gateway.complete(f.input);
+    if(stop==='budget')await f.sql.query('UPDATE merchant_assistant_turns SET budget_amount_micros=100');
+    if(stop==='calls')for(let n=1;n<6;n++)await f.gateway.complete(f.input);
+    const before=f.requests.length;
+    if(stop==='unknown')f.respond(async()=>{throw new Error('synthetic transport timeout');});
+    const request={messages:[{role:'system' as const,content:'{"id":"commerce.semantic-review"}'},{role:'user' as const,content:'{"reviewId":"one","candidate":"candidate"}'}],maxTokens:600,responseFormat:{type:'json_object' as const}};
+    await assert.rejects(f.gateway.review({...f.input,request}));
+    assert.equal(f.requests.length,before+(stop==='unknown'?1:0));
+    if(stop==='unknown'){
+      const saved=(await f.repo.turns(scope,f.thread.id)).turns[0];assert.equal(saved.status,'unknown');assert.equal(saved.budgetState,'unknown');assert.equal(saved.budgetAmountMicros,1000000n);
+      await assert.rejects(f.gateway.review({...f.input,request}));assert.equal(f.requests.length,before+1);
+    }
+  }finally{await f.close();}
+});
 
 test('ACJ-02 server completion corrections are instructions separate from untrusted campaign data',async()=>{
  const f=await fixture();try{
@@ -23,10 +82,10 @@ test('ACJ-01 DeepSeek uses required native typed replies and retains exact usage
  }finally{await f.close();}
 });
 test('ACJ-01 a native reply mixed with a business action cannot execute or invent authority',async()=>{
- const f=await fixture();try{const gateway=new MerchantAiGateway({repo:f.repo,admission:f.admission,clock:()=>new Date('2026-11-16T12:00:00Z'),config:()=>({apiKey:'synthetic',baseUrl:'https://api.deepseek.com/v1',model:'deepseek-flash'}),authorizeModel:async()=>undefined,rates:async()=>({inputMicrosPerMillion:1000000n,outputMicrosPerMillion:2000000n}),transport:async()=>new Response(JSON.stringify({choices:[{message:{tool_calls:[{id:'a',function:{name:'merchant_assistant_reply',arguments:'{"reply":"Publicado","referenceIds":[],"approved":true}'}},{id:'b',function:{name:'merchant_ads_execute',arguments:'{}'}}]}}],usage:{prompt_tokens:50,completion_tokens:25,total_tokens:75}}),{status:200})});await assert.rejects(gateway.complete({...f.input,tools:[{name:'merchant_ads_execute',description:'synthetic',inputSchema:{type:'object'}}]}),{code:'assistant_model_response_invalid'});const turn=(await f.repo.turns(scope,f.thread.id)).turns[0];assert.equal(turn.providerRequests.length,1);assert.equal(turn.providerRequests[0].status,'completed');assert.equal(turn.usageCostMicros,100n);
+ const f=await fixture();try{const gateway=new MerchantAiGateway({repo:f.repo,admission:f.admission,clock:()=>new Date('2026-11-16T12:00:00Z'),config:()=>({apiKey:'synthetic',baseUrl:'https://api.deepseek.com/v1',model:'deepseek-flash'}),authorizeModel:async()=>undefined,rates:async()=>({inputMicrosPerMillion:1000000n,outputMicrosPerMillion:2000000n}),transport:async()=>new Response(JSON.stringify({choices:[{finish_reason:'tool_calls',message:{tool_calls:[{type:'function',id:'a',function:{name:'merchant_assistant_reply',arguments:'{"reply":"Publicado","referenceIds":[],"approved":true}'}},{type:'function',id:'b',function:{name:'merchant_ads_execute',arguments:'{}'}}]}}],usage:{prompt_tokens:50,completion_tokens:25,total_tokens:75}}),{status:200})});await assert.rejects(gateway.complete({...f.input,tools:[{name:'merchant_ads_execute',description:'synthetic',inputSchema:{type:'object'}}]}),{code:'assistant_model_response_invalid'});const turn=(await f.repo.turns(scope,f.thread.id)).turns[0];assert.equal(turn.providerRequests.length,1);assert.equal(turn.providerRequests[0].status,'completed');assert.equal(turn.usageCostMicros,100n);
  }finally{await f.close();}
 });
-test('ACJ-01 a premature native reply is withheld until governed tool results return',async()=>{const f=await fixture();try{const gateway=new MerchantAiGateway({repo:f.repo,admission:f.admission,clock:()=>new Date('2026-11-16T12:00:00Z'),config:()=>({apiKey:'synthetic',baseUrl:'https://api.deepseek.com/v1',model:'deepseek-flash'}),authorizeModel:async()=>undefined,rates:async()=>({inputMicrosPerMillion:1000000n,outputMicrosPerMillion:2000000n}),transport:async()=>new Response(JSON.stringify({choices:[{message:{tool_calls:[{id:'a',function:{name:'merchant_assistant_reply',arguments:'{"reply":"Já salvei","referenceIds":[]}'}},{id:'b',function:{name:'merchant_ads_save_draft',arguments:'{"destination":"whatsapp"}'}}]}}],usage:{prompt_tokens:50,completion_tokens:25,total_tokens:75}}),{status:200})});const response=await gateway.complete({...f.input,tools:[{name:'merchant_ads_save_draft',description:'synthetic',inputSchema:{type:'object'}}]});assert.equal(response.reply,null);assert.deepEqual(response.referenceIds,[]);assert.deepEqual(response.toolCalls,[{id:'b',name:'merchant_ads_save_draft',args:{destination:'whatsapp'}}]);}finally{await f.close();}});
+test('ACJ-01 a premature native reply is withheld until governed tool results return',async()=>{const f=await fixture();try{const gateway=new MerchantAiGateway({repo:f.repo,admission:f.admission,clock:()=>new Date('2026-11-16T12:00:00Z'),config:()=>({apiKey:'synthetic',baseUrl:'https://api.deepseek.com/v1',model:'deepseek-flash'}),authorizeModel:async()=>undefined,rates:async()=>({inputMicrosPerMillion:1000000n,outputMicrosPerMillion:2000000n}),transport:async()=>new Response(JSON.stringify({choices:[{finish_reason:'tool_calls',message:{tool_calls:[{type:'function',id:'a',function:{name:'merchant_assistant_reply',arguments:'{"reply":"Já salvei","referenceIds":[]}'}},{type:'function',id:'b',function:{name:'merchant_ads_save_draft',arguments:'{"destination":"whatsapp"}'}}]}}],usage:{prompt_tokens:50,completion_tokens:25,total_tokens:75}}),{status:200})});const response=await gateway.complete({...f.input,tools:[{name:'merchant_ads_save_draft',description:'synthetic',inputSchema:{type:'object'}}]});assert.equal(response.reply,null);assert.deepEqual(response.referenceIds,[]);assert.deepEqual(response.toolCalls,[{id:'b',name:'merchant_ads_save_draft',args:{destination:'whatsapp'}}]);}finally{await f.close();}});
 async function fixture(){
   const db=await assistantDatabase(),clock=()=>new Date('2026-11-16T12:00:00Z'),repo=new PrismaAssistantRepository(db.prisma,clock);
   const thread=await repo.createThread(scope),admission=new TurnAdmissionService(repo,async()=>undefined,()=>({turnMicros:1000000n,monthlyMicros:5000000n}),clock);
@@ -92,7 +151,7 @@ test('ADAS-51 rejected provider errors do not expose body secrets in errors or p
   }finally{await f.close();}
 });
 test('missing usage is unknown rather than a zero-cost successful model reply',async()=>{
-  const f=await fixture();try{f.respond(async()=>new Response(JSON.stringify({id:'without-usage',choices:[{message:{content:'{"reply":"Oi","referenceIds":[]}'}}]}),{status:200}));
+  const f=await fixture();try{f.respond(async()=>new Response(JSON.stringify({id:'without-usage',choices:[{finish_reason:'stop',message:{content:'{"reply":"Oi","referenceIds":[]}'}}]}),{status:200}));
     await assert.rejects(f.gateway.complete(f.input),{code:'assistant_outcome_unknown'});
     const saved=(await f.repo.turns(scope,f.thread.id)).turns[0];assert.equal(saved.usageCostMicros,null);assert.equal(saved.budgetState,'unknown');
   }finally{await f.close();}
@@ -106,7 +165,7 @@ test('model call count and reserved cost bound are checked before another dispat
   }finally{await capped.close();}
 });
 test('unsupported or oversized tool output is rejected before any tool can run',async()=>{
-  const f=await fixture();try{f.respond(async()=>new Response(JSON.stringify({choices:[{message:{tool_calls:[{id:'call-x',type:'function',function:{name:'dump_tenants',arguments:'{}'}}]}}],usage:{prompt_tokens:50,completion_tokens:25,total_tokens:75}}),{status:200}));
+  const f=await fixture();try{f.respond(async()=>new Response(JSON.stringify({choices:[{finish_reason:'tool_calls',message:{tool_calls:[{id:'call-x',type:'function',function:{name:'dump_tenants',arguments:'{}'}}]}}],usage:{prompt_tokens:50,completion_tokens:25,total_tokens:75}}),{status:200}));
     await assert.rejects(f.gateway.complete(f.input),{code:'assistant_tool_forbidden'});assert.equal(f.requests.length,1);
   }finally{await f.close();}
 });
@@ -116,7 +175,7 @@ test('concurrent model completions cannot dispatch the same paid operation twice
   }finally{await f.close();}
 });
 test('unexpected usage beyond the reservation is held for reconciliation and blocks new spend',async()=>{
-  const f=await fixture();try{f.respond(async()=>new Response(JSON.stringify({id:'large-usage',choices:[{message:{content:'{"reply":"Oi","referenceIds":[]}'}}],usage:{prompt_tokens:10000000,completion_tokens:25,total_tokens:10000025}}),{status:200}));
+  const f=await fixture();try{f.respond(async()=>new Response(JSON.stringify({id:'large-usage',choices:[{finish_reason:'stop',message:{content:'{"reply":"Oi","referenceIds":[]}'}}],usage:{prompt_tokens:10000000,completion_tokens:25,total_tokens:10000025}}),{status:200}));
     await assert.rejects(f.gateway.complete(f.input),{code:'assistant_cost_reconciliation_required'});
     const saved=(await f.repo.turns(scope,f.thread.id)).turns[0];assert.equal(saved.status,'unknown');assert.equal(saved.budgetState,'unknown');assert.equal(saved.usageCostMicros,10000050n);
     assert.equal(await f.repo.atomic(scope,f.thread.id,tx=>tx.committedCostSince(new Date('2026-11-01'))),10000050n);
@@ -127,7 +186,7 @@ test('unexpected usage beyond the reservation is held for reconciliation and blo
   }finally{await f.close();}
 });
 test('a model cannot return more than five tool calls in a round',async()=>{
-  const f=await fixture();try{f.respond(async()=>new Response(JSON.stringify({choices:[{message:{tool_calls:Array.from({length:6},(_,i)=>({id:`call-${i}`,type:'function',function:{name:'search_catalog',arguments:'{}'}}))}}],usage:{prompt_tokens:50,completion_tokens:25,total_tokens:75}}),{status:200}));
+  const f=await fixture();try{f.respond(async()=>new Response(JSON.stringify({choices:[{finish_reason:'tool_calls',message:{tool_calls:Array.from({length:6},(_,i)=>({id:`call-${i}`,type:'function',function:{name:'search_catalog',arguments:'{}'}}))}}],usage:{prompt_tokens:50,completion_tokens:25,total_tokens:75}}),{status:200}));
     await assert.rejects(f.gateway.complete({...f.input,tools:[{name:'search_catalog',description:'Search current catalog',inputSchema:{type:'object',properties:{},additionalProperties:false}}]}),{code:'assistant_tool_call_limit'});
     assert.equal(f.requests.length,1);
   }finally{await f.close();}
@@ -147,7 +206,7 @@ test('native OpenAI request uses a completion token cap without model-specific s
 test('native DeepSeek reuses non-thinking request options and its supported JSON mode',async()=>{
   const f=await fixture();try{let body:any;
     const gateway=new MerchantAiGateway({repo:f.repo,admission:f.admission,config:()=>({apiKey:'synthetic',baseUrl:'https://api.deepseek.com/v1',model:'deepseek-flash'}),authorizeModel:async()=>undefined,
-      rates:async()=>({inputMicrosPerMillion:1000000n,outputMicrosPerMillion:2000000n}),clock:()=>new Date('2026-11-16T12:00:00Z'),transport:async(_url,init)=>{body=JSON.parse(String(init?.body));return new Response(JSON.stringify({id:'deepseek-a',choices:[{message:{content:'{"reply":"Confira pagamentos","referenceIds":[]}'}}],usage:{prompt_tokens:50,completion_tokens:25,total_tokens:75}}),{status:200});}});
+      rates:async()=>({inputMicrosPerMillion:1000000n,outputMicrosPerMillion:2000000n}),clock:()=>new Date('2026-11-16T12:00:00Z'),transport:async(_url,init)=>{body=JSON.parse(String(init?.body));return new Response(JSON.stringify({id:'deepseek-a',choices:[{finish_reason:'stop',message:{content:'{"reply":"Confira pagamentos","referenceIds":[]}'}}],usage:{prompt_tokens:50,completion_tokens:25,total_tokens:75}}),{status:200});}});
     await gateway.complete(f.input);assert.deepEqual(body.thinking,{type:'disabled'});assert.deepEqual(body.response_format,{type:'json_object'});assert.equal(body.max_tokens,1600);
   }finally{await f.close();}
 });

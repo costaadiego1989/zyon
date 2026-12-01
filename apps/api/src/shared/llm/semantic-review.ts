@@ -161,7 +161,7 @@ export async function reviewGeneratedText(complete: StructuredCompletion | undef
   };
   try {
     const source = { support: "buyer_support", recovery: "cart_recovery", storefront: "storefront_chat", checkout: "checkout_chat",
-      post_sale: "post_sale", revenue: "revenue_hypothesis", experiments: "experiments", prospecting: "platform_prospecting" }[input.scope];
+      post_sale: "post_sale", revenue: "revenue_hypothesis", experiments: "experiments", prospecting: "platform_prospecting", merchant_assistant: "merchant_assistant" }[input.scope];
     const result = await withAiReviewMetering({ merchantId: input.merchantId, conversationId: input.sessionId,
       source, correlationId: reviewId }, () => completeUntilAbort(value => { dispatched = true; return complete(value); }, request));
     const measured = usageSchema.safeParse(result?.usage);

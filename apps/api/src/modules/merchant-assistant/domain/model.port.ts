@@ -1,6 +1,7 @@
 import type {AssistantScope} from './assistant.port.js';
 import type {RetrievedAssistantKnowledge} from './knowledge.port.js';
 import type {AssistantCampaignProgress} from '@zyon/shared-types';
+import type { OpenRouterChatRequest, OpenRouterChatResult } from '@zyon/conversation-engine';
 
 export interface AssistantModelMessage {
   role:'user'|'assistant'|'tool';content:string;tool_call_id?:string;
@@ -17,7 +18,9 @@ export interface AssistantModelInput {
   /** Trusted server orchestration, separate from catalog and campaign data. */
   completionRequirement?:string;
   /** Server-only purpose. Never taken from a merchant tool argument. */
-  purpose?:'chat'|'daily_analysis'|'opportunity_planning';
+  purpose?:'chat'|'daily_analysis'|'opportunity_planning'|'semantic_review';
+  /** Internal review transport only, selected by the server's review method. */
+  reviewRequest?: OpenRouterChatRequest;
 }
 export interface AssistantModelUsage { provider:string;model:string;inputTokens:number;cachedInputTokens:number|null;outputTokens:number; }
 export interface AssistantModelResult {
@@ -26,7 +29,10 @@ export interface AssistantModelResult {
   providerRequestId:string|null;costMicros:bigint;
   usage?:AssistantModelUsage;
 }
-export interface AssistantModelPort {complete(input:AssistantModelInput):Promise<AssistantModelResult>;}
+export interface AssistantModelPort {
+  complete(input:AssistantModelInput):Promise<AssistantModelResult>;
+  review?(input:Pick<AssistantModelInput,'scope'|'threadId'|'turnId'|'leaseToken'> & {request:OpenRouterChatRequest}):Promise<OpenRouterChatResult|null>;
+}
 export interface AssistantTokenRates {
   inputMicrosPerMillion:bigint;outputMicrosPerMillion:bigint;
   cachedMicrosPerMillion?:bigint;cacheWriteMicrosPerMillion?:bigint;
