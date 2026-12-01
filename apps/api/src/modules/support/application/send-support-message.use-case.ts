@@ -135,7 +135,7 @@ export class SendSupportMessageUseCase {
           for (const [index, chunk] of result.chunks.entries()) facts.push({ id: `knowledge:${index}:${chunk.id}`, source: "knowledge",
             merchantId: chunk.merchantId, sessionId, entity: chunk.sourceType === "service" && chunk.sourceId ? { productId: chunk.sourceId }
               : chunk.sourceType === "professional" && chunk.sourceId ? { professionalId: chunk.sourceId } : {},
-            value: { content: chunk.content, sourceType: chunk.sourceType, sourceId: chunk.sourceId } });
+            value: { content: chunk.content, sourceType: chunk.sourceType, sourceId: chunk.sourceId ?? null } });
         }
       } catch {
         this.logger.warn("support_knowledge_unavailable");
