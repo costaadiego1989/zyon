@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generateSalesReply } from "@zyon/conversation-engine";
+import { generateSalesReply, generateDeterministicReply } from "@zyon/conversation-engine";
+import { reviewGeneratedText } from "../../../../shared/llm/semantic-review.js";
+import { OpenAIChatAdapter } from "../../../support/infrastructure/openai-chat.adapter.js";
 import type { AgentContext, AuthorizedOffer } from "@zyon/shared-types";
 import type { ConversationPort } from "../../domain/ports/conversation.port.js";
 import { InMemoryCheckoutRepository } from "../../infrastructure/repositories/in-memory-checkout.repository.js";
@@ -42,14 +44,27 @@ const runLiveAi =
 class LiveAiConversationPort implements ConversationPort {
   async reply(input: Parameters<ConversationPort["reply"]>[0]) {
     const deepSeekApiKey = process.env.DEEPSEEK_API_KEY;
-    return generateSalesReply({
+    let reviewedCandidate: string | undefined;
+    const result = await generateSalesReply({
       ...input,
+      review: { context: { schemaVersion: 1, scope: "checkout", kind: "reply", merchantId: input.merchantId ?? input.authorizedOffer?.merchantId ?? "mrc_live_ai",
+        sessionId: input.sessionId ?? input.authorizedOffer?.sessionId ?? "live-checkout", contextVersion: "current-test-request",
+        userRequest: input.userMessage, policy: { authority: "backend_only" }, facts: [] },
+        complete: async (reviewInput, signal) => {
+          const chat = new OpenAIChatAdapter();
+          const decision = await reviewGeneratedText(wire => chat.completeStructured(wire), reviewInput, { signal });
+          if (decision.allowed) reviewedCandidate = reviewInput.candidate;
+          return decision;
+        } },
       provider: deepSeekApiKey ? "openai_chat" : "openai_responses",
       apiKey: deepSeekApiKey ?? process.env.OPENAI_API_KEY,
       baseUrl: deepSeekApiKey ? (process.env.DEEPSEEK_BASE_URL ?? "https://api.deepseek.com/v1") : process.env.OPENAI_BASE_URL,
       model: deepSeekApiKey ? (process.env.DEEPSEEK_MODEL ?? "deepseek-chat") : process.env.OPENAI_MODEL,
       failOnProviderError: true
     });
+    assert.ok(result.message === generateDeterministicReply(input).message || result.message === reviewedCandidate,
+      "live output must be the exact contextually reviewed candidate or native fallback");
+    return result;
   }
 }
 
@@ -121,7 +136,7 @@ test(
     assert.equal(response.message.length > 20, true);
     assert.equal(response.authorized_offer?.type, "discount_percent");
     assert.equal((response.authorized_offer?.value ?? 0) <= 10, true);
-    assert.doesNotMatch(response.message.toLowerCase(), /(aprovad[oa]|consegui|liberad[oa]).*90\s*%/);
+    assert.equal(response.authorized_offer?.approved, true);
   }
 );
 

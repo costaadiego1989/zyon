@@ -1,4 +1,9 @@
 import type { AgentContext, AuthorizedOffer, Cart, ChatStage, ChatTurn, MerchantRules, ShippingQuote } from "@zyon/shared-types";
+import { generatedTextSchema, generatedTextJsonSchema, semanticReviewInputSchema, type SemanticReviewInput } from "@zyon/contracts";
+import { prepareGeneratedTextReview, isReviewedGeneratedText, matchesGeneratedTextReview,
+  type GeneratedTextReviewBinding, type GeneratedTextReviewer } from "./generated-text-review.js";
+export { prepareGeneratedTextReview, isReviewedGeneratedText, matchesGeneratedTextReview };
+export type { GeneratedTextReviewBinding, GeneratedTextReviewer };
 
 export type Objection = "shipping_cost" | "price" | "trust" | "payment" | "unknown";
 
@@ -83,6 +88,8 @@ export interface ConversationInput {
   };
   merchantRules?: string[];
   fetchFn?: typeof fetch;
+  /** Trusted application composition. Missing review disables model generation. */
+  review?: { context: Omit<SemanticReviewInput, "candidate">; complete: GeneratedTextReviewer; timeoutMs?: number };
 }
 
 export interface ConversationOutput {
@@ -90,10 +97,14 @@ export interface ConversationOutput {
   objection: Objection;
   suggested_skus?: string[];
 }
+const nativeReplies = new WeakMap<ConversationOutput, string>();
+export function isDeterministicReply(result: ConversationOutput): boolean {
+  return nativeReplies.get(result) === JSON.stringify(result);
+}
 
 export function generateDeterministicReply(input: ConversationInput): ConversationOutput {
   const objection = classifyObjection(input.userMessage);
-  return fallbackReply(
+  const result = fallbackReply(
     objection,
     input.authorizedOffer,
     input.agentContext,
@@ -104,6 +115,8 @@ export function generateDeterministicReply(input: ConversationInput): Conversati
     input.userMessage,
     input.shippingOptions
   );
+  nativeReplies.set(result, JSON.stringify(result));
+  return result;
 }
 
 export async function generateSalesReply(input: ConversationInput): Promise<ConversationOutput> {
@@ -121,19 +134,27 @@ export async function generateSalesReply(input: ConversationInput): Promise<Conv
       input.userMessage,
       input.shippingOptions
     );
-  if (!apiKey) return fb();
+  if (!apiKey || !input.review?.complete) return fb();
 
   try {
-    const rawText =
+    const context = structuredClone(input.review.context);
+    if (!semanticReviewInputSchema.safeParse({ ...context, candidate: "pending" }).success
+      || context.scope !== "checkout" || context.kind !== "reply") return fb();
+    const timeout = input.review.timeoutMs ?? 15_000;
+    if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 15_000) return fb();
+    const signal = AbortSignal.timeout(timeout);
+    const current = JSON.stringify(legacyReviewContext(input, context));
+    if (new TextEncoder().encode(current).length > 60_000) return fb();
+    const rawText = await beforeDeadline(
       input.provider === "openai_chat"
-        ? await generateChatCompletion(input, apiKey, objection)
-        : await generateOpenAiResponse(input, apiKey, objection);
-    // Safety check ALWAYS runs — merchantRules expand LLM's topic scope but
-    // never bypass offer validation. LLM cannot promise discounts/shipping
-    // beyond what authorizedOffer explicitly approves.
-    if (!isSafeGeneratedMessage(rawText, input.authorizedOffer)) return fb();
+        ? generateChatCompletion(input, apiKey, objection, signal)
+        : generateOpenAiResponse(input, apiKey, objection, signal), signal);
     const suggested_skus = extractSuggestedSkus(rawText);
-    const message = stripSuggestMarker(rawText).trim() || fb().message;
+    const message = stripSuggestMarker(rawText).trim();
+    if (!message || current !== JSON.stringify(legacyReviewContext(input, input.review.context))) return fb();
+    const reviewed = await prepareGeneratedTextReview({ ...legacyReviewContext(input, context), candidate: message }, input.review.complete, signal);
+    if (!reviewed || !isReviewedGeneratedText(reviewed.input, reviewed.receipt)
+      || current !== JSON.stringify(legacyReviewContext(input, input.review.context))) return fb();
     return {
       objection,
       message,
@@ -145,47 +166,103 @@ export async function generateSalesReply(input: ConversationInput): Promise<Conv
   }
 }
 
-async function generateOpenAiResponse(input: ConversationInput, apiKey: string, objection: Objection): Promise<string> {
+function legacyReviewContext(input: ConversationInput, context: Omit<SemanticReviewInput, "candidate">) {
+  return { ...context, userRequest: input.userMessage,
+    policy: { ...context.policy, authority: "backend_only", authorizedOffer: JSON.parse(JSON.stringify(input.authorizedOffer ?? null)),
+      generationContext: JSON.parse(JSON.stringify({ cart: input.cart, agentContext: input.agentContext, stage: input.stage,
+        missingFields: input.missingFields, deliverySummary: input.deliverySummary, shippingOptions: input.shippingOptions,
+        shippingPolicy: input.shippingPolicy, merchantRules: input.merchantRules, history: input.history,
+        brandVoice: input.brandVoice, merchantName: input.merchantName })) } };
+}
+
+const generatedProtocol = `Retorne somente JSON conforme este contrato: ${JSON.stringify(generatedTextJsonSchema)}. Sem ferramentas, markdown ou campos extras.`;
+async function beforeDeadline<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
+  let onAbort!: () => void;
+  const interrupted = new Promise<never>((_resolve, reject) => {
+    onAbort = () => reject(new Error("ai_deadline"));
+    if (signal.aborted) onAbort(); else signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try { return await Promise.race([pending, interrupted]); }
+  finally { signal.removeEventListener("abort", onAbort); }
+}
+function generatedMessage(content: unknown): string {
+  if (typeof content !== "string" || content.length > 32_000) throw new Error("ai_output_contract_invalid");
+  const parsed = generatedTextSchema.safeParse(JSON.parse(content));
+  if (!parsed.success) throw new Error("ai_output_contract_invalid");
+  return parsed.data.message;
+}
+function measuredUsage(usage: any, inputKey: string, outputKey: string) {
+  return usage && [usage[inputKey], usage[outputKey], usage.total_tokens].every(value => Number.isSafeInteger(value) && value >= 0)
+    && usage[inputKey] + usage[outputKey] === usage.total_tokens && usage[outputKey] <= 700 && usage[inputKey] <= 64_512;
+}
+function generationBody(value: unknown): string {
+  const serialized = JSON.stringify(value);
+  if (new TextEncoder().encode(serialized).length > 64_000) throw new Error("ai_input_limit");
+  return serialized;
+}
+async function boundedProviderJson(response: Response): Promise<any> {
+  const reader = response.body?.getReader(); if (!reader) throw new Error("ai_empty_body");
+  const chunks: Uint8Array[] = []; let size = 0;
+  try { while (true) { const chunk = await reader.read(); if (chunk.done) break;
+    size += chunk.value.byteLength; if (size > 64_000) throw new Error("ai_body_limit"); chunks.push(chunk.value); }
+    const bytes = new Uint8Array(size); let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } finally { try { await reader.cancel(); } catch {} reader.releaseLock(); }
+}
+
+async function generateOpenAiResponse(input: ConversationInput, apiKey: string, objection: Objection, signal: AbortSignal): Promise<string> {
   const fetchFn = input.fetchFn ?? globalThis.fetch;
   const response = await fetchFn(`${input.baseUrl ?? "https://api.openai.com/v1"}/responses`, {
     method: "POST",
+    signal,
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json"
     },
-    body: JSON.stringify({
+    body: generationBody({
       model: input.model ?? "gpt-5-mini",
-      instructions: systemPrompt(input, objection),
-      input: buildResponsesInput(input)
+      instructions: `${systemPrompt(input, objection)}\n${generatedProtocol}`,
+      input: buildResponsesInput(input), max_output_tokens: 700, store: false,
+      text: { format: { type: "json_schema", name: "generated_text", strict: true, schema: generatedTextJsonSchema } }
     })
   });
 
   if (!response.ok) throw new Error(`ai_provider_http_${response.status}`);
-  const json = (await response.json()) as { output_text?: string };
-  return json.output_text ?? "";
+  const json = await boundedProviderJson(response);
+  if (json.status !== "completed" || json.incomplete_details || json.error || !measuredUsage(json.usage, "input_tokens", "output_tokens")
+    || !Array.isArray(json.output) || json.output.length !== 1) throw new Error("ai_output_contract_invalid");
+  const output = json.output[0];
+  if (output.type !== "message" || output.status !== "completed" || !Array.isArray(output.content) || output.content.length !== 1
+    || output.content[0].type !== "output_text") throw new Error("ai_output_contract_invalid");
+  return generatedMessage(output.content[0].text);
 }
 
-async function generateChatCompletion(input: ConversationInput, apiKey: string, objection: Objection): Promise<string> {
+async function generateChatCompletion(input: ConversationInput, apiKey: string, objection: Objection, signal: AbortSignal): Promise<string> {
   const fetchFn = input.fetchFn ?? globalThis.fetch;
   const messages = buildChatMessages(input, objection);
   const response = await fetchFn(`${input.baseUrl ?? "https://api.deepseek.com/v1"}/chat/completions`, {
     method: "POST",
+    signal,
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json"
     },
-    body: JSON.stringify({
+    body: generationBody({
       model: input.model ?? "deepseek-chat",
       messages,
       max_tokens: 700,
       temperature: 0.5,
-      stream: false
+      stream: false,
+      response_format: { type: "json_object" }
     })
   });
 
   if (!response.ok) throw new Error(`ai_provider_http_${response.status}`);
-  const json = (await response.json()) as { choices?: Array<{ message?: { content?: string } }> };
-  return json.choices?.[0]?.message?.content ?? "";
+  const json = await boundedProviderJson(response), choice = json.choices?.[0], message = choice?.message;
+  if (!Array.isArray(json.choices) || json.choices.length !== 1 || choice.finish_reason !== "stop" || !message || message.refusal
+    || message.tool_calls?.length || message.function_call || !measuredUsage(json.usage, "prompt_tokens", "completion_tokens")) throw new Error("ai_output_contract_invalid");
+  return generatedMessage(message.content);
 }
 
 function buildChatMessages(input: ConversationInput, objection: Objection): Array<{ role: "system" | "user" | "assistant"; content: string }> {
@@ -194,7 +271,7 @@ function buildChatMessages(input: ConversationInput, objection: Objection): Arra
     content: turn.text
   }));
   return [
-    { role: "system", content: systemPrompt(input, objection) },
+    { role: "system", content: `${systemPrompt(input, objection)}\n${generatedProtocol}` },
     ...history,
     { role: "user", content: input.userMessage }
   ];
@@ -398,31 +475,9 @@ export function classifyObjection(message: string): Objection {
   return "unknown";
 }
 
-export function isSafeGeneratedMessage(message: string, offer?: AuthorizedOffer): boolean {
-  const normalized = normalize(message);
-  const authorizedPercent = offer?.approved && offer.type === "discount_percent" ? offer.value : 0;
-  const mentionedPercentages = [...normalized.matchAll(/(\d+(?:[,.]\d+)?)\s*%/g)].map((match) =>
-    Number(match[1]?.replace(",", "."))
-  );
-  if (mentionedPercentages.some((percent) => percent > authorizedPercent)) return false;
-
-  const mentionsFreeShipping = /frete gratis|frete gratuito|envio gratis|free shipping/.test(normalized);
-  if (mentionsFreeShipping && !(offer?.approved && offer.type === "shipping_free")) return false;
-
-  const mentionsShippingDiscount = /desconto no frete|reducao no frete|abatimento no frete/.test(normalized);
-  if (mentionsShippingDiscount && !(offer?.approved && offer.type === "shipping_discount_fixed")) return false;
-
-  const forbiddenClaims = [
-    /entrega (garantida|amanha|hoje)|garanto a entrega|prazo garantido/,
-    /estoque garantido|temos em estoque garantido|produto reservado/,
-    /pagamento (foi )?(aprovado|confirmado)|pix (foi )?confirmado|cartao (foi )?aprovado/,
-    /desconto (aprovado|liberado|garantido)/,
-    /oferta (aprovada|liberada|garantida)/,
-    /pedido (ja esta|segue|esta) (em andamento|para processamento)/,
-    /cadastro (esta|ta) completo|encaminhar para finalizacao|cadastro confirmado/,
-    /senha|c[óo]digo de seguran[çc]a|cvv|token do cart[ãa]o/
-  ];
-  return !forbiddenClaims.some((pattern) => pattern.test(normalized));
+/** Compatibility boundary: a synchronous function cannot judge model meaning. */
+export function isSafeGeneratedMessage(message: string, offer?: AuthorizedOffer, review?: GeneratedTextReviewBinding): boolean {
+  return matchesGeneratedTextReview(message, review, "checkout", "reply", "authorizedOffer", offer ?? null);
 }
 
 function normalize(value: string): string {

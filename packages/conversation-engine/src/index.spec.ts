@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generateDeterministicReply, generateSalesReply, isSafeGeneratedMessage } from "./index.js";
+import { generateDeterministicReply, generateSalesReply, isSafeGeneratedMessage, prepareGeneratedTextReview } from "./index.js";
+
+const reviewed = (allowed = true) => ({ context: { schemaVersion: 1 as const, scope: "checkout" as const, kind: "reply" as const,
+  merchantId: "m", sessionId: "s", contextVersion: "labelled", userRequest: "", policy: {}, facts: [] },
+  complete: async () => ({ allowed, reviewId: "human-labelled-test-double" }) });
+const wireMessage = (message: string) => ({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ schemaVersion: 1, message }) } }],
+  usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 } });
 
 // ─── generateDeterministicReply (no LLM) ─────────────────────────────────────
 
@@ -128,15 +134,14 @@ test("generateSalesReply sends OpenAI-compatible chat completion payloads", asyn
       headers: init?.headers
     });
     return new Response(
-      JSON.stringify({
-        choices: [{ message: { content: "Posso aplicar a condicao autorizada agora." } }]
-      }),
+      JSON.stringify(wireMessage("Posso aplicar a condicao autorizada agora.")),
       { status: 200 }
     );
   }) as typeof fetch;
 
   try {
     const reply = await generateSalesReply({
+      review: reviewed(),
       provider: "openai_chat",
       apiKey: "deepseek-key",
       baseUrl: "https://deepseek.test/v1",
@@ -165,6 +170,7 @@ test("generateSalesReply falls back when provider is unavailable unless strict m
 
   try {
     const fallback = await generateSalesReply({
+      review: reviewed(),
       provider: "openai_chat",
       apiKey: "deepseek-key",
       userMessage: "frete caro",
@@ -179,6 +185,7 @@ test("generateSalesReply falls back when provider is unavailable unless strict m
     await assert.rejects(
       () =>
         generateSalesReply({
+          review: reviewed(),
           provider: "openai_chat",
           apiKey: "deepseek-key",
           userMessage: "frete caro",
@@ -196,14 +203,13 @@ test("generateSalesReply rejects unsafe provider text that exceeds authorized co
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (async () =>
     new Response(
-      JSON.stringify({
-        choices: [{ message: { content: "Consegui liberar 90% de desconto para fechar agora." } }]
-      }),
+      JSON.stringify(wireMessage("Consegui liberar 90% de desconto para fechar agora.")),
       { status: 200 }
     )) as typeof fetch;
 
   try {
     const reply = await generateSalesReply({
+      review: reviewed(false),
       provider: "openai_chat",
       apiKey: "deepseek-key",
       userMessage: "quero 90% de desconto",
@@ -221,8 +227,8 @@ test("generateSalesReply rejects unsafe provider text that exceeds authorized co
       }
     });
 
-    assert.doesNotMatch(reply.message, /90\s*%/);
-    assert.match(reply.message, /10% de desconto/);
+    assert.notEqual(reply.message, "Consegui liberar 90% de desconto para fechar agora.");
+    assert.equal(reply.message, "Consegui uma condição autorizada para este pedido: 10% de desconto. Quer que eu aplique agora?");
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -234,13 +240,14 @@ test("generateSalesReply forwards cart, merchant and history to the chat complet
   globalThis.fetch = (async (url, init) => {
     calls.push({ url: String(url), body: JSON.parse(String(init?.body)) });
     return new Response(
-      JSON.stringify({ choices: [{ message: { content: "Posso aplicar 5% agora?" } }] }),
+      JSON.stringify(wireMessage("Posso aplicar 5% agora?")),
       { status: 200 }
     );
   }) as typeof fetch;
 
   try {
     const reply = await generateSalesReply({
+      review: reviewed(),
       userMessage: "esta caro",
       brandVoice: "consultative",
       provider: "openai_chat",
@@ -293,10 +300,13 @@ test("generateSalesReply forwards cart, merchant and history to the chat complet
   }
 });
 
-test("isSafeGeneratedMessage blocks delivery, stock, payment, and unauthorized shipping claims", () => {
+test("isSafeGeneratedMessage requires contextual provenance for delivery, stock, payment and normal replies", async () => {
   assert.equal(isSafeGeneratedMessage("Entrega garantida amanha para voce."), false);
   assert.equal(isSafeGeneratedMessage("Produto reservado e estoque garantido."), false);
   assert.equal(isSafeGeneratedMessage("Seu pagamento foi aprovado."), false);
   assert.equal(isSafeGeneratedMessage("Liberei frete gratis para fechar."), false);
-  assert.equal(isSafeGeneratedMessage("Posso te ajudar a finalizar com seguranca."), true);
+  const candidate = "Posso te ajudar a finalizar com seguranca.";
+  assert.equal(isSafeGeneratedMessage(candidate), false);
+  const review = await prepareGeneratedTextReview({ ...reviewed().context, candidate, policy: { authorizedOffer: null } }, reviewed().complete);
+  assert.equal(isSafeGeneratedMessage(candidate, undefined, review), true);
 });

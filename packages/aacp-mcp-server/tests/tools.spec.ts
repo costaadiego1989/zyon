@@ -266,11 +266,7 @@ test("aacp_generate_message returns deterministic reply for greeting", async () 
   assert.ok(out.message.length > 0);
 });
 
-test("aacp_generate_message falls back when raw reply contains forbidden claim", async () => {
-  // We can't easily inject an unsafe deterministic reply from outside the
-  // engine, but we can verify the safety fallback path runs when an
-  // authorizedOffer is provided that doesn't match engine output. Here we
-  // simply assert the schema accepts our intent and returns valid shape.
+test("aacp_generate_message keeps caller offer JSON outside backend authority", async () => {
   type Out = { message: string; fallbackUsed: boolean };
   const out = await callTool<Out>(
     registerGenerateMessage,
@@ -289,8 +285,8 @@ test("aacp_generate_message falls back when raw reply contains forbidden claim",
     }
   );
   assert.equal(typeof out.message, "string");
-  // Engine output for "esta caro" with 10% authorized should reference 10%.
-  assert.ok(out.message.toLowerCase().includes("10%") || out.fallbackUsed);
+  assert.equal(out.fallbackUsed, true);
+  assert.equal(out.message, "Vou verificar a melhor condição permitida para este pedido. Se nenhuma oferta for liberada, te mostro a alternativa mais segura para continuar.");
 });
 
 test("aacp_generate_message never claims delivery guarantee", async () => {

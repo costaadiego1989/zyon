@@ -560,6 +560,9 @@ importers:
 
   packages/conversation-engine:
     dependencies:
+      '@zyon/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@zyon/shared-types':
         specifier: workspace:*
         version: link:../shared-types
