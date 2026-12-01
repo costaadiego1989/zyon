@@ -22,6 +22,7 @@ export interface StructuredChatRequest {
   maxTokens: number;
   temperature: number;
   purpose?: "generation" | "semantic_review";
+  source?: "buyer_support" | "cart_recovery" | "post_sale" | "revenue_hypothesis" | "experiments";
 }
 
 export interface StructuredChatResult {

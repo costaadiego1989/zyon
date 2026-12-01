@@ -32,6 +32,15 @@ const completedWireSchema = z.object({ content: z.string().min(1).max(16_000), f
   refusal: z.string().max(0).optional(), outputError: z.never().optional(), usageKnown: z.literal(true), usage: usageSchema,
   toolCalls: z.array(z.never()).max(0).optional(), tool_calls: z.array(z.never()).max(0).optional(), function_call: z.never().optional() });
 
+export function parseStructuredCompletion<T>(result: unknown, schema: z.ZodType<T>): T | undefined {
+  const wire = completedWireSchema.safeParse(result);
+  if (!wire.success || wire.data.usage.promptTokens + wire.data.usage.completionTokens !== wire.data.usage.totalTokens) return undefined;
+  try {
+    const parsed = schema.safeParse(JSON.parse(wire.data.content));
+    return parsed.success ? parsed.data : undefined;
+  } catch { return undefined; }
+}
+
 export const semanticReviewPrompt = {
   id: "commerce.semantic-review", version: 1,
   role: "Revisor contextual independente de conteúdo gerado para comércio e atendimento.",

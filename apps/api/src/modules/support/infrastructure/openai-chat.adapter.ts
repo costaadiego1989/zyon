@@ -47,7 +47,7 @@ export class OpenAIChatAdapter implements ChatCompletionPort {
       // Preserve the configured endpoint/model. The raw metered transport keeps
       // cancellation through body consumption and has no HTTP wrapper retries.
       const provider = new OpenRouterProvider({ apiKey: this.apiKey, model: this.model, baseUrl: this.baseUrl,
-        fetchFn: meteredAiFetch(request.purpose === "semantic_review" ? "semantic_review" : "buyer_support",
+        fetchFn: meteredAiFetch(request.purpose === "semantic_review" ? "semantic_review" : request.source ?? "buyer_support",
           this.rawFetch ?? globalThis.fetch) });
       return await provider.chat({ messages: request.messages, responseFormat: request.responseFormat,
         signal: request.signal, maxTokens: request.maxTokens, temperature: request.temperature });
