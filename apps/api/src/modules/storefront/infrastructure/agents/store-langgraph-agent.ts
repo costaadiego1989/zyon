@@ -957,7 +957,7 @@ export class StorefrontLangGraphAgent {
     // Legacy providers may answer in plain text instead of using the question
     // tool. Preserve a valid clarification and never let the search fallback
     // replace it with a catalog dump. No extra evaluation/model call is needed.
-    if (canAsk && !toolsUsed.length) discoveryQuestion = parseSalesDiscoveryQuestion({ question: finalContent, replies: [] }) ?? undefined;
+    if (canAsk && needsDiscovery && !toolsUsed.length) discoveryQuestion = parseSalesDiscoveryQuestion({ question: finalContent, replies: [] }) ?? undefined;
     if (needsDiscovery && !discoveryQuestion) discoveryQuestion = {
       question: needsPriceDiscovery ? "Qual faixa de valor fica confortável para você?" : "Para eu ajudar a escolher, qual é a sua principal necessidade?", replies: [],
     };
@@ -1022,7 +1022,10 @@ export class StorefrontLangGraphAgent {
     const safetyContext: StorefrontMessageContext = { maxLength: 2000 };
     const facts = storefrontReviewFacts({ merchantId: input.merchantId, sessionId: input.sessionId }, reviewCalls);
     const policy = JSON.parse(JSON.stringify({ listingIsAuthorization: false, mockDisclosureRequired: !!mockSupportRead,
-      commercialAuthority: "backend_only", allowStackDiscountAndFreeShipping: input.merchantPolicy?.allowStackDiscountAndFreeShipping,
+      commercialAuthority: "backend_only",
+      ...(discoveryQuestion ? { visibleDiscoveryPayload: true,
+        discoveryRequirement: "Review the message and every reply choice together as one useful contextual clarification. Choices must answer this question, not introduce unrelated navigation or imply unauthorized effects. Punctuation does not determine question count or meaning." } : {}),
+      allowStackDiscountAndFreeShipping: input.merchantPolicy?.allowStackDiscountAndFreeShipping,
       merchantPolicy: input.merchantPolicy ?? {}, amountUnit: "major_currency_except_explicit_InCents", currency: "BRL" }));
     const envelope = (candidate: string) => ({ schemaVersion: 1, scope: "storefront", kind: "reply",
       merchantId: input.merchantId, sessionId: input.sessionId,
@@ -1034,7 +1037,9 @@ export class StorefrontLangGraphAgent {
     // The fixed contract fallback is server-owned, not generated candidate prose.
     // A textual refusal never revokes/duplicates an already committed tool effect.
     if (validation.safe && !mutationOutcome && !built.canonicalReadMessage && !canonicalOrderMessage && messageToValidate !== STOREFRONT_MODEL_FALLBACK) {
-      const review = await reviewStorefrontReply(this.provider, envelope(validation.message),
+      const visibleCandidate = discoveryQuestion
+        ? JSON.stringify({ message: validation.message, replies: [...discoveryQuestion.replies] }) : validation.message;
+      const review = await reviewStorefrontReply(this.provider, envelope(visibleCandidate),
         { model: this.fastModel, mode: this.outputMode, budget: this.outputReviewBudget });
       totalPromptTokens += review.usage.promptTokens; totalCompletionTokens += review.usage.completionTokens; totalTokens += review.usage.totalTokens;
       if (!review.allowed) {

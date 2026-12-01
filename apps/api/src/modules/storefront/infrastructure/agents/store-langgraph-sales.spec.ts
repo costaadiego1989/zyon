@@ -223,10 +223,10 @@ test("direct actions and attachments never expose the discovery tool",async()=>{
 test("a malformed question can be corrected in the next tool call without running commerce tools",async()=>{
   let calls=0;
   const agent=createAllowedScopeAgent({provider:{chat:async()=>({content:"",toolCalls:[{id:`question_${++calls}`,name:"ask_product_preferences",
-    args:calls===1?{question:"Qual a pele? E o objetivo?",replies:[]}:{question:"Qual seu objetivo?",replies:["Hidratação","Ver Carrinho"]}}],usage})} as unknown as OpenRouterProvider,toolHandlers:{} as never});
+    args:calls===1?{question:"<script>Qual a pele? E o objetivo?</script>",replies:[]}:{question:"Qual seu objetivo?",replies:["Hidratação","Ver Carrinho"]}}],usage})} as unknown as OpenRouterProvider,toolHandlers:{} as never});
   const result=await agent.run({merchantId:"qa",sessionId:"qa",storeCategory:"others",history:[],userMessage:"Quero produto para pele"});
   assert.equal(calls,2);
-  assert.deepEqual(result.discoveryQuestion,{question:"Qual seu objetivo?",replies:["Hidratação"]});
+  assert.deepEqual(result.discoveryQuestion,{question:"Qual seu objetivo?",replies:["Hidratação","Ver Carrinho"]});
   assert.deepEqual(result.blocks,[]);
 });
 

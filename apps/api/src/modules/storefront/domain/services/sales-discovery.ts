@@ -103,7 +103,7 @@ export function countSalesDiscoveryRounds(history: Array<{ role: "user" | "assis
     // interview rather than consuming another profile question. In particular,
     // do not let two profile questions + a priced recommendation exhaust the
     // budget when the buyer later raises a new price objection.
-    if (!parseSalesDiscoveryQuestion({ question: message.content, replies: [] })
+    if (!message.content.trim().endsWith("?")
       || /R\$\s*\d|\b(?:encontrei|separei)\b|quer ver (?:os |mais )?detalhes/i.test(message.content)) break;
     if (++rounds === MAX_SALES_DISCOVERY_ROUNDS) break;
   }
@@ -126,14 +126,15 @@ export function allowsSalesDiscovery(message: string, attachmentContext?: string
 export function parseSalesDiscoveryQuestion(args: Record<string, unknown>): SalesDiscoveryQuestion | null {
   if (typeof args.question !== "string") return null;
   const question = args.question.trim();
-  if (!question || question.length > 500 || (question.match(/\?/g)?.length ?? 0) !== 1 || !question.endsWith("?")
+  // Transport bounds only. Question meaning and choices are reviewed together
+  // at the agent boundary; punctuation and navigation words cannot prove it.
+  if (!question || question.length > 500
     || /[<>\u0000-\u001f]|\\u[0-9a-f]{4}/i.test(question)) return null;
   const replies: string[] = [];
   if (Array.isArray(args.replies)) for (const value of args.replies) {
     if (typeof value !== "string") continue;
     const reply = value.trim();
     if (!reply || reply.length > 80 || /[<>\[\]{}\u0000-\u001f]|https?:|\\u[0-9a-f]{4}/i.test(reply)
-      || !allowsSalesDiscovery(reply) || /\bcompr[ae]|continuar comprando/i.test(reply)
       || replies.some(previous => previous.toLocaleLowerCase() === reply.toLocaleLowerCase())) continue;
     replies.push(reply);
     if (replies.length === 4) break;

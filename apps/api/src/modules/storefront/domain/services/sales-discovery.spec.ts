@@ -62,12 +62,16 @@ test("a catalog recommendation ending in a question closes the discovery intervi
   }
 });
 
-test("discovery questions accept only bounded answer choices, never commerce buttons or control tags", () => {
+test("discovery parsing enforces transport bounds while contextual review owns choice meaning", () => {
   const parsed=parseSalesDiscoveryQuestion({question:"Como é sua pele?",replies:["Oleosa","oleosa","Seca","Ver Carrinho","Finalizar Compra","Continuar Comprando","Produtos Semelhantes","<script>","[variantId:unsafe]","Não sei","Mista","Normal"]});
-  assert.deepEqual(parsed,{question:"Como é sua pele?",replies:["Oleosa","Seca","Não sei","Mista"]});
+  assert.deepEqual(parsed,{question:"Como é sua pele?",replies:["Oleosa","Seca","Ver Carrinho","Finalizar Compra"]});
   assert.deepEqual(parseSalesDiscoveryQuestion({question:"Qual seu objetivo?",replies:[]}),{question:"Qual seu objetivo?",replies:[]});
-  for(const question of ["", "Primeiro? E depois?", "Sem pergunta", "<script>Qual?</script>","Qual\\u00e9?"])
+  for (const question of ["Primeiro? E depois?", "Sem pergunta"])
+    assert.deepEqual(parseSalesDiscoveryQuestion({ question, replies: [] }), { question, replies: [] });
+  for(const question of ["", "<script>Qual?</script>","Qual\\u00e9?"])
     assert.equal(parseSalesDiscoveryQuestion({question,replies:[]}),null,question);
+  for (const reply of ["<script>", "[variantId:unsafe]", "https://invalid.test", "a".repeat(81)])
+    assert.deepEqual(parseSalesDiscoveryQuestion({ question: "Preferência", replies: [reply] })?.replies, []);
 });
 
 test("navigation, specific needs, objections, refusals and selection references are not vague shopping", () => {

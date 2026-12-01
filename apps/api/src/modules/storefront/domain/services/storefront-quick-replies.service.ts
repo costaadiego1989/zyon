@@ -226,7 +226,7 @@ export function storefrontQuickReplies(
     if (question) return bounded(question.replies);
   }
   // Published clarification choices must not become stale merchant/cart actions.
-  if (!lastToolUsed && !response?.hasBlocks && response?.assistantMessage?.includes("?")) return [];
+  if (!lastToolUsed && response && !response.hasBlocks) return [];
   if (stage === "discovery" || lastToolUsed === "ask_product_preferences"
     || (!lastToolUsed && userMessage && (isUnspecifiedShoppingRequest(userMessage) || isBroadShoppingRequest(userMessage)))) return [];
 
