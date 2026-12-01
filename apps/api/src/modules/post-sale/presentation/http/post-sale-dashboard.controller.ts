@@ -179,6 +179,7 @@ export class PostSaleDashboardController {
     const tenant = currentTenantPrincipal(req);
 
     const generated = await this.generateTemplateUseCase.execute({
+      merchantId: tenant.tenantId,
       type: body.type as any,
       channel: body.channel,
       tone: body.tone,

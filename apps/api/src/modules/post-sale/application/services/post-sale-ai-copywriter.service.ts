@@ -1,8 +1,10 @@
-import { meteredAiFetch } from "../../../../shared/ai-metering.js";
+import { meteredAiFetch, withAiMetering } from "../../../../shared/ai-metering.js";
+import { OpenRouterProvider } from "@zyon/conversation-engine";
+import { generateStructuredText, reviewGeneratedText } from "../../../../shared/llm/semantic-review.js";
+import type { StructuredCompletion } from "../../../../shared/llm/semantic-review.js";
 import { categoryFor } from "../../../whatsapp-templates/domain/catalog/template-catalog.js";
 import { Injectable, Logger, Inject, Optional } from "@nestjs/common";
 import { BadRequestException } from "@nestjs/common";
-import { isSafeGeneratedMessage } from "../../../checkout/domain/types/safe-generated-message.js";
 import { POST_SALE_TEMPLATE_REPOSITORY, type PostSaleTemplateRepositoryPort } from "../../domain/ports/post-sale-template-repository.port.js";
 import { salesDefaults } from "../../../whatsapp-templates/domain/sales-template-content.js";
 import { resolveTemplateEmailBody } from "../../../whatsapp-templates/domain/email-template-copy.js";
@@ -35,7 +37,8 @@ export class PostSaleAiCopywriterService {
 
   constructor(
     @Optional() @Inject(POST_SALE_TEMPLATE_REPOSITORY)
-    private readonly templateRepo?: PostSaleTemplateRepositoryPort
+    private readonly templateRepo?: PostSaleTemplateRepositoryPort,
+    @Optional() private readonly rawFetch?: typeof fetch,
   ) {}
 
   async generate(input: GenerateMessageInput): Promise<string> {
@@ -183,8 +186,10 @@ export class PostSaleAiCopywriterService {
   }
 
   async generateWithAi(
-    prompt: string
+    prompt: string,
+    context?: { merchantId?: string; type: string; channel: string; storeName: string },
   ): Promise<string> {
+    if (!context?.merchantId) throw new BadRequestException("ai_generation_failed");
     const providers = [
       {
         baseUrl: process.env.LOCAL_LLM_BASE_URL || "http://localhost:11434/v1",
@@ -198,54 +203,29 @@ export class PostSaleAiCopywriterService {
       },
     ];
 
-    for (const provider of providers) {
-      if (!provider.apiKey) continue;
-      try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 20000);
-
-        const res = await meteredAiFetch("post_sale_copy")(`${provider.baseUrl}/chat/completions`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${provider.apiKey}` },
-          body: JSON.stringify({
-            model: provider.model,
-            messages: [
-              {
-                role: "system",
-                content: "You are a post-sale messaging expert for e-commerce in Brazil. Generate persuasive, warm messages in pt-BR. Use {{buyerName}}, {{productName}}, {{link}}, {{storeName}} as placeholders. Never invent discounts, guarantees, or request sensitive data.",
-              },
-              { role: "user", content: prompt },
-            ],
-            max_tokens: 300,
-            temperature: 0.6,
-          }),
-          signal: controller.signal,
-        });
-
-        clearTimeout(timeout);
-
-        if (!res.ok) {
-          this.logger.debug(`Provider ${provider.model} failed with status ${res.status}`);
-          continue;
-        }
-
-        const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-        const text = data.choices?.[0]?.message?.content?.trim() ?? "";
-        if (text) {
-          const safety = isSafeGeneratedMessage(text);
-          if (safety.safe) {
-            return text;
-          }
-          this.logger.warn(`Generated message failed safety check: ${safety.reason}`);
-        }
-      } catch (err) {
-        this.logger.debug(
-          `Provider error: ${err instanceof Error ? err.message : String(err)}`
-        );
-        continue;
+    return withAiMetering({ merchantId: context.merchantId, source: "post_sale_copy" }, async () => {
+      for (const config of providers) {
+        if (!config.apiKey) continue;
+        const provider = new OpenRouterProvider({ ...config, fetchFn: meteredAiFetch("post_sale_copy", this.rawFetch ?? globalThis.fetch) });
+        const complete: StructuredCompletion = request => provider.chat({ messages: request.messages, responseFormat: request.responseFormat,
+          signal: request.signal, maxTokens: request.maxTokens, temperature: request.temperature });
+        const candidate = await generateStructuredText(complete, [{ role: "system", content: JSON.stringify({ id: "post-sale.draft", version: 1,
+          task: "Crie um rascunho em pt-BR. Preserve os placeholders do cenário. Não invente benefícios nem peça segredos." }) },
+          { role: "user", content: prompt }], { source: "post_sale", maxTokens: 600 });
+        // Provider selection may fall through only before a candidate exists.
+        // A failed review never triggers another generation or provider.
+        if (!candidate) continue;
+        const sessionId = "post-sale-template-draft";
+        const policy = { draftOnly: true, authorizedBenefits: [], noSending: true, noPersonalData: true,
+          couponArea: "{{couponBlock}}", type: context.type, channel: context.channel };
+        const review = await reviewGeneratedText(complete, { schemaVersion: 1, scope: "post_sale", kind: "template",
+          merchantId: context.merchantId, sessionId, contextVersion: "post-sale-draft-v1", candidate, userRequest: prompt,
+          policy, facts: [{ id: "draft-policy", source: "backend_template_policy", merchantId: context.merchantId, sessionId, entity: {},
+            value: { ...policy, storeName: context.storeName, reference: salesDefaults(context.type)[context.channel === "email" ? "email" : "whatsapp"].body } }] });
+        if (review.allowed) return candidate;
+        break;
       }
-    }
-
-    throw new BadRequestException("ai_generation_failed");
+      throw new BadRequestException("ai_generation_failed");
+    });
   }
 }

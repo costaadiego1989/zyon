@@ -6,6 +6,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { PostSaleAiCopywriterService } from "../services/post-sale-ai-copywriter.service.js";
 
 export interface GeneratePostSaleTemplateInput {
+  merchantId?: string;
   type: WhatsAppTemplateType;
   channel: string;
   tone?: string;
@@ -40,7 +41,8 @@ export class GeneratePostSaleTemplateUseCase {
     const defaults = salesDefaults(type);
     let body = defaults[input.channel].body;
     try {
-      const generated = await this.copywriter.generateWithAi(this.buildFreeformPrompt(type, input.storeName, input.tone || "profissional", input.channel));
+      const generated = await this.copywriter.generateWithAi(this.buildFreeformPrompt(type, input.storeName, input.tone || "profissional", input.channel),
+        { merchantId: input.merchantId, type, channel: input.channel, storeName: input.storeName });
       const edit = validateSalesEdit(type, { email: { ...defaults.email, ...(input.channel === "email" ? { body: generated } : {}) },
         whatsapp: { body: input.channel === "whatsapp" ? generated : defaults.whatsapp.body, revision: 1 } });
       body = edit[input.channel].body;
