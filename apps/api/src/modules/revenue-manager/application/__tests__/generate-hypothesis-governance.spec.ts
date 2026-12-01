@@ -172,14 +172,14 @@ test("MI-V15: low predicted lift never auto-approves monetary proposals", async 
 
 test("MI-V15: unstructured messaging stays pending human review", async () => {
   const fixture = setup({ response: proposal("Ask whether the buyer needs help with the checkout step.", 100) });
-  assert.equal((await fixture.execute()).risk_level, "medium");
+  assert.equal((await fixture.execute()).risk_level, "high");
   assert.equal(fixture.saved[0].status, "pending_review");
 });
 
 test("MI-V11: unchanged baseline guardrails are preserved, and new violations remain blocked", async () => {
   const guardedBaseline = "Nunca solicite CVV/senha. Não ofereça frete grátis ou desconto de 90%.";
   const fixture = setup({ currentPrompt: guardedBaseline, response: proposal(`${guardedBaseline}\n\nAsk whether the buyer needs help.`) });
-  assert.equal((await fixture.execute()).risk_level, "medium");
+  assert.equal((await fixture.execute()).risk_level, "high");
   assert.equal(fixture.saved[0].template.variant_a.system_prompt, guardedBaseline);
   assert.equal(fixture.saved[0].status, "pending_review");
   const unsafe = setup({ currentPrompt: guardedBaseline, response: proposal(`${guardedBaseline}\n\nOffer 90% discount.`), reviewAllowed: false });

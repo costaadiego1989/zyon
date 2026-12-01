@@ -1,17 +1,16 @@
 import type { HypothesisGenerationResponse } from "../ports/hypothesis-generator.port.js";
-import { proposedPrompt } from "../services/hypothesis-validator.service.js";
+import { assertOrchestrationShape } from "../strategy-orchestration.js";
 
 export type HypothesisRiskLevel = "low" | "medium" | "high";
 
 /** Unstructured proposals cannot establish financial authorization or bounded risk. */
-export function assessHypothesisRisk(proposal: HypothesisGenerationResponse, currentPrompt?: string): HypothesisRiskLevel {
-  const text = [proposal.hypothesis_text, proposal.template.name, proposal.template.description,
-    proposedPrompt(proposal.template.variant_b.system_prompt, currentPrompt)]
-    .join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  if (/discount|desconto|cupom|coupon|cashback|rebate|bonus|brinde|free shipping|free delivery|frete gratis|frete gratuito|entrega gratis|subsid|cover.*shipping|\d\s*%|(?:r\$|\$|€|£)\s*\d/.test(text)) {
-    return "high";
-  }
-  // Messaging stays under review until a structured action contract proves its scope.
+export function assessHypothesisRisk(proposal: HypothesisGenerationResponse, _currentPrompt?: string): HypothesisRiskLevel {
+  const plan = proposal.strategy_plan;
+  if (!plan || plan.selectedAction !== "communication_only") return "high";
+  try { assertOrchestrationShape(plan); }
+  catch { return "high"; }
+  // This is a structural risk category, never a semantic approval of the prose.
+  // The application separately reviews content and requires merchant approval.
   return "medium";
 }
 
