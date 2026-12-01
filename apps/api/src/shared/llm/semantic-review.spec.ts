@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Logger } from "@nestjs/common";
+import { CostTracker } from "@zyon/conversation-engine";
 import { generateStructuredText, reviewGeneratedText } from "./semantic-review.js";
 import type { StructuredChatRequest, StructuredChatResult } from "../../modules/support/domain/ports/chat-completion.port.js";
 
@@ -161,4 +162,31 @@ test("review accounts once and logs only bounded correlation metadata", async t 
   assert.deepEqual(asyncResult.usage, usage);
   assert.equal(logs.length, 2); assert.equal(JSON.stringify(logs).includes("PRIVATE_"), false);
   assert.deepEqual(new Set(logs.map(value => (value as { reviewId: string }).reviewId)), new Set([result.reviewId, asyncResult.reviewId]));
+});
+
+test("review bounds deadline and budget when positive balance cannot cover the next review", async () => {
+  const tracker = new CostTracker({ budgetCents: 0.4, pricing: { promptPer1k: 1, completionPer1k: 2 } });
+  const budget = { tracker, reservedCents: 0.076 };
+  let attempts = 0;
+  const result = await reviewGeneratedText(async request => { attempts++; return allow(request); }, input(), { budget });
+  assert.equal(result.allowed, false); assert.equal(result.reason, "budget"); assert.equal(result.candidate, undefined);
+  assert.equal(attempts, 0);
+  assert.deepEqual(tracker.snapshot(), { budgetCents: 0.4, promptTokens: 0, completionTokens: 0, spentCents: 0, turns: 0 });
+  assert.equal(budget.reservedCents, 0.076);
+});
+
+test("review accounts once in a real tracker with prior charges and existing reservations", async () => {
+  const tracker = new CostTracker({ budgetCents: 100, pricing: { promptPer1k: 1, completionPer1k: 2 } });
+  tracker.record({ promptTokens: 13, completionTokens: 11 });
+  const budget = { tracker, reservedCents: 0.076 }, measured = { promptTokens: 23, completionTokens: 7, totalTokens: 30 };
+  const observations: unknown[] = [];
+  let attempts = 0;
+  const raw = input();
+  const result = await reviewGeneratedText(async request => { attempts++; return { ...allow(request), usage: measured }; }, raw, {
+    budget, observeUsage: (value, reviewId) => { observations.push({ value, reviewId }); },
+  });
+  assert.equal(result.allowed, true); assert.equal(result.candidate, raw.candidate); assert.equal(attempts, 1);
+  assert.deepEqual(result.usage, measured); assert.deepEqual(observations, [{ value: measured, reviewId: result.reviewId }]);
+  assert.deepEqual(tracker.snapshot(), { budgetCents: 100, promptTokens: 36, completionTokens: 18, spentCents: 0.072, turns: 2 });
+  assert.ok(Math.abs(budget.reservedCents - 0.076) < 1e-12);
 });
