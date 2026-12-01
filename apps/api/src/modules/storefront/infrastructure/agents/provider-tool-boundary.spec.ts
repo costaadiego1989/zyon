@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { OpenRouterProvider } from "@zyon/conversation-engine";
+import { LangGraphChatAgent, OpenRouterProvider } from "@zyon/conversation-engine";
 import { StorefrontLangGraphAgent } from "./store-langgraph-agent.js";
 import { buildExecutableStoreTools } from "../../domain/tools/index.js";
 import { STOREFRONT_MODEL_FALLBACK } from "../../domain/contracts/storefront-model-output.schema.js";
@@ -59,4 +59,26 @@ test("tool boundary integration keeps Zod before the handler", async () => {
     assert.deepEqual(effects, expected.ok ? [{ variantId: "variant", quantity: 2 }] : []);
   }
   assert.equal(attempts, 3);
+});
+
+test("tool boundary integration rejects malformed completion metadata before effects", async () => {
+  for (const finish of [false, 0, null, ""]) {
+    const effects: number[] = [], tokens: string[] = [], toolCallbacks: string[] = []; let attempts = 0;
+    const provider = new OpenRouterProvider({ apiKey: "synthetic-no-network", fetchFn: (async () => {
+      attempts++;
+      return new Response(JSON.stringify({ choices: [{ finish_reason: finish, message: {
+        content: "PRIVATE_UNVALIDATED_CANDIDATE", tool_calls: [{ id: "operation", type: "function",
+          function: { name: "apply_discount", arguments: '{"discount_percent":7}' } }],
+      } }], usage }));
+    }) as typeof fetch });
+    const agent = new LangGraphChatAgent({ provider, toolHandlers: {
+      applyDiscount: async (args: { discount_percent: number }) => { effects.push(args.discount_percent); return { approved: true }; },
+    } as never, safety: { isSafe: () => ({ safe: true }) } });
+    const result = await agent.run({ merchantId: "merchant", sessionId: "session", userMessage: "Oi", history: [],
+      callbacks: { onToken: text => { tokens.push(text); }, onToolCall: name => { toolCallbacks.push(name); } } });
+    assert.deepEqual(effects, []); assert.deepEqual(toolCallbacks, []); assert.deepEqual(result.toolsUsed, []);
+    assert.equal(result.message, "Como posso ajudar com o seu pedido?"); assert.deepEqual(tokens, [result.message]);
+    assert.deepEqual(result.usage, { promptTokens: 20, completionTokens: 10, totalTokens: 30 });
+    assert.equal(attempts, 1); assert.equal(JSON.stringify(result).includes("PRIVATE_"), false);
+  }
 });

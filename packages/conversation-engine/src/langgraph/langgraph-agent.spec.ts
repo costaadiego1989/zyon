@@ -301,6 +301,19 @@ test("reviewed delivery rejects before the callback", async t => {
   });
 });
 
+test("reviewed delivery rejects before the callback for malformed verdicts", async t => {
+  for (const verdict of [{ safe: "false" }, { safe: "true" }, { safe: 1 }, { safe: 0 }, { safe: null }, {}, undefined, null, true]) {
+    for (const asyncReview of [false, true]) await t.test(`${JSON.stringify(verdict)} async=${asyncReview}`, async () => {
+      const tokens: string[] = []; let reviews = 0;
+      const agent = new LangGraphChatAgent({ ...baseDeps, provider: makeProvider("PRIVATE_UNREVIEWED_CANDIDATE") as never,
+        safety: { isSafe: () => { reviews++; return (asyncReview ? Promise.resolve(verdict) : verdict) as never; } } });
+      const result = await agent.run({ ...reviewedInput, callbacks: { onToken: text => { tokens.push(text); } } });
+      assert.equal(result.message, reviewedFallback); assert.deepEqual(tokens, [reviewedFallback]);
+      assert.equal(JSON.stringify(result).includes("PRIVATE_"), false); assert.equal(reviews, 1);
+    });
+  }
+});
+
 test("reviewed delivery fails closed on reviewer errors", async t => {
   for (const asyncReview of [false, true]) await t.test(asyncReview ? "async rejection" : "sync throw", async () => {
     const tokens: string[] = [];

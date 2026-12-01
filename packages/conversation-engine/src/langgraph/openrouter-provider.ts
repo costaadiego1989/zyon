@@ -202,7 +202,9 @@ export class OpenRouterProvider {
       try {
         // Decode the complete batch before exposing any call to a handler.
         toolCalls = decodeToolCalls(message.tool_calls);
-        if (toolCalls.length && (message.refusal || (choice?.finish_reason && !["stop", "tool_calls"].includes(choice.finish_reason)))) {
+        const hasRefusal = message.refusal !== undefined && message.refusal !== null && message.refusal !== "";
+        const invalidFinish = choice?.finish_reason !== undefined && !["stop", "tool_calls"].includes(choice.finish_reason);
+        if (toolCalls.length && (hasRefusal || invalidFinish)) {
           outputError = "incomplete_tool_calls";
         }
       } catch {

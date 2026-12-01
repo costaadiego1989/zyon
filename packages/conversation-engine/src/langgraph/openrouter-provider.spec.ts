@@ -264,11 +264,11 @@ for (const rawUsage of [{ prompt_tokens: 12, completion_tokens: 4, total_tokens:
 
 const boundaryUsage = { prompt_tokens: 12, completion_tokens: 4, total_tokens: 16 };
 const validBoundaryCall = { id: "call_boundary", type: "function", function: { name: "list_categories", arguments: "{}" } };
-function toolBoundaryProvider(toolCalls: unknown, overrides: { finish?: string; refusal?: string } = {}) {
+function toolBoundaryProvider(toolCalls: unknown, overrides: { finish?: unknown; refusal?: unknown } = {}) {
   let attempts = 0;
   const provider = new OpenRouterProvider({ apiKey: "synthetic-no-network", fetchFn: (async () => {
     attempts++;
-    return new Response(JSON.stringify({ choices: [{ finish_reason: overrides.finish ?? "tool_calls",
+    return new Response(JSON.stringify({ choices: [{ finish_reason: overrides.finish === undefined ? "tool_calls" : overrides.finish,
       message: { content: "PRIVATE_UNVALIDATED_CANDIDATE", tool_calls: toolCalls, refusal: overrides.refusal } }], usage: boundaryUsage }));
   }) as typeof fetch });
   return { provider, attempts: () => attempts };
@@ -322,6 +322,29 @@ test("tool boundary refuses incomplete or refused batches", async () => {
     assert.equal(result.content, ""); assert.equal(result.toolCalls, undefined);
     assert.equal(result.finishReason, overrides.finish ?? "tool_calls");
     assert.equal(result.refusal, overrides.refusal); assert.equal(f.attempts(), 1);
+  }
+});
+
+test("tool boundary rejects explicitly malformed completion metadata", async () => {
+  for (const finish of [false, 0, null, "", {}, []]) {
+    const f = toolBoundaryProvider([validBoundaryCall], { finish }), result = await f.provider.chat({ messages: [] });
+    assert.equal(result.outputError, "incomplete_tool_calls");
+    assert.equal(result.content, ""); assert.equal(result.toolCalls, undefined);
+    assert.deepEqual(result.usage, { promptTokens: 12, completionTokens: 4, totalTokens: 16 });
+    assert.equal(result.usageKnown, true); assert.equal(f.attempts(), 1);
+  }
+});
+
+test("tool boundary rejects malformed refusal metadata and preserves explicit non-refusals", async () => {
+  for (const refusal of [false, 0, true, {}, []]) {
+    const f = toolBoundaryProvider([validBoundaryCall], { refusal }), result = await f.provider.chat({ messages: [] });
+    assert.equal(result.outputError, "incomplete_tool_calls");
+    assert.equal(result.content, ""); assert.equal(result.toolCalls, undefined); assert.equal(f.attempts(), 1);
+  }
+  for (const refusal of [undefined, null, ""]) {
+    const result = await toolBoundaryProvider([validBoundaryCall], { refusal }).provider.chat({ messages: [] });
+    assert.equal(result.outputError, undefined);
+    assert.deepEqual(result.toolCalls, [{ id: "call_boundary", name: "list_categories", args: {} }]);
   }
 });
 
