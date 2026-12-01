@@ -2,6 +2,11 @@ import { Injectable, Inject, Logger } from "@nestjs/common";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
 import type { PrismaClient } from "@prisma/client";
 
+export interface BuyerOrderFact {
+  merchantId: string; orderId: string; externalOrderId: string; total: string; currency: string;
+  amountUnit: "major_currency"; status: string; trackingCode: string | null; completedAt: string;
+}
+
 /**
  * Service to build buyer order context for support chat.
  * Queries recent completed orders for a buyer to provide context about order status and tracking.
@@ -11,6 +16,19 @@ export class BuyerOrderContextService {
   private readonly logger = new Logger(BuyerOrderContextService.name);
 
   constructor(@Inject(PRISMA_CLIENT) private readonly prisma: PrismaClient) {}
+
+  async getRecentOrdersFacts(merchantId: string, globalUserId?: string): Promise<BuyerOrderFact[]> {
+    if (!globalUserId) return [];
+    try {
+      const orders = await this.prisma.completedOrder.findMany({ where: { merchantId, session: { globalUserId } },
+        select: { id: true, merchantId: true, externalOrderId: true, orderTotal: true, currency: true,
+          status: true, trackingCode: true, completedAt: true }, orderBy: { completedAt: "desc" }, take: 3 });
+      if (orders.some(order => order.merchantId !== merchantId)) return [];
+      return orders.map(order => ({ merchantId: order.merchantId, orderId: order.id, externalOrderId: order.externalOrderId,
+        total: order.orderTotal.toString(), currency: order.currency, amountUnit: "major_currency", status: order.status,
+        trackingCode: order.trackingCode, completedAt: order.completedAt.toISOString() }));
+    } catch { this.logger.warn("buyer_order_facts_unavailable"); return []; }
+  }
 
   /**
    * Get recent orders context for a buyer.
@@ -32,13 +50,6 @@ export class BuyerOrderContextService {
           merchantId,
           session: {
             globalUserId,
-          },
-        },
-        include: {
-          session: {
-            select: {
-              customer: true,
-            },
           },
         },
         orderBy: {
@@ -86,10 +97,8 @@ export class BuyerOrderContextService {
 
       const context = `Pedidos recentes do cliente:\n${orderLines.join("\n")}`;
       return context;
-    } catch (err) {
-      this.logger.warn(
-        `Failed to fetch recent orders for buyer ${globalUserId}: ${err instanceof Error ? err.message : String(err)}`,
-      );
+    } catch {
+      this.logger.warn("buyer_order_context_unavailable");
       return null;
     }
   }

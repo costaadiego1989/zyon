@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SendSupportMessageUseCase } from "./send-support-message.use-case.js";
+import { structuredSupportChat } from "../__tests__/structured-chat.fixture.js";
 
 const merchantId = "synthetic-public-audit";
 const content = "Politica publica atual da loja.";
@@ -17,7 +18,7 @@ test("T69 support preserves admitted sources through the final reply", async t =
   await t.test("audits exact public references while private order context stays out of admission", async () => {
     const recorded: any[] = [], prompts: any[] = [];
     const useCase = new (SendSupportMessageUseCase as any)(
-      { complete: async (messages: unknown) => { prompts.push(messages); return "Consulte a politica oficial da loja."; } },
+      structuredSupportChat(async (messages: unknown) => { prompts.push(messages); return "Consulte a politica oficial da loja."; }),
       { createHandoff: async () => { throw new Error("unexpected_handoff"); } },
       { execute: async () => admission() },
       { getRecentOrdersContext: async () => "ORDER_PRIVATE_CANARY" },
@@ -37,7 +38,7 @@ test("T69 support preserves admitted sources through the final reply", async t =
   await t.test("an audit persistence error remains visible instead of returning an unlogged factual success", async () => {
     const failure = new Error("synthetic_audit_write_failed");
     const useCase = new (SendSupportMessageUseCase as any)(
-      { complete: async () => "Consulte a politica oficial da loja." },
+      structuredSupportChat(async () => "Consulte a politica oficial da loja."),
       { createHandoff: async () => { throw new Error("unexpected_handoff"); } },
       { execute: async () => admission() }, undefined,
       { execute: async () => { throw failure; } },
@@ -45,7 +46,7 @@ test("T69 support preserves admitted sources through the final reply", async t =
     await assert.rejects(useCase.execute(input), error => error === failure);
   });
   await t.test("validated evidence cannot silently bypass a missing audit collaborator", async () => {
-    const chat = { complete: async () => "Consulte a politica oficial da loja." };
+    const chat = structuredSupportChat(async () => "Consulte a politica oficial da loja.");
     const handoff = { createHandoff: async () => { throw new Error("unexpected_handoff"); } };
     const useCase = new (SendSupportMessageUseCase as any)(chat, handoff, { execute: async () => admission() });
     await assert.rejects(useCase.execute(input), /knowledge_response_audit_unavailable/);
@@ -55,7 +56,7 @@ test("T69 support preserves admitted sources through the final reply", async t =
   await t.test("audits the selected safe fallback rather than the discarded model response", async () => {
     const recorded: any[] = [];
     const useCase = new (SendSupportMessageUseCase as any)(
-      { complete: async () => null },
+      structuredSupportChat(async () => null),
       { createHandoff: async () => { throw new Error("unexpected_handoff"); } },
       { execute: async () => admission() }, undefined,
       { execute: async (value: unknown) => { recorded.push(value); } },

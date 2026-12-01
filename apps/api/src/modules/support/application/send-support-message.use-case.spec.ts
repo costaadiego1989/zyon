@@ -5,6 +5,7 @@ import { SendSupportMessageUseCase } from "./send-support-message.use-case.js";
 import { SupportHandoffService } from "./support-handoff.service.js";
 import { SupportTicketEventPublisher } from "./support-ticket-event.publisher.js";
 import type { ChatCompletionPort } from "../domain/ports/chat-completion.port.js";
+import { structuredSupportChat } from "../__tests__/structured-chat.fixture.js";
 
 /** Test double: always returns null (simulates unconfigured OpenAI) */
 class NullChatAdapter implements ChatCompletionPort {
@@ -37,7 +38,7 @@ test("explicit human request creates a real ticket before FAQ or AI can answer i
 
 test("declining a human agent does not create a ticket", async () => {
   const tickets = new InMemorySupportTicketRepository();
-  const useCase = new SendSupportMessageUseCase({ complete: async () => "Você pode continuar pelo checkout." },
+  const useCase = new SendSupportMessageUseCase(structuredSupportChat(async () => "Você pode continuar pelo checkout."),
     new SupportHandoffService(tickets, new SupportTicketEventPublisher()));
   const output = await useCase.execute({ merchant_id: "merchant", message: "Não quero atendente humano." });
   assert.equal(output.handoff, undefined);

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
 import { SendSupportMessageUseCase } from "./send-support-message.use-case.js";
+import { structuredSupportChat } from "../__tests__/structured-chat.fixture.js";
 import { InMemorySupportTicketRepository } from "../infrastructure/in-memory-support-ticket.repository.js";
 import { SupportHandoffService } from "./support-handoff.service.js";
 import { SupportTicketEventPublisher } from "./support-ticket-event.publisher.js";
@@ -45,11 +46,11 @@ async function fixture() {
       } as LiveBusinessSnapshot));
       price = 7900; return { status: "attached" };
     }, async execute() { assert.fail("service_must_not_reuse_legacy_context"); } };
-  const uc = new SendSupportMessageUseCase({ async complete(messages) {
+  const uc = new SendSupportMessageUseCase(structuredSupportChat(async messages => {
     prompts.push(messages);
     if (messages[0]!.content.startsWith('{"id":"business.answer-plan"')) return JSON.stringify(plans.shift());
     afterAnswer(); return "ANSWER_FROM_PUBLISHED_SOURCE";
-  } }, new SupportHandoffService(tickets, new SupportTicketEventPublisher()), query as never,
+  }), new SupportHandoffService(tickets, new SupportTicketEventPublisher()), query as never,
     undefined, { async execute(value: any) { audit.push(value); } } as never);
   const run = () => uc.execute({ merchant_id: merchantId, session_id: "turn", message: "Qual o preparo publicado desse atendimento?" },
     { brandName: "STALE_DIRECT_BRAND", faqItems: [{ id: "stale", question: "Qual o preparo publicado desse atendimento?", answer: "STALE_DIRECT_FAQ" }] });
