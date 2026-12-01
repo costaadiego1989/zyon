@@ -1,6 +1,6 @@
 import type { ShoppingSearchPlan, ShoppingSearchEvidence } from "../../domain/contracts/shopping-search-plan.schemas.js";
 import { normalizeShoppingFact } from "../../domain/services/shopping-recovery.js";
-import { validateStorefrontMessage } from "../../domain/tools/safety-validator.js";
+import { validateStorefrontTextFormat } from "../../domain/tools/safety-validator.js";
 
 const money = (cents: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(cents / 100);
 type Attribute = ShoppingSearchPlan["attributes"][number];
@@ -16,7 +16,7 @@ export function shoppingSearchEvidence(plan: ShoppingSearchPlan, count: number):
   const preferences = plan.attributes.filter(item => item.priority === "preferred")
     .map(attributeLabel);
   const common = { version: 1 as const, appliedPlan: plan, unconfirmedPreferences: preferences };
-  const safeCopy = (message: string, fallback: string) => validateStorefrontMessage(message).safe ? message : fallback;
+  const safeCopy = (message: string, fallback: string) => validateStorefrontTextFormat(message).safe ? message : fallback;
   if (plan.unsupportedCriteria.length) return { ...common, status: "unsupported" as const,
     message: safeCopy(`🔎 Ainda não consigo verificar estes critérios no catálogo: ${plan.unsupportedCriteria.join(", ")}. Não vou apresentar opções como se atendessem a essas exigências. Podemos ajustar a busca?`,
       "🔎 Não consigo comprovar todos os critérios solicitados nesta busca. Não apresentei produtos como se atendessem a essas exigências. Podemos ajustar os critérios?") };
@@ -100,7 +100,7 @@ export function shoppingRecoveryEvidence(plan: ShoppingSearchPlan, products: Arr
     evidence.unconfirmedPreferences = [];
     evidence.message = `${exact.message}\n💬 Quer ver os detalhes ou comparar as opções?`;
   }
-  if (!validateStorefrontMessage(evidence.message).safe) evidence.message = matchType === "similar"
+  if (!validateStorefrontTextFormat(evidence.message).safe) evidence.message = matchType === "similar"
     ? "🔎 Encontrei alternativas semelhantes com preço e requisitos obrigatórios verificados. Há diferenças em relação ao pedido original. Quer conferir os detalhes antes de escolher?"
     : "🔎 A consulta foi concluída. Quer rever os critérios ou consultar os detalhes das opções verificadas?";
   return evidence;

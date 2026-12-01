@@ -18,6 +18,7 @@ test("product narration verifies the conversation and never loads cart commerce 
     undefined,
     { product: { findFirst: async () => ({ id: "product_1", merchantId: "merchant_1", name: "Sérum capilar para barreira",
       description: null, isActive: true, deletedAt: null }) } } as never,
+    undefined, { review: async () => true } as never,
   );
 
   const response = await controller.createProductNarration(

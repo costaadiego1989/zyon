@@ -10,6 +10,7 @@ import { STOREFRONT_CONVERSATION_SCOPE, type StorefrontConversationScopePort } f
 import { isStorefrontDomainAllowed, STOREFRONT_OUT_OF_SCOPE_MESSAGE, STOREFRONT_SCOPE_CLARIFICATION_MESSAGE } from "../../domain/services/storefront-conversation-scope.js";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
 import type { PrismaClient } from "@prisma/client";
+import { ProductNarrationReviewService, narrationSnapshot } from "../../application/services/product-narration-review.service.js";
 import { buildCanonicalProductNarration, canonicalNarrationProductSchema,
   storefrontProductNarrationRequestSchema, storefrontProductNarrationResponseSchema } from "../../domain/contracts/storefront-product-narration.schemas.js";
 
@@ -28,6 +29,7 @@ export class StorefrontRealtimeVoiceController {
     @Optional() @Inject(STOREFRONT_CONVERSATION_SCOPE) private readonly scope?: StorefrontConversationScopePort,
     @Optional() @Inject(PRISMA_CLIENT) private readonly prisma?: PrismaClient,
     @Optional() @Inject(MARKETING_RELATIONSHIP) private readonly marketing?: MarketingRelationshipPort,
+    @Optional() private readonly narrationReview?: ProductNarrationReviewService,
   ) {}
 
   @Post(":conversationId/realtime/session")
@@ -99,6 +101,16 @@ export class StorefrontRealtimeVoiceController {
     }
     const narration = buildCanonicalProductNarration(product.data);
     if (!narration) throw new NotFoundException("product_narration_unavailable");
+    const reviewInput = { merchantId: claims.merchantId, sessionId: claims.resourceId, script: narration.script, product: product.data };
+    const snapshot = narrationSnapshot(reviewInput);
+    if (!this.narrationReview || !await this.narrationReview.review(reviewInput)
+      || narrationSnapshot(reviewInput) !== snapshot) throw new NotFoundException("product_narration_unavailable");
+    const current = canonicalNarrationProductSchema.safeParse(await this.prisma.product.findFirst({
+      where: { id: parsed.data.productId, merchantId: claims.merchantId, isActive: true, deletedAt: null },
+      select: { id: true, merchantId: true, name: true, description: true, isActive: true, deletedAt: true },
+    }));
+    if (!current.success || narrationSnapshot(current.data) !== narrationSnapshot(product.data)) throw new NotFoundException("product_narration_unavailable");
+    if ((await this.marketing?.conversationState(claims.merchantId, "site", claims.resourceId))?.mode === "human") throw new ConflictException("conversation_human_handoff");
     const response = await this.realtime.createProductNarrationCall({
       sdp: parsed.data.sdp, aiUserId, origin: request.headers?.origin,
       merchantId: claims.merchantId,

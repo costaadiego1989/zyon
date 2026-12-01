@@ -74,6 +74,7 @@ import { OneBuyClickSessionService } from "./application/services/one-buy-click-
 import { PublicProductCrossSellPreview } from "./application/services/public-product-cross-sell-preview.js";
 import { OpenAIRealtimeVoiceService } from "../../shared/openai/openai-realtime-voice.service.js";
 import { StorefrontRealtimeVoiceController } from "./presentation/http/storefront-realtime-voice.controller.js";
+import { ProductNarrationReviewService } from "./application/services/product-narration-review.service.js";
 import { CampaignConsentModule } from "../campaign-consent/campaign-consent.module.js";
 import { StorefrontConsentController } from "./presentation/http/storefront-consent.controller.js";
 import { storefrontUseCaseObservationProvider } from "./infrastructure/observability/storefront-use-case-observer.js";
@@ -141,6 +142,7 @@ import { StorefrontServiceBookingBridge } from "./application/services/storefron
     PlanLimitGuard,
     { provide: RealtimeCapabilityService, useFactory: () => new RealtimeCapabilityService() },
     OpenAIRealtimeVoiceService,
+    ProductNarrationReviewService,
     StorefrontConversationAdapter,
     { provide: STOREFRONT_CONVERSATION_SCOPE, useExisting: StorefrontConversationAdapter },
     StorefrontConversationGateway,

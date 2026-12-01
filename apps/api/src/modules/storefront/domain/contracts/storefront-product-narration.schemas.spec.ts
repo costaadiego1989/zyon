@@ -17,9 +17,9 @@ test("canonical narration bounds script to 45 words and 1200 characters", () => 
   assert.equal(result?.script.split(/\s+/).length, 45);
   assert.ok(result!.script.length <= 1200);
 });
-test("unsafe or empty canonical title cannot be replaced with browser or guessed product", () => {
+test("empty title cannot be guessed; semantic title approval belongs to the contextual boundary", () => {
   assert.equal(buildCanonicalProductNarration({ ...row, name: "<script>hidden</script>" }), undefined);
-  assert.equal(buildCanonicalProductNarration({ ...row, name: "Seu pagamento foi aprovado." }), undefined);
+  assert.equal(buildCanonicalProductNarration({ ...row, name: "Seu pagamento foi aprovado." })?.title, "Seu pagamento foi aprovado.");
 });
 test("public narration JSON response requires SDP and rejects client-secret/raw-provider payload", () => {
   assert.equal(storefrontProductNarrationResponseSchema.safeParse({ sdp: "v=0\r\nanswer" }).success, true);
