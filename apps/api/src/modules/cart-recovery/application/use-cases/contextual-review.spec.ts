@@ -76,9 +76,10 @@ test("contextual recovery meters generation and review once under the authentica
     }) as typeof fetch);
     const useCase = new GenerateRecoveryTemplatesUseCase(chat, { getProfile: async () => ({ name: "PRIVATE_STORE_NAME" }) } as never);
     assert.deepEqual(await useCase.execute("merchant-a"), { source: "ai", email: draft.email, whatsapp: draft.whatsapp });
-    assert.equal(attempts, 2); assert.deepEqual(contexts.map(value => value.source), ["cart_recovery", "semantic_review"]);
+    assert.equal(attempts, 2); assert.deepEqual(contexts.map(value => value.source), ["cart_recovery", "cart_recovery"]);
     assert.deepEqual(contexts.map(value => value.merchantId), ["merchant-a", "merchant-a"]);
-    assert.equal(contexts[1].conversationId, "recovery-template-draft"); assert.equal(typeof contexts[1].taskId, "string");
+    assert.equal(contexts[1].conversationId, "recovery-template-draft"); assert.equal(typeof contexts[1].correlationId, "string");
+    assert.equal(contexts[1].phase, "semantic_review"); assert.equal(contexts[1].taskId, undefined);
     assert.equal(JSON.stringify(contexts).includes("PRIVATE_"), false);
   } finally { dispose(); if (before === undefined) delete process.env.DEEPSEEK_API_KEY; else process.env.DEEPSEEK_API_KEY = before; }
 });

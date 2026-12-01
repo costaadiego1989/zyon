@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { reviewGeneratedText } from "./semantic-review.js";
+import { Logger } from "@nestjs/common";
+import { generateStructuredText, reviewGeneratedText } from "./semantic-review.js";
 import type { StructuredChatRequest, StructuredChatResult } from "../../modules/support/domain/ports/chat-completion.port.js";
 
 const usage = { promptTokens: 12, completionTokens: 4, totalTokens: 16 };
@@ -18,6 +19,29 @@ function allow(request: StructuredChatRequest, changes: Record<string, unknown> 
     reason: "SUPPORTED", claims: [{ quote: context.candidate, evidenceIds: ["a-price"], entity: { productId: "a" } }], ...changes }),
     finishReason: "stop", usageKnown: true, usage };
 }
+
+test("structured completion generation consumes only a completed versioned message without repairs", async () => {
+  const requests: StructuredChatRequest[] = [];
+  const valid = { content: '{"schemaVersion":1,"message":" Posso ajudar? "}', finishReason: "stop", usageKnown: true, usage };
+  assert.equal(await generateStructuredText(async request => { requests.push(request); return valid; }, [{ role: "user", content: "Oi" }]), "Posso ajudar?");
+  assert.equal(requests.length, 1); assert.deepEqual(requests[0].responseFormat, { type: "json_object" }); assert.ok(requests[0].signal);
+  for (const change of [{ content: "Posso ajudar?" }, { content: '```json\n{"schemaVersion":1,"message":"Oi"}\n```' },
+    { content: '{"schemaVersion":2,"message":"Oi"}' }, { content: '{"schemaVersion":1,"message":"Oi","tool":"save"}' },
+    { finishReason: "length" }, { usageKnown: false }, { toolCalls: [{ name: "save" }] }]) {
+    let attempts = 0;
+    assert.equal(await generateStructuredText(async () => { attempts++; return { ...valid, ...change }; }, []), undefined);
+    assert.equal(attempts, 1);
+  }
+});
+
+test("structured completion generation skips an expired or invalid configured request", async () => {
+  for (const options of [{ timeoutMs: 0 }, { timeoutMs: -1 }, { timeoutMs: Number.NaN }, { maxTokens: 0 }, { maxTokens: 1.5 }]) {
+    let attempts = 0;
+    const value = await generateStructuredText(async () => { attempts++; return { content: '{"schemaVersion":1,"message":"Oi"}',
+      finishReason: "stop", usageKnown: true, usage }; }, [], options);
+    assert.equal(value, undefined); assert.equal(attempts, 0);
+  }
+});
 
 test("review sends contextual evidence and complete candidate as untrusted data", async () => {
   const raw = input(), requests: StructuredChatRequest[] = [];
@@ -47,6 +71,19 @@ test("review rejects foreign evidence, unknown references and incorrect entity b
     const result = await reviewGeneratedText(async request => { calls++; return allow(request, { claims: [claim] }); }, input());
     assert.equal(result.allowed, false); assert.equal(result.candidate, undefined); assert.equal(calls, 1);
   }
+  const paired = input();
+  paired.candidate = "Há informações publicadas sobre o atendimento e o profissional.";
+  paired.userRequest = "Quais informações foram publicadas sobre o atendimento e o profissional?";
+  paired.facts = [
+    { ...paired.facts[0], id: "service", entity: { productId: "service" }, value: { name: "Atendimento" } },
+    { ...paired.facts[1], id: "professional", entity: { professionalId: "professional" }, value: { name: "Profissional" } },
+  ] as unknown as typeof paired.facts;
+  const claim = { quote: paired.candidate, evidenceIds: ["service", "professional"], entity: { productId: "service", professionalId: "professional" } };
+  assert.equal((await reviewGeneratedText(async request => allow(request, { claims: [claim] }), paired)).allowed, true);
+  assert.equal((await reviewGeneratedText(async request => allow(request, { claims: [{ ...claim,
+    entity: { ...claim.entity, professionalId: "foreign" } }] }), paired)).allowed, false);
+  assert.equal((await reviewGeneratedText(async request => allow(request, { claims: [{ ...claim,
+    entity: { ...claim.entity, offerId: "invented" } }] }), paired)).allowed, false);
 });
 
 test("review isolates concurrent candidates and refuses changed context", async () => {
@@ -82,7 +119,7 @@ test("review fails closed for malformed, uncertain, refused and incomplete resul
   assert.equal((await reviewGeneratedText(undefined, input())).allowed, false);
 });
 
-test("review bounds deadline and budget without retry or failover", async () => {
+test("review bounds deadline and budget without retry or failover", { timeout: 2000 }, async () => {
   let calls = 0; const records: unknown[] = [];
   const budget = { reservedCents: 0, tracker: { pricing: { promptPer1k: 1, completionPer1k: 1 },
     canAfford: () => false, record: (value: unknown) => { records.push(value); } } };
@@ -94,9 +131,22 @@ test("review bounds deadline and budget without retry or failover", async () => 
     { signal: controller.signal, observeUsage: value => { records.push(value); } });
   await started; controller.abort(); const result = await pending;
   assert.equal(result.allowed, false); assert.equal(result.reason, "deadline"); assert.equal(calls, 1); assert.equal(records.length, 1);
+  const ledgerController = new AbortController(); let ledgerEntered!: () => void, ledgerCalls = 0, providerCalls = 0;
+  const ledgerStarted = new Promise<void>(resolve => { ledgerEntered = resolve; });
+  const ledgerPending = reviewGeneratedText(async request => { providerCalls++; return allow(request); }, input(), {
+    signal: ledgerController.signal, observeUsage: () => { ledgerCalls++; ledgerEntered(); return new Promise(() => {}); },
+  });
+  await ledgerStarted; ledgerController.abort(); const ledgerResult = await ledgerPending;
+  assert.equal(ledgerResult.allowed, false); assert.equal(ledgerResult.reason, "deadline");
+  assert.deepEqual(ledgerResult.usage, usage); assert.equal(providerCalls, 1); assert.equal(ledgerCalls, 1);
+  let expiredCalls = 0;
+  const fractional = await reviewGeneratedText(async request => { expiredCalls++; return allow(request); }, input(), { timeoutMs: 0.5 });
+  assert.equal(fractional.allowed, false); assert.equal(expiredCalls, 0);
 });
 
-test("review accounts once and logs only bounded correlation metadata", async () => {
+test("review accounts once and logs only bounded correlation metadata", async t => {
+  const logs: unknown[] = [];
+  t.mock.method(Logger.prototype, "log", (value: unknown) => { logs.push(value); });
   const records: unknown[] = [], events: unknown[] = []; let calls = 0;
   const raw = { ...input(), candidate: "PRIVATE_CANDIDATE", facts: [] };
   const result = await reviewGeneratedText(async request => { calls++; return allow(request, { claims: [] }); }, raw,
@@ -109,4 +159,6 @@ test("review accounts once and logs only bounded correlation metadata", async ()
     { observeUsage: async value => { asyncRecords.push(value); throw new Error("PRIVATE_ASYNC_LEDGER_ERROR"); } });
   assert.equal(asyncResult.allowed, false); assert.equal(asyncCalls, 1); assert.deepEqual(asyncRecords, [usage]);
   assert.deepEqual(asyncResult.usage, usage);
+  assert.equal(logs.length, 2); assert.equal(JSON.stringify(logs).includes("PRIVATE_"), false);
+  assert.deepEqual(new Set(logs.map(value => (value as { reviewId: string }).reviewId)), new Set([result.reviewId, asyncResult.reviewId]));
 });

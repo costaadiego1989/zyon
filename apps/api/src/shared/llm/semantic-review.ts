@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { Logger } from "@nestjs/common";
 import { semanticReviewInputSchema, semanticReviewVerdictSchema, semanticReviewJsonSchema,
-  type SemanticReviewInput } from "@zyon/contracts";
+  generatedTextSchema, generatedTextJsonSchema, type SemanticReviewInput } from "@zyon/contracts";
 import type { StructuredChatRequest, StructuredChatResult } from "../../modules/support/domain/ports/chat-completion.port.js";
-import { withAiMetering } from "../ai-metering.js";
+import { withAiReviewMetering } from "../ai-metering.js";
 
 export type StructuredCompletion = (request: StructuredChatRequest) => Promise<StructuredChatResult | null>;
 type Usage = StructuredChatResult["usage"];
@@ -27,6 +28,7 @@ export interface SemanticReviewDecision {
   usage: Usage;
 }
 const count = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+const reviewLogger = new Logger("SemanticReview");
 const usageSchema = z.strictObject({ promptTokens: count, completionTokens: count, totalTokens: count });
 const completedWireSchema = z.object({ content: z.string().min(1).max(16_000), finishReason: z.literal("stop"),
   refusal: z.string().max(0).optional(), outputError: z.never().optional(), usageKnown: z.literal(true), usage: usageSchema,
@@ -38,6 +40,22 @@ export function parseStructuredCompletion<T>(result: unknown, schema: z.ZodType<
   try {
     const parsed = schema.safeParse(JSON.parse(wire.data.content));
     return parsed.success ? parsed.data : undefined;
+  } catch { return undefined; }
+}
+
+export async function generateStructuredText(complete: StructuredCompletion | undefined, messages: StructuredChatRequest["messages"],
+  options: { source?: StructuredChatRequest["source"]; timeoutMs?: number; maxTokens?: number } = {}): Promise<string | undefined> {
+  if (!complete) return undefined;
+  const timeout = options.timeoutMs ?? 15_000, maxTokens = options.maxTokens ?? 600;
+  if (!Number.isFinite(timeout) || Math.floor(timeout) < 1 || !Number.isSafeInteger(maxTokens) || maxTokens < 1 || maxTokens > 2000) return undefined;
+  try {
+    const signal = AbortSignal.timeout(Math.floor(Math.min(timeout, 15_000)));
+    const result = await completeUntilAbort(complete, { messages: [{ role: "system", content: JSON.stringify({
+      id: "commerce.generated-text", version: 1, task: "Responda somente um objeto JSON conforme outputContract, sem markdown ou ferramentas.",
+      outputContract: generatedTextJsonSchema,
+    }) }, ...messages], responseFormat: { type: "json_object" }, signal, maxTokens,
+      temperature: 0.3, purpose: "generation", source: options.source });
+    return parseStructuredCompletion(result, generatedTextSchema)?.message;
   } catch { return undefined; }
 }
 
@@ -58,25 +76,34 @@ export const semanticReviewPrompt = {
   ], outputContract: semanticReviewJsonSchema,
 };
 
-async function completeUntilAbort(complete: StructuredCompletion, request: StructuredChatRequest): Promise<StructuredChatResult | null> {
-  const signal = request.signal!;
-  signal.throwIfAborted();
+async function untilAbort<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
   let abort!: () => void;
   const interrupted = new Promise<never>((_resolve, reject) => {
-    abort = () => reject(signal.reason); signal.addEventListener("abort", abort, { once: true });
+    abort = () => reject(signal.reason);
+    if (signal.aborted) abort();
+    else signal.addEventListener("abort", abort, { once: true });
   });
-  try { return await Promise.race([complete(request), interrupted]); }
+  try { return await Promise.race([pending, interrupted]); }
   finally { signal.removeEventListener("abort", abort); }
+}
+
+async function completeUntilAbort(complete: StructuredCompletion, request: StructuredChatRequest): Promise<StructuredChatResult | null> {
+  request.signal!.throwIfAborted();
+  return untilAbort(complete(request), request.signal!);
 }
 
 /** No cache, rewrite, tool execution, retry or provider failover. */
 export async function reviewGeneratedText(complete: StructuredCompletion | undefined, raw: unknown,
   options: SemanticReviewOptions = {}): Promise<SemanticReviewDecision> {
-  const reviewId = randomUUID(), started = Date.now();
+  const reviewId = randomUUID(), started = performance.now();
   let usage: Usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
   const finish = (allowed: boolean, reason: string, verdict: SemanticReviewDecision["verdict"] = "inconclusive", candidate?: string): SemanticReviewDecision => {
+    const event = { reviewId, verdict, reason, durationMs: Math.max(0, Math.round(performance.now() - started)) };
+    // Provider/model and measured usage live in the existing meter receipt,
+    // joined by correlationId=reviewId. Preserve any existing automation task.
+    try { reviewLogger.log({ event: "ai.semantic_review", ...event }); } catch { /* Telemetry cannot repeat or alter the review. */ }
     try {
-      void Promise.resolve(options.observeDecision?.({ reviewId, verdict, reason, durationMs: Date.now() - started })).catch(() => {});
+      void Promise.resolve(options.observeDecision?.(event)).catch(() => {});
     } catch { /* Observability never retries the provider. */ }
     return { allowed, reason, verdict, reviewId, usage, ...(allowed ? { candidate } : {}) };
   };
@@ -92,8 +119,10 @@ export async function reviewGeneratedText(complete: StructuredCompletion | undef
   } catch { return finish(false, "invalid_input"); }
   if (!complete) return finish(false, "unavailable");
   const timeout = options.timeoutMs ?? 15_000;
-  if (!Number.isFinite(timeout) || timeout <= 0 || options.signal?.aborted) return finish(false, "deadline");
-  const deadline = AbortSignal.timeout(Math.min(timeout, 15_000));
+  if (!Number.isFinite(timeout) || Math.floor(timeout) < 1 || options.signal?.aborted) return finish(false, "deadline");
+  const timeoutMs = Math.floor(Math.min(timeout, 15_000));
+  const expiresAt = performance.now() + timeoutMs;
+  const deadline = AbortSignal.timeout(timeoutMs);
   const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline;
   const request: StructuredChatRequest = { messages: [
     { role: "system", content: JSON.stringify(semanticReviewPrompt) },
@@ -112,12 +141,15 @@ export async function reviewGeneratedText(complete: StructuredCompletion | undef
     await budget?.tracker.record(value); await options.observeUsage?.(value, reviewId);
   };
   try {
-    const result = await withAiMetering({ merchantId: input.merchantId, conversationId: input.sessionId,
-      source: "semantic_review", taskId: reviewId }, () => completeUntilAbort(complete, request));
+    const source = { support: "buyer_support", recovery: "cart_recovery", storefront: "storefront_chat", checkout: "checkout_chat",
+      post_sale: "post_sale", revenue: "revenue_hypothesis", experiments: "experiments" }[input.scope];
+    const result = await withAiReviewMetering({ merchantId: input.merchantId, conversationId: input.sessionId,
+      source, correlationId: reviewId }, () => completeUntilAbort(complete, request));
     const measured = usageSchema.safeParse(result?.usage);
     const known = result?.usageKnown === true && measured.success
       && measured.data.promptTokens + measured.data.completionTokens === measured.data.totalTokens;
-    await account(known ? measured.data : estimate);
+    await untilAbort(account(known ? measured.data : estimate), signal);
+    if (signal.aborted || performance.now() >= expiresAt) return finish(false, "deadline");
     const wire = completedWireSchema.safeParse(result);
     if (!known || !wire.success || (budget && !budget.tracker.canAfford(0))) return finish(false, "invalid_completion");
     const parsed = semanticReviewVerdictSchema.safeParse(JSON.parse(wire.data.content));
@@ -129,15 +161,18 @@ export async function reviewGeneratedText(complete: StructuredCompletion | undef
     const evidence = new Map(input.facts.map(fact => [fact.id, fact]));
     for (const claim of verdict.claims) {
       if (!input.candidate.includes(claim.quote) || new Set(claim.evidenceIds).size !== claim.evidenceIds.length) return finish(false, "invalid_reference");
+      const referenced = claim.evidenceIds.map(reference => evidence.get(reference));
       for (const reference of claim.evidenceIds) {
         const fact = evidence.get(reference);
-        if (!fact || ["productId", "variantId", "orderId"].some(key =>
+        if (!fact || Object.keys(fact.entity).some(key =>
           fact.entity[key as keyof typeof fact.entity] !== claim.entity[key as keyof typeof claim.entity])) return finish(false, "invalid_reference");
       }
+      if (Object.keys(claim.entity).some(key => !referenced.some(fact => fact &&
+        fact.entity[key as keyof typeof fact.entity] === claim.entity[key as keyof typeof claim.entity]))) return finish(false, "invalid_reference");
     }
     return finish(true, "supported", "allowed", input.candidate);
   } catch {
-    try { await account(estimate); } catch { /* A usage sink failure never repeats a call or accounting attempt. */ }
+    try { await untilAbort(account(estimate), signal); } catch { /* A usage sink failure never repeats a call or accounting attempt. */ }
     return finish(false, signal.aborted ? "deadline" : "review_failed");
   } finally { if (budget) budget.reservedCents -= reserve; }
 }

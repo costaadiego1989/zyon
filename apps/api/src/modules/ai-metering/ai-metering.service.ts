@@ -52,6 +52,8 @@ export class AiMeteringService implements OnModuleInit, OnModuleDestroy {
       idempotencyKey, merchantId: merchant.id, billingAccountId: merchant.billingAccountMerchantId ?? merchant.id,
       credentialScope, payer: context.payer ?? "platform", source: context.source, channel, component, provider,
       actorId: identity.actorId, actorRole: identity.actorRole, teamId: identity.teamId, taskId: context.taskId,
+      ...(context.correlationId !== undefined ? { correlationId: context.correlationId } : {}),
+      ...(context.phase ? { metadata: { phase: context.phase } } : {}),
       model, requestedModel: model, executionStatus: "unknown", measurementOrigin: channel === "voice" ? "server_sideband" : "server_http",
       costCenter: context.costCenter ?? (channel === "voice" ? "voice" : "text"), conversationId: context.conversationId, voiceSessionId: context.voiceSessionId,
       startedAt: new Date(), completedAt: new Date(), latencyMs: 0,

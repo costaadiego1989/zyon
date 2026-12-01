@@ -3,6 +3,7 @@ import { z } from "zod";
 const id = z.string().min(1).max(191);
 export const semanticReviewEntitySchema = z.strictObject({
   productId: id.optional(), variantId: id.optional(), orderId: id.optional(),
+  professionalId: id.optional(), promotionId: id.optional(), offerId: id.optional(),
 });
 export const semanticReviewFactSchema = z.strictObject({
   id, source: id, callId: id.optional(), merchantId: id, sessionId: id,
@@ -25,3 +26,6 @@ export const semanticReviewVerdictSchema = z.strictObject({
 export const semanticReviewJsonSchema = z.toJSONSchema(semanticReviewVerdictSchema, { target: "draft-7" });
 export type SemanticReviewInput = z.infer<typeof semanticReviewInputSchema>;
 export type SemanticReviewFact = z.infer<typeof semanticReviewFactSchema>;
+
+export const generatedTextSchema = z.strictObject({ schemaVersion: z.literal(1), message: z.string().trim().min(1).max(20_000) });
+export const generatedTextJsonSchema = z.toJSONSchema(generatedTextSchema, { target: "draft-7" });
