@@ -2114,7 +2114,7 @@ const completed = { outcome: "provider_completed" as const, result: { content: "
 const dispatchInput = (key = "message-one") => ({ ...turn("one", key), userMessage: "Como funciona esta etapa?" });
 const dispatcher = () => new StrategyChatDispatcher(ledger, new ChatLlmGatewayService());
 function providerResponse() {
-  return Response.json({ model: "fixture-model", choices: [{ finish_reason: "stop",
+  return Response.json({ model: "fixture-model", usage: { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110 }, choices: [{ finish_reason: "stop",
     message: { role: "assistant", content: completed.result.content } }] });
 }
 
@@ -2377,7 +2377,7 @@ integration("durable request, pinned gateway and publication persist the exact c
   let calls = 0;
   const sent: any[] = [];
   globalThis.fetch = (async (_url: unknown, options: any) => { calls++; sent.push(JSON.parse(options.body)); return providerResponse(); }) as typeof fetch;
-  const publisher = new StrategyChatPublisher(prisma), requests = new CheckoutChatRequestService(prisma);
+  const publisher = labelledPublisher(prisma), requests = new CheckoutChatRequestService(prisma);
   for (const arm of ["control", "treatment"] as const) {
     const buyer = Array.from({ length: 100 }, (_, i) => `publication-buyer-${i}`)
       .find(id => strategyArm(f.execution.contract as any, id) === arm)!;
@@ -2425,7 +2425,7 @@ integration("bound admission rejects another request, text, key, tenant and pers
 integration("simultaneous publications append once and return only receipts on repeats", async () => {
   await activate(); await repo.createSessionIfAbsent(primarySession("one"));
   const candidate = await boundCandidate();
-  const publisher = new StrategyChatPublisher(prisma);
+  const publisher = labelledPublisher(prisma);
   const results = await Promise.all(Array.from({ length: 6 }, () => publisher.publish(candidate)));
   assert.equal(results.filter(r => r.status === "persisted").length, 1);
   for (const result of results.filter(r => r.status === "already_decided")) {
@@ -2522,7 +2522,7 @@ for (const scenario of ["pause", "cart_restore", "identity", "baseline", "public
     } else if (scenario === "execution_flag") {
       process.env.REVENUE_STRATEGY_EXECUTION_ENABLED = "false"; expected = "execution_disabled";
     } else expected = "outside_horizon";
-    const publisher = new StrategyChatPublisher(prisma, scenario === "horizon" ? async () => f.execution.endsAt : undefined);
+    const publisher = labelledPublisher(prisma, scenario === "horizon" ? async () => f.execution.endsAt : undefined);
     const result = await publisher.publish(candidate);
     assert.equal(result.status, "suppressed"); assert.equal(result.publication.reason, expected);
     assert.equal(await prisma.checkoutChatExchange.count(), 0);
@@ -2535,13 +2535,13 @@ for (const scenario of ["pause", "cart_restore", "identity", "baseline", "public
 for (const [name, result, reason] of [
   ["tool call", { content: "Vou ajudar.", toolCalls: [{ function: { name: "apply_discount", arguments: "{\"percent\":10}" } }] }, "unsupported_response"],
   ["empty response", { content: " ", toolCalls: [] }, "unsupported_response"],
-  ["unauthorized claim", { content: "Vou aplicar um desconto de 10%.", toolCalls: [] }, "unsafe_message"],
+  ["unauthorized claim", { content: "Vou aplicar um desconto de 10%.", toolCalls: [] }, "semantic_review_required"],
 ] as const) {
   integration(`publication suppresses ${name} without tool or commercial effects`, async () => {
     await activate(); await repo.createSessionIfAbsent(primarySession("one"));
     const before = (await repo.getSession("store", "one"))!.cart;
     const candidate = await boundCandidate(structuredClone(result) as any);
-    const decision = await new StrategyChatPublisher(prisma).publish(candidate);
+    const decision = await labelledPublisher(prisma, undefined, reason !== "semantic_review_required").publish(candidate);
     assert.equal(decision.status, "suppressed"); assert.equal(decision.publication.reason, reason);
     assert.equal(await prisma.checkoutChatExchange.count(), 0);
     assert.deepEqual((await repo.getSession("store", "one"))!.cart, before);
@@ -2551,7 +2551,7 @@ for (const [name, result, reason] of [
 
 integration("altered candidate, foreign publication and unbound legacy admission cannot publish", async () => {
   await activate(); await repo.createSessionIfAbsent(primarySession("one"));
-  const publisher = new StrategyChatPublisher(prisma), candidate = await boundCandidate();
+  const publisher = labelledPublisher(prisma), candidate = await boundCandidate();
   await assert.rejects(publisher.publish({ ...candidate, result: { ...candidate.result, content: "changed" } }), /RESPONSE_CONFLICT/);
   await assert.rejects(publisher.publish({ ...candidate, merchantId: "other" }), /REQUEST_CONFLICT/);
   await assert.rejects(publisher.publish({ ...candidate, userMessage: "changed" }), /REQUEST_CONFLICT/);
@@ -2588,7 +2588,7 @@ integration("failure after publication insertion rolls back pair, exchange and d
       } });
     } })));
   } }) as PrismaClient;
-  await assert.rejects(new StrategyChatPublisher(broken).publish(candidate), /AFTER_PUBLICATION_INSERT/);
+  await assert.rejects(labelledPublisher(broken).publish(candidate), /AFTER_PUBLICATION_INSERT/);
   assert.equal(await prisma.strategyTurnPublication.count(), 0); assert.equal(await prisma.checkoutChatExchange.count(), 0);
   assert.equal((await repo.getSession("store", "one"))?.chatHistory.length, 0);
   assert.equal(await prisma.strategyTurnCompletion.count(), 1);
@@ -2601,8 +2601,8 @@ integration("publication acknowledgement loss cannot duplicate the pair or repla
     if (prop !== "$transaction") return Reflect.get(target, prop);
     return async (fn: any) => { await target.$transaction(fn); throw new Error("PUBLICATION_ACK_LOST"); };
   } }) as PrismaClient;
-  await assert.rejects(new StrategyChatPublisher(broken).publish(candidate), /ACK_LOST/);
-  const retry = await new StrategyChatPublisher(prisma).publish(candidate);
+  await assert.rejects(labelledPublisher(broken).publish(candidate), /ACK_LOST/);
+  const retry = await labelledPublisher(prisma).publish(candidate);
   assert.equal(retry.status, "already_decided"); assert.equal("message" in retry, false);
   assert.equal(await prisma.checkoutChatExchange.count(), 1);
   assert.equal((await repo.getSession("store", "one"))?.chatHistory.length, 2);
@@ -2633,7 +2633,7 @@ integration("database publication guard rejects altered hashes, missing exchange
         } });
       } })));
     } }) as PrismaClient;
-    await assert.rejects(new StrategyChatPublisher(broken).publish(candidate), /EVIDENCE_CONFLICT|NO_CURRENT_EXCHANGE/);
+    await assert.rejects(labelledPublisher(broken).publish(candidate), /EVIDENCE_CONFLICT|NO_CURRENT_EXCHANGE/);
     assert.equal(await prisma.checkoutChatExchange.count(), 0); assert.equal(await prisma.strategyTurnPublication.count(), 0);
     assert.equal((await repo.getSession("store", "one"))?.chatHistory.length, 0);
   }
@@ -2642,7 +2642,7 @@ integration("database publication guard rejects altered hashes, missing exchange
 integration("pause and publication serialize so a persisted response always precedes the pause", async () => {
   const f = await activate(); await repo.createSessionIfAbsent(primarySession("one"));
   const candidate = await boundCandidate();
-  const [publication, paused] = await Promise.all([new StrategyChatPublisher(prisma).publish(candidate),
+  const [publication, paused] = await Promise.all([labelledPublisher(prisma).publish(candidate),
     ledger.stop({ merchantId: "store", executionId: f.execution.id, actorId: "operator", requestKey: "pause-race", kind: "paused" })]);
   if (publication.status === "persisted") assert.ok(publication.publication.recordedAt <= paused.occurredAt);
   else {
@@ -2660,7 +2660,7 @@ integration("a suppression in the durable request workflow yields uncertainty, n
     const candidate = await worker.dispatch(boundTurn("one", claim!, message.user_message));
     if (candidate.status !== "candidate") throw new Error("candidate missing");
     await ledger.stop({ merchantId: "store", executionId: f.execution.id, actorId: "operator", requestKey: "pause", kind: "paused" });
-    const publication = await new StrategyChatPublisher(prisma).publish({ merchantId: "store", sessionId: "one",
+    const publication = await labelledPublisher(prisma).publish({ merchantId: "store", sessionId: "one",
       turnId: candidate.turnId, claim: claim!, userMessage: message.user_message, result: candidate.result });
     assert.equal(publication.status, "suppressed");
     throw new Error("response suppressed");
@@ -2673,6 +2673,7 @@ integration("a suppression in the durable request workflow yields uncertainty, n
 // Real main use case, durable request, gateway, ledger and publication against
 // PostgreSQL. Customer/shipping are prepared; no real OTP, payment or delivery.
 function mainChatFixture(options: {
+  reviewAllowed?: boolean; reviewMode?: "controlled" | "actual";
   processCustomer?: (value: CheckoutSession) => Promise<CheckoutSession>;
   offer?: SafeAuthorizedOffer;
   requestPrisma?: PrismaClient;
@@ -2689,6 +2690,16 @@ function mainChatFixture(options: {
   process.env.REVENUE_STRATEGY_MAIN_CHAT_ENABLED = "true";
   const calls = { customer: 0, legacy: 0, tools: 0, payments: 0, conversation: 0 };
   const gateway = new ChatLlmGatewayService();
+  // Explicit verdicts for historical lifecycle fixtures, with actual provider
+  // review exercised by the contextual main-chat test below.
+  if (options.reviewMode !== "actual") {
+    const decision = () => ({ allowed: options.reviewAllowed !== false, reviewId: "controlled-main-review",
+      verdict: options.reviewAllowed === false ? "blocked" as const : "allowed" as const, reason: "labelled_fixture",
+      usage: { promptTokens: 20, completionTokens: 10, totalTokens: 30 } });
+    gateway.reviewText = async () => decision();
+    gateway.reviewPinnedText = async () => ({ decision: decision(), evidence: { outcome: "provider_unknown",
+      usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 } } });
+  }
   gateway.call = async () => { calls.legacy++; return options.legacy ? options.legacy() : { content: "Resposta habitual.", toolCalls: [] }; };
   const useCase = createSendChatUseCase(repo, {
     chatRequests: new CheckoutChatRequestService(options.requestPrisma ?? prisma),
@@ -2800,7 +2811,7 @@ for (const name of navigationToolNames) for (const content of [null, "Zyon: Conf
 for (const scenario of ["mixed", "arguments", "duplicate", "unsafe", "cart", "pause"] as const) {
   integration(`main navigation rejects ${scenario} before any publication or tool effect`, async () => {
     const f = await activate(); await repo.createSessionIfAbsent(primarySession("one"));
-    const { useCase, calls } = mainChatFixture();
+    const { useCase, calls } = mainChatFixture({ reviewAllowed: scenario !== "unsafe" });
     globalThis.fetch = (async () => {
       if (scenario === "cart") await repo.saveSession({ ...(await repo.getSession("store", "one"))!, cart: { ...session("one").cart, total: 250 } });
       if (scenario === "pause") await ledger.stop({ merchantId: "store", executionId: f.execution.id, actorId: "fixture", requestKey: "navigation-pause", kind: "paused" });
@@ -2825,7 +2836,7 @@ integration("main navigation recovers a committed tool response without repeatin
   const candidate = await new StrategyChatDispatcher(ledger, { async callPinned() { providerCalls++; return { outcome: "provider_completed", result }; } })
     .dispatch({ ...boundTurn("one", f.claim, f.input.user_message), mainChat: true, expectedSession: (await repo.getSession("store", "one"))! });
   if (candidate.status !== "candidate") assert.fail("candidate expected");
-  const published = await new StrategyChatPublisher(prisma).publish({ merchantId: "store", sessionId: "one", claim: f.claim,
+  const published = await labelledPublisher(prisma).publish({ merchantId: "store", sessionId: "one", claim: f.claim,
     turnId: candidate.turnId, userMessage: f.input.user_message, result, mainChat: true });
   assert.equal(published.status, "persisted");
   const requests = new CheckoutChatRequestService(prisma);
@@ -3240,7 +3251,7 @@ for (const scenario of ["main_flag", "pause", "cart", "payment_method", "tools",
         await repo.saveSession({ ...(await repo.getSession("store", "one"))!, paymentMethod: "pix" });
       }
       if (scenario === "unknown") throw new Error("SIMULATED_CONNECTION_LOSS");
-      if (scenario === "tools") return Response.json({ model: "fixture-model", choices: [{ finish_reason: "tool_calls",
+      if (scenario === "tools") return Response.json({ model: "fixture-model", usage: { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110 }, choices: [{ finish_reason: "tool_calls",
         message: { role: "assistant", content: "Posso ajudar.", tool_calls: [
           { id: "fixture-tool", type: "function", function: { name: "apply_discount", arguments: '{"percent":10}' } },
         ] } }] });
@@ -3704,7 +3715,7 @@ async function recoveryFixture(status: "processing" | "unknown" = "unknown", mai
   const candidate = await worker.dispatch({ ...boundTurn("one", claim, input.user_message),
     ...(mainChat ? { mainChat: true as const, expectedSession: (await repo.getSession("store", "one"))! } : {}) });
   if (candidate.status !== "candidate") throw new Error("missing candidate");
-  const publication = await new StrategyChatPublisher(prisma).publish({ merchantId: "store", sessionId: "one",
+  const publication = await labelledPublisher(prisma).publish({ merchantId: "store", sessionId: "one",
     turnId: candidate.turnId, claim, userMessage: input.user_message, result: candidate.result,
     ...(mainChat ? { mainChat: true as const } : {}) });
   assert.equal(publication.status, "persisted");
@@ -3858,7 +3869,7 @@ integration("missing, uncertain and suppressed publications cannot release an un
         assert.equal(candidate.status, "suppressed");
       } else {
         if (candidate.status !== "candidate") assert.fail("expected a candidate before publication is suppressed");
-        const publication = await new StrategyChatPublisher(prisma).publish({ merchantId: "store", sessionId: scenario,
+        const publication = await labelledPublisher(prisma, undefined, false).publish({ merchantId: "store", sessionId: scenario,
           claim: f.claim, turnId: candidate.turnId, userMessage: f.input.user_message, result, mainChat: true });
         assert.equal(publication.status, "suppressed");
       }
@@ -3985,7 +3996,7 @@ async function suppressionFixture(arm: "control" | "treatment" = "control", stat
   } }).dispatch({ ...boundTurn("one", claim, input.user_message), mainChat: true,
     expectedSession: (await repo.getSession("store", "one"))! });
   if (candidate.status !== "candidate") throw new Error("missing suppression candidate");
-  const publication = await new StrategyChatPublisher(prisma).publish({ merchantId: "store", sessionId: "one",
+  const publication = await labelledPublisher(prisma).publish({ merchantId: "store", sessionId: "one",
     turnId: candidate.turnId, claim, userMessage: input.user_message, result, mainChat: true });
   assert.equal(publication.status, "suppressed");
   if (status === "unknown") {
@@ -4127,7 +4138,7 @@ integration("suppression recovery rolls back participation and proof when receip
 integration("suppression recovery fences late workers and cannot revive the discarded candidate", async () => {
   const f = await suppressionFixture("control", "processing"), service = new CheckoutChatRequestService(prisma);
   await service.reconcile(f.input);
-  const decision = await new StrategyChatPublisher(prisma).publish({ merchantId: "store", sessionId: "one",
+  const decision = await labelledPublisher(prisma).publish({ merchantId: "store", sessionId: "one",
     turnId: f.candidate.turnId, claim: f.claim, userMessage: f.input.user_message, result: f.candidate.result, mainChat: true });
   assert.equal(decision.status, "already_decided");
   await assert.rejects(prisma.checkoutChatRequest.update({ where: { id: f.claim.requestId },
@@ -4172,6 +4183,12 @@ integration("loopback recovery returns a bounded receipt and a repeated send pre
   } finally { await app.close(); }
 });
 
+
+// Explicit human-labelled verdicts keep the old durable-state tests independent
+// of model accuracy. Contextual provider/budget wiring is exercised separately.
+function labelledPublisher(client: PrismaClient, clock?: ConstructorParameters<typeof StrategyChatPublisher>[1], allowed = true) {
+  return new StrategyChatPublisher(client, clock, async () => ({ allowed, reviewId: "controlled-legacy-label" }));
+}
 for (const outcome of ["accepted", "rejected", "changed", "unavailable"] as const) {
   integration(`contextual revenue publication ${outcome} binds the review to current durable state`, async () => {
     await activate(); await repo.createSessionIfAbsent(primarySession("one"));
@@ -4200,7 +4217,7 @@ for (const outcome of ["accepted", "rejected", "changed", "unavailable"] as cons
 
 integration("contextual revenue main chat reserves and meters its pinned review before publication", async () => {
   await activate(); await repo.createSessionIfAbsent(primarySession("one"));
-  const { useCase, calls } = mainChatFixture(); const sent: any[] = [];
+  const { useCase, calls } = mainChatFixture({ reviewMode: "actual" }); const sent: any[] = [];
   globalThis.fetch = (async (_url, init) => {
     const body = JSON.parse(String(init?.body)); sent.push(body);
     const review = body.messages[0].content.includes("commerce.semantic-review") ? JSON.parse(body.messages[1].content) : undefined;

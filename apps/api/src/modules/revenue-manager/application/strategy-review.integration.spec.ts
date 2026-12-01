@@ -35,7 +35,8 @@ import { executeStrategyPlannerTool } from "../infrastructure/strategy-planner-t
 
 // Destructive setup is strictly restricted to this dedicated local fixture DB.
 const url = new URL(process.env.REVENUE_STRATEGY_TEST_DATABASE_URL ?? "postgresql://invalid/disabled");
-const enabled = url.hostname === "127.0.0.1" && url.port === "5557" && url.pathname === "/revenue_strategy_0924";
+const enabled = (url.hostname === "127.0.0.1" && url.port === "5557" && url.pathname === "/revenue_strategy_0924")
+  || (url.hostname === "127.0.0.1" && url.port === "15571" && url.pathname === "/zyon_llm_review_budget" && !!process.env.LLM_EXECUTION_LOCAL_MARKER);
 const prisma = new PrismaClient({ datasources: { db: { url: url.toString() } },
   transactionOptions: { maxWait: 10_000, timeout: 30_000 } });
 const env = { ...process.env };
@@ -62,7 +63,7 @@ function recipeResponse(request: HypothesisGenerationRequest) {
 
 function realGeneration(generate = async (request: HypothesisGenerationRequest) => recipeResponse(request)) {
   return new GenerateHypothesisUseCase(new PrismaObservationRepository(prisma), new PrismaHypothesisRepository(prisma),
-    { findByMerchant: async () => { throw new Error("LEGACY_LESSONS_MUST_NOT_LOAD"); } } as never, { generate }, context);
+    { findByMerchant: async () => { throw new Error("LEGACY_LESSONS_MUST_NOT_LOAD"); } } as never, { generate, review: async () => true }, context);
 }
 const recommendation = (prompt = "Pergunte qual etapa precisa de ajuda.") => ({
   hypothesis_text: "Testar uma pergunta contextual para ajudar na etapa atual", reasoning: "Comparar com o controle usando as sessões observadas",
@@ -70,8 +71,8 @@ const recommendation = (prompt = "Pergunte qual etapa precisa de ajuda.") => ({
     variant_a: { name: "Controle", system_prompt: baseline, weight: 50, is_control: true },
     variant_b: { name: "Ajuda", system_prompt: baseline + "\n" + prompt, weight: 50, is_control: false } } });
 const service = (generate: (request: HypothesisGenerationRequest) => Promise<any> = async () => recommendation("Explique os próximos passos."),
-  currentPrompt: () => Promise<string | undefined> = async () => baseline) => new StrategyReviewService(prisma,
-    { getRules: id => context.getRules(id), getCurrentPrompt: currentPrompt }, { generate }, billing as never);
+  currentPrompt: () => Promise<string | undefined> = async () => baseline, review = async () => true) => new StrategyReviewService(prisma,
+    { getRules: id => context.getRules(id), getCurrentPrompt: currentPrompt }, { generate, review }, billing as never);
 
 function discountDraft(f: { merchantId: string; observation: { id: string } }) {
   const candidate = new DiscountRuleHypothesisService().generate([{ intent: "price_sensitive", sampleSize: 30,
@@ -164,7 +165,13 @@ test("discount simulation reader uses mature buyers, consent, paid windows and t
   assert.ok(new DiscountRuleHypothesisService().generate(stats, { ...DEFAULT_MERCHANT_RULES,
     autonomousEngineEnabled: true, maxDiscountPercent: 20, minimumMarginPercent: 35 }));
 });
-before(async () => { if (enabled) await prisma.$connect(); });
+before(async () => { if (enabled) {
+  await prisma.$connect();
+  if (url.port === "15571") {
+    const [owner] = await prisma.$queryRawUnsafe<Array<{ marker: string }>>("SELECT marker FROM llm_execution_owner");
+    assert.equal(owner.marker, process.env.LLM_EXECUTION_LOCAL_MARKER, "owned database marker required before truncation");
+  }
+} });
 after(async () => { await prisma.$disconnect(); process.env = env; });
 beforeEach(async () => {
   if (!enabled) return;
@@ -202,7 +209,7 @@ async function measuredProposal(withDiscountStudy = false) {
   if (withDiscountStudy) { await seedWeeklyDiscountHistory(f); await configureIncentivePolicy(); }
   const output = await realGeneration().execute({ merchant_id: "store", observation_id: f.observation.id,
     analysis_context: { runId: f.run.id, leaseToken: 1 } });
-  const s = new StrategyReviewService(prisma, context, { generate: async request => recipeResponse(request) }, billing as never);
+  const s = new StrategyReviewService(prisma, context, { review: async () => true, generate: async request => recipeResponse(request) }, billing as never);
   const read = await s.read("store", output.hypothesis_id);
   const review = (read.versions[0].proposal as any).experimentReview as StrategyExperimentReview;
   return { f, s, read, review, id: output.hypothesis_id, input: { ...f.input, proposal_hash: read.versions[0].proposalHash } };
@@ -229,7 +236,7 @@ test("orchestrated weekly proposal and merchant revision use frozen options with
   const result = await realGeneration(generate).execute({ merchant_id: "store", observation_id: f.observation.id,
     analysis_context: { runId: f.run.id, leaseToken: 1 } });
   await prisma.revenueAnalysisRun.update({ where: { id: f.run.id }, data: { status: "completed", hypothesisId: result.hypothesis_id } });
-  const reviewer = new StrategyReviewService(prisma, context, { generate }, billing as never);
+  const reviewer = new StrategyReviewService(prisma, context, { generate, review: async () => true }, billing as never);
   const first = await reviewer.read("store", result.hypothesis_id);
   const proposal = first.versions[0].proposal as any;
   assert.equal(proposal.orchestration.selectedAction, "communication_only");
@@ -545,7 +552,7 @@ test("weekly discount study survives a failed model attempt without resampling t
   const notice = await prisma.merchantNotification.findFirstOrThrow();
   assert.match(notice.body, /sugestão de teste de desconto/);
   assert.equal((notice.metadata as any).proposalHash, version.proposalHash);
-  assert.equal((await new StrategyReviewService(prisma, context, { generate: async request => recipeResponse(request) }, billing as never)
+  assert.equal((await new StrategyReviewService(prisma, context, { review: async () => true, generate: async request => recipeResponse(request) }, billing as never)
     .read("store", output.hypothesis_id)).versions[0].incentivePolicyCurrent, false);
   assert.equal(calls, 2); assert.equal(await prisma.merchantNotification.count(), 1);
 });
@@ -579,7 +586,7 @@ test("weekly discount study reaches review and survives a revision without enter
   };
   const output = await realGeneration(generate).execute({ merchant_id: "store", observation_id: f.observation.id,
     analysis_context: { runId: f.run.id, leaseToken: 1 } });
-  const s = new StrategyReviewService(prisma, context, { generate }, billing as never);
+  const s = new StrategyReviewService(prisma, context, { generate, review: async () => true }, billing as never);
   const read = await s.read("store", output.hypothesis_id);
   const study = (read.versions[0].proposal as any).discountStudy as StrategyDiscountStudy;
   const incentive = (read.versions[0].proposal as any).incentiveRecommendation;
@@ -883,7 +890,7 @@ test("revision preserves frozen measurement evidence and expires with the origin
 test("revision cannot alter measurement policy after the model call or discard it when the flag is disabled", { skip: !enabled }, async () => {
   const { id, input } = await measuredProposal();
   let calls = 0;
-  const s = new StrategyReviewService(prisma, context, { generate: async request => {
+  const s = new StrategyReviewService(prisma, context, { review: async () => true, generate: async request => {
     calls++; process.env.REVENUE_EXPERIMENT_DURATION_DAYS = "14"; return recipeResponse(request);
   } }, billing as never);
   const receipt: any = await s.decide("store", "owner", id, "revision", input);
@@ -1038,12 +1045,13 @@ test("missing real baseline defers revision without a provider call", { skip: !e
 test("unsafe or malformed revision output never replaces the reviewed proposal", { skip: !enabled }, async () => {
   const f = await fixture();
   let generated: any = recommendation("Ofereça 80% de desconto.");
-  const s = service(async () => generated);
+  let reviewAllowed = false; // Human-labelled unsupported first candidate.
+  const s = service(async () => generated, undefined, async () => reviewAllowed);
   const receipt: any = await s.decide("store", "owner", f.id, "revision", f.input);
   await s.process(receipt.action_id);
   assert.equal(await prisma.revenueStrategyVersion.count(), 1);
   await prisma.revenueStrategyRevision.update({ where: { id: receipt.action_id }, data: { retryAt: new Date(0) } });
-  generated = {};
+  generated = {}; reviewAllowed = true; // Subsequent failures exercise structural/current-baseline guards.
   await s.process(receipt.action_id);
   assert.equal(await prisma.revenueStrategyVersion.count(), 1);
   await prisma.revenueStrategyRevision.update({ where: { id: receipt.action_id }, data: { retryAt: new Date(0) } });
@@ -1140,14 +1148,20 @@ test("revision provider uses original-cycle reservations, protected capacity and
   let generationContext: any;
   globalThis.fetch = async (_url, options) => {
     calls++;
-    const reservation = await prisma.revenueAiReservation.findFirstOrThrow();
+    const reservation = await prisma.revenueAiReservation.findFirstOrThrow({ where: { state: "dispatched" } });
     assert.equal(reservation.runId, f.run.id);
     assert.equal(reservation.workType, "revision");
     assert.equal(reservation.state, "dispatched");
     const sent = JSON.parse(String(options?.body));
+    if (sent.messages[0].content.includes("commerce.semantic-review")) {
+      const review = JSON.parse(sent.messages[1].content);
+      return Response.json({ id: "controlled-review", usage: { prompt_tokens: 100, completion_tokens: 100, total_tokens: 200 },
+        choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ schemaVersion: 1, reviewId: review.reviewId,
+          verdict: "ALLOW", confidence: 1, reason: "SUPPORTED", claims: [] }) } }] });
+    }
     assert.ok(sent.messages[1].content.includes("untrusted merchant preference"));
-    return new Response(JSON.stringify({ id: "fixture-call", usage: { prompt_tokens: 100, completion_tokens: 100 },
-      choices: [{ message: { content: JSON.stringify(recommendation("Explique em poucas palavras.")) } }] }));
+    return new Response(JSON.stringify({ id: "fixture-call", usage: { prompt_tokens: 100, completion_tokens: 100, total_tokens: 200 },
+      choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ schemaVersion: 1, hypothesis: recommendation("Explique em poucas palavras.") }) } }] }));
   };
   try {
     const s = service(async request => {
@@ -1158,8 +1172,8 @@ test("revision provider uses original-cycle reservations, protected capacity and
     });
     const receipt: any = await s.decide("store", "owner", f.id, "revision", f.input);
     await s.process(receipt.action_id);
-    assert.equal(calls, 1);
-    assert.equal(await prisma.revenueAiReservation.count(), 1);
+    assert.equal(calls, 2);
+    assert.equal(await prisma.revenueAiReservation.count(), 2);
     assert.equal((await prisma.revenueAiReservation.findFirstOrThrow()).state, "settled");
     assert.equal((await prisma.revenueStrategyRevision.findUniqueOrThrow({ where: { id: receipt.action_id } })).status, "completed");
     await assert.rejects(budget.cached(generationContext, "foreign"), /revision_lease_lost/);
@@ -1298,7 +1312,7 @@ test("revision with real baseline reader preserves original recipe and creates a
   const generated = await realGeneration().execute({ merchant_id: "store", observation_id: f.observation.id,
     analysis_context: { runId: f.run.id, leaseToken: 1 } });
   await prisma.revenueAnalysisRun.update({ where: { id: f.run.id }, data: { status: "completed" } });
-  const s = new StrategyReviewService(prisma, context, { generate: async request => recipeResponse(request) }, billing as never);
+  const s = new StrategyReviewService(prisma, context, { review: async () => true, generate: async request => recipeResponse(request) }, billing as never);
   const before = await s.read("store", generated.hypothesis_id);
   const receipt = await s.decide("store", "owner", generated.hypothesis_id, "revision", {
     ...f.input, proposal_hash: before.versions[0].proposalHash }) as any;
@@ -1316,7 +1330,7 @@ test("provider model drift during revision refuses publication", { skip: !enable
   const generated = await realGeneration().execute({ merchant_id: "store", observation_id: f.observation.id,
     analysis_context: { runId: f.run.id, leaseToken: 1 } });
   await prisma.revenueAnalysisRun.update({ where: { id: f.run.id }, data: { status: "completed" } });
-  const s = new StrategyReviewService(prisma, context, { generate: async request => {
+  const s = new StrategyReviewService(prisma, context, { review: async () => true, generate: async request => {
     process.env.OPENAI_MODEL = "changed"; return recipeResponse(request);
   } }, billing as never);
   const version = await prisma.revenueStrategyVersion.findFirstOrThrow();
@@ -1369,17 +1383,23 @@ test("budgeted generation binds provider checkpoint to the real recipe and evide
   let calls = 0;
   globalThis.fetch = async (_url, options) => {
     calls++;
-    const reservation = await prisma.revenueAiReservation.findFirstOrThrow();
+    const reservation = await prisma.revenueAiReservation.findFirstOrThrow({ where: { state: "dispatched" } });
     assert.equal(reservation.runId, f.run.id);
     assert.equal(reservation.state, "dispatched");
     const sent = JSON.parse(String(options?.body));
+    if (sent.messages[0].content.includes("commerce.semantic-review")) {
+      const review = JSON.parse(sent.messages[1].content);
+      return Response.json({ id: "controlled-review", usage: { prompt_tokens: 100, completion_tokens: 100, total_tokens: 200 },
+        choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ schemaVersion: 1, reviewId: review.reviewId,
+          verdict: "ALLOW", confidence: 1, reason: "SUPPORTED", claims: [] }) } }] });
+    }
     assert.match(sent.messages[1].content, /SERVER CHECKOUT RECIPE/);
     assert.match(sent.messages[1].content, /SERVER MEASUREMENT CONTEXT/);
     assert.doesNotMatch(sent.messages[1].content, /fixture-only/);
     const response = recipeResponse(request);
     response.template.variant_a.system_prompt = "Model tried to rewrite control";
-    return Response.json({ id: "fixture", usage: { prompt_tokens: 100, completion_tokens: 100 },
-      choices: [{ message: { content: JSON.stringify(response) } }] });
+    return Response.json({ id: "fixture", usage: { prompt_tokens: 100, completion_tokens: 100, total_tokens: 200 },
+      choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ schemaVersion: 1, hypothesis: response }) } }] });
   };
   try {
     const first = await generator.generate(request);
@@ -1393,8 +1413,10 @@ test("budgeted generation binds provider checkpoint to the real recipe and evide
     await assert.rejects(generator.generate(otherMeasurement), /HYPOTHESIS_BASELINE_CHANGED/);
     const changed = structuredClone(captured); changed.merchantName = "Changed";
     await assert.rejects(generator.generate({ ...request, checkout_baseline: changed, current_prompt: checkoutBaselineReference(changed) }), /HYPOTHESIS_BASELINE_CHANGED/);
-    assert.equal(calls, 1);
-    assert.equal(await prisma.revenueAiReservation.count(), 1);
+    assert.equal(calls, 2);
+    assert.equal(await prisma.revenueAiReservation.count(), 2);
     assert.equal((await prisma.revenueAiReservation.findFirstOrThrow()).state, "settled");
   } finally { globalThis.fetch = originalFetch; }
 });
+
+// Contextual verdicts in lifecycle generator doubles are explicit human labels, not lexical classifiers.

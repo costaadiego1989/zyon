@@ -33,7 +33,7 @@ const response = () => ({ hypothesis_text: "Testar uma explicação das etapas",
     variant_a: { name: "Controle", system_prompt: baseline, weight: 50, is_control: true },
     variant_b: { name: "Teste", system_prompt: "Pergunte qual etapa precisa de explicação.", weight: 50, is_control: false } } });
 const service = (generate = async (_request: HypothesisGenerationRequest) => response(), client = prisma) => new StrategyReviewService(client,
-  { getRules: id => context.getRules(id), getCurrentPrompt: async () => baseline }, { generate }, billing as never);
+  { getRules: id => context.getRules(id), getCurrentPrompt: async () => baseline }, { generate, review: async () => true }, billing as never);
 const spec = (name: string, fn: () => Promise<void>) => test(`financial alternative ${name}`, { skip: !enabled }, fn);
 before(async () => { if (enabled) await prisma.$connect(); });
 after(async () => { process.env = env; await prisma.$disconnect(); });
@@ -141,7 +141,7 @@ spec("approval racing an alternative request has one winner and never reuses pri
 spec("shares revision limits and refuses stale hashes, disabled generation and plan downgrade", async () => {
   const f = await fixture(), s = service();
   await assert.rejects(s.requestIncentiveAlternative("store", "owner", f.id, { ...f.input, recommendation_hash: "f".repeat(64) }), /RECOMMENDATION_CHANGED/);
-  const downgraded = new StrategyReviewService(prisma, context, { generate: async () => response() }, { getEffectivePlan: async () => "starter" } as never);
+  const downgraded = new StrategyReviewService(prisma, context, { review: async () => true, generate: async () => response() }, { getEffectivePlan: async () => "starter" } as never);
   await assert.rejects(downgraded.requestIncentiveAlternative("store", "owner", f.id, f.input), /PLAN_REQUIRED/);
   process.env.REVENUE_STRATEGY_REVISIONS_ENABLED = "false";
   await assert.rejects(s.requestIncentiveAlternative("store", "owner", f.id, f.input), /REVISIONS_UNAVAILABLE/);
@@ -286,3 +286,5 @@ spec("database accepts only canonical reductions and rejects injected caps or au
     assert.equal(row.valid, expected);
   }
 });
+
+// Lifecycle generator doubles use explicit contextual approval; no model accuracy is inferred.

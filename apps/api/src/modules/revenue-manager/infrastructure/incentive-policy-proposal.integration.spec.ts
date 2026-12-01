@@ -180,7 +180,7 @@ spec("a reviewed revision may select another exact catalog option while the run 
   assert.notEqual(revised.id, f.option.id);
   const service = new StrategyReviewService(prisma, {
     getRules: async () => f.rules, getCurrentPrompt: async () => "Explique os dados verificados.",
-  } as never, { generate: async (request: Parameters<typeof executeStrategyPlannerTool>[1]) => executeStrategyPlannerTool({
+  } as never, { review: async () => true, generate: async (request: Parameters<typeof executeStrategyPlannerTool>[1]) => executeStrategyPlannerTool({
     tool_calls: [{ id: "revision-shipping", type: "function", function: { name: "submit_revenue_strategy", arguments: JSON.stringify({
       selected_action: revised.id, rationale: "Comparar a condição de frete medida no estudo da loja.",
       hypothesis_text: "Testar a condição de frete para compradores elegíveis", reasoning: "Os dados de frete justificam a alternativa.",
@@ -286,3 +286,5 @@ spec("database canonical hashes match application integers, rates, scientific no
     assert.equal(row.hash, digest(document), `numeric ${value}`);
   }
 });
+
+// Lifecycle generator doubles use explicit contextual approval; no model accuracy is inferred.
