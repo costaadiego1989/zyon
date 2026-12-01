@@ -55,7 +55,7 @@ test("ChatLlmGatewayService uses OpenRouter before OpenAI and preserves the tool
 
     globalThis.fetch = (async (url, init) => {
       requests.push({ url: String(url), init: init! });
-      return Response.json({ choices: [{ message: { content: "Resposta segura", tool_calls: [{ function: { name: "show_payment_methods", arguments: "{}" } }] } }] });
+      return Response.json({ choices: [{ finish_reason: "tool_calls", message: { content: "", tool_calls: [{ id: "payment", type: "function", function: { name: "show_payment_methods", arguments: "{}" } }] } }], usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 } });
     }) as typeof fetch;
 
     const result = await new ChatLlmGatewayService().call(
@@ -95,7 +95,7 @@ test("ChatLlmGatewayService falls through from OpenRouter to OpenAI", async () =
     globalThis.fetch = (async (url) => {
       urls.push(String(url));
       if (String(url).includes("router.example")) return new Response("unavailable", { status: 503 });
-      return Response.json({ choices: [{ message: { content: "Resposta OpenAI" } }] });
+      return Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ schemaVersion: 1, message: "Resposta OpenAI" }) } }], usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 } });
     }) as typeof fetch;
 
     const result = await new ChatLlmGatewayService().call([], []);
@@ -129,7 +129,7 @@ test("ChatLlmGatewayService pins checkout to the selected configured provider", 
 
     globalThis.fetch = (async (url) => {
       urls.push(String(url));
-      return Response.json({ choices: [{ message: { content: "Resposta OpenRouter" } }] });
+      return Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ schemaVersion: 1, message: "Resposta OpenRouter" }) } }], usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 } });
     }) as typeof fetch;
 
     const result = await new ChatLlmGatewayService().call([], []);

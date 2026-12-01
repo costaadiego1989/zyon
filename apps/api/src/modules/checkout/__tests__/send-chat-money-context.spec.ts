@@ -36,9 +36,10 @@ async function run(total: number, currency = "BRL") {
   let calls = 0;
   const gateway = new ChatLlmGatewayService();
   gateway.call = async messages => { calls++; prompts.push(messages[0].content); return { content: "Posso explicar esta etapa.", toolCalls: [] }; };
+  gateway.reviewText = async () => ({ allowed: true, verdict: "allowed", reason: "supported", reviewId: "labelled-fixture", usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 } });
   const useCase = createSendChatUseCase(repo, {
     conversation: { async reply() { return { message: "Confira os dados do pedido.", objection: "unknown" }; } } as any,
-    customerService: { async correctCustomerInput() {}, async processCustomerInput(session: unknown) { return session; } } as any,
+    customerService: { async correctCustomerInput() {}, async processCustomerInput(session: unknown) { return session; }, async saveDeliveryAddress() {} } as any,
     shippingService: { async processShippingState(session: unknown) { return session; }, summarizeDelivery() {} } as any,
     offerService: { async authorizeOffer() { return SafeAuthorizedOffer.noOffer(snapshot.merchantId, snapshot.sessionId); } } as any,
     chatLlmGateway: gateway,

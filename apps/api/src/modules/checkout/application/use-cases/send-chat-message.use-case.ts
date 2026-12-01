@@ -1,3 +1,4 @@
+import { checkoutContractHash } from "../../domain/services/checkout-chat-baseline.js";
 import { conversationHistoryText } from "../../../../shared/privacy/conversation-history-text.js";
 import { redactSensitiveReference } from "../../../../shared/privacy/marketing-input-safety.js";
 import { FISCAL_BEFORE_PAYMENT, type FiscalBeforePaymentPort } from "../../../fiscal/domain/fiscal-checkout.port.js";
@@ -29,7 +30,6 @@ import { CHECKOUT_EXPERIENCE_CONFIG, type CheckoutExperienceConfig } from "../..
 import { CheckoutCustomerService, OtpValidationError } from "../services/checkout-customer.service.js";
 import { CheckoutShippingService } from "../services/checkout-shipping.service.js";
 import { CheckoutOfferService } from "../services/checkout-offer.service.js";
-import { isSafeGeneratedMessage } from "../../domain/types/safe-generated-message.js";
 import { SafeAuthorizedOffer } from "../../domain/types/safe-authorized-offer.js";
 import { PROMPT_EXPERIMENT_PORT, type PromptExperimentPort } from "../../domain/ports/prompt-experiment.port.js";
 import { PRODUCT_VARIANT_LOOKUP_PORT, type ProductVariantLookupPort } from "../../domain/ports/product-variant-lookup.port.js";
@@ -341,14 +341,10 @@ export class SendChatMessageUseCase {
       reply.message = `O e-mail informado é ${working.customer.email}. Qual é o código de 6 dígitos recebido? Se estiver errado, diga corrigir e-mail.`;
     }
 
-    const safetyCheck = isSafeGeneratedMessage(
-      reply.message,
-      isHoldout ? undefined : offer,
-    );
-    // Canonical collection prompts do not depend on LLM tool calls. In
-    // particular, the address-complete turn must publish shipping immediately.
+    // The conversation port returns reviewed generated text or owned templates.
+    // Canonical collection/navigation never depends on a second model verdict.
     const collectionMessage = pendingCustomerCorrection(working) ? undefined : checkoutCollectionCopy(missingFields[0], working, context.agentContext?.agent.tone);
-    const safeMessage = collectionMessage ?? (safetyCheck.safe ? reply.message : "Como posso ajudar com o seu pedido?");
+    const safeMessage = collectionMessage ?? reply.message;
 
     return this.chatResponseBuilder.build({
       chatRequest,
@@ -457,7 +453,7 @@ export class SendChatMessageUseCase {
     allowCartChanges = true,
   ) {
     return {
-      stage,
+      stage, sessionId: working.sessionId,
       ...checkoutNavigationContext(working, !!rules.cryptoPayments?.enabled),
       // Continuations keep cart mutations on the normal cart endpoints until
       // tool writes participate in the same compare-and-save protocol.
@@ -477,6 +473,7 @@ export class SendChatMessageUseCase {
     authorizedOffer?: SafeAuthorizedOffer,
     uiContext?: {
       stage?: string;
+      sessionId?: string;
       shippingOptions?: Array<{ key: string; label: string; tag?: string; sub?: string; cost?: number }>;
       paymentMethods?: Array<{ key: string; label: string; sub?: string }>;
       address?: { formatted?: string; [k: string]: unknown };
@@ -519,34 +516,28 @@ export class SendChatMessageUseCase {
       return { message: "Como posso ajudar com o seu pedido?", objection: "unknown" as any };
     }
 
-    if (result.toolCalls.length > 0) {
-      const execution = await this.chatToolExecutor.executeToolCalls(
-        result.toolCalls,
-        {
-          merchantId: merchantId || "",
-          authorizedOffer,
-          shippingOptions: uiContext?.shippingOptions,
-          paymentMethods: uiContext?.paymentMethods,
-          address: uiContext?.address,
-          addCrossSellItem: uiContext?.addCrossSellItem,
-        },
-      );
-      const textContent = result.content?.trim() || "";
-      const hasUiBlocks = execution.blocks && execution.blocks.length > 0;
-      const fallbackMsg = hasUiBlocks ? CHECKOUT_CHAT_NAVIGATION_MESSAGE : "Como posso ajudar com o seu pedido?";
-      const finalMsg = execution.message
-        ? `${textContent ? textContent + "\n" : ""}${execution.message}`
-        : textContent || fallbackMsg;
-      const safetyCheck = isSafeGeneratedMessage(finalMsg || "ok", authorizedOffer);
-      const safeMsg = safetyCheck.safe ? finalMsg : fallbackMsg;
-      return { message: safeMsg, objection: "unknown" as any, blocks: execution.blocks };
-    }
-
-    const safetyCheck = isSafeGeneratedMessage(result.content || "", authorizedOffer);
-    const safeContent = safetyCheck.safe
-      ? result.content || "Como posso ajudar com o seu pedido?"
-      : "Como posso ajudar com o seu pedido?";
-    return { message: safeContent, objection: "unknown" as any };
+    let execution: Awaited<ReturnType<ChatToolExecutorService["executeToolCalls"]>> | undefined;
+    if (result.toolCalls.length > 0) execution = await this.chatToolExecutor.executeToolCalls(result.toolCalls, {
+      merchantId: merchantId || "", authorizedOffer, shippingOptions: uiContext?.shippingOptions,
+      paymentMethods: uiContext?.paymentMethods, address: uiContext?.address, addCrossSellItem: uiContext?.addCrossSellItem,
+    });
+    const fallback = execution?.message || (execution?.blocks?.length ? CHECKOUT_CHAT_NAVIGATION_MESSAGE : "Como posso ajudar com o seu pedido?");
+    let text = result.content?.trim();
+    if (text && merchantId && typeof this.chatLlmGateway.reviewText === "function") {
+      const sessionId = uiContext?.sessionId ?? "checkout-chat";
+      const value = JSON.parse(JSON.stringify({ cart, authorizedOffer: authorizedOffer ?? { approved: false, type: "none" },
+        merchantRules, shippingOptions: uiContext?.shippingOptions ?? [], paymentMethods: uiContext?.paymentMethods ?? [], stage: uiContext?.stage ?? null }));
+      const reviewed = await this.chatLlmGateway.reviewText(result, { schemaVersion: 1, scope: "checkout", kind: "reply", merchantId, sessionId,
+        contextVersion: checkoutContractHash({ value, effects: execution ?? null }), candidate: text, userRequest: userMessage,
+        policy: { authority: "backend_only", amountUnit: "major_currency", offerIsApplied: false }, facts: [
+          { id: "checkout-state", source: "authorized_checkout_state", merchantId, sessionId, entity: {}, value },
+          ...(execution ? [{ id: "tool-effects", source: "completed_tool_effects", merchantId, sessionId, entity: {},
+            value: JSON.parse(JSON.stringify(execution)) }] : []),
+        ] });
+      if (!reviewed.allowed) text = undefined;
+    } else text = undefined;
+    return { message: text ? text + (execution?.message ? "\n" + execution.message : "") : fallback,
+      objection: "unknown" as any, blocks: execution?.blocks };
   }
 
   private async addCrossSellItemToCart(

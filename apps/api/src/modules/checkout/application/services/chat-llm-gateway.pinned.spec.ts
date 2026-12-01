@@ -54,7 +54,7 @@ test("current DeepSeek route supports pinned and regular tool turns without reas
   process.env.OPENROUTER_MODEL = "legacy-other-module";
   process.env.CHECKOUT_LLM_MODEL = "deepseek-flash";
   const captured = baseline(), gateway = new ChatLlmGatewayService();
-  const tool = { id: "call_fixture", type: "function", function: { name: captured.tools[0].function.name, arguments: "{}" } };
+  const tool = { id: "call_fixture", type: "function", function: { name: captured.tools[0].function.name, arguments: '{"percent":10}' } };
   const usage = { prompt_tokens: 120, completion_tokens: 10, total_tokens: 130 };
   answer = async () => Response.json({ model: "deepseek-flash", id: "fixture-event", usage,
     choices: [{ finish_reason: "tool_calls", message: { role: "assistant", content: null, tool_calls: [tool] } }] });
@@ -143,7 +143,7 @@ test("malformed, truncated, refused, empty, oversized and wrong-model responses 
 
 test("tool output is parsed but never executed; unknown/malformed tools are uncertain", async () => {
   const captured = baseline(); const gateway = new ChatLlmGatewayService();
-  const call = { type: "function", function: { name: captured.tools[0].function.name, arguments: "{}" } };
+  const call = { id: "fixture-call", type: "function", function: { name: captured.tools[0].function.name, arguments: '{"percent":10}' } };
   answer = async () => Response.json({ model: "fixture-version", choices: [{ finish_reason: "tool_calls",
     message: { role: "assistant", content: null, tool_calls: [call] } }] });
   const valid = await gateway.callPinned("store", captured, []);

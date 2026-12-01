@@ -2,6 +2,7 @@ import { Injectable, Logger, Optional } from "@nestjs/common";
 import { SearchFederatedProductsUseCase } from "../../../marketplace/application/use-cases/search-federated-products.use-case.js";
 import type { AuthorizedOffer } from "@zyon/shared-types";
 import { checkoutNavigationBlock } from "../../domain/services/checkout-chat-navigation.js";
+import { parseCheckoutToolBatch } from "../../domain/services/checkout-chat-tool-arguments.js";
 
 export interface ToolCall {
   name: string;
@@ -50,9 +51,9 @@ export class ChatToolExecutorService {
     const blocks: ChatBlock[] = [];
     const offer = context.authorizedOffer;
 
-    for (const tc of toolCalls) {
-      const fn = tc.function?.name ?? "";
-      const args = this.parseArguments(tc.function?.arguments);
+    const batch = parseCheckoutToolBatch(toolCalls);
+    if (!batch) return { toolCalls: [], message: "Vou verificar a solicitação antes de continuar." };
+    for (const { name: fn, args } of batch) {
 
       executed.push({ name: fn, args });
 
@@ -114,7 +115,7 @@ export class ChatToolExecutorService {
         }
 
         case "search_marketplace":
-          if (args.query) {
+          if (typeof args.query === "string") {
             results.push(await this.executeMarketplaceSearch(args.query, context.merchantId));
           }
           break;
@@ -135,24 +136,6 @@ export class ChatToolExecutorService {
     }
 
     return { toolCalls: executed, message: results.join("\n"), blocks: blocks.length ? blocks : undefined };
-  }
-
-  private parseArguments(raw: string | object | undefined): Record<string, any> {
-    if (typeof raw === "string") {
-      try {
-        const parsed = JSON.parse(raw) as unknown;
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-          return parsed as Record<string, any>;
-        }
-      } catch {
-        this.logger.warn("Ignoring malformed LLM tool arguments");
-      }
-      return {};
-    }
-
-    return raw && typeof raw === "object" && !Array.isArray(raw)
-      ? raw as Record<string, any>
-      : {};
   }
 
   private async executeMarketplaceSearch(query: string, merchantId: string): Promise<string> {

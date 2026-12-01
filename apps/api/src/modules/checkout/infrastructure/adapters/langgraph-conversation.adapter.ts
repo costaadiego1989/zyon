@@ -1,3 +1,8 @@
+import { generatedTextSchema } from "@zyon/contracts";
+import { CostTracker, type OpenRouterChatRequest } from "@zyon/conversation-engine";
+import { parseStructuredCompletion, reviewGeneratedText } from "../../../../shared/llm/semantic-review.js";
+import { checkoutReviewInput, projectCheckoutToolEffect } from "./checkout-semantic-review.js";
+import { validCheckoutAgentBatch } from "../../domain/services/checkout-chat-tool-arguments.js";
 import { meteredAiFetch } from "../../../../shared/ai-metering.js";
 import { withAiMetering } from "../../../../shared/ai-metering.js";
 /**
@@ -17,9 +22,7 @@ import { Injectable, Logger, Optional } from "@nestjs/common";
 import {
   LangGraphChatAgent,
   OpenRouterProvider,
-  validateAssistantMessage,
   buildChatTools,
-  isSafeGeneratedMessage,
   type ChatAgentDeps,
   type ToolHandlers,
   type Objection,
@@ -28,14 +31,13 @@ import {
 } from "@zyon/conversation-engine";
 import type { ConversationPort, ConversationReplyInput } from "../../domain/ports/conversation.port.js";
 
-const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY || "";
 const OPENROUTER_MODEL = process.env.OPENROUTER_MODEL || "anthropic/claude-sonnet-4";
 const AI_BUDGET_CENTS = parseInt(process.env.AI_BUDGET_CENTS || "500", 10);
 
 @Injectable()
 export class LangGraphConversationAdapter implements ConversationPort {
   private readonly logger = new Logger(LangGraphConversationAdapter.name);
-  private agent?: LangGraphChatAgent;
+  private deps?: ChatAgentDeps;
   private fallback = (input: ConversationReplyInput) => Promise.resolve(generateDeterministicReply(input));
 
   constructor(
@@ -46,16 +48,17 @@ export class LangGraphConversationAdapter implements ConversationPort {
       checkInventory?: (sku: string, context: { merchantId: string; sessionId: string }) => Promise<unknown>;
       getBuyerHistory?: (context: { merchantId: string; sessionId: string }) => Promise<unknown>;
       applyDiscount?: (discount_percent: number, context: { merchantId: string; sessionId: string }) => Promise<unknown>;
-    }
+    },
+    @Optional() private readonly rawFetch?: typeof fetch,
   ) {
-    if (!OPENROUTER_API_KEY) {
+    if (!process.env.OPENROUTER_API_KEY) {
       // LLM provider not configured → use fallback always.
       return;
     }
 
     try {
       const provider = new OpenRouterProvider({
-        apiKey: OPENROUTER_API_KEY, fetchFn: meteredAiFetch("checkout_agent"),
+        apiKey: process.env.OPENROUTER_API_KEY, fetchFn: meteredAiFetch("checkout_agent", this.rawFetch ?? globalThis.fetch),
         baseUrl: process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1",
         model: OPENROUTER_MODEL
       });
@@ -87,25 +90,32 @@ export class LangGraphConversationAdapter implements ConversationPort {
       const deps: ChatAgentDeps = {
         provider,
         tools: buildChatTools(),
-        toolHandlers: handlers,
+        toolHandlers: Object.fromEntries(Object.entries(handlers).map(([name, handle]) => [name, async (args: unknown, context: unknown) => {
+          const toolNames: Record<string, string> = { searchCatalog: "search_catalog", checkShipping: "check_shipping", checkInventory: "check_inventory",
+            getBuyerHistory: "get_buyer_history", applyDiscount: "apply_discount" };
+          const tool = toolNames[name];
+          const raw = await handle(args, context);
+          return projectCheckoutToolEffect(tool!, { ok: true, data: raw })?.result ?? { unavailable: true };
+        }])) as unknown as ToolHandlers,
         model: OPENROUTER_MODEL,
         budgetCents: AI_BUDGET_CENTS,
         safety: {
-          isSafe: (text: string) => validateAssistantMessage(text, { maxLength: 1000 })
+          isSafe: () => ({ safe: false })
         },
         systemPrompt: this.buildSystemPrompt()
       };
 
-      this.agent = new LangGraphChatAgent(deps);
+      this.deps = deps;
     } catch (error: unknown) {
       this.logger.error("agent.init.failed", { error: error instanceof Error ? error.message : String(error) });
     }
   }
 
   async reply(input: ConversationReplyInput): Promise<{ message: string; objection: Objection }> {
+    input = structuredClone(input);
     return withAiMetering({ merchantId: input.merchantId!, conversationId: input.sessionId, source: "checkout_agent" }, async () => {
     // If LangGraph agent is not configured, use deterministic fallback.
-    if (!this.agent || !this.agent) {
+    if (!this.deps || !input.merchantId || !input.sessionId) {
       return this.fallback(input);
     }
 
@@ -115,20 +125,32 @@ export class LangGraphConversationAdapter implements ConversationPort {
         content: turn.text
       }));
 
-      const result = await this.agent.run({
+      const effects: unknown[] = [], baseProvider = this.deps.provider;
+      const tracker = new CostTracker({ budgetCents: AI_BUDGET_CENTS, model: OPENROUTER_MODEL });
+      const generationProvider = { chat: async (request: OpenRouterChatRequest) => {
+        const wire = await baseProvider.chat({ ...request, responseFormat: { type: "json_object" }, signal: AbortSignal.timeout(15_000),
+          messages: [{ role: "system", content: "Responda somente JSON {schemaVersion:1,message:string} quando não chamar ferramentas." }, ...request.messages] });
+        tracker.record(wire.usage);
+        if (wire.toolCalls?.length && !validCheckoutAgentBatch(wire.toolCalls)) return { ...wire, content: "", toolCalls: [] };
+        return wire.toolCalls?.length ? wire : { ...wire, content: parseStructuredCompletion(wire, generatedTextSchema)?.message ?? "" };
+      } } as OpenRouterProvider;
+      const agent = new LangGraphChatAgent({ ...this.deps, provider: generationProvider, safety: { isSafe: async candidate => {
+        const decision = await reviewGeneratedText(request => baseProvider.chat(request), checkoutReviewInput(input, candidate, effects),
+          { budget: { tracker, reservedCents: 0 } });
+        return { safe: decision.allowed, reason: decision.reason };
+      } } });
+      const result = await agent.run({
         sessionId: input.sessionId ?? "checkout_session",
         merchantId: input.merchantId ?? "checkout",
         userMessage: input.userMessage,
         history,
+        callbacks: { onToolResult: (name, raw) => {
+          // History can contain private customer data. Only its aggregate is usable.
+          const projected = projectCheckoutToolEffect(name, raw);
+          if (projected) effects.push(projected);
+        } },
         systemPrompt: this.buildContextualSystemPrompt(input)
       });
-
-      // Apply second-layer safety validation to catch any unsafe LLM output
-      // that the internal agent validator may have missed.
-      if (!isSafeGeneratedMessage(result.message, input.authorizedOffer)) {
-        this.logger.warn("langgraph.unsafe_output.fallback", { unsafe: result.message.slice(0, 100) });
-        return this.fallback(input);
-      }
 
       return {
         message: result.message,
@@ -136,7 +158,7 @@ export class LangGraphConversationAdapter implements ConversationPort {
       };
     } catch (error: unknown) {
       // On any agent error (budget exhausted, provider error, etc.), fall back.
-      this.logger.warn("agent.error.fallback", { error: error instanceof Error ? error.message : String(error) });
+      this.logger.warn("agent.error.fallback", { reason: "provider_or_review_failure" });
       return this.fallback(input);
     }
 

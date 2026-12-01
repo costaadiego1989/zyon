@@ -1,6 +1,10 @@
 import { withAiMetering } from "../../../../shared/ai-metering.js";
 import { meteredAiFetch } from "../../../../shared/ai-metering.js";
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger, Optional } from "@nestjs/common";
+import { OpenRouterProvider } from "@zyon/conversation-engine";
+import { generatedTextSchema, type SemanticReviewInput } from "@zyon/contracts";
+import { parseStructuredCompletion, reviewGeneratedText } from "../../../../shared/llm/semantic-review.js";
+import { parseCheckoutToolBatch } from "../../domain/services/checkout-chat-tool-arguments.js";
 import { providerRequestOptions } from "../../../../shared/llm/provider-request-options.js";
 import { assertCheckoutChatBaseline, checkoutContractHash, type CheckoutChatBaseline } from "../../domain/services/checkout-chat-baseline.js";
 import { checkoutChatProviders, CHECKOUT_CHAT_SAMPLING } from "../../infrastructure/adapters/checkout-chat-provider.js";
@@ -22,6 +26,15 @@ export type PinnedChatResult = (
 @Injectable()
 export class ChatLlmGatewayService {
   private readonly logger = new Logger(ChatLlmGatewayService.name);
+  private readonly reviewProviders = new WeakMap<LlmCallResult, OpenRouterProvider>();
+  constructor(@Optional() private readonly rawFetch?: typeof fetch) {}
+
+  async reviewText(result: LlmCallResult, input: SemanticReviewInput) {
+    const provider = this.reviewProviders.get(result);
+    return withAiMetering({ merchantId: input.merchantId, conversationId: input.sessionId, source: "checkout_chat" }, () =>
+      reviewGeneratedText(provider ? request => provider.chat({ messages: request.messages, responseFormat: request.responseFormat,
+        signal: request.signal, temperature: request.temperature, maxTokens: request.maxTokens }) : undefined, input));
+  }
 
   getTools(): LlmToolDefinition[] { return checkoutChatTools(); }
 
@@ -96,36 +109,25 @@ export class ChatLlmGatewayService {
     timeoutMs: number,
   ): Promise<LlmCallResult | null> {
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-      const res = await meteredAiFetch("checkout_chat")(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-        body: JSON.stringify({ model, messages, tools, ...CHECKOUT_CHAT_SAMPLING, ...providerRequestOptions(url, model) }),
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
-
-      if (!res.ok) throw new Error(`http_${res.status}`);
-
-      const json = await res.json() as any;
-      const choice = json.choices?.[0];
-
-      if (choice?.message?.tool_calls?.length) {
-        return {
-          content: choice.message.content?.trim() || null,
-          toolCalls: choice.message.tool_calls,
-        };
+      const provider = new OpenRouterProvider({ apiKey: key, model, baseUrl: url.slice(0, -"/chat/completions".length),
+        fetchFn: (input, init) => meteredAiFetch("checkout_chat", this.rawFetch ?? globalThis.fetch)(input,
+          { ...init, body: JSON.stringify({ ...JSON.parse(String(init?.body)), ...providerRequestOptions(url, model) }) }) });
+      const decoded = await provider.chat({ messages: [{ role: "system", content: JSON.stringify({ id: "checkout.generated-reply", version: 1,
+        task: "Se responder em texto, retorne somente JSON {schemaVersion:1,message:string}. Ferramentas seguem seus contratos." }) }, ...messages],
+        tools: tools as any, responseFormat: { type: "json_object" }, maxTokens: 600,
+        temperature: 0.3, signal: AbortSignal.timeout(timeoutMs) });
+      // An invalid completed response cannot trigger a different provider.
+      if (decoded.outputError) return { content: null, toolCalls: [] };
+      const calls = (decoded.toolCalls ?? []).map(call => ({ id: call.id, type: "function", function: { name: call.name, arguments: JSON.stringify(call.args) } }));
+      if (!parseCheckoutToolBatch(calls)) return { content: null, toolCalls: [] };
+      let content = parseStructuredCompletion(decoded, generatedTextSchema)?.message ?? null;
+      if (calls.length && decoded.finishReason === "tool_calls" && decoded.usageKnown === true && decoded.content) {
+        try { const text = generatedTextSchema.safeParse(JSON.parse(decoded.content)); if (text.success) content = text.data.message; } catch { /* no prose repair */ }
       }
-
-      return {
-        content: choice?.message?.content?.trim() || null,
-        toolCalls: [],
-      };
-    } catch {
-      return null;
-    }
+      const result = { content, toolCalls: calls };
+      this.reviewProviders.set(result, provider);
+      return result;
+    } catch { return null; }
   }
 }
 
@@ -178,5 +180,5 @@ function parsePinnedChatResult(payload: any, baseline: CheckoutChatBaseline): Ll
       if (!args || typeof args !== "object" || Array.isArray(args)) return;
     } catch { return; }
   }
-  return { content, toolCalls: calls };
+  return parseCheckoutToolBatch(calls) ? { content, toolCalls: calls } : undefined;
 }
