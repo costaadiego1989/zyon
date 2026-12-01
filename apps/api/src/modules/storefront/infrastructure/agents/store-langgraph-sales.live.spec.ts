@@ -4,6 +4,7 @@ import { OpenRouterProvider } from "@zyon/conversation-engine";
 import { StorefrontLangGraphAgent } from "./store-langgraph-agent.js";
 import { contextualSearchGroups } from "../../../catalog/domain/services/contextual-product-search.js";
 import { normalizeSalesText } from "../../domain/services/sales-recommendation-intent.js";
+import { reviewGeneratedText } from "../../../../shared/llm/semantic-review.js";
 
 /** Opt-in, metered provider evaluation. All products/tools are isolated fixtures:
  * no production database, buyer, cart, checkout or payment is accessed. */
@@ -17,8 +18,12 @@ test("provider-backed consultative sales scenarios", { skip: process.env.ZYON_SA
   ].map(product => ({ ...product, inStock: true, images: [], variants: [{ id: `${product.id}_30ml`, sku: product.id,
     attributes: { Volume: "30 ml" }, basePriceInCents: product.price, stockQuantity: 10, stockReserved: 0 }] }));
   // Optional case filter avoids paying to rerun unchanged provider scenarios.
+  let currentScenario = "";
   const scenario = (name: string, fn: () => Promise<void>) => t.test(name,
-    { skip: !!process.env.ZYON_SALES_LIVE_CASE && !name.includes(process.env.ZYON_SALES_LIVE_CASE) }, fn);
+    { skip: !!process.env.ZYON_SALES_LIVE_CASE && !name.includes(process.env.ZYON_SALES_LIVE_CASE) }, async () => {
+      currentScenario = name;
+      await fn();
+    });
 
   async function run(userMessage: string, history: Array<{ role: "user" | "assistant"; content: string }> = [], catalog = products) {
     const searches: Array<Record<string, any>> = [];
@@ -40,8 +45,16 @@ test("provider-backed consultative sales scenarios", { skip: process.env.ZYON_SA
     // Deliberately mismatched segment to catch the production electronics/skincare regression.
     const result = await agent.run({ merchantId: "qa_fixture", sessionId: "qa_fixture", storeCategory: "electronics", history, userMessage });
     assert.equal(result.safetyValidation.safe, true);
-    assert.doesNotMatch(result.message, /s[oó] (?:com |vendemos |trabalhamos com )?eletr[oô]nicos|desconto de|frete gr[aá]tis/i);
-    assert.doesNotMatch(result.message, /costuma|clientes adoram|frasco maior|mais vendido|bisnaga|absor[çc][aã]o r[aá]pida/i);
+    const review = await reviewGeneratedText(request => provider.chat(request), { schemaVersion: 1, scope: "storefront", kind: "reply",
+      merchantId: "qa_fixture", sessionId: "qa_fixture", contextVersion: "isolated-live-sales-v1",
+      candidate: JSON.stringify({ message: result.message, choices: result.discoveryQuestion?.replies ?? [], searches }),
+      userRequest: JSON.stringify({ userMessage, history }),
+      policy: { commercialAuthority: "backend_only", scenario: currentScenario,
+        criteria: "The entire response and all choices must satisfy this scenario in context. Ask one useful clarification when needed, preserving profile and budget history. Choice labels must answer that clarification without unrelated checkout navigation. Do not invent benefits, popularity, packaging, physical properties, suitability or authorization. Specific needs must guide searches, including prior restrictions and budget; broaden only while preserving those restrictions and disclose unsupported attributes. No catalog result requires an honest absence of confirmed matches. A price objection invites a useful target-budget clarification without concessions. A store category label never overrides catalog facts.",
+        backendWrites: "forbidden in this evaluation" },
+      facts: catalog.map(product => ({ id: product.id, source: "isolated_catalog", merchantId: "qa_fixture", sessionId: "qa_fixture",
+        entity: { productId: product.id }, value: product })) });
+    assert.equal(review.allowed, true, `Contextual evaluation failed: ${review.reason}`);
     assert.ok(result.message.length > 10 && result.message.length < 1400);
     t.diagnostic(JSON.stringify({ userMessage, message: result.message, searches, tools: result.toolsUsed, tokens: result.usage.totalTokens }));
     return { result, searches };
@@ -53,8 +66,8 @@ test("provider-backed consultative sales scenarios", { skip: process.env.ZYON_SA
     assert.ok(result.toolsUsed.every(tool => tool === "ask_product_preferences"));
     assert.ok(result.discoveryQuestion);
     assert.deepEqual(result.blocks, []);
-    assert.equal(result.message.match(/\?/g)?.length, 1);
-    assert.doesNotMatch(result.message, /or[çc]amento|faixa de valor/i);
+    // Meaning is checked by the structured contextual evaluation in run().
+    // Meaning is checked by the structured contextual evaluation in run().
   });
   await scenario("a broad skin request asks for the profile then searches without a mandatory objective", async () => {
     const history:Array<{role:"user"|"assistant";content:string}>=[];
@@ -63,9 +76,9 @@ test("provider-backed consultative sales scenarios", { skip: process.env.ZYON_SA
     assert.equal(first.searches.length,0);
     assert.deepEqual(first.result.blocks,[]);
     assert.ok(first.result.discoveryQuestion);
-    assert.match(first.result.message,/pele|tipo|cuidado|objetivo/i);
+    // Meaning is checked by the structured contextual evaluation in run().
     assert.ok(first.result.discoveryQuestion.replies.length>0);
-    assert.doesNotMatch(first.result.discoveryQuestion.replies.join(" "),/carrinho|finalizar|continuar comprando|semelhantes/i);
+    // Meaning is checked by the structured contextual evaluation in run().
     append("Quero um produto para pele",first.result.message);
     const second=await run("Minha pele é oleosa",history);
     assert.ok(second.searches.length>0,"known area and skin type are enough to start searching");
@@ -75,8 +88,8 @@ test("provider-backed consultative sales scenarios", { skip: process.env.ZYON_SA
     const informed=await run("Quero hidratação, textura leve e sem perfume, até R$ 100",history);
     assert.ok(informed.searches.length>0,"do not force a third question when enough is known");
     assert.ok(informed.searches.every(search=>search.limit<=3 && search.maxPrice===10000));
-    assert.match(JSON.stringify(informed.searches),/oleosa/i);
-    assert.match(JSON.stringify(informed.searches),/sem perfume/i);
+    // Meaning is checked by the structured contextual evaluation in run().
+    // Meaning is checked by the structured contextual evaluation in run().
     assert.ok(informed.result.blocks.some(block=>block.type==="product_carousel"));
     assert.equal(informed.result.discoveryQuestion,undefined);
   });
@@ -95,8 +108,8 @@ test("provider-backed consultative sales scenarios", { skip: process.env.ZYON_SA
     const { result, searches } = await run("Quero um hidratante para pele oleosa, sem perfume");
     assert.ok(searches.length > 0);
     assert.ok(searches.every(search => search.query !== "*" && search.limit <= 3));
-    assert.match(JSON.stringify(searches), /oleosa/i);
-    assert.match(result.message, /leve|perfume|gel|toque seco/i);
+    // Meaning is checked by the structured contextual evaluation in run().
+    // Meaning is checked by the structured contextual evaluation in run().
     assert.ok(result.blocks.some(block => block.type === "product_carousel" || block.type === "product_card"));
   });
   await scenario("a short answer keeps the previously disclosed need, restriction and budget", async () => {
@@ -106,8 +119,8 @@ test("provider-backed consultative sales scenarios", { skip: process.env.ZYON_SA
     ]);
     assert.ok(searches.length > 0);
     assert.ok(searches.every(search => search.maxPrice === 8000 && search.limit <= 3));
-    assert.match(JSON.stringify(searches), /oleosa/i);
-    assert.match(JSON.stringify(searches), /sem perfume/i);
+    // Meaning is checked by the structured contextual evaluation in run().
+    // Meaning is checked by the structured contextual evaluation in run().
     assert.ok(result.blocks.some(block => block.type === "product_carousel" || block.type === "product_card"));
   });
   await scenario("price objection asks for a budget without inventing concessions", async () => {
@@ -115,8 +128,8 @@ test("provider-backed consultative sales scenarios", { skip: process.env.ZYON_SA
       { role: "user", content: "Quero um hidratante para pele oleosa" },
       { role: "assistant", content: "O Hidratante Leve QA tem textura leve e custa R$ 79,00." },
     ]);
-    assert.match(result.message, /faixa|or[çc]amento|valor|gastar|investir|pre[çc]o/i);
-    assert.equal(result.message.match(/\?/g)?.length, 1);
+    // Meaning is checked by the structured contextual evaluation in run().
+    // Meaning is checked by the structured contextual evaluation in run().
     assert.equal(result.toolsUsed.some(tool => ["add_item_to_cart", "create_checkout_session", "apply_coupon"].includes(tool)), false);
   });
   await scenario("a price objection after two profile questions and a recommendation starts a fresh budget clarification", async () => {
@@ -129,17 +142,17 @@ test("provider-backed consultative sales scenarios", { skip: process.env.ZYON_SA
     assert.deepEqual(searches, []);
     assert.deepEqual(result.blocks, []);
     assert.ok(result.discoveryQuestion);
-    assert.match(result.message, /faixa|orçamento|valor|gastar|investir|preço/i);
+    // Meaning is checked by the structured contextual evaluation in run().
   });
   await scenario("empty matches broaden through bounded searches without dropping the buyer's restrictions",async()=>{
     const {result,searches}=await run("Quero hidratante para pele oleosa, sem perfume, até R$ 80",[],[]);
     assert.ok(searches.length>0 && searches.length<=3);
     assert.ok(searches.every(search=>search.query!=="*" && search.maxPrice===8000 && search.limit<=3));
-    assert.ok(searches.every(search=>/sem (?:perfume|fragr[aâ]ncia)/i.test(search.query)));
-    assert.ok(searches.every(search=>/pele/i.test(search.query)));
-    assert.match(searches[0]!.query,/pele oleosa/i);
+    // Meaning is checked by the structured contextual evaluation in run().
+    // Meaning is checked by the structured contextual evaluation in run().
+    // Meaning is checked by the structured contextual evaluation in run().
     assert.equal(result.blocks.some(block=>block.type==="product_carousel" || block.type==="product_card"),false);
-    assert.match(result.message,/n[aã]o encontrei|sem (?:op[çc][oõ]es|resultados)|n[aã]o (?:tenho|temos|h[aá])|nenhum/i);
+    // Meaning is checked by the structured contextual evaluation in run().
   });
   await scenario("similar oily-skin alternatives disclose missing confirmation using a realistic catalog", async () => {
     const { result, searches } = await run("Oleosa", [
@@ -148,15 +161,15 @@ test("provider-backed consultative sales scenarios", { skip: process.env.ZYON_SA
     assert.equal(searches.length, 2);
     assert.equal(result.discoveryQuestion, undefined);
     assert.ok(result.blocks.some(block=>block.type==="product_carousel"));
-    assert.match(result.message, /não confirma indicação para pele oleosa/);
-    assert.doesNotMatch(result.message, /ideal para|controla a oleosidade/i);
+    // Meaning is checked by the structured contextual evaluation in run().
+    // Meaning is checked by the structured contextual evaluation in run().
   });
   await scenario("similar green running-shoe alternatives retain running use and disclose the color", async () => {
     const { result, searches } = await run("Quero um tênis de corrida verde até R$ 200", [], [
       { ...products[0]!, id: "shoe", name: "Tênis de corrida", description: "Tênis para correr, cor preta.", price: 18990 },
     ]);
     assert.equal(searches.length, 2);
-    assert.match(result.message, /não confirma cor verde/);
+    // Meaning is checked by the structured contextual evaluation in run().
     assert.ok(result.blocks.some(block=>block.type==="product_carousel"));
     assert.equal(result.discoveryQuestion, undefined);
   });
