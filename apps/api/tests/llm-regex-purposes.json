@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "occurrencesAreDefects": false,
+  "categories": {
+    "technical_syntax": "IDs, escaping and transport bounds do not establish truth, ownership or authorization.",
+    "input_routing": "User/history routing is a heuristic, never approval of generated content or a write grant.",
+    "deterministic_presentation": "Native rendering of typed backend data does not judge generated prose or grant an effect.",
+    "contextual_semantic_review": "Meaning requires contextual review of the exact candidate; regex counts cannot prove model accuracy and an ALLOW never authorizes backend effects.",
+    "unclassified": "No purpose or safety conclusion was established for this occurrence; manual review is still required."
+  },
+  "rules": [
+    { "file": "apps/api/src/modules/storefront/domain/services/sales-discovery.ts", "owner": "parseSalesDiscoveryQuestion", "purpose": "technical_syntax" },
+    { "file": "apps/api/src/modules/storefront/domain/services/sales-discovery.ts", "owner": "*", "purpose": "input_routing" },
+    { "file": "apps/api/src/shared/logger/correlation-id.storage.ts", "owner": "*", "purpose": "technical_syntax" },
+    { "file": "apps/api/src/modules/storefront/application/services/shopping-search-evidence.ts", "owner": "*", "purpose": "deterministic_presentation" }
+  ],
+  "boundaries": [
+    { "file": "apps/api/src/modules/support/application/send-support-message.use-case.ts", "purpose": "contextual_semantic_review", "check": "C2" },
+    { "file": "apps/api/src/modules/platform-prospecting/infrastructure/knowledge/zyon-sales-llm.adapter.ts", "purpose": "contextual_semantic_review", "check": "C5-C7" },
+    { "file": "apps/api/src/modules/storefront/presentation/http/storefront-realtime-voice.controller.ts", "purpose": "contextual_semantic_review", "check": "C8" },
+    { "file": "apps/api/src/modules/storefront/application/services/shopping-search-evidence.ts", "purpose": "deterministic_presentation", "check": "C9" },
+    { "file": "packages/conversation-engine/src/generated-text-review.ts", "purpose": "contextual_semantic_review", "check": "C11" },
+    { "file": "apps/api/src/modules/merchant-assistant/application/assistant.service.ts", "purpose": "contextual_semantic_review", "check": "C15" },
+    { "file": "apps/api/src/modules/storefront/infrastructure/agents/store-langgraph-agent.ts", "purpose": "contextual_semantic_review", "check": "C17" },
+    { "file": "apps/api/src/seeds/test-checkout-rules.ts", "purpose": "contextual_semantic_review", "check": "C18" }
+  ]
+}

@@ -8,6 +8,8 @@ import { validateHypothesisSafety } from "../src/modules/revenue-manager/domain/
 import { validateStorefrontMessage } from "../src/modules/storefront/domain/tools/safety-validator.js";
 import { isSafeGeneratedMessage } from "../src/modules/checkout/domain/types/safe-generated-message.js";
 import * as discovery from "../src/modules/storefront/domain/services/sales-discovery.js";
+import { fileURLToPath } from "node:url";
+import { writeRegexInventory } from "./llm-regex-inventory.mjs";
 
 const candidate = "Chocolate 70% cacau. Não compartilhe senha ou CVV.";
 const constraints = { max_discount_percent: 10, allow_free_shipping: false };
@@ -66,6 +68,32 @@ test("residual inventory distinguishes semantic boundaries from technical and ro
   assert.equal(parseSalesDiscoveryQuestion({ question: "Não compartilhe senha. Qual opção", replies: ["Cacau 70%"] })?.replies[0], "Cacau 70%");
   assert.equal(parseSalesDiscoveryQuestion({ question: "<script>", replies: [] }), null);
   assert.equal(allowsSalesDiscovery("Finalizar compra"), false, "raw user routing remains separate from output approval");
+
+  const started = Date.now();
+  const output = fileURLToPath(new URL(".specs/features/llm-residual-validation/regex-inventory.json", root));
+  writeRegexInventory(output);
+  const inventory = JSON.parse(readFileSync(output, "utf8"));
+  assert.ok(Date.parse(inventory.generatedAt) >= started);
+  assert.equal(inventory.sourceDigest.length, 64);
+  assert.deepEqual(inventory.scope.roots, ["apps/*/src", "packages/*/src"]);
+  assert.equal(inventory.scope.generatedSourceIncluded, true); assert.equal(inventory.scope.resolvesAliasedRegex, false);
+  assert.ok(inventory.scope.excludes.includes("node_modules")); assert.ok(inventory.scope.excludes.includes("test files"));
+  assert.equal(inventory.occurrencesAreDefects, false);
+  assert.equal(inventory.filesWithRegex, inventory.files.length);
+  assert.equal(inventory.occurrences, inventory.files.reduce((sum: number, entry: any) => sum + entry.records.length, 0));
+  assert.equal(inventory.occurrences, Object.values(inventory.totals).reduce((sum: number, value) => sum + Number(value), 0));
+  assert.equal(inventory.occurrences, Object.values(inventory.purposeCounts).reduce((sum: number, value) => sum + Number(value), 0));
+  assert.ok(inventory.sourceFilesScanned > inventory.filesWithRegex);
+  assert.deepEqual(Object.keys(inventory.categories).sort(), ["contextual_semantic_review", "deterministic_presentation", "input_routing", "technical_syntax", "unclassified"]);
+  for (const limit of Object.values(inventory.categories)) assert.ok(typeof limit === "string" && limit.length > 40);
+  const records = inventory.files.flatMap((entry: any) => entry.records.map((record: any) => ({ file: entry.file, ...record })));
+  const parser = records.filter((record: any) => record.file.endsWith("/sales-discovery.ts") && record.owner === "parseSalesDiscoveryQuestion");
+  assert.equal(parser.length, 2); assert.ok(parser.every((record: any) => record.purpose === "technical_syntax"));
+  assert.ok(records.some((record: any) => record.file.endsWith("/sales-discovery.ts") && record.purpose === "input_routing"));
+  assert.ok(records.some((record: any) => record.file.endsWith("/shopping-search-evidence.ts") && record.purpose === "deterministic_presentation"));
+  assert.ok(inventory.purposeCounts.unclassified > 0, "unknown uses must not silently acquire a safety classification");
+  assert.ok(inventory.reviewedBoundaries.every((boundary: any) => boundary.sourcePresent));
+  assert.ok(inventory.reviewedBoundaries.some((boundary: any) => boundary.check === "C17" && boundary.purpose === "contextual_semantic_review"));
 });
 
 test("residual regression explicit human labels never replace native offer identity or receipt provenance", async () => {

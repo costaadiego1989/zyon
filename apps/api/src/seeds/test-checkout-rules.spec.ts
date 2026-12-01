@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { TEST_CASES, evaluateResult, runCheckoutRuleScenarios } from "./test-checkout-rules.js";
 
@@ -88,4 +90,11 @@ test("residual evaluation live scenarios retain contextual judgement without lex
   }
   visit(source);
   assert.equal(scenarios, 10); assert.equal(contextualChecks, 1); assert.equal(lexicalAssertions, 0);
+});
+
+test("residual evaluation direct entry cannot report a passing run with zero scenarios", () => {
+  const result = spawnSync(process.execPath, ["--loader", new URL("../../tests/ready-prod-loader.mjs", import.meta.url).href,
+    fileURLToPath(new URL("./test-checkout-rules.ts", import.meta.url))], { encoding: "utf8", timeout: 15_000 });
+  assert.equal(result.status, 1); assert.equal(result.signal, null);
+  assert.ok(result.stderr.includes("CHECKOUT_RULE_EVALUATION_REQUIRES_BACKEND_HARNESS"), result.stderr);
 });

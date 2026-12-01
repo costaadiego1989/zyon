@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { reviewGeneratedText, type StructuredCompletion } from "../shared/llm/semantic-review.js";
 
@@ -153,4 +155,8 @@ export async function runCheckoutRuleScenarios(identity: { merchantId: string; s
     catch { results.push({ name: tc.name, pass: false, reason: "backend_execution_failed" }); }
   }
   return results;
+}
+
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  throw new Error("CHECKOUT_RULE_EVALUATION_REQUIRES_BACKEND_HARNESS: call runCheckoutRuleScenarios with trusted backend instrumentation and an explicit contextual reviewer; zero scenarios is not a passing evaluation");
 }
