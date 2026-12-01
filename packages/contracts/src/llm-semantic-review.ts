@@ -10,7 +10,7 @@ export const semanticReviewFactSchema = z.strictObject({
   entity: semanticReviewEntitySchema, value: z.json(),
 });
 export const semanticReviewInputSchema = z.strictObject({
-  schemaVersion: z.literal(1), scope: z.enum(["storefront", "checkout", "support", "recovery", "post_sale", "revenue", "experiments"]),
+  schemaVersion: z.literal(1), scope: z.enum(["storefront", "checkout", "support", "recovery", "post_sale", "revenue", "experiments", "prospecting"]),
   kind: z.enum(["reply", "template", "prompt"]), merchantId: id, sessionId: id, contextVersion: id,
   candidate: z.string().min(1).max(20_000), userRequest: z.string().max(8000),
   policy: z.record(z.string(), z.json()), facts: z.array(semanticReviewFactSchema).max(64),

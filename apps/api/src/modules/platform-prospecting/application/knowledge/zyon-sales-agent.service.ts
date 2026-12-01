@@ -1,6 +1,5 @@
-import {isSafeGeneratedMessage} from "@zyon/conversation-engine";
 import type {SalesKnowledgeQuery,ProspectOfferPolicy} from "@zyon/shared-types";
-import type {CanonicalBillingOfferPort,SalesKnowledgePort,SalesLlmPort} from "../../domain/prospecting.ports.js";
+import type {CanonicalBillingOfferPort,SalesKnowledgePort,SalesLlmPort,SalesLlmRequest} from "../../domain/prospecting.ports.js";
 import type {ProspectConversationService} from "../conversations/prospect-conversation.service.js";
 import {formatSalesOffer,formatSalesCatalog,SALES_QUALIFICATION} from "../../domain/sales-answer.js";
 import {stableDirectoryJson} from "../../domain/company-directory/directory-values.js";
@@ -15,6 +14,7 @@ export class ZyonSalesAgentService {
     private readonly knowledge:Pick<SalesKnowledgePort,"queryPublishedKnowledge">,private readonly offers:CanonicalBillingOfferPort,
     private readonly llm:SalesLlmPort,private readonly limits:{maximumCostCents:number;timeoutMs:number}){}
   async respond(input:SalesInbound & {query:SalesKnowledgeQuery;planKey?:string}):Promise<{messageId:string|null;reason:string|null}>{
+    input=structuredClone(input);
     try{
       const context=await this.store.salesContext(input);
       if(context.prepared)return {messageId:context.prepared,reason:null};
@@ -37,20 +37,25 @@ export class ZyonSalesAgentService {
       const siteUrl=this.offers.publicSite?.()??undefined;
       if(siteUrl && !this.offers.allowedUrl(siteUrl))throw Error("invalid_site_destination");
       const requestId="sales."+input.messageId;
-      const result=await this.llm.respond({requestId,conversationId:input.conversationId,controlEpoch:input.expectedEpoch,input:context.text,facts,offer,siteUrl,...(catalogMode?{catalog,offerPolicy:context.offerPolicy,businessContext:context.businessContext?.slice(0,4000)??null,companyContext:context.companyContext}:{}),
+      const generationRequest:SalesLlmRequest=structuredClone({requestId,conversationId:input.conversationId,controlEpoch:input.expectedEpoch,input:context.text,facts,offer,siteUrl,...(catalogMode?{catalog,offerPolicy:context.offerPolicy,businessContext:context.businessContext?.slice(0,4000)??null,companyContext:context.companyContext}:{}),
         allowedTools:catalogMode?["knowledge","canonical_offer","canonical_catalog","allowed_link","qualify","human_handoff"]:["knowledge","canonical_offer","allowed_link","qualify","human_handoff"],...this.limits});
+      const requestSnapshot=stableDirectoryJson(generationRequest);
+      const result=await this.llm.respond(generationRequest);
       if(result.handoff||!result.answer)throw Error(result.reason??"model_unavailable");
       const selected=result.facts.map(proposed=>facts.find(f=>stableDirectoryJson(f)===stableDirectoryJson(proposed)));
       if(selected.some(f=>!f))throw Error("invalid_generated_fact");
       const approved=selected.filter(f=>f!==undefined);
       if(result.offer && !(catalog??(offer?[offer]:[])).some(o=>stableDirectoryJson(o)===stableDirectoryJson(result.offer)))throw Error("offer_conflict");
       if(result.catalog&&(!catalogMode||stableDirectoryJson(result.catalog)!==stableDirectoryJson(catalog)))throw Error("offer_conflict");
-      const information=approved.length>0 && approved.every(f=>!/(?:https?:|www\.|\bR\$|\bBRL\b|\d\s*%|desconto|em breve|planejad|roadmap|faturamento da sua|decisor da sua)/iu.test(f.value)) && result.answer===approved.map(f=>f.value).join("\n");
+      const information=approved.length>0 && result.answer===approved.map(f=>f.value).join("\n");
       const destination=result.linkDestination;
       const selectedOffer=result.offer??offer;
       const linkUrl=destination==="signup"?selectedOffer?.canonicalUrl:destination==="site"?siteUrl:undefined;
       const authorized=destination?(destination==="site"||!!result.offer)&&linkUrl&&result.answer===linkUrl:information || result.answer===SALES_QUALIFICATION || result.offer && result.answer===formatSalesOffer(result.offer) || result.catalog&&result.answer===formatSalesCatalog(result.catalog);
-      if(!authorized || !isSafeGeneratedMessage(result.answer))throw Error("invalid_generated_answer");
+      if(!authorized)throw Error("invalid_generated_answer");
+      const answerSnapshot=stableDirectoryJson(result);
+      if(!await this.llm.review?.(generationRequest,result) || requestSnapshot!==stableDirectoryJson(generationRequest)
+        || answerSnapshot!==stableDirectoryJson(result))throw Error("semantic_review_required");
       const evidence={messageId:input.messageId,offer:catalogMode?result.offer:offer,...(catalogMode?{catalog,campaignReview:context.campaignReview}:{}),...(destination && linkUrl?{link:{destination,url:linkUrl}}:{}),facts:facts.map(({id,sourceId,publicationId,publicationVersion})=>({id,sourceId,publicationId,publicationVersion}))};
       const msg=await this.conversation.prepareAi(input.conversationId,{clientRequestId:requestId,expectedEpoch:input.expectedEpoch,content:result.answer,evidence});
       return {messageId:msg.id,reason:null};

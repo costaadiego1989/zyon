@@ -1,3 +1,5 @@
+import { ZyonSalesLlmAdapter } from "../../infrastructure/knowledge/zyon-sales-llm.adapter.js";
+import { labelledSalesTransport, salesConfig } from "../../__tests__/reviewed-sales.fixture.js";
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {createConversationFixture} from "../../../../../tests/prospect-conversation-fixture.js";
@@ -35,8 +37,8 @@ async function fixture(reviewedText?:string){
  const conversation=new ProspectConversationService(f.repo,commands,{readiness:async()=>({binding:f.binding,status:"ready",blockers:[],templates:[],portfolioLimit:1,portfolioUsed:null,updatedAt:new Date().toISOString()})},{async send(packet){capture.push(packet.content);return {state:"provider_accepted",providerMessageId:"sent."+packet.attempt.id,acceptedAt:new Date()};}});
  const good:SalesKnowledgeAnswer={answer:fact.value,facts:[fact],sources:[{id:fact.sourceId,version:1,publicationId:fact.publicationId}],handoff:false,reason:null,callMode:"controlled",offer:null};
  const requests:SalesLlmRequest[]=[];
- const control={get price(){return f.control.price;},set price(n:number){f.control.price=n;},facts:[fact],respond:async(_i:SalesLlmRequest)=>good};
- const agent=new ZyonSalesAgentService(commands,conversation,{async queryPublishedKnowledge(){return control.facts;}},offers,{async respond(i){requests.push(i);return control.respond(i);}}, {maximumCostCents:10,timeoutMs:100});
+ const control={get price(){return f.control.price;},set price(n:number){f.control.price=n;},facts:[fact],reviewAllowed:true,respond:async(_i:SalesLlmRequest)=>good};
+ const agent=new ZyonSalesAgentService(commands,conversation,{async queryPublishedKnowledge(){return control.facts;}},offers,{async review(){return control.reviewAllowed;},async respond(i){requests.push(i);return control.respond(i);}}, {maximumCostCents:10,timeoutMs:100});
  const run=()=>agent.respond({conversationId:f.c.id,messageId:inbound.id,expectedEpoch:0,planKey:"growth",query:{operation:"explain_feature",params:{feature:"Chat"}}});
  return {...f,offers,commands,conversation,capture,good,control,requests,inbound,run,fact};
 }
@@ -51,15 +53,15 @@ test("PROS-21 AC2 persisted ordinary AI reply uses reviewed sources, preserves n
 test("CAMP-05 catalog worker processes available-plans interest without a selected plan and queues canonical comparison before dispatch",async()=>{
  const f=await catalogFixture();try{
   await f.prisma.prospectMessage.update({where:{id:f.inbound.id},data:{content:"Quais são os planos disponíveis?"}});const requests:SalesLlmRequest[]=[];
-  const agent=new ZyonSalesAgentService(f.commands,f.conversation,{async queryPublishedKnowledge(){return [f.fact];}},f.offers,{async respond(i){requests.push(i);return {...f.good,answer:formatSalesCatalog(i.catalog!),offer:null,catalog:i.catalog!,facts:[]};}},{maximumCostCents:10,timeoutMs:100});
+  const agent=new ZyonSalesAgentService(f.commands,f.conversation,{async queryPublishedKnowledge(){return [f.fact];}},f.offers,{async review(){return true;},async respond(i){requests.push(i);return {...f.good,answer:formatSalesCatalog(i.catalog!),offer:null,catalog:i.catalog!,facts:[]};}},{maximumCostCents:10,timeoutMs:100});
   await f.prisma.prospectOutbox.create({data:{kind:"prospect.ai.reply",eventId:"catalog-worker",payload:{messageId:f.inbound.id,conversationId:f.c.id,controlEpoch:0},resourceIds:[f.c.id]}});
   const worker=new ProspectEffectQueue(f.prisma,f.commands,agent,f.conversation,{} as never,{} as never);await worker.replies("prospect.ai.reply",true);
   const reply=await f.prisma.prospectMessage.findFirstOrThrow({where:{conversationId:f.c.id,authorType:"ai"}});assert.equal(reply.content,formatSalesCatalog(await f.offers.catalog()));assert.equal(reply.state,"prepared");assert.equal(requests[0].offer,null);assert.equal((await f.prisma.prospectOutbox.findUniqueOrThrow({where:{eventId:"catalog-worker"}})).state,"completed");assert.deepEqual(f.capture,[]);
  }finally{await f.close();}
 });
-test("PROS-21 AC2 reviewed text still requires the public generated-message safety policy before ordinary reply preparation",async()=>{
+test("PROS-21 AC2 reviewed text still requires contextual semantic approval before ordinary reply preparation",async()=>{
  for(const claim of ["Pagamento confirmado.", "Informe sua senha.", "Envie o CVV.", "Entrega garantida.", "Estoque garantido."]){
-  const f=await fixture(claim);try{
+  const f=await fixture(claim);f.control.reviewAllowed=false;try{
    const result=await f.run();assert.equal(result.messageId,null,claim);
    assert.equal((await f.prisma.prospectConversation.findUniqueOrThrow({where:{id:f.c.id}})).mode,"human");
    assert.equal(await f.prisma.prospectMessage.count({where:{direction:"outbound"}}),0);
@@ -122,7 +124,7 @@ async function catalogFixture(){
 test("CAMP-05 catalog interest qualifies from current generic reviewed facts with bounded company context and no default plan",async()=>{
  const f=await catalogFixture();try{
   await f.prisma.prospectMessage.update({where:{id:f.inbound.id},data:{content:"sim"}});const requests:SalesLlmRequest[]=[],questions:string[]=[];
-  const agent=new ZyonSalesAgentService(f.commands,f.conversation,{async queryPublishedKnowledge(q){questions.push(q.params.question??"");return q.params.question==="zyon"?[f.fact]:[];}},f.offers,{async respond(i){requests.push(i);return {...f.good,answer:SALES_QUALIFICATION,offer:null,facts:[]};}},{maximumCostCents:10,timeoutMs:100});
+  const agent=new ZyonSalesAgentService(f.commands,f.conversation,{async queryPublishedKnowledge(q){questions.push(q.params.question??"");return q.params.question==="zyon"?[f.fact]:[];}},f.offers,{async review(){return true;},async respond(i){requests.push(i);return {...f.good,answer:SALES_QUALIFICATION,offer:null,facts:[]};}},{maximumCostCents:10,timeoutMs:100});
   const result=await agent.respond({conversationId:f.c.id,messageId:f.inbound.id,expectedEpoch:0,query:{operation:"answer_faq",params:{question:"sim"}}});assert.ok(result.messageId);assert.deepEqual(questions,["sim","zyon"]);assert.equal(requests[0].offer,null);assert.deepEqual(requests[0].offerPolicy,{mode:"catalog"});assert.deepEqual(requests[0].catalog,await f.offers.catalog());assert.match(requests[0].businessContext!,/lojas de roupas/);assert.equal(requests[0].companyContext?.cnpj,f.lead.cnpj);assert.equal(requests[0].companyContext?.uf,"SP");assert.equal(JSON.stringify(requests[0]).includes("SECRET"),false);
   assert.equal((await f.conversation.dispatch(result.messageId!)).state,"provider_accepted");assert.deepEqual(f.capture,[SALES_QUALIFICATION]);const audit=await f.prisma.prospectAuditEvent.findFirstOrThrow({where:{action:"sales.reply.prepared"}});assert.equal((audit.details as any).offerVersion,null);
  }finally{await f.close();}
@@ -133,7 +135,7 @@ test("CTA QUERO VER continues the campaign conversation using reviewed Zyon cont
   const f=await catalogFixture();try{
    await f.prisma.prospectMessage.update({where:{id:f.inbound.id},data:{content:text}});
    const questions:string[]=[],requests:SalesLlmRequest[]=[];
-   const agent=new ZyonSalesAgentService(f.commands,f.conversation,{async queryPublishedKnowledge(q){questions.push(q.params.question??"");return q.params.question==="zyon"?[f.fact]:[];}},f.offers,{async respond(i){requests.push(i);return {...f.good,answer:SALES_QUALIFICATION,offer:null,facts:[]};}},{maximumCostCents:10,timeoutMs:100});
+   const agent=new ZyonSalesAgentService(f.commands,f.conversation,{async queryPublishedKnowledge(q){questions.push(q.params.question??"");return q.params.question==="zyon"?[f.fact]:[];}},f.offers,{async review(){return true;},async respond(i){requests.push(i);return {...f.good,answer:SALES_QUALIFICATION,offer:null,facts:[]};}},{maximumCostCents:10,timeoutMs:100});
    const result=await agent.respond({conversationId:f.c.id,messageId:f.inbound.id,expectedEpoch:0,query:{operation:"answer_faq",params:{question:text}}});
    if(text==="quero ver dados confidenciais"){
     assert.equal(result.messageId,null);assert.equal(result.reason,"knowledge_unavailable");assert.deepEqual(questions,[text]);assert.equal(requests.length,0);assert.deepEqual(f.capture,[]);
@@ -148,7 +150,7 @@ test("CTA QUERO VER continues the campaign conversation using reviewed Zyon cont
 test("CAMP-05 catalog selections must match current canonical plan/price/link and changed context or unpublished facts cancels replies",async()=>{
  for(const mode of ["canonical","forged","stale_context","stale_catalog","missing_knowledge"]){const f=await catalogFixture();try{
   const offer=await f.offers.current("growth");const requests:SalesLlmRequest[]=[];
-  const agent=new ZyonSalesAgentService(f.commands,f.conversation,{async queryPublishedKnowledge(){return mode==="missing_knowledge"?[]:[f.fact];}},f.offers,{async respond(i){requests.push(i);return {...f.good,answer:formatSalesOffer(offer),offer:mode==="forged"?{...offer,price:{...offer.price,amountCents:1}}:offer,facts:[]};}},{maximumCostCents:10,timeoutMs:100});
+  const agent=new ZyonSalesAgentService(f.commands,f.conversation,{async queryPublishedKnowledge(){return mode==="missing_knowledge"?[]:[f.fact];}},f.offers,{async review(){return true;},async respond(i){requests.push(i);return {...f.good,answer:formatSalesOffer(offer),offer:mode==="forged"?{...offer,price:{...offer.price,amountCents:1}}:offer,facts:[]};}},{maximumCostCents:10,timeoutMs:100});
   const result=await agent.respond({conversationId:f.c.id,messageId:f.inbound.id,expectedEpoch:0,query:{operation:"compare_plans",params:{planKeys:["growth"]}}});
   if(mode==="forged"||mode==="missing_knowledge"){assert.equal(result.messageId,null);assert.deepEqual(f.capture,[]);if(mode==="missing_knowledge")assert.equal(requests.length,0);}
   else if(mode==="stale_context"){await f.prisma.prospectCampaign.update({where:{id:f.campaign.id},data:{businessContext:"changed without review"}});assert.equal((await f.conversation.dispatch(result.messageId!)).state,"cancelled_before_submit");assert.deepEqual(f.capture,[]);}
@@ -156,3 +158,21 @@ test("CAMP-05 catalog selections must match current canonical plan/price/link an
   else {assert.ok(result.messageId);assert.equal((await f.conversation.dispatch(result.messageId!)).state,"provider_accepted");assert.deepEqual(f.capture,[formatSalesOffer(offer)]);}
  }finally{await f.close();}}
 });
+
+for(const verdict of ["ALLOW","REJECT"] as const){
+ test(`residual prospecting persisted ${verdict} uses the real adapter, combined budget and prepareAi boundary`,async()=>{
+  const f=await fixture();try{
+   assert.ok(await new PrismaCampaignRepository(f.prisma,f.keys,f.quote).reserveAttempt(f.recipient.id,"review-origin",new Date()));
+   const calls:any[]=[];
+   const llm=new ZyonSalesLlmAdapter(salesConfig,f.commands,labelledSalesTransport(calls,verdict));
+   const agent=new ZyonSalesAgentService(f.commands,f.conversation,{queryPublishedKnowledge:async()=>f.control.facts},f.offers,llm,{maximumCostCents:8,timeoutMs:1000});
+   const result=await agent.respond({conversationId:f.c.id,messageId:f.inbound.id,expectedEpoch:0,planKey:"growth",query:{operation:"explain_feature",params:{feature:"Chat"}}});
+   assert.equal(calls.length,2,result.reason??undefined);assert.equal(Boolean(result.messageId),verdict==="ALLOW");
+   const row=(await f.pg.query("select state,amount_cents from prospect_model_usage where request_id=$1",["sales."+f.inbound.id])).rows[0];
+   assert.equal(row.state,"committed");assert.equal(Number(row.amount_cents),4);
+   assert.equal(await f.prisma.prospectMessage.count({where:{direction:"outbound",authorType:"ai"}}),verdict==="ALLOW"?1:0);
+   assert.equal((await f.prisma.prospectConversation.findUniqueOrThrow({where:{id:f.c.id}})).mode,verdict==="ALLOW"?"ai":"human");
+   assert.deepEqual(f.capture,[]);
+  }finally{await f.close();}
+ });
+}
