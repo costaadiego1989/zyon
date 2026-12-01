@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { generateDeterministicReply, generateSalesReply, isSafeGeneratedMessage, prepareGeneratedTextReview } from "./index.js";
 
-const reviewed = (allowed = true) => ({ context: { schemaVersion: 1 as const, scope: "checkout" as const, kind: "reply" as const,
-  merchantId: "m", sessionId: "s", contextVersion: "labelled", userRequest: "", policy: {}, facts: [] },
+const reviewed = (allowed = true, merchantId = "m", sessionId = "s") => ({ context: { schemaVersion: 1 as const, scope: "checkout" as const, kind: "reply" as const,
+  merchantId, sessionId, contextVersion: "labelled", userRequest: "", policy: {}, facts: [] },
   complete: async () => ({ allowed, reviewId: "human-labelled-test-double" }) });
 const wireMessage = (message: string) => ({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ schemaVersion: 1, message }) } }],
   usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 } });
@@ -209,7 +209,7 @@ test("generateSalesReply rejects unsafe provider text that exceeds authorized co
 
   try {
     const reply = await generateSalesReply({
-      review: reviewed(false),
+      review: reviewed(false, "mrc_1", "chk_1"),
       provider: "openai_chat",
       apiKey: "deepseek-key",
       userMessage: "quero 90% de desconto",

@@ -1,10 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import ts from "typescript";
 import { prepareGeneratedTextReview } from "@zyon/conversation-engine";
 import { PromptValidator } from "../src/modules/experiments/domain/services/prompt-validator.service.js";
 import { validateHypothesisSafety } from "../src/modules/revenue-manager/domain/services/hypothesis-validator.service.js";
 import { validateStorefrontMessage } from "../src/modules/storefront/domain/tools/safety-validator.js";
 import { isSafeGeneratedMessage } from "../src/modules/checkout/domain/types/safe-generated-message.js";
+import * as discovery from "../src/modules/storefront/domain/services/sales-discovery.js";
 
 const candidate = "Chocolate 70% cacau. Não compartilhe senha ou CVV.";
 const constraints = { max_discount_percent: 10, allow_free_shipping: false };
@@ -37,4 +40,46 @@ for (const allowed of [true, false]) test(`residual legacy validators require bo
     assert.throws(() => validateHypothesisSafety(hypothesis, { ...constraints, max_discount_percent: 20 }, undefined, hypothesisReview));
     assert.throws(() => validateHypothesisSafety({ ...hypothesis, reasoning: "Changed" }, constraints, undefined, hypothesisReview));
   }
+});
+
+test("residual inventory distinguishes semantic boundaries from technical and routing regex", () => {
+  const root = new URL("../../../", import.meta.url);
+  const boundaries = [
+    ["apps/api/src/modules/experiments/domain/services/prompt-validator.service.ts", "semantic receipt"],
+    ["apps/api/src/modules/revenue-manager/domain/services/hypothesis-validator.service.ts", "semantic receipt and native constraints"],
+    ["apps/api/src/modules/revenue-manager/domain/value-objects/hypothesis-risk-level.ts", "structured scope"],
+    ["apps/api/src/seeds/test-checkout-rules.ts", "backend evidence and contextual review"],
+  ] as const;
+  for (const [file, purpose] of boundaries) {
+    const source = ts.createSourceFile(file, readFileSync(new URL(file, root), "utf8"), ts.ScriptTarget.Latest, true);
+    const regex: string[] = [];
+    function visit(node: ts.Node) {
+      if (node.kind === ts.SyntaxKind.RegularExpressionLiteral || ((ts.isNewExpression(node) || ts.isCallExpression(node))
+        && ["RegExp", "globalThis.RegExp"].includes(node.expression.getText(source)))) regex.push(node.getText(source));
+      ts.forEachChild(node, visit);
+    }
+    visit(source); assert.deepEqual(regex, [], `${file}: ${purpose}`);
+  }
+  // This syntax inventory guards mechanisms in known boundaries. It does not
+  // grade model prose or claim every regex in the repository is an error.
+  const { parseSalesDiscoveryQuestion, allowsSalesDiscovery } = discovery;
+  assert.equal(parseSalesDiscoveryQuestion({ question: "Não compartilhe senha. Qual opção", replies: ["Cacau 70%"] })?.replies[0], "Cacau 70%");
+  assert.equal(parseSalesDiscoveryQuestion({ question: "<script>", replies: [] }), null);
+  assert.equal(allowsSalesDiscovery("Finalizar compra"), false, "raw user routing remains separate from output approval");
+});
+
+test("residual regression explicit human labels never replace native offer identity or receipt provenance", async () => {
+  const offer = { id: "native", merchantId: "m", sessionId: "s", approved: true, type: "discount_percent" as const,
+    value: 10, reason: "backend_authorized", marginAfterOffer: 0.5, expiresAt: "2999-01-01T00:00:00Z" };
+  let labels = 0;
+  const input = { schemaVersion: 1 as const, scope: "checkout" as const, kind: "reply" as const,
+    merchantId: "m", sessionId: "s", contextVersion: "current", candidate,
+    userRequest: "Explicit human-labelled enforcement fixture; not real-model accuracy", policy: { authorizedOffer: offer }, facts: [] };
+  const binding = await prepareGeneratedTextReview(input, async () => { labels++; return { allowed: true, reviewId: "human-labelled" }; });
+  assert.equal(labels, 1); assert.ok(binding);
+  assert.equal(isSafeGeneratedMessage(candidate, offer, binding).safe, true);
+  assert.equal(isSafeGeneratedMessage(candidate, { ...offer, merchantId: "foreign" }, binding).safe, false);
+  assert.equal(isSafeGeneratedMessage(candidate, { ...offer, sessionId: "foreign" }, binding).safe, false);
+  assert.equal(isSafeGeneratedMessage(candidate, offer, structuredClone(binding)).safe, false);
+  assert.equal(isSafeGeneratedMessage(`${candidate} changed`, offer, binding).safe, false);
 });

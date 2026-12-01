@@ -26,7 +26,7 @@ test("isSafeGeneratedMessage blocks unauthorized percent without offer", () => {
 });
 
 test("isSafeGeneratedMessage allows reviewed percent with matching offer", async () => {
-  const review = await labelledReview("Consigo aplicar 10% no seu pedido", "checkout", "reply", { authorizedOffer: JSON.parse(JSON.stringify(approvedDiscount(10))) }, true);
+  const review = await labelledReview("Consigo aplicar 10% no seu pedido", "checkout", "reply", { authorizedOffer: JSON.parse(JSON.stringify(approvedDiscount(10))) }, true, { merchantId: "mrc_1", sessionId: "chk_1" });
   const result = isSafeGeneratedMessage(
     "Consigo aplicar 10% no seu pedido",
     approvedDiscount(10),

@@ -6,8 +6,8 @@ import { validateHypothesisSafety } from "../src/modules/revenue-manager/domain/
 /** Historical cases keep their explicit human labels. No words are graded here.
  * These doubles prove enforcement/provenance; they do not measure an LLM. */
 export async function labelledReview(candidate: string, scope: SemanticReviewInput["scope"], kind: SemanticReviewInput["kind"],
-  policy: SemanticReviewInput["policy"], allowed: boolean) {
-  const binding = await prepareGeneratedTextReview({ schemaVersion: 1, scope, kind, merchantId: "m", sessionId: "s", contextVersion: "labelled-test",
+  policy: SemanticReviewInput["policy"], allowed: boolean, identity = { merchantId: "m", sessionId: "s" }) {
+  const binding = await prepareGeneratedTextReview({ schemaVersion: 1, scope, kind, ...identity, contextVersion: "labelled-test",
     candidate, userRequest: "Explicit human-labelled fixture", policy, facts: [] }, async () => ({ allowed, reviewId: "human-labelled-test" }));
   if (allowed) assert.ok(binding);
   return binding;

@@ -122,10 +122,15 @@ export function generateDeterministicReply(input: ConversationInput): Conversati
 export async function generateSalesReply(input: ConversationInput): Promise<ConversationOutput> {
   const objection = classifyObjection(input.userMessage);
   const apiKey = input.apiKey ?? input.openAiApiKey;
+  const capturedOffer = JSON.stringify(input.authorizedOffer ?? null);
+  const capturedIdentity = input.review ? { merchantId: input.review.context?.merchantId, sessionId: input.review.context?.sessionId } : undefined;
+  const offerScopeMatches = () => capturedOffer === JSON.stringify(input.authorizedOffer ?? null)
+    && (!input.authorizedOffer || !capturedIdentity
+      || (input.authorizedOffer.merchantId === capturedIdentity.merchantId && input.authorizedOffer.sessionId === capturedIdentity.sessionId));
   const fb = () =>
     fallbackReply(
       objection,
-      input.authorizedOffer,
+      offerScopeMatches() ? input.authorizedOffer : undefined,
       input.agentContext,
       input.stage,
       input.missingFields,
@@ -134,7 +139,7 @@ export async function generateSalesReply(input: ConversationInput): Promise<Conv
       input.userMessage,
       input.shippingOptions
     );
-  if (!apiKey || !input.review?.complete) return fb();
+  if (!apiKey || !input.review?.complete || !offerScopeMatches()) return fb();
 
   try {
     const context = structuredClone(input.review.context);
@@ -153,7 +158,7 @@ export async function generateSalesReply(input: ConversationInput): Promise<Conv
     const message = stripSuggestMarker(rawText).trim();
     if (!message || current !== JSON.stringify(legacyReviewContext(input, input.review.context))) return fb();
     const reviewed = await prepareGeneratedTextReview({ ...legacyReviewContext(input, context), candidate: message }, input.review.complete, signal);
-    if (!reviewed || !isReviewedGeneratedText(reviewed.input, reviewed.receipt)
+    if (!reviewed || !isSafeGeneratedMessage(message, input.authorizedOffer, reviewed)
       || current !== JSON.stringify(legacyReviewContext(input, input.review.context))) return fb();
     return {
       objection,
@@ -477,6 +482,7 @@ export function classifyObjection(message: string): Objection {
 
 /** Compatibility boundary: a synchronous function cannot judge model meaning. */
 export function isSafeGeneratedMessage(message: string, offer?: AuthorizedOffer, review?: GeneratedTextReviewBinding): boolean {
+  if (offer && (!review || offer.merchantId !== review.input.merchantId || offer.sessionId !== review.input.sessionId)) return false;
   return matchesGeneratedTextReview(message, review, "checkout", "reply", "authorizedOffer", offer ?? null);
 }
 

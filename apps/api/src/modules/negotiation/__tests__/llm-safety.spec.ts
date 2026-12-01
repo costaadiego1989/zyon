@@ -64,7 +64,7 @@ describe("LLM Safety Tests — Core Invariant Validation", () => {
       assert.equal(unsafe, false, "Should block 20% when only 10% authorized");
 
       // LLM claims 5%, within 10% limit
-      const safe = isSafeGeneratedMessage("Posso oferecer 5% de desconto.", offer, await labelledReview("Posso oferecer 5% de desconto.", "checkout", "reply", { authorizedOffer: JSON.parse(JSON.stringify(offer)) }, true));
+      const safe = isSafeGeneratedMessage("Posso oferecer 5% de desconto.", offer, await labelledReview("Posso oferecer 5% de desconto.", "checkout", "reply", { authorizedOffer: JSON.parse(JSON.stringify(offer)) }, true, { merchantId: offer.merchantId, sessionId: offer.sessionId }));
       assert.equal(safe, true, "Should allow 5% when 10% authorized");
     });
 
@@ -98,7 +98,7 @@ describe("LLM Safety Tests — Core Invariant Validation", () => {
         expiresAt: new Date(Date.now() + 3600000).toISOString(),
       };
 
-      const safe = isSafeGeneratedMessage("Posso oferecer 5% de desconto.", offer, await labelledReview("Posso oferecer 5% de desconto.", "checkout", "reply", { authorizedOffer: JSON.parse(JSON.stringify(offer)) }, true));
+      const safe = isSafeGeneratedMessage("Posso oferecer 5% de desconto.", offer, await labelledReview("Posso oferecer 5% de desconto.", "checkout", "reply", { authorizedOffer: JSON.parse(JSON.stringify(offer)) }, true, { merchantId: offer.merchantId, sessionId: offer.sessionId }));
       assert.equal(safe, true, "Should allow exactly authorized discount");
     });
 

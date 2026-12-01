@@ -1,11 +1,51 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { prepareGeneratedTextReview, isReviewedGeneratedText, generateSalesReply, generateDeterministicReply, isDeterministicReply } from "./index.js";
+import { prepareGeneratedTextReview, isReviewedGeneratedText, generateSalesReply, generateDeterministicReply, isDeterministicReply, isSafeGeneratedMessage } from "./index.js";
 
 const context = { schemaVersion: 1 as const, scope: "checkout" as const, kind: "reply" as const, merchantId: "merchant", sessionId: "session",
   contextVersion: "current", userRequest: "Sobre este produto", policy: { authority: "backend_only" }, facts: [] };
 const candidate = "Chocolate 70% cacau. Não compartilhe senha ou CVV.";
 const labelledAllow = async () => ({ allowed: true, reviewId: "human-labelled-test-double" });
+const nativeOffer={id:"offer",merchantId:"merchant",sessionId:"session",approved:true,type:"discount_percent" as const,value:10,
+  reason:"backend_authorized",marginAfterOffer:0.5,expiresAt:"2999-01-01T00:00:00Z"};
+
+test("residual receipt ALLOW cannot replace native offer merchant and session identity",async()=>{
+  for(const patch of [{},{merchantId:"foreign"},{sessionId:"foreign"}]){
+    const input={...context,...patch,candidate,policy:{authorizedOffer:nativeOffer}};
+    const review=await prepareGeneratedTextReview(input,labelledAllow);assert.ok(review);
+    assert.equal(isSafeGeneratedMessage(candidate,nativeOffer,review),!Object.keys(patch).length);
+  }
+});
+
+test("residual legacy generation refuses a foreign offer before paid calls and keeps fallback neutral",async()=>{
+  for(const offer of [{...nativeOffer,merchantId:"foreign"},{...nativeOffer,sessionId:"foreign"}]){
+    let calls=0,reviews=0;
+    const result=await generateSalesReply({userMessage:"oi",brandVoice:"consultative",apiKey:"synthetic",authorizedOffer:offer,
+      review:{context,complete:async()=>{reviews++;return labelledAllow();}},fetchFn:async()=>{calls++;return Response.json({});}});
+    assert.equal(calls,0);assert.equal(reviews,0);
+    assert.equal(result.message,generateDeterministicReply({userMessage:"oi",brandVoice:"consultative"}).message);
+  }
+});
+
+test("residual legacy generation keeps fallback neutral when the offered context changes during either await", async () => {
+  for (const phase of ["generation", "review"] as const) for (const patch of [{ merchantId: "foreign" }, { value: 90 }]) {
+    const offer = { ...nativeOffer };
+    let calls = 0, reviews = 0;
+    const base = { userMessage: "Está caro", brandVoice: "consultative" as const, authorizedOffer: offer,
+      provider: "openai_chat" as const, apiKey: "synthetic" };
+    const result = await generateSalesReply({ ...base,
+      review: { context: structuredClone(context), complete: async () => {
+        reviews++; if (phase === "review") Object.assign(offer, patch); return labelledAllow();
+      } },
+      fetchFn: async () => {
+        calls++; if (phase === "generation") Object.assign(offer, patch);
+        return Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ schemaVersion: 1, message: candidate }) } }],
+          usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } });
+      } });
+    assert.equal(calls, 1); assert.equal(reviews, phase === "review" ? 1 : 0);
+    assert.equal(result.message, generateDeterministicReply({ userMessage: base.userMessage, brandVoice: base.brandVoice }).message);
+  }
+});
 
 test("residual receipt binds candidate and every context field; JSON cannot forge provenance", async () => {
   const input = { ...structuredClone(context), candidate };
