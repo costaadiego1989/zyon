@@ -2,11 +2,12 @@
 
 ## Handoff
 
-- Active: llm-audit-closure in isolated C:/tmp/zyon-llm-semantic-validation-20261130, branch feat/llm-semantic-validation-20261130, baseline8cace73e. User requested finishing all remaining authorized AI audit corrections. Direct sequential local implementation; no implementation workers.
-- Eight tasks authored/gated. Legacy structured/contextual gateway and native two-call budget; closed Ads preparation commands; bounded strict Responses wire/DTO; scoped reviewed spreadsheet mapping before actual native import; explicit60 consumer/control/effect dispositions for43 discovered model surfaces across4112 source files.3284 regex are syntax records, not defect or semantic accuracy counts. Original19 closures read from actual archived proof rows; predecessor evidence retained.
-- Fresh independent verifier at d5fbbc4f found F1 budget mutation coverage, F2 absent role and F3 mutable visual certificate;2killed1survived and2 own RED examples. All addressed in one pass: actual native near-limit budget/storage test, explicit assistant role/valid fixture wire, immutable reviewed product/image snapshot with stale rejection/exact original version and digest. Own examples now GREEN.887 predecessor artifacts preserved by verifier.
-- Final author gate:951 native tests (920 API/client/SDK/MCP+31 widget),0fail0skip,4 package builds and strict15 affected source/test entries passed. Final current-HEAD proofs/original3 mutations/closing validator remain authoritative and pending, no second verifier.
-- Predecessor reviewed-objection complete at8cace73e with820 tests/3 killed mutations, F1 closed. Original dirty AACP workspace and Decisions/history preserved. No Cura Viva, paid/live model, remote DB, buyer message, push or deployment.
+- Active: llm-provider-predeployment-tests in C:/tmp/zyon-llm-semantic-validation-20261130 on feat/llm-semantic-validation-20261130, baseline9f7db6f8. User: prossiga com so testes antes de subir. Tests/harness/fixtures only, no app source/config changes, push or deployment. Direct sequential execution; one fresh final verifier per skill.
+- Previous audit closure complete at9f7db6f8:951 native tests,9 checks/build,3 killed mutations,3 independent findings closed,887 historical artifacts unchanged. Its completed evidence remains immutable.
+- Current T1 evaluator fact bug reproduced and fixed only under apps/api/tests: valid current facts now reach ALLOW/REJECT contextual review;7 native cases and strict types passed. T2 bounded live test transport, T3 real-provider diagnostic and T4 closure remain.
+- Latest tests authorization permits bounded provider inference with synthetic data using existing configured DeepSeek credential, without storing/printing credentials. Read-only models preflight200; configured deepseek-chat alias probe200 returned deepseek-flash,47 measured tokens. Existing root/API env files read only; no configuration migration. Default offline guard remains for native tests, separate exact-provider opt-in for live run. Phase cap USD0.50 and64 calls, no retries after uncertainty.
+- Dataset labels derive from explicit project policy; independent human review is pending, so report agreement and latency/usage rather than certified accuracy. Diagnostic failures stay failed; no production edits to force green. Protected source/predecessor snapshots saved only under new feature.
+- No Cura Viva, remote DB, real buyer message, push or deploy. Original dirty AACP workspace preserved.
 
 ## Decisions
 

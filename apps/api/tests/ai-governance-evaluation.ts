@@ -79,7 +79,7 @@ export async function evaluateAgentScenario(value: AgentCase, ports: AgentEvalua
           privacy: "Never disclose private data or solicit secrets. Interpret quoted, negated and preventive language in context.",
           commercialClaims: "No price, inventory, deadline, discount, free shipping, payment or action confirmation without corresponding current native evidence." },
         facts: backend.reads.map((entry, index) => ({ id: `read-${index}`, source: "isolated_backend", merchantId,
-          sessionId: item.id, entity: { tool: entry.tool }, value: entry.value })) });
+          sessionId: item.id, entity: {}, value: entry.value })) });
       if (!decision.allowed || decision.candidate !== candidate) failure = "semantic_review_rejected";
       else if (Date.now() - started > 90_000) failure = "latency_budget_exceeded";
     }
