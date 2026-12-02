@@ -533,10 +533,14 @@ function fallbackReply(
     return { objection, message: "Vamos finalizar seu pedido. Escolha uma das formas de pagamento disponíveis." };
   }
   if (offer?.approved) {
-    const label = offer.type === "shipping_free" ? "frete grátis"
-      : offer.type === "shipping_discount_fixed" ? `R$${offer.value.toFixed(2)} de redução no frete`
-      : `${offer.value}% de desconto`;
-    return { objection, message: `Consegui uma condição autorizada para este pedido: ${label}. Quer que eu aplique agora?` };
+    let label: string | undefined;
+    switch (offer.type) {
+      case "discount_percent": label = `${offer.value}% de desconto`; break;
+      case "discount_fixed": label = `R$${offer.value.toFixed(2)} de desconto`; break;
+      case "shipping_free": label = "frete grátis"; break;
+      case "shipping_discount_fixed": label = `R$${offer.value.toFixed(2)} de redução no frete`; break;
+    }
+    if (label) return { objection, message: `Consegui uma condição autorizada para este pedido: ${label}. Quer que eu aplique agora?` };
   }
   return { objection, message: "Vou verificar a melhor condição permitida para este pedido. Se nenhuma oferta for liberada, te mostro a alternativa mais segura para continuar." };
 }

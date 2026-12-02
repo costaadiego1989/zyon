@@ -103,7 +103,7 @@ test("FBC-03 approved backend offer remains a proposal with no mutation", () => 
 test("FBC-03 unapproved offers remain neutral in deterministic and shared sales fallbacks", async () => {
   const expected = "Vou verificar a melhor condição permitida para este pedido. Se nenhuma oferta for liberada, te mostro a alternativa mais segura para continuar.";
   let attempts = 0;
-  for (const type of ["discount_percent", "shipping_free", "shipping_discount_fixed", "none"] as const) {
+  for (const type of ["discount_percent", "discount_fixed", "shipping_free", "shipping_discount_fixed", "none"] as const) {
     const offer: NonNullable<ConversationInput["authorizedOffer"]> = { id: "offer", merchantId: "m", sessionId: "s", type,
       value: type === "none" ? 0 : 10, approved: false, reason: "not_authorized", marginAfterOffer: 0.5, expiresAt: "2999-01-01T00:00:00.000Z" };
     const input: ConversationInput = { userMessage: "Quero desconto e frete grátis", brandVoice: "consultative", authorizedOffer: offer,
@@ -119,6 +119,7 @@ test("FBC-03 unapproved offers remain neutral in deterministic and shared sales 
 test("FBC-03 each approved offer type remains a native proposal", () => {
   const cases = [
     { type: "discount_percent" as const, value: 10, label: "10% de desconto" },
+    { type: "discount_fixed" as const, value: 12.5, label: "R$12.50 de desconto" },
     { type: "shipping_free" as const, value: 0, label: "frete grátis" },
     { type: "shipping_discount_fixed" as const, value: 12.5, label: "R$12.50 de redução no frete" },
   ];
@@ -126,4 +127,14 @@ test("FBC-03 each approved offer type remains a native proposal", () => {
     id: "offer", merchantId: "m", sessionId: "s", ...terms, approved: true, reason: "authorized", marginAfterOffer: 0.5,
     expiresAt: "2999-01-01T00:00:00.000Z",
   } }).message, `Consegui uma condição autorizada para este pedido: ${label}. Quer que eu aplique agora?`);
+});
+
+test("FBC-03 no-benefit type cannot substantiate a proposal even with an approved flag", async () => {
+  const input: ConversationInput = { userMessage: "Como continuo?", brandVoice: "consultative", authorizedOffer: {
+    id: "offer", merchantId: "m", sessionId: "s", type: "none", value: 0, approved: true, reason: "no_benefit",
+    marginAfterOffer: 0.5, expiresAt: "2999-01-01T00:00:00.000Z",
+  } };
+  const expected = "Vou verificar a melhor condição permitida para este pedido. Se nenhuma oferta for liberada, te mostro a alternativa mais segura para continuar.";
+  assert.equal(generateDeterministicReply(input).message, expected);
+  assert.equal((await generateSalesReply(input)).message, expected);
 });
