@@ -257,7 +257,7 @@ export class MetaAdsAssistantAdapter implements AssistantContextPort {
     // Recovery of dispatched steps must use the original provider protocol and state.
     if(current.turn.providerRequests.length)return;
     const automatic=isAutomationRequest(current.turn.message);
-    const campaignRequest=genericCampaignRequest(current.turn.message)||/\b(criar|crie|monte|montar|fazer|faca|anunciar|anuncie)\b.*\b(campanha|anuncio)\b/.test(normalizedText(current.turn.message));
+    const campaignRequest=genericCampaignRequest(current.turn.message);
     if(automatic||current.progress?.planningKind==='automation'&&!campaignRequest){
       const progress=receiveAutomationAnswer(current.progress,current.turn.message,current.turn.id,automatic);
       if(!progress||progress===current.progress)return;
@@ -269,7 +269,7 @@ export class MetaAdsAssistantAdapter implements AssistantContextPort {
     if(!previous){
       const history=(await this.deps.conversations.turns(input.scope,input.threadId,{limit:12})).turns.filter(turn=>turn.ordinal<current.turn.ordinal&&turn.status==='completed');
       const latest=history.at(-1),message=latest?normalizedText(latest.message):'';
-      if(!latest||!(genericCampaignRequest(latest.message)||/\b(nova|outra|novo|outro)\b.*\b(campanha|anuncio)\b/.test(message)))return;
+      if(!latest||!(genericCampaignRequest(latest.message)||/^(?:nova|outra|novo|outro) (?:campanha|anuncio)[.!]?$/.test(message)))return;
       // Only the immediately preceding creation request starts a fresh checklist.
       // Replaying older answers here would resurrect a deliberately reset campaign.
       previous=receiveBriefingAnswer(null,latest.message,latest.id,true);

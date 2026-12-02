@@ -1,7 +1,8 @@
 import type {AssistantAutomationBriefing,AssistantCampaignProgress,MetaAdsAutomaticAction} from '@zyon/shared-types';
 import {normalizeAnswer,isBriefingHelp,receiveBriefingAnswer} from './campaign-briefing.js';
 
-export const isAutomationRequest=(message:string)=>/\b(modo automatico|modo autonomo|politica automatica|autonomia)\b/.test(normalizeAnswer(message))&&/\b(configurar|ative|ativar|quero|ajude|ajustar|configuracao)\b/.test(normalizeAnswer(message));
+/** Closed native shortcut only. Arbitrary prose is interpreted by the normal structured model tools. */
+export const isAutomationRequest=(message:string)=>/^(?:(?:eu )?(?:quero |gostaria de |preciso de ajuda para )|me ajude a )?(?:configurar|ativar|ative|ajustar) (?:o |a )?(?:modo automatico|modo autonomo|politica automatica|autonomia)(?: me conduza uma pergunta de cada vez)?$/.test(normalizeAnswer(message).replace(/[.!]+/g,' ').replace(/\s+/g,' ').trim());
 export function automationChecklist(progress:AssistantCampaignProgress){
  const b=progress.automationBriefing??{scope:{},limits:{}},s=b.scope,l=b.limits;
  const items=[['selection',s.variantIds?.length?s.variantIds:undefined,b.selection?.selectionQuery],['campaigns',s.campaignIds&&(s.allowNewCampaigns||s.campaignIds.length)&&typeof s.allowNewCampaigns==='boolean'?{campaignIds:s.campaignIds,allowNewCampaigns:s.allowNewCampaigns}:undefined,b.answers?.campaigns],['actions',s.actions?.length?s.actions:undefined,b.answers?.actions],['destination',s.destination],['priority',s.priority],['country',s.country],['campaignCeilingCents',l.campaignCeilingCents],['storeCeilingCents',l.storeCeilingCents],['cadence',l.cadence],['start',l.startsAt,b.startText],['end',l.endsAt,b.endText]].map(([key,value,answer])=>({key:key as string,status:value!==undefined?'confirmed':answer?'received':'pending',...(value!==undefined?{value}:{}),...(answer?{answer}:{})}));
