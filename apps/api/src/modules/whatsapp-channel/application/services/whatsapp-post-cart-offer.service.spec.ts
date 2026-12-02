@@ -6,6 +6,7 @@ import type { WhatsAppStructuredResponse } from "../../domain/ui/meta-ui.types.j
 import { crossSellStorefrontQuoteSchema } from "../../../cross-sell/domain/contracts/cross-sell-storefront-quote.schemas.js";
 import { CheckoutWhatsAppConversationAdapter } from "../../infrastructure/adapters/checkout-whatsapp-conversation.adapter.js";
 import { withCartAnimations } from "../../domain/ui/commerce-animations.js";
+import { targetContextFixture } from "../../domain/ui/quoted-target-context.fixture.js";
 
 const quote = () => crossSellStorefrontQuoteSchema.parse({ version: 1, merchantId: "merchant", cartId: "cart", variantId: "bruma", productId: "product-bruma", sku: "BRUMA", promotionId: "rule",
   promotionUpdatedAt: "2026-10-30T00:00:00.000Z", quantity: 1, originalUnitPriceCents: 5990, maximumUnitPriceCents: 5990,
@@ -134,10 +135,11 @@ function publicReasonCatalog() {
     variants: [{ id: "bruma", isActive: true, attributes: { size: "50 ml" } }] };
   return { source, target };
 }
+const reviewedBrumaQuotes = ["Bruma leve para reforçar a hidratação ao longo do dia", "acabamento confortável", "aplicação prática"];
 test("recommendation stars come only from the same scoped public target product", async () => {
   const f = fixture(), catalog = publicReasonCatalog();
   const service = new WhatsAppPostCartOfferService(f.carts as any, undefined, { findById: async (_merchant, id) =>
-    id === catalog.source.id ? catalog.source as any : { ...catalog.target, averageRating: 4.4, reviewCount: 7 } as any });
+    id === catalog.source.id ? catalog.source as any : { ...catalog.target, averageRating: 4.4, reviewCount: 7 } as any }, undefined, async () => null);
   const result = await service.decorate("merchant", base());
   const shown = presentMetaUi(buildMetaUiView(result), "stars");
   assert.match(JSON.stringify(shown.messages[1]), /⭐.*4,4\/5.*7 avaliações/);
@@ -147,21 +149,21 @@ test("three persuasive reasons use the real public Bruma facts bound to the quot
   const f = fixture(), catalog = publicReasonCatalog(), reads: Array<[string, string]> = [], contentReads: any[] = [];
   const service = new WhatsAppPostCartOfferService(f.carts as any, undefined, { findById: async (merchant, id) => {
     assert.equal(f.calls.quote, 1); reads.push([merchant, id]); return (id === catalog.source.id ? catalog.source : catalog.target) as any;
-  } }, { execute: async input => { contentReads.push(input); return { blocks: [], faqs: [], testimonials: [], videos: [], locale: "pt-BR" }; } });
+  } }, { execute: async input => { contentReads.push(input); return { blocks: [], faqs: [], testimonials: [], videos: [], locale: "pt-BR" }; } },
+    targetContextFixture(reviewedBrumaQuotes, "ALLOW"));
   const result = await service.decorate("merchant", base());
   assert.deepEqual(reads, [["merchant", "product-serum"], ["merchant", "product-bruma"]]);
   assert.deepEqual(contentReads, [{ merchantId: "merchant", productId: "product-bruma", locale: "pt-BR" }]);
-  assert.match(result.agentMessage, /hidratação ao longo do dia/);
-  assert.match(result.agentMessage, /[Aa]cabamento confortável/); assert.match(result.agentMessage, /[Aa]plicação prática/);
+  assert.deepEqual(result.agentMessage.split("\n").filter(line => line.startsWith("• ")).map(line => line.slice(2)), reviewedBrumaQuotes);
   assert.equal((result.agentMessage.match(/^• /gm) ?? []).length, 3);
   assert(result.agentMessage.length <= 350);
-  assert.equal(/niacinamida|ceramidas|private supplier|supplierCost/i.test(result.agentMessage), false);
+  assert.equal(result.state.postCartOffer!.productId, catalog.target.id);
   assert.equal(f.calls.accept, 0); assert.equal(f.calls.quote, 1);
   assert.equal(result.state.postCartOffer?.expectedQuote.maximumUnitPriceCents, 5990);
 });
 for (const mode of ["foreign-source", "foreign-target", "wrong-product", "wrong-variant", "inactive-source", "inactive-target"])
   test(`reasons never cross the canonical ${mode} binding`, async () => {
-    const f = fixture(), catalog = publicReasonCatalog(); let contentReads = 0;
+    const f = fixture(), catalog = publicReasonCatalog(); let contentReads = 0, modelCalls = 0;
     if (mode === "foreign-source") catalog.source.merchantId = "other";
     if (mode === "foreign-target") catalog.target.merchantId = "other";
     if (mode === "wrong-product") catalog.target.id = "other";
@@ -170,18 +172,39 @@ for (const mode of ["foreign-source", "foreign-target", "wrong-product", "wrong-
     if (mode === "inactive-target") catalog.target.isActive = false;
     const service = new WhatsAppPostCartOfferService(f.carts as any, undefined,
       { findById: async (_merchant, id) => (id === "product-serum" ? catalog.source : catalog.target) as any },
-      { execute: async () => { contentReads++; throw Error("must not read"); } });
+      { execute: async () => { contentReads++; throw Error("must not read"); } },
+      targetContextFixture(reviewedBrumaQuotes, "ALLOW", { observe: () => modelCalls++ }));
     const result = await service.decorate("merchant", base());
-    assert.equal(contentReads, 0); assert.equal(/^• /m.test(result.agentMessage), false);
+    assert.equal(contentReads, 0); assert.equal(modelCalls, 0); assert.equal(/^• /m.test(result.agentMessage), false);
     assert.equal(f.calls.accept, 0); assert.match(result.agentMessage, /Quer incluir uma unidade\?/);
   });
 test("optional rich-content failure preserves public description evidence and never repeats the successful cart writer", async () => {
   const f = fixture(), catalog = publicReasonCatalog();
   const service = new WhatsAppPostCartOfferService(f.carts as any, undefined,
     { findById: async (_merchant, id) => (id === "product-serum" ? catalog.source : catalog.target) as any },
-    { execute: async () => { throw Error("public content unavailable"); } });
+    { execute: async () => { throw Error("public content unavailable"); } }, targetContextFixture(reviewedBrumaQuotes, "ALLOW"));
   const result = await service.decorate("merchant", base());
   assert.equal((result.agentMessage.match(/^• /gm) ?? []).length, 3); assert.equal(f.calls.accept, 0); assert.equal(f.calls.quote, 1);
+});
+
+test("contextual reason rejection or incomplete generation cannot change the native offer or repeat a cart effect", async () => {
+  for (const [verdict, generationPatch, expectedCalls] of [["REJECT", {}, 2], ["ALLOW", { finishReason: "length" }, 1]] as const) {
+    const f = fixture(), catalog = publicReasonCatalog(), calls: any[] = [], before = base();
+    const service = new WhatsAppPostCartOfferService(f.carts as any, undefined,
+      { findById: async (_merchant, id) => (id === catalog.source.id ? catalog.source : catalog.target) as any }, undefined,
+      targetContextFixture(reviewedBrumaQuotes, verdict, { generationPatch, observe: r => calls.push(r) }));
+    const result = await service.decorate("merchant", before);
+    assert.equal(calls.length, expectedCalls);
+    assert.deepEqual(result.agentMessage.split("\n").filter(line => line.startsWith("• ")), []);
+    assert.equal(f.calls.quote, 1); assert.equal(f.calls.accept, 0);
+    assert.equal(result.state.postCartOffer?.status, "pending");
+    assert.deepEqual(result.state.postCartOffer?.expectedQuote, quote());
+    assert.equal(result.blocks.some(b => b.type === "cart_add_result"), true);
+    assert.equal(result.agentMessage.endsWith("Quer incluir uma unidade?"), true);
+    const generated = JSON.parse(calls[0].messages[1].content);
+    assert(generated.quotedFacts.every((fact: any) => fact.entity.productId === catalog.target.id && fact.entity.variantId === "bruma"));
+    assert.deepEqual(Object.keys(generated.quotedFacts[0].value).sort(), ["blockId", "context", "origin", "path", "text"]);
+  }
 });
 for (const message of ["Adicionar sugestão", "Quero essa recomendação"])
   test(`visible optional suggestion wording retains the same scoped one-unit consent: ${message}`, async () => {

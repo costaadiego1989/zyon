@@ -8,6 +8,8 @@ import { MERCHANT_AGENT_RULE_READER, type MerchantAgentRuleReaderPort } from "..
 import type { ProductRepositoryPort } from "../../../catalog/domain/ports/product-repository.port.js";
 import { GetProductContentUseCase } from "../../../catalog/application/use-cases/get-product-content.use-case.js";
 import { extractSafeTargetReasons } from "../../domain/ui/quoted-target-public-facts.js";
+import { STRUCTURED_DRAFT_COMPLETION } from "../../../../shared/llm/structured-draft.js";
+import type { StructuredCompletion } from "../../../../shared/llm/semantic-review.js";
 
 type Offer = NonNullable<WhatsAppConversationState["postCartOffer"]>;
 const commands = new Set(["accept_cross_sell_offer", "decline_cross_sell_offer", "cross_sell_offer_details"]);
@@ -34,7 +36,8 @@ export class WhatsAppPostCartOfferService {
   constructor(@Inject(STOREFRONT_CROSS_SELL_CART) private readonly carts: StorefrontCrossSellCartPort,
     @Optional() @Inject(MERCHANT_AGENT_RULE_READER) private readonly agentRules?: MerchantAgentRuleReaderPort,
     @Optional() @Inject("ProductRepositoryPort") private readonly products?: Pick<ProductRepositoryPort, "findById">,
-    @Optional() @Inject(GetProductContentUseCase) private readonly publicContent?: Pick<GetProductContentUseCase, "execute">) {}
+    @Optional() @Inject(GetProductContentUseCase) private readonly publicContent?: Pick<GetProductContentUseCase, "execute">,
+    @Optional() @Inject(STRUCTURED_DRAFT_COMPLETION) private readonly complete?: StructuredCompletion) {}
 
   private async reasons(merchantId: string, offer: Offer): Promise<{ reasons: string[]; rating?: number; reviewCount?: number }> {
     const sourceId = offer.expectedQuote.cartBasis.items.find(item => item.variantId === offer.sourceVariantId)?.productId;
@@ -49,8 +52,8 @@ export class WhatsAppPostCartOfferService {
       let blocks: Parameters<typeof extractSafeTargetReasons>[0]["publicBlocks"] = [];
       try { blocks = (await this.publicContent?.execute({ merchantId, productId: target.id, locale: "pt-BR" }))?.blocks ?? []; }
       catch { /* Public description remains usable when optional rich content is unavailable. */ }
-      return { reasons: extractSafeTargetReasons({ productId: target.id, variantId: targetVariant.id,
-        description: target.description, variantAttributes: targetVariant.attributes, publicBlocks: blocks, locale: "pt-BR" }),
+      return { reasons: await extractSafeTargetReasons({ merchantId, productId: target.id, variantId: targetVariant.id,
+        description: target.description, publicBlocks: blocks, locale: "pt-BR" }, this.complete),
         ...(Number.isSafeInteger(target.reviewCount) && target.reviewCount! >= 0 ? { reviewCount: target.reviewCount,
           ...(typeof target.averageRating === "number" && target.averageRating >= 1 && target.averageRating <= 5 ? { rating: target.averageRating } : {}) } : {}) };
     } catch { return { reasons: [] }; /* Missing evidence never invents a benefit or retries the confirmed cart write. */ }
