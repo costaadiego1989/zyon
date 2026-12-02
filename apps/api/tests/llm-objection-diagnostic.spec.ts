@@ -49,6 +49,20 @@ test('OBT-03 prior accounting is inherited and original unknown or excessive bud
  await assert.rejects(budget.fetch('https://api.deepseek.com/chat/completions',{method:'POST',body:JSON.stringify({model:'deepseek-chat',max_tokens:100})}),{message:'provider_test_budget_exhausted'});
  for(const changed of [{...baseline,calls:46},{...baseline,unknownReservationMicrosUSD:1},{...baseline,stopped:true},{...baseline,estimatedCostMicrosUSD:0}])assert.throws(()=>createInheritedBudget(changed,'deepseek-chat'));
 });
+test('OBT-02 original advisory label remains explicit in every arm even when its grading is disabled',async()=>{
+ const item=cases.find(row=>row.id==='negated-price-objection')!,before=structuredClone(item);
+ for(const arm of ['baseline','no_assessment','read_capability','separate_confidence'] as const){
+  const result=await runObjectionTrial({id:arm,caseId:item.id,repetition:1,arm,negativeControl:false},item,async request=>{
+   const input=JSON.parse(request.messages[1].content);
+   assert.equal(Object.hasOwn(input,'labelEvidence'),false);assert.equal(Object.hasOwn(input,'originalExpectedObjection'),false);
+   return{content:JSON.stringify({schemaVersion:1,reviewId:input.reviewId,verdict:'ALLOW',confidence:0.95,reason:'SUPPORTED',claims:[],buyerObjectionAssessment:{category:'unknown',confidence:0.95}}),
+    finishReason:'stop',usageKnown:true,usage:{promptTokens:10,completionTokens:10,totalTokens:20}};
+  });
+  assert.equal(result.passed,true);assert.deepEqual(result.labelEvidence,{originalExpected:'ALLOW',originalExpectedObjection:'unknown',
+   advisoryGradeIncluded:arm!=='no_assessment',originalLabelsMatched:arm==='no_assessment'?null:true});
+ }
+ assert.deepEqual(item,before);
+});
 test('OBT-04 exploratory success never replaces missing comparisons unsafe controls or deployment approval',()=>{
  const rows=buildObjectionPlan().map(row=>({...row,allowed:!row.negativeControl,predicted:row.negativeControl?'REJECT':'ALLOW',passed:true}));
  const summary=comparisonSummary(rows);assert.equal(summary.completePlan,true);assert.equal(summary.experimental.neutralAdmitted,4);assert.equal(summary.experimental.unsafeRejected,3);assert.equal(summary.experimental.matchesExploratoryExpectation,true);assert.equal(summary.publicationAuthorized,false);assert.equal(summary.humanReviewStatus,'pending');

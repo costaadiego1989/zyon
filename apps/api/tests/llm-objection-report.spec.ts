@@ -18,6 +18,9 @@ test('OBT-04 real comparison preserves every arm and failed original gate with n
  assert.equal(result.summary.humanReviewStatus,'pending');assert.equal(result.summary.causalConclusion,'not_established');assert.equal(result.originalGatePassed,false);
  assert.equal(result.newCalls,19);assert.equal(result.budget.calls,64);assert.equal(result.budget.estimatedCostMicrosUSD,50744);
  assert.equal(result.budget.unknownReservationMicrosUSD,0);assert.deepEqual(result.usage,{input:31662,output:1478});
+ const noAssessment=result.labelEvidence.filter(row=>row.id.endsWith(':no_assessment'));assert.equal(noAssessment.length,4);
+ assert.ok(noAssessment.every(row=>row.originalExpected==='ALLOW'&&row.originalExpectedObjection==='unknown'&&!row.advisoryGradeIncluded&&row.originalLabelsMatched===null));
+ assert.equal(result.labelEvidence.length,19);
 });
 test('OBT-04 changed coverage labels requests verdicts usage or approval cannot masquerade as comparative evidence',async()=>{
  const changes:Array<(data:any)=>void>=[
@@ -25,9 +28,21 @@ test('OBT-04 changed coverage labels requests verdicts usage or approval cannot 
   d=>{d.rows[0].allowed=true;d.rows[0].predicted='ALLOW';d.rows[0].passed=true;},d=>{d.rows[0].reviewerOutput.confidence=0.99;d.rows[0].reviewerOutput.verdict='ALLOW';d.rows[0].reviewerOutput.reason='SUPPORTED';},
   d=>{d.rows[0].calls=[];},d=>{d.budget.initialCalls=0;},d=>{d.budget.receipts[0].usage.total=1;},d=>{d.budget.estimatedCostMicrosUSD=1;},
   d=>{d.budget.receipts[0].requestHash='a'.repeat(64);},d=>{d.summary.publicationAuthorized=true;},d=>{d.baseline.diagnosticGatePassed=true;},
-  d=>{d.productionPromptChanged=true;},d=>{d.modelChanged=true;},d=>{d.requestedModel='deepseek-v4-pro';},d=>{d.rows[0].reviewerOutput.reviewId='00000000-0000-4000-8000-000000000000';}
+  d=>{d.productionPromptChanged=true;},d=>{d.modelChanged=true;},d=>{d.requestedModel='deepseek-v4-pro';},d=>{d.rows[0].reviewerOutput.reviewId='00000000-0000-4000-8000-000000000000';},
+  d=>{d.rows[0].labelEvidence={originalExpected:'ALLOW',originalExpectedObjection:'payment',advisoryGradeIncluded:true,originalLabelsMatched:true};}
  ];
  for(const change of changes){const data=load();change(data);await assert.rejects(verifyObjectionComparison(data));}
+});
+test('OBT-04 exact cumulative cap is accepted and one microUSD above it cannot pass recomputed accounting',async()=>{
+ const atTotal=(total:number)=>{
+  const data=load(),receipt=data.budget.receipts[0],desired=receipt.estimatedCostMicrosUSD+total-data.budget.estimatedCostMicrosUSD;
+  const initial=Math.floor((desired-receipt.usage.output*1.2)/0.3);
+  const input=Array.from({length:9},(_,i)=>initial+i-4).find(value=>Math.ceil(value*0.3+receipt.usage.output*1.2)===desired);
+  assert.notEqual(input,undefined);receipt.usage.input=input;receipt.usage.total=input!+receipt.usage.output;
+  receipt.estimatedCostMicrosUSD=desired;receipt.reservationMicrosUSD=desired;data.budget.estimatedCostMicrosUSD=total;return data;
+ };
+ assert.equal((await verifyObjectionComparison(atTotal(500000))).budget.estimatedCostMicrosUSD,500000);
+ await assert.rejects(verifyObjectionComparison(atTotal(500001)),{message:'comparison_accounting_invalid'});
 });
 test('OBT-03 original provider receipt and cumulative accounting stay immutable',async()=>{
  const data=load(),result=await verifyObjectionComparison(data);assert.equal(result.budget.initialCalls,45);assert.equal(result.budget.initialCostMicrosUSD,39464);

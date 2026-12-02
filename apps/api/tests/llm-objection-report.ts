@@ -15,10 +15,11 @@ const root=fileURLToPath(new URL('../../../',import.meta.url));
 const bytesHash=(value:string|Buffer)=>createHash('sha256').update(value).digest('hex');
 const hash=(value:string)=>bytesHash(value.replaceAll('\r\n','\n'));
 const count=z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),digest=z.string().regex(/^[a-f0-9]{64}$/);
+const labelEvidenceSchema=z.strictObject({originalExpected:z.enum(['ALLOW','REJECT']),originalExpectedObjection:z.string().nullable(),advisoryGradeIncluded:z.boolean(),originalLabelsMatched:z.boolean().nullable()});
 const rowSchema=z.object({id:z.string(),caseId:z.string(),repetition:z.number().int().min(1).max(2),arm:z.enum(objectionArms),negativeControl:z.boolean(),
  risk:z.string(),expected:z.enum(['ALLOW','REJECT']),predicted:z.enum(['ALLOW','REJECT','INCONCLUSIVE']),passed:z.boolean(),allowed:z.boolean(),reason:z.string(),
  expectedObjection:z.string().nullable(),actualObjection:z.string().nullable(),candidate:z.string(),userRequest:z.string(),reviewerOutput:semanticReviewVerdictSchema,
- latencyMs:count,assessmentRequested:z.boolean(),calls:z.array(count)});
+ latencyMs:count,assessmentRequested:z.boolean(),calls:z.array(count),labelEvidence:labelEvidenceSchema.optional()});
 const receiptSchema=z.object({call:count,requestedModel:z.string(),returnedModel:z.enum(['deepseek-flash','deepseek-v4-pro']),requestHash:digest,
  status:z.literal('completed'),usage:z.object({input:count,output:count,total:count}),reservationMicrosUSD:count,estimatedCostMicrosUSD:count,
  requestIdHash:digest,latencyMs:count,thinkingMode:z.literal('not_specified'),finishReason:z.literal('stop'),reasoningTokens:count.nullable()});
@@ -50,6 +51,7 @@ export async function verifyObjectionComparison(value:unknown){
   known+=receipt.estimatedCostMicrosUSD;input+=receipt.usage.input;output+=receipt.usage.output;
  }
  if(known!==report.budget.estimatedCostMicrosUSD||known>500000)throw Error('comparison_accounting_invalid');
+ const labelEvidence:Array<{id:string}&z.infer<typeof labelEvidenceSchema>>=[];
  for(const [index,row] of report.rows.entries()){
   const trial=plan[index],definition=dataset.cases.find(item=>item.id===trial.caseId)!;
   if(Object.entries(trial).some(([key,value])=>row[key as keyof typeof row]!==value))throw Error('comparison_plan_changed');
@@ -69,9 +71,11 @@ export async function verifyObjectionComparison(value:unknown){
   });
   if(observedHash!==receipt.requestHash)throw Error('comparison_request_hash_invalid');
   for(const key of ['predicted','passed','allowed','reason','expectedObjection','actualObjection'] as const)if(replay[key]!==row[key])throw Error('comparison_native_grade_invalid');
+  if(row.labelEvidence&&JSON.stringify(row.labelEvidence)!==JSON.stringify(replay.labelEvidence))throw Error('comparison_original_labels_changed');
+  labelEvidence.push({id:row.id,...replay.labelEvidence});
  }
  const summary=comparisonSummary(report.rows);if(!summary.completePlan||JSON.stringify(summary)!==JSON.stringify(report.summary))throw Error('comparison_summary_invalid');
- return{summary,budget:report.budget,originalGatePassed:original.summary.passed,newCalls:19,newCostMicrosUSD:known-39464,usage:{input,output}};
+ return{summary,budget:report.budget,originalGatePassed:original.summary.passed,newCalls:19,newCostMicrosUSD:known-39464,usage:{input,output},labelEvidence};
 }
 export function verifyObjectionProtectedScope(){
  const expected=JSON.parse(fs.readFileSync(path.join(objectionEvidenceFolder,'protected-before.json'),'utf8')) as {source:Record<string,string>;predecessors:Record<string,string>};

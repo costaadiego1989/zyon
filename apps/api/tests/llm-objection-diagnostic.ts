@@ -38,7 +38,9 @@ export async function runObjectionTrial(trial:ObjectionTrial,original:Case,compl
   return complete({...request,messages:[{...first,content:JSON.stringify({...prompt,rules:[...prompt.rules,separationInstruction]})},...request.messages.slice(1).map(message=>({...message}))]});
  };
  const result=await evaluateCalibrationCase(item,wrapped);
- return{...trial,...result,id:trial.id,caseId:original.id,assessmentRequested:item.expectedObjection!==undefined};
+ const labelEvidence={originalExpected:original.expected,originalExpectedObjection:original.expectedObjection??null,
+  advisoryGradeIncluded:item.expectedObjection!==undefined,originalLabelsMatched:original.expectedObjection!==undefined&&item.expectedObjection===undefined?null:result.passed};
+ return{...trial,...result,id:trial.id,caseId:original.id,assessmentRequested:item.expectedObjection!==undefined,labelEvidence};
 }
 export function createInheritedBudget(baseline:{calls:number;estimatedCostMicrosUSD:number;unknownReservationMicrosUSD:number;maxCalls:number;maxBudgetMicrosUSD:number;stopped:boolean},model:string,transport?:typeof fetch){
  if(baseline.calls!==45||baseline.estimatedCostMicrosUSD!==39464||baseline.unknownReservationMicrosUSD!==0||baseline.maxCalls!==64||baseline.maxBudgetMicrosUSD!==500000||baseline.stopped)throw Error('objection_diagnostic_baseline_accounting_invalid');
