@@ -14,6 +14,7 @@ export const CANONICAL_FIELDS = [
 export type CanonicalField = (typeof CANONICAL_FIELDS)[number];
 
 export type ColumnMapping = Record<string, CanonicalField>;
+export interface ColumnMappingContext {merchantId:string;jobId:string;}
 
 export interface UnitHints {
   priceInReais?: boolean;
@@ -31,5 +32,6 @@ export interface ColumnMapperPort {
   mapColumns(
     headers: string[],
     sampleRows: Array<Record<string, string>>,
+    context?: ColumnMappingContext,
   ): Promise<{ mapping: ColumnMapping; unitHints?: UnitHints }>;
 }

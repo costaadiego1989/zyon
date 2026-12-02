@@ -3,6 +3,7 @@ import {
   COLUMN_MAPPER,
   type ColumnMapperPort,
   type ColumnMapping,
+  type ColumnMappingContext,
   type UnitHints,
 } from "../../domain/ports/column-mapper.port.js";
 import { LlmColumnMapper } from "./llm-column-mapper.adapter.js";
@@ -26,9 +27,10 @@ export class CompositeColumnMapper implements ColumnMapperPort {
   async mapColumns(
     headers: string[],
     sampleRows: Array<Record<string, string>>,
+    context?: ColumnMappingContext,
   ): Promise<{ mapping: ColumnMapping; unitHints?: UnitHints }> {
     try {
-      const viaLlm = await this.llm.tryMap(headers, sampleRows);
+      const viaLlm = await this.llm.tryMap(headers, sampleRows, context);
       if (viaLlm) return viaLlm;
     } catch {
       // swallow — fall through to deterministic

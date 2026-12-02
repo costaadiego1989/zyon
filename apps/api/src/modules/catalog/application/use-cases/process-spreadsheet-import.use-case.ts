@@ -81,7 +81,7 @@ export class ProcessSpreadsheetImportUseCase {
     }
 
     // 3. Detect columns (first 3 rows are enough signal for the LLM + deterministic fallback).
-    const { mapping, unitHints } = await this.mapper.mapColumns(headers, rows.slice(0, 3));
+    const { mapping, unitHints } = await this.mapper.mapColumns(headers, rows.slice(0, 3), {merchantId,jobId});
 
     // 4. Load categories once and build a name→id map (accent- and case-insensitive).
     const categories = await this.productRepo.listCategories(merchantId);

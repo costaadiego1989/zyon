@@ -3,7 +3,7 @@
 ## Handoff
 
 - Active: llm-audit-closure in isolated C:/tmp/zyon-llm-semantic-validation-20261130 on feat/llm-semantic-validation-20261130. Latest user: prossiga com o que falta ate acabar. Direct sequential implementation, existing native/contextual policy, local only.
-- T1 gated66 native cases/strict types, no skips; exposed legacy gateway requires structured generation/contextual admission, budget fail-closed, no provider failover/lexical confidence. Shared decoder rejects ambiguous envelopes. T2 gated10 native cases and strict types: only closed commands switch Ads planning mode, arbitrary prose stays available to structured model tools. T3 Responses wire, T4 full AI consumer disposition/regression remain before final independent verification.
+- T1 gated66 native cases/strict types, no skips; exposed legacy gateway requires structured generation/contextual admission, budget fail-closed, no provider failover/lexical confidence. Shared decoder rejects ambiguous envelopes. T2 gated10 native cases and strict types: only closed commands switch Ads planning mode, arbitrary prose stays available to structured model tools. T3 Responses wire gated5 native cases/strict types. Indirect raw spreadsheet consumer found and corrected as T4, gated28 native tests/strict types with actual import context/effects. T5 full AI consumer disposition/regression remains before final independent verification.
 - Predecessor reviewed-objection complete at8cace73e with820 tests,9 checks/build and3 killed mutations, F1 closed. All historical artifacts revision-bound and preserved.
 - Original dirty AACP workspace preserved. No Cura Viva, live model, remote DB, customer message, push or deployment.
 

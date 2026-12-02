@@ -164,6 +164,13 @@ const baseInput = {
 };
 
 describe("ProcessSpreadsheetImportUseCase", () => {
+  it('CLS-07 actual import supplies native merchant/job identity to mapping before creating products',async()=>{
+    const jobRepo=makeJobRepoDouble(),productRepo=makeProductRepoDouble();let captured:unknown;
+    const mapper:ColumnMapperPort={mapColumns:async(headers,samples,context)=>{captured={headers,samples,context};return{mapping:baseMapping};}};
+    await new ProcessSpreadsheetImportUseCase(jobRepo,makeParserDouble(baseSheet),mapper,makeAddProductUseCase(productRepo),productRepo).execute(baseInput);
+    assert.deepEqual(captured,{headers:baseSheet.headers,samples:baseSheet.rows,context:{merchantId:baseInput.merchantId,jobId:baseInput.jobId}});
+    assert.equal(productRepo.created.length,2);assert.equal(productRepo.created.every(product=>product.merchantId===baseInput.merchantId),true);
+  });
   it("happy path: 2 valid rows → 2 addProduct calls, completed with successRows 2, failedRows 0, columnMapping persisted", async () => {
     const jobRepo = makeJobRepoDouble();
     const parser = makeParserDouble(baseSheet);
