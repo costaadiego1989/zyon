@@ -72,17 +72,24 @@ test("OBC-05 optional or rejected adapter assessment retains unknown and native 
 
 test("OBC-06 actual normal checkout preserves reviewed metadata without a financial or customer grant", async t => {
   configure(t);
-  for (const verdict of ["ALLOW", "REJECT"]) {
+  const scenarios = [
+    ...["shipping_cost", "price", "trust", "payment", "unknown"].map(category => ({ name: `admitted ${category}`,
+      category, confidence: 1, verdict: "ALLOW", expected: category })),
+    { name: "absent assessment", category: undefined, confidence: 1, verdict: "ALLOW", expected: "unknown" },
+    { name: "uncertain assessment", category: "price", confidence: 0.89, verdict: "ALLOW", expected: "unknown" },
+    { name: "rejected candidate", category: "price", confidence: 1, verdict: "REJECT", expected: "unknown" },
+  ];
+  for (const { name, category, confidence, verdict, expected } of scenarios) await t.test(name, async child => {
     const sessions = new InMemoryCheckoutRepository();
     sessions.setRules("mrc_1", { maxDiscountPercent: 0, minimumMarginPercent: 100, allowFreeShipping: false, allowShippingDiscount: false });
     const original = checkoutSession({ cohort: "treatment", customer: { fullName: "Fixture Buyer", email: "buyer@example.test",
       phone: "11987654321", email_verified: true, address_verified: true,
       address: { zip: "01310100", street: "Avenida Paulista", city: "São Paulo", state: "SP", number: "100", complement: "" } } });
     await sessions.saveSession(original);
-    const customer = new CheckoutCustomerService(sessions), labelled = humanLabelled("price", 1, verdict);
+    const customer = new CheckoutCustomerService(sessions), labelled = humanLabelled(category, confidence, verdict);
     let effects = 0, payments = 0;
     const executor = new ChatToolExecutorService();
-    t.mock.method(executor, "executeToolCalls", async () => { effects++; throw Error("unexpected_tool_action"); });
+    child.mock.method(executor, "executeToolCalls", async () => { effects++; throw Error("unexpected_tool_action"); });
     const useCase = createSendChatUseCase(sessions, { customerService: customer, merchantRepository: sessions,
       shippingService: new CheckoutShippingService(sessions, customer, undefined, undefined, undefined, localCheckoutScope(sessions)),
       offerService: new CheckoutOfferService(sessions), conversation: new DeterministicConversationAdapter(),
@@ -91,11 +98,11 @@ test("OBC-06 actual normal checkout preserves reviewed metadata without a financ
     });
     const response = await useCase.execute({ merchant_id: "mrc_1", session_id: "chk_1", conversation_id: "conv_1", user_message: request });
     assert.equal(response.message, verdict === "ALLOW" ? candidate : "Vamos finalizar seu pedido. Escolha uma das formas de pagamento disponíveis.");
-    assert.equal(response.objection, verdict === "ALLOW" ? "price" : "unknown");
+    assert.equal(response.objection, expected);
     assert.equal(response.stage, "payment"); assert.ok(response.authorized_offer); assert.equal(response.authorized_offer.approved, false);
     const persisted = await sessions.getSession("mrc_1", "chk_1"); assert.ok(persisted);
     assert.deepEqual(persisted.cart, original.cart); assert.deepEqual(persisted.customer, original.customer);
     assert.equal(persisted.paymentMethod, undefined); assert.equal(persisted.chatHistory.at(-1)?.text, response.message);
     assert.equal(payments, 0); assert.equal(effects, 0); assert.equal(labelled.calls.length, 2);
-  }
+  });
 });
