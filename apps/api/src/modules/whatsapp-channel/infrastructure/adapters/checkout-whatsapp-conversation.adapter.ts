@@ -758,12 +758,11 @@ export class CheckoutWhatsAppConversationAdapter implements WhatsAppConversation
     const shippingRefresh = previousQuote?.quoteId && currentQuote?.quoteId && previousQuote.quoteId !== currentQuote.quoteId
       ? previousQuote.expiresAt && Date.parse(previousQuote.expiresAt) <= Date.now() ? "expired" : "updated"
       : undefined;
-    const collectionCopy = sensitiveInputBlocked || session && pendingCustomerCorrection(session) ? undefined : checkoutCollectionCopy(nextField, session ?? undefined, state.agentTone, shippingRefresh);
+    const collectionCopy = sensitiveInputBlocked || response.input_validation?.status === "invalid" || session && pendingCustomerCorrection(session)
+      ? undefined : checkoutCollectionCopy(nextField, session ?? undefined, state.agentTone, shippingRefresh);
     if (collectionCopy) message = collectionCopy;
-    if (nextField === "código de verificação" && session?.customer?.otp_code && !/inválido|expirou|não foi possível|não consegui/i.test(message)) {
-      const email = session.customer.email?.replace(/(^.).*(@.*$)/, "$1***$2") || "seu email";
-      message = `*Confirme sua conta*\n\nEnviamos um código para *${email}*. Responda aqui com os *6 dígitos*.\n\n_O código vale por 10 minutos. Seus dados salvos serão usados após a confirmação._`;
-    }
+    // A pending challenge is not proof of delivery. Preserve the backend OTP
+    // result; its success/error status never comes from words in the message.
     if (nextField === "frete" && /frete (?:gr[aá]tis|gratuito)/i.test(userMessage)) {
       const free = session?.shippingOptions?.some(option => option.customerPrice === 0);
       message = `💬 ${free ? "Há uma opção grátis nesta cotação. Confira abaixo." : "Esta cotação não retornou frete grátis. Veja os valores disponíveis abaixo."}\n\n${message}`;

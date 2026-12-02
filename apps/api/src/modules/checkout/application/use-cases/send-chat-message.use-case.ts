@@ -407,6 +407,7 @@ export class SendChatMessageUseCase {
 
     return {
       message: errorMsg,
+      input_validation: { status: "invalid" },
       objection: "unknown",
       actions: [],
       turns: updated.chatHistory,

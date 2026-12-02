@@ -1270,6 +1270,8 @@ export interface ChatMessageRecoveryResponse {
 }
 
 export interface ChatMessageResponse {
+  /** Native customer validation result, never inferred from generated prose. */
+  input_validation?: { status: "invalid" };
   display_ref?: ChatDisplayReference;
   /** Processing receipt; does not assert browser delivery or experimental exposure. */
   chat_request?: { message_id: string; status: "completed" };

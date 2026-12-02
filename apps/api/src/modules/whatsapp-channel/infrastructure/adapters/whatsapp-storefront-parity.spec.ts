@@ -81,7 +81,9 @@ test("store actions use the shared storefront use case and retain the verified b
     { executeForMerchant: async () => ({ name: "Empresa", agentName: "Zyon", agentGreeting: "Saudação da empresa", quickReplies: ["Atalho da empresa"] }) } as any);
   const greeting = await adapter.respondStore({ merchantId: "merchant", buyer, message: "Oi", state: initial });
   assert.match(greeting.agentMessage, /^Saudação da empresa/); assert.match(greeting.agentMessage, /Sou \*Zyon\*/); assert.doesNotMatch(greeting.agentMessage, /Seja muito bem-vindo/);
-  assert.equal(greeting.quickReplies.length, 9); assert(greeting.quickReplies.includes("👤 Meus dados"));
+  // T57 already adds one fixed human choice to the nine original commands.
+  assert.equal(greeting.quickReplies.length, 10); assert(greeting.quickReplies.includes("👤 Meus dados"));
+  assert(greeting.quickReplies.includes("Falar com atendente"));
   assert(greeting.blocks.some(b => b.type === "buyer_hub_actions" && (b.data as any).scope === "main_menu"));
   const output = await adapter.respondStore({ merchantId: "merchant", buyer, message: "Ver produtos", state: greeting.state,
     action: { kind: "tool", tool: "search_products", args: { categoryId: "category", cursor: "cursor" } } });
