@@ -452,9 +452,9 @@ export class HandleIncomingMessageUseCase {
     const send = capturedSend ?? ((response: import("./send-whatsapp-response.use-case.js").SendResponseInput) => this.sendResponse.execute(response));
 
     if (ctx.stage === "awaiting_nps") {
-      // Parse a 1–5 star rating from the reply.
-      const match = reply.match(/\b([1-5])\b/);
-      const rating = match ? Number(match[1]) : NaN;
+      // This is the explicit numeric menu grammar, not an interpretation of
+      // free text. Negation, comments and multiple numbers need clarification.
+      const rating = ["1", "2", "3", "4", "5"].includes(reply) ? Number(reply) : NaN;
 
       if (Number.isNaN(rating) || rating < 1 || rating > 5) {
         await send({
@@ -467,9 +467,6 @@ export class HandleIncomingMessageUseCase {
         return true; // keep context; wait for a valid number
       }
 
-      // Any text after the number becomes optional feedback.
-      const feedback = reply.replace(/\b[1-5]\b/, "").trim() || undefined;
-
       // Convert 1-5 stars → NPS 0-10 for the NPS model (1→2, 2→4, 3→6, 4→8, 5→10)
       const npsScore = rating * 2;
 
@@ -479,7 +476,7 @@ export class HandleIncomingMessageUseCase {
           buyerId: ctx.buyerId,
           orderId: ctx.orderId,
           score: npsScore,
-          feedback,
+          feedback: undefined,
         });
       } catch (err) {
         this.logger.error("whatsapp_nps_persistence_failed");
