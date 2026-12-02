@@ -190,7 +190,13 @@ export class OpenRouterProvider {
       usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
     };
 
-    const choice = json.choices?.[0];
+    if (!json || typeof json !== 'object' || (json as any).error != null || !Array.isArray(json.choices) || json.choices.length > 1) {
+      throw new Error('invalid_completion_envelope');
+    }
+    if (!json.choices.length) return {content:'',usageKnown:false,usage:{promptTokens:0,completionTokens:0,totalTokens:0}};
+    const choice = json.choices[0];
+    if (!choice?.message || typeof choice.message !== 'object' || Array.isArray(choice.message)
+      || ((choice.message as any).role !== undefined && (choice.message as any).role !== 'assistant')) throw new Error('invalid_completion_message');
     const message = choice?.message ?? {};
     const usage = json.usage ?? {};
     const usageKnown = [usage.prompt_tokens, usage.completion_tokens, usage.total_tokens]
@@ -215,6 +221,7 @@ export class OpenRouterProvider {
     // The client never advertises legacy function calls. Do not let that
     // unsupported execution shape disappear beside otherwise valid JSON.
     if (message.function_call !== undefined && message.function_call !== null) outputError = "invalid_tool_calls";
+    if (message.refusal != null && typeof message.refusal !== 'string') outputError ??= 'invalid_tool_calls';
 
     return {
       content: !outputError && typeof message.content === "string" ? message.content : "",
