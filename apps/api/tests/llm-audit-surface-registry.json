@@ -1,0 +1,210 @@
+{
+  "schemaVersion": 1,
+  "meaning": "Manually traced consumer dispositions; file membership is not semantic accuracy proof.",
+  "groups": [
+    {
+      "id": "shared-admission",
+      "files": [
+        "apps/api/src/shared/llm/semantic-review.ts",
+        "apps/api/src/shared/llm/structured-draft.ts",
+        "apps/api/src/shared/llm/responses-json.ts"
+      ],
+      "control": "Whole metered terminal wire and strict JSON precede contextual review; source data has no action authority.",
+      "effect": "advisory_admission",
+      "proof": "apps/api/src/shared/llm/semantic-review.spec.ts"
+    },
+    {
+      "id": "text-transports",
+      "files": [
+        "apps/api/src/modules/support/infrastructure/openai-chat.adapter.ts",
+        "apps/api/src/modules/support/domain/ports/chat-completion.port.ts",
+        "apps/api/src/modules/support/support.module.ts",
+        "apps/api/src/modules/storefront/infrastructure/ai/local-llm-provider.ts",
+        "apps/api/src/modules/storefront/infrastructure/ai/openrouter-provider.ts",
+        "packages/conversation-engine/src/langgraph/openrouter-provider.ts"
+      ],
+      "control": "Transport metadata is untrusted. Raw support complete has no remaining production consumer; structured consumers enforce terminal usage and semantic policy. No transport asserts factual accuracy.",
+      "effect": "untrusted_transport",
+      "proof": "apps/api/src/modules/storefront/infrastructure/ai/legacy-gateway.spec.ts"
+    },
+    {
+      "id": "legacy-gateway",
+      "files": [
+        "apps/api/src/modules/storefront/infrastructure/ai/ai-gateway.service.ts",
+        "apps/api/src/modules/storefront/infrastructure/ai/model-router.ts"
+      ],
+      "control": "No direct production caller found. Exposed compatibility entry now requires strict generation/contextual review, native budget and no failover; lexical intent is UNKNOWN.",
+      "effect": "reviewed_buyer_text",
+      "proof": "apps/api/src/modules/storefront/infrastructure/ai/legacy-gateway.spec.ts"
+    },
+    {
+      "id": "catalog-mapping",
+      "files": [
+        "apps/api/src/modules/catalog/infrastructure/adapters/llm-column-mapper.adapter.ts",
+        "apps/api/src/modules/catalog/infrastructure/adapters/composite-column-mapper.adapter.ts",
+        "apps/api/src/modules/catalog/application/use-cases/process-spreadsheet-import.use-case.ts"
+      ],
+      "control": "Whole JSON/header/unit schema and contextual merchant/job review precede import; native row validation retains money and product constraints. Header aliases are technical import grammar.",
+      "effect": "reviewed_mapping_then_native_import",
+      "proof": "apps/api/src/modules/catalog/infrastructure/adapters/structured-column-mapping.spec.ts"
+    },
+    {
+      "id": "administrative-drafts",
+      "files": [
+        "apps/api/src/modules/catalog/application/use-cases/generate-product-seo.use-case.ts",
+        "apps/api/src/modules/catalog/presentation/http/catalog.controller.ts",
+        "apps/api/src/modules/store-settings/application/use-cases/generate-seo-suggestions.use-case.ts",
+        "apps/api/src/modules/merchant/presentation/merchant.controller.ts"
+      ],
+      "control": "Configured reviewed draft helper, strict SEO/policy DTO and current catalog/store facts; generated content is draft data, not action authority.",
+      "effect": "reviewed_draft",
+      "proof": "apps/api/src/shared/llm/expanded-draft.spec.ts"
+    },
+    {
+      "id": "checkout",
+      "files": [
+        "apps/api/src/modules/checkout/application/services/chat-llm-gateway.service.ts",
+        "apps/api/src/modules/checkout/infrastructure/adapters/checkout-chat-provider.ts",
+        "apps/api/src/modules/checkout/infrastructure/adapters/langgraph-conversation.adapter.ts",
+        "apps/api/src/modules/checkout/infrastructure/adapters/openai-conversation.adapter.ts",
+        "apps/api/src/modules/checkout/domain/services/checkout-chat-sampling.ts",
+        "apps/api/src/modules/checkout/application/use-cases/send-chat-message.use-case.ts"
+      ],
+      "control": "Generated replies and optional objection metadata require current scoped review; native payment, cart, offer and customer authorization remain independent. Sampling/IDs are technical configuration.",
+      "effect": "reviewed_buyer_text_and_native_tools",
+      "proof": "apps/api/src/modules/checkout/infrastructure/adapters/reviewed-objection.spec.ts"
+    },
+    {
+      "id": "support",
+      "files": [
+        "apps/api/src/modules/support/application/send-support-message.use-case.ts"
+      ],
+      "control": "Scoped current knowledge and backend outcomes feed contextual review; failure is native guidance, never an invented human ticket.",
+      "effect": "reviewed_support_reply",
+      "proof": "apps/api/src/modules/support/application/expanded-validation.spec.ts"
+    },
+    {
+      "id": "messaging",
+      "files": [
+        "apps/api/src/modules/cart-recovery/application/use-cases/generate-recovery-templates.use-case.ts",
+        "apps/api/src/modules/post-sale/application/services/post-sale-ai-copywriter.service.ts",
+        "apps/api/src/modules/whatsapp-channel/application/services/whatsapp-post-cart-offer.service.ts",
+        "apps/api/src/modules/whatsapp-channel/domain/ui/quoted-target-public-facts.ts"
+      ],
+      "control": "Contextual review with current state; eligibility/consent/payment and exact quoted entities stay native. Public explanations and offline templates are neutral.",
+      "effect": "reviewed_copy_then_native_eligibility",
+      "proof": "apps/api/src/modules/whatsapp-channel/infrastructure/adapters/expanded-validation.spec.ts"
+    },
+    {
+      "id": "marketing-intent",
+      "files": [
+        "apps/api/src/modules/marketing/infrastructure/marketing-interest-classifier.ts"
+      ],
+      "control": "Strict terminal classification plus native eligibility. Incomplete/refused/unmetered responses cannot update interested leads.",
+      "effect": "advisory_classification",
+      "proof": "apps/api/src/modules/marketing/infrastructure/expanded-validation.spec.ts"
+    },
+    {
+      "id": "merchant-assistant",
+      "files": [
+        "apps/api/src/modules/merchant-assistant/infrastructure/merchant-ai.gateway.ts",
+        "apps/api/src/modules/merchant-assistant/domain/model.port.ts",
+        "apps/api/src/modules/merchant-assistant/application/assistant-integration.port.ts",
+        "apps/api/src/modules/merchant-assistant/application/assistant.service.ts"
+      ],
+      "control": "Gateway bounded known tool batches and durable lease/budget; free generated reply requires current contextual review. Canonical hooks render authorized backend data and do not approve model prose.",
+      "effect": "reviewed_reply_and_native_tools",
+      "proof": "apps/api/src/modules/merchant-assistant/application/residual-output-review.spec.ts"
+    },
+    {
+      "id": "native-assistant-contexts",
+      "files": [
+        "apps/api/src/modules/meta-ads-agent/application/meta-ads-assistant.adapter.ts",
+        "apps/api/src/modules/meta-ads-agent/application/automation-briefing.ts",
+        "apps/api/src/modules/meta-ads-agent/application/campaign-briefing.ts",
+        "apps/api/src/modules/cashback/application/cashback-assistant.context.ts"
+      ],
+      "control": "Only closed commands/field grammars prefill native state. Arbitrary prose goes to structured tools. Canonical guidance ignores suggested model text; native revision, lease and explicit manual approval remain authoritative.",
+      "effect": "native_rendering_and_authorized_tool_drafts",
+      "proof": "apps/api/src/modules/meta-ads-agent/application/planning-mode.spec.ts"
+    },
+    {
+      "id": "ads-responses",
+      "files": [
+        "apps/api/src/modules/meta-ads-agent/infrastructure/creative-review.adapter.ts",
+        "apps/api/src/modules/meta-ads-agent/infrastructure/recommendation.adapter.ts"
+      ],
+      "control": "Completed bounded metered envelope and strict DTO. Creative model performs semantic visual comparison against exact product/image; proposals remain pending review with canonical evidence/IDs and native bounds. JSON alone is not truth.",
+      "effect": "visual_advisory_or_unapproved_proposal",
+      "proof": "apps/api/src/modules/meta-ads-agent/infrastructure/responses-boundary.spec.ts"
+    },
+    {
+      "id": "ads-structured-tools",
+      "files": [
+        "apps/api/src/modules/meta-ads-agent/infrastructure/opportunity-model.adapter.ts"
+      ],
+      "control": "Structured tool selection checks exact native candidate and available metric fields, durable lease/budget and replay. Headline/copy are untrusted drafts; publication still requires campaign/image checks and exact human review. No lexical semantic certification.",
+      "effect": "unapproved_draft",
+      "proof": "apps/api/src/modules/meta-ads-agent/infrastructure/opportunity-model.adapter.spec.ts"
+    },
+    {
+      "id": "prospecting",
+      "files": [
+        "apps/api/src/modules/platform-prospecting/infrastructure/knowledge/zyon-sales-llm.adapter.ts",
+        "apps/api/src/modules/platform-prospecting/infrastructure/campaigns/campaign-planning-model.adapter.ts"
+      ],
+      "control": "Current merchant/campaign/city facts and native opt-in/budget/tool authority; completed structured output and semantic review before model answer or planning effect.",
+      "effect": "reviewed_reply_and_native_plan",
+      "proof": "apps/api/src/modules/platform-prospecting/infrastructure/campaigns/expanded-validation.spec.ts"
+    },
+    {
+      "id": "strategy",
+      "files": [
+        "apps/api/src/modules/revenue-manager/infrastructure/hypothesis-generator.adapter.ts",
+        "apps/api/src/modules/revenue-manager/infrastructure/strategy-activation-readiness.ts",
+        "apps/api/src/modules/revenue-manager/infrastructure/strategy-ai-budget.ts",
+        "apps/api/src/modules/experiments/application/prompt-preparation-review.service.ts"
+      ],
+      "control": "Strict proposed hypothesis/prompt contracts and contextual review; activation uses native readiness/budget/evidence, never keywords as qualitative proof.",
+      "effect": "reviewed_proposal_then_native_activation",
+      "proof": "apps/api/src/modules/revenue-manager/infrastructure/expanded-validation.spec.ts"
+    },
+    {
+      "id": "storefront-agent",
+      "files": [
+        "apps/api/src/modules/storefront/infrastructure/agents/store-langgraph-agent.ts",
+        "apps/api/src/modules/storefront/infrastructure/ai/structured-intent-classifier.ts",
+        "apps/api/src/modules/storefront/infrastructure/ai/structured-shopping-planner.ts",
+        "apps/api/src/modules/storefront/infrastructure/copy/agent-copy.service.ts",
+        "apps/api/src/modules/storefront/infrastructure/copy/storefront-semantic-review.ts",
+        "apps/api/src/modules/storefront/application/services/product-narration-review.service.ts",
+        "apps/api/src/modules/storefront/application/services/storefront-attachment-interpreter.service.ts"
+      ],
+      "control": "Typed current tool intents and evidence provenance precede native effects. Generated text/public reasons use scoped contextual admission and useful native fallback. Attachment output cannot grant authentication or payment authority.",
+      "effect": "reviewed_reply_and_native_tools",
+      "proof": "apps/api/src/modules/storefront/infrastructure/ai/semantic-routing.contract.spec.ts"
+    },
+    {
+      "id": "package-consumers",
+      "files": [
+        "packages/conversation-engine/src/index.ts",
+        "packages/conversation-engine/src/langgraph/langgraph-agent.ts",
+        "apps/widget_v2/src/store/checkout-store.ts",
+        "packages/aacp-mcp-server/src/tools/aacp-generate-message.ts"
+      ],
+      "control": "Package receipt binds reviewed text to input; SDK native tools remain separate. Widget consumes typed backend state, no address-state language guessing. MCP renders native neutral fallback and independent auth gates.",
+      "effect": "receipt_bound_or_native_protocol",
+      "proof": "packages/conversation-engine/src/reviewed-objection.spec.ts"
+    },
+    {
+      "id": "observability",
+      "files": [
+        "apps/api/src/modules/storefront/infrastructure/observability/storefront-observation.ts",
+        "apps/api/src/modules/ai-usage/public-api.ts"
+      ],
+      "control": "Model/source IDs, usage reporting and body metadata are technical accounting, not semantic validation. Privacy redaction is supplemental, never approval.",
+      "effect": "technical_accounting",
+      "proof": "apps/api/tests/llm-expanded-improvements.spec.ts"
+    }
+  ]
+}

@@ -60,7 +60,10 @@ export function reviewedObjectionAudit({ persist = false } = {}) {
   };
   if (persist) {
     const folder = path.join(root, ".specs/features/llm-reviewed-objection-context"); fs.mkdirSync(folder, { recursive: true });
-    fs.writeFileSync(path.join(folder, "audit.json"), JSON.stringify(report, null, 2) + "\n");
+    // Revision-bound evidence is immutable. Later regressions receive the fresh
+    // in-memory report without rewriting a completed feature's archive.
+    const target=path.join(folder,'audit.json');
+    if(!fs.existsSync(target))fs.writeFileSync(target,JSON.stringify(report,null,2)+'\n',{flag:'wx'});
   }
   return report;
 }

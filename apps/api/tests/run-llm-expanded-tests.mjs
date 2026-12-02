@@ -5,6 +5,20 @@ import { spawnSync } from "node:child_process";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const apiFiles = [
+  "apps/api/src/modules/storefront/infrastructure/ai/legacy-gateway.spec.ts",
+  "apps/api/src/modules/meta-ads-agent/application/planning-mode.spec.ts",
+  "apps/api/src/modules/meta-ads-agent/application/automation-briefing.spec.ts",
+  "apps/api/src/modules/meta-ads-agent/application/campaign-briefing.spec.ts",
+  "apps/api/src/modules/meta-ads-agent/infrastructure/responses-boundary.spec.ts",
+  "apps/api/src/modules/catalog/infrastructure/adapters/structured-column-mapping.spec.ts",
+  "apps/api/src/modules/catalog/infrastructure/adapters/llm-column-mapper.adapter.spec.ts",
+  "apps/api/src/modules/catalog/infrastructure/adapters/composite-column-mapper.adapter.spec.ts",
+  "apps/api/src/modules/catalog/infrastructure/adapters/deterministic-column-mapper.adapter.spec.ts",
+  "apps/api/src/modules/catalog/application/use-cases/process-spreadsheet-import.use-case.spec.ts",
+  "apps/api/src/modules/merchant-assistant/application/residual-output-review.spec.ts",
+  "apps/api/src/modules/support/infrastructure/openai-chat.adapter.spec.ts",
+  "packages/conversation-engine/src/langgraph/openrouter-provider.spec.ts",
+  "apps/api/tests/llm-audit-closure.spec.ts",
   "apps/api/src/modules/catalog/application/use-cases/expanded-validation.spec.ts",
   "apps/api/src/modules/catalog/presentation/http/catalog.controller.spec.ts",
   "apps/api/src/modules/checkout/__tests__/checkout-customer-correction.spec.ts",
