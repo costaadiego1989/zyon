@@ -1,5 +1,6 @@
 import { matchesGeneratedTextReview, type GeneratedTextReviewBinding } from "@zyon/conversation-engine";
 import type { HypothesisGenerationResponse } from "../ports/hypothesis-generator.port.js";
+import { communicationPatternSchema } from "../communication-pattern.js";
 
 /**
  * Validates the LLM-generated hypothesis response.
@@ -12,6 +13,9 @@ export function validateHypothesisResponse(response: unknown): asserts response 
   }
 
   const r = response as Record<string, unknown>;
+  if (r.communication_pattern !== undefined && !communicationPatternSchema.safeParse(r.communication_pattern).success) {
+    throw new Error("HYPOTHESIS_INVALID_COMMUNICATION_PATTERN");
+  }
 
   // Required top-level fields
   if (typeof r.hypothesis_text !== "string" || r.hypothesis_text.trim().length === 0) {

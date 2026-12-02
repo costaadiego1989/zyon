@@ -22,7 +22,8 @@ function evidence(id: string, outcome: "positive" | "negative" | "inconclusive" 
   const plan = buildMeasurementPlan({ variants, durationDays: 7, conversionWindowHours: 24, minimumEffectBps: 200, baseline: history });
   const contract = { definition: "checkout-strategy-execution-v1", merchantId: id, version: 1, proposalHash: `proposal-${id}`,
     baseline: { ...structuredClone(baseline), merchantId: id, merchantName: `Private Merchant ${id}` },
-    review: { experimentId, plan, planHash: digest(plan), variants }, communicationAddendum: "Explique os dados verificados de frete com clareza." } as any;
+    review: { experimentId, plan, planHash: digest(plan), variants }, communicationAddendum: "Explique os dados verificados de frete com clareza.",
+    communicationPattern: "shipping_clarity" } as any;
   const control = { assigned: 10_000, mature: 10_000, converted: 1_000, orders: 1_000, revenueCents: 100_000 };
   const converted = outcome === "positive" ? 1_300 : outcome === "negative" ? 700 : 1_000;
   const treatment = { assigned: 10_000, mature: 10_000, converted, orders: converted, revenueCents: converted * 100 };
@@ -143,18 +144,41 @@ test("different category, checkout model, bottleneck, baseline rate, traffic or 
   }
 });
 
-test("classifier supports only fixed unambiguous communication techniques and excludes financial claims", () => {
-  assert.equal(communicationPattern("Explique o frete verificado"), "shipping_clarity");
-  assert.equal(communicationPattern("Oriente sobre o pagamento existente"), "payment_guidance");
-  assert.equal(communicationPattern("Faça uma pergunta curta sobre o próximo passo"), "concise_next_step");
-  for (const text of ["Desconto de 5%", "Explique frete grátis", "Explique o frete e oriente o pagamento", "unknown", null]) {
+test("classifier supports only fixed reviewed communication labels and declines prose and financial claims", () => {
+  for (const label of ["shipping_clarity", "payment_guidance", "concise_next_step"] as const) {
+    assert.equal(communicationPattern(label), label);
+  }
+  for (const text of ["Explique o frete verificado", "Oriente sobre o pagamento existente", "Faça uma pergunta curta sobre o próximo passo",
+    "Desconto de 5%", "Explique frete grátis", "Explique o frete e oriente o pagamento", "unknown", null]) {
     assert.equal(communicationPattern(text), null);
   }
+});
+
+test("expanded learning: a newer unknown structured pattern masks older wins for the same ownership group", () => {
+  for (const label of [undefined, null, "invented_pattern"]) {
+    const old = evidence("old"); old.ownerIds = ["same-owner"];
+    const newer = evidence("new"); newer.ownerIds = ["same-owner"];
+    newer.endsAt = new Date(end.getTime() + 1);
+    newer.contract.communicationPattern = label as any;
+    newer.contractHash = digest(newer.contract);
+    assert.deepEqual(aggregate([...rows(4), old, newer]).lessons, []);
+  }
+  const legacy = rows();
+  for (const row of legacy) { delete row.contract.communicationPattern; row.contractHash = digest(row.contract); }
+  assert.deepEqual(aggregate(legacy).lessons, []);
+});
+
+test("expanded learning: changing the structured label without its bound contract cannot transfer evidence", () => {
+  const items = rows();
+  items[4].contract.communicationPattern = "payment_guidance";
+  assert.deepEqual(aggregate(items).lessons, []);
+  assert.equal(aggregate(rows()).lessons[0].pattern, "shipping_clarity");
 });
 
 test("stored snapshot validation prevents free-text, source fields and forged lesson statuses reaching the model", () => {
   const valid = aggregate(rows());
   const changes: Array<(snapshot: any) => void> = [
+    value => { delete value.patternSource; },
     value => { value.sourceMerchantId = "private"; },
     value => { value.lessons[0].prompt = "source private data"; },
     value => { value.lessons[0].pattern = "give_discount"; },

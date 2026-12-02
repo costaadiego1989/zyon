@@ -2,6 +2,7 @@ import type { HypothesisGenerationRequest, HypothesisGenerationResponse } from "
 import type { RevenueIncentiveOptions } from "../domain/revenue-incentive-options.js";
 import { orchestrationDecision } from "../domain/strategy-orchestration.js";
 import { validateHypothesisResponse, validateHypothesisConstraints } from "../domain/services/hypothesis-validator.service.js";
+import { COMMUNICATION_PATTERNS, communicationPatternSchema } from "../domain/communication-pattern.js";
 
 export const STRATEGY_PLANNER_TOOL = "submit_revenue_strategy";
 export const STRATEGY_PLANNER_NARRATIVE_INSTRUCTIONS = "Write every narrative field in qualitative Brazilian Portuguese: "
@@ -24,6 +25,8 @@ export function strategyPlannerTool(catalog: RevenueIncentiveOptions) {
           .map(o => o.id)] },
         rationale: text(2000), hypothesis_text: text(500), reasoning: text(2000),
         name: text(150), description: text(1000), communication_addendum: text(4000),
+        communication_pattern: { anyOf: [{ type: "string", enum: [...COMMUNICATION_PATTERNS] }, { type: "null" }],
+          description: "Optional communication-only technique matching the full addendum. Use null for commercial incentives, mixed techniques, prohibitions or uncertain meaning. Never label from keywords." },
       }, required: ["selected_action", "rationale", "hypothesis_text", "reasoning", "name", "description", "communication_addendum"] },
   } };
 }
@@ -44,12 +47,17 @@ export function executeStrategyPlannerTool(message: unknown, request: Hypothesis
   const value = args as Record<string, unknown>;
   const limits: Record<string, number> = { selected_action: 64, rationale: 2000, hypothesis_text: 500,
     reasoning: 2000, name: 150, description: 1000, communication_addendum: 4000 };
-  if (Object.keys(value).sort().join() !== Object.keys(limits).sort().join()
+  if (Object.keys(value).some(key => key !== "communication_pattern" && !Object.hasOwn(limits, key))
     || Object.entries(limits).some(([key, max]) => typeof value[key] !== "string" || !(value[key] as string).trim()
       || (value[key] as string).length > max)) throw new Error("STRATEGY_INVALID_PLANNER_ARGUMENTS");
+  const parsedPattern = communicationPatternSchema.optional().safeParse(value.communication_pattern);
+  if (!parsedPattern.success) throw new Error("HYPOTHESIS_INVALID_COMMUNICATION_PATTERN");
+  const pattern = parsedPattern.data;
+  if (pattern && value.selected_action !== "communication_only") throw new Error("HYPOTHESIS_INVALID_COMMUNICATION_PATTERN");
   const v = value as Record<keyof typeof limits, string>;
   const strategy_plan = orchestrationDecision(catalog, v.selected_action, v.rationale);
   const response: HypothesisGenerationResponse = { hypothesis_text: v.hypothesis_text, reasoning: v.reasoning,
+    ...(pattern !== undefined ? { communication_pattern: pattern } : {}),
     // No invented uplift forecast is required to select an executable test.
     expected_lift_percent: 0,
     template: { name: v.name, description: v.description,

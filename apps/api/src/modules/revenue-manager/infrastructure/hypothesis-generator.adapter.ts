@@ -1,6 +1,7 @@
 import { OpenRouterProvider } from "@zyon/conversation-engine";
 import { reviewGeneratedText, semanticReviewInputBytes } from "../../../shared/llm/semantic-review.js";
 import { hypothesisGenerationWireSchema, hypothesisGenerationJsonSchema } from "../domain/services/hypothesis-generation.schema.js";
+import { COMMUNICATION_PATTERNS } from "../domain/communication-pattern.js";
 import { withAiMetering } from "../../../shared/ai-metering.js";
 import { meteredAiFetch } from "../../../shared/ai-metering.js";
 import { Injectable, Logger, Optional } from "@nestjs/common";
@@ -219,6 +220,8 @@ export class LLMHypothesisGenerator implements HypothesisGeneratorPort {
     const envelope = { schemaVersion: 1, scope: "revenue", kind: "prompt", merchantId, sessionId,
       contextVersion: checkoutContractHash(request), candidate: JSON.stringify(response), userRequest: "Prepare uma proposta para revisão manual com base na observação atual.",
       policy: { manualApprovalRequired: true, draftOnly: true, limitsAreAuthorization: false, qualitativeNarrativeOnly: !!request.incentive_options,
+        communicationPatternReview: { scope: "communication_only", allowedPatterns: [...COMMUNICATION_PATTERNS],
+          requirement: "If communication_pattern is present, verify its meaning against the entire proposed addendum. shipping_clarity explains verified delivery information; payment_guidance helps with the existing payment step; concise_next_step asks a short clear next-step question. Reject contradictory or mixed labels, financial incentives, quoted or negated instructions labelled as positive techniques. Uncertain or ineligible proposals require null. This label never authorizes a commercial action." },
         maxDiscountPercent: request.constraints.max_discount_percent, allowFreeShipping: request.constraints.allow_free_shipping },
       facts: [ { id: "merchant-policy", source: "merchant_policy", merchantId, sessionId, entity: {}, value: request.constraints },
         { id: "observation", source: "backend_observation", merchantId, sessionId, entity: {}, value: request.observation },
@@ -255,7 +258,8 @@ Constraints:
 - These limits are not authorization to offer a benefit. Commercial proposals require merchant approval and runtime rules-engine authorization.
 - Preserve variant_a.system_prompt exactly as the supplied CURRENT BASELINE; never invent control behavior.
 - Never invent a discount, shipping benefit, security property, delivery deadline or urgency.
-- Focus on checkout experience (not storefront)`;
+- Focus on checkout experience (not storefront)
+- You may include communication_pattern as shipping_clarity, payment_guidance, concise_next_step or null. Label only a communication-only proposal whose full addendum clearly uses that technique. Use null for financial incentives, mixed techniques or uncertain meaning; never infer a technique from a quoted or prohibited instruction.`;
 
     if (planner) return instructions + "\nSelect one server-simulated strategy with the required submit_revenue_strategy function. "
       + "Use only the offered arguments and option IDs. Do not output a free-text JSON object, invent a forecast or call an operational tool. "

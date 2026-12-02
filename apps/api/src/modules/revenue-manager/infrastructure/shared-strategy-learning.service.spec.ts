@@ -89,6 +89,9 @@ test("revisions reuse frozen evidence but never collect new lessons or write a s
 
 test("frozen malformed, source-bearing or incompatible snapshots block before the model", async () => {
   const f = fixture();
+  f.run.sharedLearningJson = aggregateSharedStrategyLearning(f.target, [], at);
+  delete f.run.sharedLearningJson.patternSource;
+  await assert.rejects(() => f.service.prepare(f.request), /SHARED_LEARNING_INVALID_SNAPSHOT/);
   f.run.sharedLearningJson = { ...aggregateSharedStrategyLearning(f.target, [], at), secret: "source text" };
   await assert.rejects(() => f.service.prepare(f.request), /SHARED_LEARNING_INVALID_SNAPSHOT/);
   f.run.sharedLearningJson = { ...aggregateSharedStrategyLearning(f.target, [], at), contextHash: "0".repeat(64) };

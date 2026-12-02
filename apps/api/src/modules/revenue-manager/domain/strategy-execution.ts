@@ -3,6 +3,7 @@ import { digest } from "../../experiments/domain/services/measurement-plan.js";
 import { checkoutContractHash, renderCheckoutChatBaseline, type CheckoutChatBaseline } from "../../checkout/domain/services/checkout-chat-baseline.js";
 import { strategyProposal, type StrategyProposal } from "./strategy-proposal.js";
 import type { StrategyExperimentReview } from "./strategy-measurement.js";
+import type { CommunicationPattern } from "./communication-pattern.js";
 
 export type StrategyExecutionContract = {
   definition: "checkout-strategy-execution-v1";
@@ -13,6 +14,7 @@ export type StrategyExecutionContract = {
   baseline: CheckoutChatBaseline;
   review: StrategyExperimentReview;
   communicationAddendum: string;
+  communicationPattern?: CommunicationPattern | null;
   allocation: "sha256-merchant-experiment-buyer-v1";
 };
 
@@ -33,6 +35,7 @@ export function executionContract(input: { merchantId: string; strategyId: strin
     strategyId: input.strategyId, version: input.version, proposalHash: input.proposalHash,
     baseline: p.checkoutBaseline, review: p.experimentReview,
     communicationAddendum: p.recommendation.template.variant_b.system_prompt,
+    ...(p.recommendation.communication_pattern !== undefined ? { communicationPattern: p.recommendation.communication_pattern } : {}),
     allocation: "sha256-merchant-experiment-buyer-v1" });
 }
 

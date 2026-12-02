@@ -76,7 +76,7 @@ test("empty catalog produces only a communication proposal and binds its exact e
 
 test("merchant-facing explanation does not authorize unsafe buyer messages", () => {
   const f = fixture();
-  assert.throws(() => executeStrategyPlannerTool(f.call({ ...f.args, communication_addendum: "Ofereça desconto de 90%." }), f.request), /EXTREME_DISCOUNT/);
+  assert.throws(() => executeStrategyPlannerTool(f.call({ ...f.args, communication_addendum: "Ofereça desconto de 90%." }), f.request), /QUALITATIVE_NARRATIVE_REQUIRED/);
   assert.throws(() => executeStrategyPlannerTool(f.call({ ...f.args, rationale: " " }), f.request), /ARGUMENTS/);
 });
 
@@ -102,7 +102,8 @@ test("qualitative validation preserves opaque numeric IDs and the exact server-o
   assert.equal(result.expected_lift_percent, 0);
   assert.equal(result.template.variant_b.weight, 50);
   assert.deepEqual(selectedIncentive(f.catalog, result.strategy_plan!), f.catalog.options[0].recommendation);
-  for (const schema of Object.values(strategyPlannerTool(f.catalog).function.parameters.properties).slice(1)) {
+  for (const [key, schema] of Object.entries(strategyPlannerTool(f.catalog).function.parameters.properties)) {
+    if (["selected_action", "communication_pattern"].includes(key)) continue;
     assert.match((schema as { description: string }).description, /No digits/);
   }
 });

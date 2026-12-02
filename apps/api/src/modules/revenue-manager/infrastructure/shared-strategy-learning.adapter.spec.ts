@@ -23,6 +23,7 @@ function fixture() {
       cross_sell: { acceptance_rate: 0 }, data_quality: {} },
     constraints: { max_discount_percent: 5, allow_free_shipping: false, max_running_experiments: 1, merchant_rules: DEFAULT_MERCHANT_RULES } } as HypothesisGenerationRequest;
   let learning: SharedStrategyLearning | undefined = { definition: "shared-strategy-learning-v1", asOf: "2030-09-08T00:00:00Z",
+    patternSource: "reviewed_structured_plan",
     contextHash: "a".repeat(64), scope: "communication_only", economicClaim: "conversion_is_not_profit", lessons: [{
       pattern: "shipping_clarity", signal: "worth_local_test", evidence: "mature_conversion_results_from_multiple_independent_stores",
       use: "new_local_hypothesis_requiring_merchant_approval" }] };

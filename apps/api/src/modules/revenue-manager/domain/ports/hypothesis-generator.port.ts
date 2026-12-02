@@ -5,6 +5,7 @@ import type { CheckoutChatBaseline } from "../../../checkout/domain/services/che
 import type { StrategyMeasurementPlanning } from "../strategy-measurement.js";
 import type { RevenueIncentiveOptions } from "../revenue-incentive-options.js";
 import type { StrategyOrchestration } from "../strategy-orchestration.js";
+import type { CommunicationPattern } from "../communication-pattern.js";
 
 export const HYPOTHESIS_GENERATOR_PORT = Symbol("HYPOTHESIS_GENERATOR_PORT");
 
@@ -31,6 +32,8 @@ export interface HypothesisGenerationRequest {
 }
 
 export interface HypothesisGenerationResponse {
+  /** Proposed label, admitted only with the full contextual review. Legacy drafts may omit it. */
+  communication_pattern?: CommunicationPattern | null;
   strategy_plan?: StrategyOrchestration;
   hypothesis_text: string;
   reasoning: string;

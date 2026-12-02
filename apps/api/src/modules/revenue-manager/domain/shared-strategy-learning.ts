@@ -3,11 +3,12 @@ import type { CheckoutChatBaseline } from "../../checkout/domain/services/checko
 import type { StrategyExecutionContract } from "./strategy-execution.js";
 import type { StrategyMeasurementPlanning } from "./strategy-measurement.js";
 import type { ObservationSnapshot } from "./entities/observation.entity.js";
+import { COMMUNICATION_PATTERNS, communicationPatternSchema } from "./communication-pattern.js";
 
 const DAY = 86_400_000;
 export const SHARED_LEARNING_LOOKBACK_DAYS = 90;
 export const SHARED_LEARNING_SCAN_LIMIT = 2_000;
-export const SHARED_PATTERNS = ["shipping_clarity", "payment_guidance", "concise_next_step"] as const;
+export const SHARED_PATTERNS = COMMUNICATION_PATTERNS;
 export type SharedPattern = typeof SHARED_PATTERNS[number];
 export type SharedLearningSignal = "worth_local_test" | "avoid_reusing" | "not_established";
 export type SharedStrategyLesson = {
@@ -18,6 +19,7 @@ export type SharedStrategyLesson = {
 };
 export type SharedStrategyLearning = {
   definition: "shared-strategy-learning-v1";
+  patternSource: "reviewed_structured_plan";
   asOf: string;
   contextHash: string;
   scope: "communication_only";
@@ -97,17 +99,9 @@ export function sharedLearningContextHash(target: SharedLearningTarget) {
     target.abandonment, target.storeCategory));
 }
 
-export function communicationPattern(addendum: unknown): SharedPattern | null {
-  if (typeof addendum !== "string" || addendum.length > 4_000) return null;
-  const text = addendum.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  // Commercial incentives do not inherit communication evidence. No copied
-  // names, offer values, URLs or free text ever leave this classifier.
-  if (/desconto|discount|cupom|coupon|frete gratis|free shipping|\d\s*%/.test(text)) return null;
-  const matches: SharedPattern[] = [];
-  if (/frete|entrega|shipping|delivery/.test(text) && /expli|esclare|clarif|clarity|explain|resum/.test(text)) matches.push("shipping_clarity");
-  if (/pagamento|payment|\bpix\b|cartao/.test(text) && /orient|ajud|guid|esclare|expli|clarif|help/.test(text)) matches.push("payment_guidance");
-  if (/proxim[oa] pass|next step|uma pergunta|one question/.test(text) && /curt|clar|objetiv|brev|short|concise/.test(text)) matches.push("concise_next_step");
-  return matches.length === 1 ? matches[0] : null;
+export function communicationPattern(value: unknown): SharedPattern | null {
+  const parsed = communicationPatternSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
 
 function matureOutcome(row: SharedLearningEvidence, asOf: Date): "positive" | "negative" | "inconclusive" | null {
@@ -159,6 +153,7 @@ export function aggregateSharedStrategyLearning(target: SharedLearningTarget, ro
     throw new Error("SHARED_LEARNING_INVALID_INPUT");
   }
   const snapshot: SharedStrategyLearning = { definition: "shared-strategy-learning-v1", asOf: asOf.toISOString(),
+    patternSource: "reviewed_structured_plan",
     contextHash: sharedLearningContextHash(target), scope: "communication_only", economicClaim: "conversion_is_not_profit", lessons: [] };
   // Unknown categories/ownership do not establish comparable independent stores.
   if (!category(target.storeCategory) || !target.ownerIds.length || bottleneck(target.abandonment) === "unknown") return snapshot;
@@ -176,16 +171,18 @@ export function aggregateSharedStrategyLearning(target: SharedLearningTarget, ro
   const votes = new Map<SharedPattern, Map<string, "positive" | "negative" | "inconclusive" | null>>();
   const sorted = [...compatible].sort((a, b) => b.endsAt.getTime() - a.endsAt.getTime() || a.executionId.localeCompare(b.executionId));
   for (const row of sorted) {
-    const pattern = communicationPattern(row.contract.communicationAddendum);
-    if (!pattern) continue;
+    const pattern = communicationPattern(row.contract.communicationPattern);
     // A newer failed/invalid review cannot resurrect an older positive test.
     const group = root(`merchant:${row.merchantId}`);
     if (target.ownerIds.some(id => root(`owner:${id}`) === group)) continue;
-    const current = votes.get(pattern) ?? new Map();
-    if (current.has(group)) continue;
-    const outcome = matureOutcome(row, asOf);
-    current.set(group, outcome);
-    votes.set(pattern, current);
+    // An unknown newer plan cannot be assigned to a technique. It conservatively
+    // masks older votes for this group, rather than reviving an older win.
+    for (const key of pattern ? [pattern] : SHARED_PATTERNS) {
+      const current = votes.get(key) ?? new Map();
+      if (current.has(group)) continue;
+      current.set(group, pattern ? matureOutcome(row, asOf) : null);
+      votes.set(key, current);
+    }
   }
   for (const pattern of SHARED_PATTERNS) {
     const counts = [...(votes.get(pattern)?.values() ?? [])].filter(value => value !== null);
@@ -205,12 +202,13 @@ export function aggregateSharedStrategyLearning(target: SharedLearningTarget, ro
  * corrupted snapshot can never become another store's model context. */
 export function assertSharedStrategyLearning(value: unknown): asserts value is SharedStrategyLearning {
   const saved = value as SharedStrategyLearning;
-  if (!saved || saved.definition !== "shared-strategy-learning-v1" || saved.scope !== "communication_only"
+  if (!saved || saved.definition !== "shared-strategy-learning-v1" || saved.patternSource !== "reviewed_structured_plan" || saved.scope !== "communication_only"
     || saved.economicClaim !== "conversion_is_not_profit" || !Number.isFinite(Date.parse(saved.asOf))
     || !/^[a-f0-9]{64}$/.test(saved.contextHash) || !Array.isArray(saved.lessons) || saved.lessons.length > SHARED_PATTERNS.length) {
     throw new Error("SHARED_LEARNING_INVALID_SNAPSHOT");
   }
   const reconstructed: SharedStrategyLearning = { definition: saved.definition, asOf: saved.asOf, contextHash: saved.contextHash,
+    patternSource: saved.patternSource,
     scope: saved.scope, economicClaim: saved.economicClaim, lessons: saved.lessons.map(lesson => {
       if (!SHARED_PATTERNS.includes(lesson.pattern) || !["worth_local_test", "avoid_reusing", "not_established"].includes(lesson.signal)
         || lesson.evidence !== "mature_conversion_results_from_multiple_independent_stores"
