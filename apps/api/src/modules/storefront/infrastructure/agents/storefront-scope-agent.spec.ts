@@ -4,6 +4,7 @@ import type { OpenRouterChatRequest, OpenRouterChatResult, OpenRouterProvider } 
 import { StorefrontLangGraphAgent, type StorefrontAgentInput } from "./store-langgraph-agent.js";
 import { STOREFRONT_OUT_OF_SCOPE_MESSAGE, STOREFRONT_SCOPE_CLARIFICATION_MESSAGE } from "../../domain/services/storefront-conversation-scope.js";
 import { STOREFRONT_REPLY_CONTRACT_REMINDER } from "./storefront-reply-contract.js";
+import { bindReviewFixture, measuredCopyFixture } from "../../__tests__/contextual-review.fixture.js";
 
 const classifierUsage = { promptTokens: 20, completionTokens: 10, totalTokens: 30 };
 const mainUsage = { promptTokens: 40, completionTokens: 15, totalTokens: 55 };
@@ -13,7 +14,7 @@ const classification = (domain: string, overrides: Record<string, unknown> = {})
   intent: "COMPLEX_QUESTION", confidence: 0.99, requiresTool: false, needsProductDiscovery: false, ...overrides });
 const classified = (domain: string, overrides: Record<string, unknown> = {}): OpenRouterChatResult => ({
   content: JSON.stringify(classification(domain, overrides)), usage: classifierUsage, finishReason: "stop" });
-const mainReply = (): OpenRouterChatResult => ({ content: JSON.stringify({ schemaVersion: 1, message: "Posso ajudar com os livros desta loja." }),
+const mainReply = (): OpenRouterChatResult => measuredCopyFixture({ content: JSON.stringify({ schemaVersion: 1, message: "Posso ajudar com os livros desta loja." }),
   usage: mainUsage, finishReason: "stop" });
 
 function fixture(options: { structured?: boolean; first?: OpenRouterChatResult; classifierThrows?: boolean;
@@ -24,9 +25,9 @@ function fixture(options: { structured?: boolean; first?: OpenRouterChatResult; 
   let writes = 0;
   const provider = { async chat(request: OpenRouterChatRequest): Promise<OpenRouterChatResult> {
     requests.push(structuredClone(request));
-    if (JSON.parse(request.messages[0]!.content!).id === "storefront.reply-review") return {
+    if (JSON.parse(request.messages[0]!.content!).id === "storefront.reply-review") return bindReviewFixture(request, {
       content: JSON.stringify({ schemaVersion: 1, verdict: "ALLOW", confidence: 1 }), usage: classifierUsage, finishReason: "stop",
-    };
+    });
     if (requests.length === 1) {
       if (options.classifierGate) await options.classifierGate;
       if (options.classifierThrows) throw new Error("PRIVATE_CLASSIFIER_FAILURE");

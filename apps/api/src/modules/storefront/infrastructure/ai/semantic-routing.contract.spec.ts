@@ -9,6 +9,7 @@ import { classifyStorefrontIntent } from "./structured-intent-classifier.js";
 import { storefrontIntentOutputSchema } from "../../domain/contracts/storefront-intent.schemas.js";
 import { storefrontIntentPromptV1 } from "../../domain/prompts/storefront-intent.v1.js";
 import { StorefrontConversationAdapter } from "../adapters/storefront-conversation.adapter.js";
+import { bindReviewFixture, measuredCopyFixture } from "../../__tests__/contextual-review.fixture.js";
 
 const usage = { promptTokens: 10, completionTokens: 5, totalTokens: 15 };
 const input = { merchantId: "store", sessionId: "cart", cartId: "cart", history: [], storeCategory: "others", userMessage: "Oi, quero comparar estas opções" };
@@ -19,14 +20,14 @@ function setup(classification: unknown = classified, extra: Record<string, unkno
   const agent = new StorefrontLangGraphAgent({ structuredRouting: true, fastModel: "fast", strongModel: "strong",
     provider: { chat: async (request: OpenRouterChatRequest) => {
       requests.push(request);
-      if (JSON.parse(request.messages[0]!.content!).id === "storefront.reply-review") return {
+      if (JSON.parse(request.messages[0]!.content!).id === "storefront.reply-review") return bindReviewFixture(request, {
         content: JSON.stringify({ schemaVersion: 1, verdict: "ALLOW", confidence: 1 }), usage, finishReason: "stop",
-      };
+      });
       if (requests.length === 1) {
         if (classification instanceof Error) throw classification;
         return { content: JSON.stringify(classification), usage, ...extra };
       }
-      return { content: '{"schemaVersion":1,"message":"Posso ajudar você a escolher?"}', usage };
+      return measuredCopyFixture({ content: '{"schemaVersion":1,"message":"Posso ajudar você a escolher?"}', usage });
     } }, toolHandlers: {}, ...options } as never);
   return { agent, requests };
 }
@@ -35,8 +36,8 @@ for (const [message, expected] of [["Olá", "GREETING"], ["Oi, quero comparar es
   ["procuro um presente", "PRODUCT_SEARCH"], ["adicionar ao carrinho", "ADD_CART"],
   ["qual a diferença entre estes", "COMPARE_PRODUCTS"], ["tem desconto", "NEGOTIATE_PRICE"],
   ["meu pedido", "ORDER_STATUS"], ["veio com defeito", "RETURN_REQUEST"], ["???", "COMPLEX_QUESTION"]]) {
-  test(`characterizes legacy routing without claiming semantic correctness: ${message}`, () => {
-    assert.equal(classifyIntent(message).intent, expected);
+  test(`retired lexical route declines a guess: ${message} (formerly ${expected})`, () => {
+    assert.deepEqual(classifyIntent(message), { intent: "COMPLEX_QUESTION", confidence: 0, matchedKeywords: [] });
   });
 }
 
@@ -205,11 +206,11 @@ test("tool-required decision cannot authorize an unsolicited cart mutation", asy
   let writes = 0;
   const agent = new StorefrontLangGraphAgent({ structuredRouting: true, provider: { chat: async (request: OpenRouterChatRequest) => {
     calls++;
-    if (JSON.parse(request.messages[0]!.content!).id === "storefront.reply-review") return {
+    if (JSON.parse(request.messages[0]!.content!).id === "storefront.reply-review") return bindReviewFixture(request, {
       content: JSON.stringify({ schemaVersion: 1, verdict: "ALLOW", confidence: 1 }), usage, finishReason: "stop",
-    };
+    });
     if (calls === 1) return { content: JSON.stringify({ ...classified, intent: "ADD_CART" }), usage };
-    return { content: "", toolCalls: [{ id: "write", name: "clear_cart", args: { cartId: "cart" } }], usage };
+    return measuredCopyFixture({ content: "", toolCalls: [{ id: "write", name: "clear_cart", args: { cartId: "cart" } }], usage });
   } } as never, toolHandlers: { clearCart: async () => { writes++; return { cartId: "cart", items: [], total: 0, itemCount: 0 }; } } as never });
   const output = await agent.run({ ...input, userMessage: "Oi!" });
   assert.equal(writes, 0);

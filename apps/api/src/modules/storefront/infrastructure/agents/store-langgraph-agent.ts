@@ -31,7 +31,7 @@ import { buildStoreTools, buildExecutableStoreTools } from "../../domain/tools/s
 import { createCartTurnPolicy } from "../../domain/tools/cart-turn-policy.js";
 import type { ConversationBlock } from "../../domain/types/conversation-block.js";
 import type { StoreToolHandlers } from "../../domain/tools/store-tools.js";
-import { classifyIntent, getModelForIntent, type StoreAgentIntent, type ClassifyIntentResult } from "../ai/intent-classifier.js";
+import { getModelForIntent, type StoreAgentIntent, type ClassifyIntentResult } from "../ai/intent-classifier.js";
 import { classifyStorefrontIntent, type StructuredIntentResult } from "../ai/structured-intent-classifier.js";
 import { searchShoppingListProducts } from "./shopping-list-search.js";
 import { validateStorefrontTextFormat as validateStorefrontMessage, type StorefrontMessageContext } from "../../domain/tools/safety-validator.js";
@@ -318,9 +318,9 @@ export class StorefrontLangGraphAgent {
       recordStorefrontDecision("agent", "rejected", "budget_exhausted");
       throw new Error("agent_budget_exhausted");
     }
-    const intentResult: ClassifyIntentResult = this.structuredRouting
-      ? { intent: semantic.classification.intent, confidence: semantic.classification.confidence, matchedKeywords: [] }
-      : classifyIntent(input.userMessage);
+    const intentResult: ClassifyIntentResult = {
+      intent: semantic.classification.intent, confidence: semantic.classification.confidence, matchedKeywords: [],
+    };
     const modelTier = getModelForIntent(intentResult.intent);
     const modelUsed = modelTier === "fast" ? this.fastModel : this.strongModel;
     const serviceBinding = (input.toolHandlers ?? this.defaultToolHandlers).serviceBooking;
