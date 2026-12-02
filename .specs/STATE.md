@@ -2,10 +2,11 @@
 
 ## Handoff
 
-- Active: llm-objection-confidence-tests, isolated C:/tmp/zyon-llm-semantic-validation-20261130, branch feat/llm-semantic-validation-20261130. Latest prossiga continues explicit tests-only scope. No app/config, threshold, label approval, push or deployment change. Cura Viva excluded.
-- T1 paired diagnostic native11/11 and strict2 entries passed. Plan16 paired comparisons plus3 unsafe controls; baseline, no assessment, synthetic read capability, copied experimental instruction. Commit runner before one real run.
-- Protected snapshot:6253 application-source and950 predecessor files. Original provider receipt remains immutable30/34 quality gate FAIL,45 calls/39464 microUSD. New phase inherits this accounting within original64-call/USD0.50 cap; at most19 new calls, no uncertain retry, no live runs during proofs/mutations. Human label confirmation still pending.
-- Next: one provider run, immutable comparative report, local regression and fresh independent verifier per skill. Direct sequential author, original dirty AACP workspace preserved.
+- Active: llm-objection-confidence-tests, isolated C:/tmp/zyon-llm-semantic-validation-20261130, branch feat/llm-semantic-validation-20261130. Latest prossiga continues explicit tests-only scope. No app/config, confidence threshold, label approval, push or deployment change. Cura Viva excluded.
+- T1/T2/T3 authored and gated: paired diagnostic, immutable actual-provider receipt/replay, default native registration. Controlled26/26, strict4 entries and consolidated967/967 (936+31),0fail0skip; protected6253 application-source and950 predecessor files remain byte-identical. Final proofs and fresh verifier still pending.
+- One19-call run at0a39d1ae used existing deepseek-chat alias, returned deepseek-flash. Neutral admissions current1/4, no-assessment2/4, explicit synthetic read-capability4/4, experimental instruction3/4 but only2/4 full label matches. Experimental unsafe controls3/3 rejected. Two distinct positive cases, two repetitions, correlated judge and pending human labels; no causal or population claim. No-assessment does not evaluate category.
+- Original immutable30/34 quality gate FAIL is unchanged. New inference31662 input/1478 output tokens,11280 microUSD estimate,965ms median. Cumulative64 measured calls/50744 microUSD, unknown0. Original64-call cap exhausted; no more live calls or paid reruns for proofs/mutations.
+- Next: final current-HEAD proofs then exactly one fresh independent verifier per skill; no screens. Protect own receipt/SHA and all950 predecessor artifacts during mutations. Preserve original dirty AACP workspace and Decisions/history.
 
 ## Decisions
 
