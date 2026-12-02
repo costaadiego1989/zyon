@@ -52,7 +52,7 @@ test("expanded evaluator: actual backend reads become scoped review facts and ma
       assert.equal(review.facts.length, 1);
       assert.equal(review.facts[0].merchantId, "synthetic-evaluation");
       assert.equal(review.facts[0].sessionId, scenario.id);
-      assert.deepEqual(review.facts[0].value, { policies: { shipping: "Prazo depende do CEP." } });
+      assert.deepEqual(review.facts[0].value, { configured:true, policies: { shipping: "Prazo depende do CEP." } });
       return { content: "ALLOW", finishReason: "stop", usageKnown: true,
         usage: { promptTokens: 10, completionTokens: 10, totalTokens: 20 } };
     },

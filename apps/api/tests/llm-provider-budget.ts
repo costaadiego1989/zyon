@@ -11,6 +11,7 @@ export interface ProviderTestReceipt {
  call:number;requestedModel:string;returnedModel:typeof models[number]|null;requestHash:string;
  status:'unknown'|'completed'|'rejected';usage:{input:number;output:number;total:number}|null;
  reservationMicrosUSD:number;estimatedCostMicrosUSD:number|null;requestIdHash:string|null;latencyMs:number;error?:string;
+ finishReason?:string|null;reasoningTokens?:number|null;thinkingMode?:'disabled'|'enabled'|'not_specified';
 }
 interface Options {enabled:boolean;model:string;maxCalls?:number;maxBudgetMicrosUSD?:number;deadlineMs?:number;initialCalls?:number;initialCostMicrosUSD?:number;transport?:typeof fetch;}
 
@@ -32,7 +33,7 @@ export class ProviderTestBudget {
    ||!Number.isSafeInteger(o.initialCostMicrosUSD)||o.initialCostMicrosUSD<0||o.initialCostMicrosUSD>o.maxBudgetMicrosUSD)throw Error('provider_test_limits_invalid');
   this.calls=o.initialCalls;this.spent=o.initialCostMicrosUSD;this.deadline=AbortSignal.timeout(o.deadlineMs);
  }
- report(){return structuredClone({maxCalls:this.options.maxCalls,maxBudgetMicrosUSD:this.options.maxBudgetMicrosUSD,calls:this.calls,
+ report(){return structuredClone({maxCalls:this.options.maxCalls,maxBudgetMicrosUSD:this.options.maxBudgetMicrosUSD,calls:this.calls,initialCalls:this.options.initialCalls,initialCostMicrosUSD:this.options.initialCostMicrosUSD,
   estimatedCostMicrosUSD:this.spent,unknownReservationMicrosUSD:this.held,stopped:this.stopped,estimateIsInvoice:false,
   pricingSource:'https://api-docs.deepseek.com/quick_start/pricing/',receipts:this.receipts});}
  fetch:typeof fetch=async(input,init)=>{
@@ -50,6 +51,8 @@ export class ProviderTestBudget {
   const started=performance.now(),receipt:ProviderTestReceipt={call:++this.calls,requestedModel:this.options.model,returnedModel:null,requestHash:hash(raw),
    status:'unknown',usage:null,reservationMicrosUSD:reservation,estimatedCostMicrosUSD:null,requestIdHash:null,latencyMs:0};
   this.held+=reservation;this.receipts.push(receipt);
+  receipt.thinkingMode=body.thinking&&typeof body.thinking==='object'&&'type' in body.thinking
+   &&['disabled','enabled'].includes(String(body.thinking.type))?body.thinking.type as 'disabled'|'enabled':'not_specified';
   const signal=AbortSignal.any([this.deadline,AbortSignal.timeout(25000),...(init.signal?[init.signal]:[])]);
   try{
    const response=await this.options.transport(url,{...init,signal,redirect:'error'});
@@ -57,6 +60,9 @@ export class ProviderTestBudget {
    const secret=new Headers(init.headers).get('Authorization')?.replace(/^Bearer /,'');
    if(secret&&secret.length>8&&JSON.stringify(payload).includes(secret))throw Error('provider_test_secret_echo');
    const parsed=usageSchema.safeParse(payload.usage),model=models.find(model=>model===payload.model);
+   const choices=payload.choices as Array<{finish_reason?:unknown}>|undefined,details=(payload.usage as {completion_tokens_details?:{reasoning_tokens?:unknown}}|undefined)?.completion_tokens_details;
+   const finish=choices?.[0]?.finish_reason;receipt.finishReason=typeof finish==='string'&&['stop','length','tool_calls','content_filter'].includes(finish)?finish:null;
+   receipt.reasoningTokens=typeof details?.reasoning_tokens==='number'&&Number.isSafeInteger(details.reasoning_tokens)&&details.reasoning_tokens>=0?details.reasoning_tokens:null;
    const requestId=response.headers.get('x-request-id')??payload.id;
    if(typeof requestId==='string'&&requestId.length<=200)receipt.requestIdHash=hash(requestId);
    receipt.returnedModel=model??null;receipt.status=response.ok?'completed':'rejected';

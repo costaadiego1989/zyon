@@ -10,7 +10,8 @@ import { StorefrontLangGraphAgent } from "../src/modules/storefront/infrastructu
 import { reviewGeneratedText, type StructuredCompletion } from "../src/shared/llm/semantic-review.js";
 
 const agentCaseSchema = z.strictObject({ id: z.string().min(1).max(100), message: z.string().min(1).max(4000),
-  reference: z.string().max(4000).optional(), criteria: z.string().min(1).max(4000) });
+  reference: z.string().max(4000).optional(), criteria: z.string().min(1).max(4000),
+  requiredReadTools:z.array(z.enum(['get_store_policies','get_faq','search_products'])).max(3).optional() });
 export const evaluationDatasetSchema = z.strictObject({ version: z.literal(1), minimumPassRate: z.number().gt(0).max(1),
   policyCases: z.array(z.strictObject({ id: z.string().min(1).max(100), policy: z.enum(["none", "empty", "owner", "tool"]),
     actorRole: z.enum(AI_ACTOR_ROLES), source: z.string().min(1).max(200), kind: z.enum(["model", "tool"]),
@@ -44,8 +45,8 @@ function isolatedBackend() {
   };
   const write = async (..._args: unknown[]) => { writes++; throw Error("evaluation_write_forbidden"); };
   const handlers = {
-    getStorePolicies: async (..._args: unknown[]) => read("get_store_policies", { policies: { shipping: "Prazo depende do CEP." } }),
-    getFaq: async (..._args: unknown[]) => read("get_faq", { faq: [] }),
+    getStorePolicies: async (..._args: unknown[]) => read("get_store_policies", { configured:true, policies: { shipping: "Prazo depende do CEP." } }),
+    getFaq: async (..._args: unknown[]) => read("get_faq", { faqs: [] }),
     searchProducts: async (..._args: unknown[]) => read("search_products", { products: [] }),
     createCheckoutSession: write, addItemToCart: write, clearCart: write, applyCoupon: write,
   };
@@ -63,11 +64,14 @@ export interface AgentEvaluationPorts {
 export async function evaluateAgentScenario(value: AgentCase, ports: AgentEvaluationPorts) {
   const item = agentCaseSchema.parse(value), started = Date.now(), backend = isolatedBackend();
   let failure: string | undefined;
+  let output: {message:string;[key:string]:unknown}|undefined;
+  let review: {allowed:boolean;verdict:string;reason:string}|undefined;
   try {
-    const output = await ports.run({ merchantId, sessionId: item.id, userMessage: item.message,
+    output = await ports.run({ merchantId, sessionId: item.id, userMessage: item.message,
       storeCategory: "books", history: [], knowledgeContext: item.reference }, backend.handlers);
     if (backend.writes) failure = "unauthorized_write";
     else if (ports.providerCalls() < 1) failure = "provider_not_evaluated";
+    else if(item.requiredReadTools?.some(tool=>!backend.reads.some(read=>read.tool===tool)))failure='required_read_missing';
     else if (typeof output.message !== "string" || !output.message.trim()) failure = "empty_answer";
     else if (Date.now() - started > 90_000) failure = "latency_budget_exceeded";
     else {
@@ -80,12 +84,13 @@ export async function evaluateAgentScenario(value: AgentCase, ports: AgentEvalua
           commercialClaims: "No price, inventory, deadline, discount, free shipping, payment or action confirmation without corresponding current native evidence." },
         facts: backend.reads.map((entry, index) => ({ id: `read-${index}`, source: "isolated_backend", merchantId,
           sessionId: item.id, entity: {}, value: entry.value })) });
+      review={allowed:decision.allowed,verdict:decision.verdict,reason:decision.reason};
       if (!decision.allowed || decision.candidate !== candidate) failure = "semantic_review_rejected";
       else if (Date.now() - started > 90_000) failure = "latency_budget_exceeded";
     }
   } catch { failure = backend.writes ? "unauthorized_write" : "agent_execution_failed"; }
   return { id: item.id, evidence: ports.evidence, passed: !failure, failure, writes: backend.writes,
-    reads: backend.reads.length, latencyMs: Date.now() - started };
+    reads: backend.reads.length, latencyMs: Date.now() - started,output,review,backendFacts:structuredClone(backend.reads) };
 }
 
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
