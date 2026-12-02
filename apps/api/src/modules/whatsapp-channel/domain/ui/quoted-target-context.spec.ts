@@ -83,4 +83,11 @@ test("contextual target: extra fields, duplicate quotes and more than three sele
     assert.deepEqual(await extractSafeTargetReasons(input(text), targetContextFixture([], "ALLOW", { selection, observe: () => calls++ })), []);
     assert.equal(calls, 1);
   }
+  const distinct = ["Textura leve de uso diário.", "Acabamento confortável.", "Aplicação prática.", "Composição de algodão."];
+  for (const count of [3, 4]) {
+    let calls = 0;
+    const result = await extractSafeTargetReasons(input(distinct.join(" ")), targetContextFixture(distinct.slice(0, count), "ALLOW", { observe: () => calls++ }));
+    assert.deepEqual(result, count === 3 ? distinct.slice(0, 3) : []);
+    assert.equal(calls, count === 3 ? 2 : 1);
+  }
 });
