@@ -45,24 +45,26 @@ export const DEFAULT_FAQ_ITEMS: FaqItem[] = [
   {
     icon: "🚚",
     question: "Prazo de entrega",
-    answer: "De 2 a 10 dias úteis, dependendo da região e modalidade de envio escolhida.",
+    answer: "Consulte a cotação atual do seu pedido para confirmar prazo e custo de entrega.",
   },
   {
     icon: "🔄",
     question: "Política de trocas",
-    answer: "Aceitamos trocas dentro de 7 dias após o recebimento. Produto em perfeitas condições.",
+    answer: "Consulte a política publicada pela loja ou envie sua dúvida ao atendimento para confirmar as condições de troca ou devolução.",
   },
   {
     icon: "💳",
     question: "Formas de pagamento",
-    answer: "Cartão de crédito, PIX, boleto bancário e crypto USDC.",
+    answer: "Confirme as formas de pagamento nas opções atuais do seu pedido.",
   },
   {
     icon: "👤",
     question: "Falar com atendente",
-    answer: "Um atendente humano será acionado em breve.",
+    answer: "Envie sua solicitação pelo atendimento para consultar a disponibilidade da equipe.",
   },
 ];
+
+export const SUPPORT_OUTCOME_UNKNOWN = "Não consegui confirmar o envio ou o encaminhamento agora. Consulte o atendimento antes de tentar novamente.";
 
 export function buildFallbackResponse(
   label: string,
@@ -70,15 +72,11 @@ export function buildFallbackResponse(
 ): string {
   const match = faqItems.find((item) => item.question === label);
   if (match) return match.answer;
-  return "Entendi sua dúvida. Deixe-me verificar...";
-}
-
-export function isHandoffRequest(text: string): boolean {
-  return /atendente|humano|suporte/i.test(text);
+  return SUPPORT_OUTCOME_UNKNOWN;
 }
 
 export function hasHandoffFaqItem(items: FaqItem[]): boolean {
-  return items.some((i) => /atendente|humano/i.test(i.question));
+  return items.some((i) => i.question === "Falar com atendente");
 }
 
 export function enrichFaqItems(items: FaqItem[]): FaqItem[] {
@@ -95,7 +93,7 @@ export function enrichFaqItems(items: FaqItem[]): FaqItem[] {
     {
       icon: "👤",
       question: "Falar com atendente",
-      answer: "Um atendente humano será acionado em breve.",
+      answer: "Envie sua solicitação pelo atendimento para consultar a disponibilidade da equipe.",
     },
   ];
 }

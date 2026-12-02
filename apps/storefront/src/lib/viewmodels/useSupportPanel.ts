@@ -8,11 +8,10 @@ import {
   sendSupportChat,
 } from "@/lib/services/support.service";
 import {
-  buildFallbackResponse,
   connectSupportSocket,
   DEFAULT_FAQ_ITEMS,
   enrichFaqItems,
-  isHandoffRequest,
+  SUPPORT_OUTCOME_UNKNOWN,
 } from "@/lib/handlers/support.handlers";
 
 const API_BASE =
@@ -181,7 +180,7 @@ export function useSupportPanel({
   }, [open, view]);
 
   const sendMessage = useCallback(
-    async (text: string, isFaqClick = false) => {
+    async (text: string) => {
       const trimmed = text.trim();
       if (!trimmed) return;
 
@@ -196,23 +195,6 @@ export function useSupportPanel({
       setIsLoading(true);
 
       try {
-        const handoff = isHandoffRequest(trimmed);
-        if (isFaqClick && !handoff) {
-          const fallbackText = buildFallbackResponse(trimmed, faqItems);
-          setTimeout(() => {
-            setMessages((prev) => [
-              ...prev,
-              {
-                id: `a-${Date.now()}`,
-                role: "agent",
-                text: fallbackText,
-              },
-            ]);
-            setIsLoading(false);
-          }, 500);
-          return;
-        }
-
         if (merchantId) {
           try {
             const data = await sendSupportChat({
@@ -229,7 +211,7 @@ export function useSupportPanel({
               {
                 id: `a-${Date.now()}`,
                 role: "agent",
-                text: data.reply || data.message || data.response || "Mensagem recebida.",
+                text: data.reply || data.message || data.response || SUPPORT_OUTCOME_UNKNOWN,
               },
             ]);
             setIsLoading(false);
@@ -237,13 +219,12 @@ export function useSupportPanel({
           } catch {}
         }
 
-        const fallbackText = `Entendi, "${trimmed}". Um atendente será designado em breve.`;
         setMessages((prev) => [
           ...prev,
           {
             id: `a-${Date.now()}`,
             role: "agent",
-            text: fallbackText,
+            text: SUPPORT_OUTCOME_UNKNOWN,
           },
         ]);
       } catch {
@@ -252,23 +233,23 @@ export function useSupportPanel({
           {
             id: `a-${Date.now()}`,
             role: "agent",
-            text: "Desculpe, houve um erro. Tente novamente.",
+            text: SUPPORT_OUTCOME_UNKNOWN,
           },
         ]);
       } finally {
         setIsLoading(false);
       }
     },
-    [merchantId, faqItems],
+    [merchantId],
   );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    void sendMessage(input, false);
+    void sendMessage(input);
   };
 
   const handleFaqClick = (label: string) => {
-    void sendMessage(label, true);
+    void sendMessage(label);
   };
 
   // Return the support hub to its initial welcome/FAQ state (local UI only —
