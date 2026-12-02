@@ -16,7 +16,7 @@ import type { CrossSellDisplayProduct } from "@/lib/storefront-cross-sell-flow";
 import type { CheckoutProductDetailRequest } from "@zyon/widget-v2";
 import type { CheckoutProductDetailPurchase } from "@/lib/checkout-product-detail";
 import { useWidgetConfig } from "@/lib/widget-config";
-import { useConversationViewModel, type Message } from "@/lib/viewmodels/useConversationViewModel";
+import { useConversationViewModel } from "@/lib/viewmodels/useConversationViewModel";
 import { getStorefrontWelcomeDefaults } from "@/lib/services/conversation.service";
 import { validateCurrentBuyerConversation } from "@/lib/services/resume-buyer-conversation.service";
 import { getValidBuyer } from "@/lib/buyer-auth";
@@ -80,77 +80,6 @@ function renderMarkdownText(text: string): string {
     .replace(/\*(.+?)\*/g, "<em>$1</em>")
     .replace(/\n/g, "<br/>");
   return html;
-}
-
-type PresentedVariant = {
-  id: string;
-  value: string;
-  available?: boolean;
-};
-
-function normalizeVariantText(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
-
-function containsVariantValue(message: string, value: string): boolean {
-  const normalizedMessage = normalizeVariantText(message);
-  const normalizedValue = normalizeVariantText(value);
-  if (!normalizedMessage || !normalizedValue) return false;
-
-  const escapedValue = normalizedValue.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const exactValue = new RegExp("(^|\\s)" + escapedValue + "(?=\\s|$)");
-  if (exactValue.test(normalizedMessage)) return true;
-
-  const numericValues = value.match(/\d+(?:[.,]\d+)?/g) ?? [];
-  if (numericValues.length !== 1) return false;
-
-  const escapedNumber = numericValues[0].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const exactNumber = new RegExp("(^|\\s)" + escapedNumber + "(?=\\s|$)");
-  return exactNumber.test(normalizedMessage);
-}
-
-function collectProductVariants(blocks: any[]): PresentedVariant[] {
-  return blocks.flatMap((block) => {
-    if (block?.type === "product_card") return block.data?.variants ?? [];
-    if (block?.type === "product_carousel") {
-      return (block.data?.products ?? []).flatMap((product: any) => product?.variants ?? []);
-    }
-    if (block?.type !== "variant_selector" || block.data?.groups?.length !== 1) return [];
-    return block.data.groups[0]?.options ?? [];
-  }).filter((variant: any): variant is PresentedVariant =>
-    typeof variant?.id === "string"
-    && typeof variant?.value === "string"
-    && (variant.available === undefined || variant.available === true)
-    && (variant.stock === undefined || variant.stock > 0),
-  );
-}
-
-function resolvePresentedVariantId(messages: Message[], buyerText: string): string | undefined {
-  const latestCatalogMessage = [...messages]
-    .reverse()
-    .find((message) => message.role === "agent" && collectProductVariants(message.blocks ?? []).length > 0);
-
-  if (!latestCatalogMessage) return undefined;
-
-  const variants = collectProductVariants(latestCatalogMessage.blocks ?? []);
-  const matches = variants
-    .filter((variant) => containsVariantValue(buyerText, variant.value));
-
-  if (matches.length === 1) return matches[0].id;
-
-  // "Este produto" is unambiguous only when the latest presentation exposes
-  // a single sellable variant. Multiple variants always require a choice.
-  const implicitReference = /\b(este|esse|essa|isto|isso|produto|item)\b/i.test(buyerText);
-  return implicitReference && variants.length === 1 ? variants[0].id : undefined;
-}
-
-function attachPresentedVariantId(text: string, variantId: string | undefined): string {
-  return variantId ? `${text.trim()} [variantId:${variantId}]` : text;
 }
 
 function renderBuyerMessage(text: string): string {
@@ -333,7 +262,6 @@ export default function ConversationShell({
   };
   const inputRef = useRef<HTMLInputElement | null>(null);
   const threadRef = useRef<HTMLDivElement | null>(null);
-  const presentedProductVariantRef = useRef<string | undefined>(undefined);
   const agent = agentName || "Assistente";
   const { cart, updateFromBlocks } = useCart();
   const crossSellPlacementRef = useRef({ pending: crossSellPending, product: productCrossSell });
@@ -422,13 +350,9 @@ export default function ConversationShell({
       if (action === "add_item_to_cart" && detailScopeRef.current.context && detailScopeRef.current.productId === detailScopeRef.current.context.productId) {
         return { agentMessage: "Use o botão do produto para confirmar esta oferta.", cart: { itemCount: cart.itemCount, total: cart.total } };
       }
-      const selectedVariantId = action === "add_item_to_cart"
-        ? presentedProductVariantRef.current ?? resolvePresentedVariantId(messages, buyerMessage)
-        : undefined;
-      const commerceMessage = action === "add_item_to_cart"
-        ? attachPresentedVariantId(`Adicionar ao carrinho: ${buyerMessage}`, selectedVariantId)
-        : buyerMessage;
-      const result = await sendMessage(commerceMessage, undefined, undefined, voiceTurnToken);
+      // Preserve the utterance. Only an explicit native product action carries
+      // a variant ID; a presented default is not a new buyer selection.
+      const result = await sendMessage(buyerMessage, undefined, undefined, voiceTurnToken);
       return { agentMessage: result?.agentMessage ?? "Não consegui concluir este pedido agora. Pode repetir?", cart: { itemCount: cart.itemCount, total: cart.total } };
     },
     onBeginCheckout: async () => beginCheckout(),
@@ -530,7 +454,6 @@ export default function ConversationShell({
   const openedPreparedActions = useRef(new Set<string>());
   const oneBuyClickEnabled = useRef(false);
   useEffect(() => {
-    presentedProductVariantRef.current = undefined;
   }, [richProduct?.productId]);
   useEffect(() => { setMounted(true); }, []);
   const supportsVoice = voiceCheckoutEnabled === true;
@@ -724,17 +647,6 @@ export default function ConversationShell({
     return () => window.removeEventListener("zyon:open-support", onOpenSupport);
   }, [setSupportOpen, setBuyerHubOpen]);
   useEffect(() => {
-    const onVariantSelected = (event: Event) => {
-      const detail = (event as CustomEvent<{ productId?: unknown; variantId?: unknown }>).detail;
-      if (detail?.productId !== richProduct?.productId) return;
-      if (typeof detail?.variantId === "string" && /^[A-Za-z0-9_-]{1,191}$/.test(detail.variantId)) {
-        presentedProductVariantRef.current = detail.variantId;
-      }
-    };
-    window.addEventListener("aacp:rich-product-variant-selected", onVariantSelected);
-    return () => window.removeEventListener("aacp:rich-product-variant-selected", onVariantSelected);
-  }, [richProduct?.productId]);
-  useEffect(() => {
     const onOpenBuyerHub = (event: Event) => {
       const tab = (event as CustomEvent<{ tab?: string }>).detail?.tab;
       setBuyerHubTab(tab === "orders" || tab === "tracking" || tab === "conversations" || tab === "agent" || tab === "cashback" && cashbackNavigation.enabled ? tab : "profile");
@@ -868,10 +780,7 @@ export default function ConversationShell({
       ? welcomeDefaults.attachmentPrompt
       : "");
     if (!text) return;
-    const selectedVariantId = oneBuyClickEnabled.current
-      ? resolvePresentedVariantId(messages, text)
-      : undefined;
-    void sendMessage(attachPresentedVariantId(text, selectedVariantId), attachment ?? undefined).then((result) => {
+    void sendMessage(text, attachment ?? undefined).then((result) => {
       // Keep the selected file available for another attempt when the request fails.
       if (result) setPendingAttachment(null);
     });
@@ -1400,12 +1309,7 @@ export default function ConversationShell({
         }
         dismissProductCrossSell();
         handleQuickReply(`Adicionar ${product.name} ao carrinho [variantId:${product.id}]`);
-      }} suspended={buyerHubOpen || navigation.view.cart || showBuyerAuth || checkoutOpen || (marketingChoiceRequired && effectiveMode === "chat") || !financialPurchase && Boolean(preparedCrossSell?.products.length)} onProductResolved={({ productId, defaultVariantId }) => {
-        if (financialPurchase) return;
-        if (richProduct.productId === productId && typeof defaultVariantId === "string" && /^[A-Za-z0-9_-]{1,191}$/.test(defaultVariantId)) {
-          presentedProductVariantRef.current = defaultVariantId;
-        }
-      }} onClose={({ productId, productName, defaultVariantId, cartAdded }) => {
+      }} suspended={buyerHubOpen || navigation.view.cart || showBuyerAuth || checkoutOpen || (marketingChoiceRequired && effectiveMode === "chat") || !financialPurchase && Boolean(preparedCrossSell?.products.length)} onClose={({ productId, productName, defaultVariantId, cartAdded }) => {
         detailScopeRef.current = { ...detailScopeRef.current, productId: undefined };
         setRichProduct(null);
         if (crossSellDetail?.productId === productId || protectedFinancialProduct === productId) return;
