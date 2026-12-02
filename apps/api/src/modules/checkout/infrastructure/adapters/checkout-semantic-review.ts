@@ -25,7 +25,7 @@ export function checkoutReviewInput(input: ConversationReplyInput, candidate: st
     shippingOptions: input.shippingOptions ?? [], stage: input.stage ?? null, merchantRules: input.merchantRules ?? [] }));
   return { schemaVersion: 1, scope: "checkout", kind: "reply", merchantId, sessionId,
     contextVersion: checkoutContractHash({ value, effects }), candidate, userRequest: input.userMessage,
-    policy: { authority: "backend_only", amountUnit: "major_currency", offerIsApplied: false }, facts: [
+    policy: { authority: "backend_only", amountUnit: "major_currency", offerIsApplied: false, assessBuyerObjection: true }, facts: [
       { id: "checkout-state", source: "authorized_checkout_state", merchantId, sessionId, entity: {}, value },
       ...effects.map((effect, index) => ({ id: `effect:${index}`, source: "completed_tool_effects", merchantId, sessionId, entity: {}, value: JSON.parse(JSON.stringify(effect)) })),
     ] };

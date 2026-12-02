@@ -26,8 +26,7 @@ import {
   type ChatAgentDeps,
   type ToolHandlers,
   type Objection,
-  generateDeterministicReply,
-  classifyObjection
+  generateDeterministicReply
 } from "@zyon/conversation-engine";
 import type { ConversationPort, ConversationReplyInput } from "../../domain/ports/conversation.port.js";
 
@@ -139,7 +138,7 @@ export class LangGraphConversationAdapter implements ConversationPort {
         const decision = await reviewGeneratedText(request => baseProvider.chat(request), checkoutReviewInput(input, candidate, effects),
           { budget: { tracker, reservedCents: 0 } });
         reviewedCandidate = decision.allowed ? decision.candidate : undefined;
-        return { safe: decision.allowed, reason: decision.reason };
+        return { safe: decision.allowed, reason: decision.reason, buyerObjection: decision.buyerObjection };
       } } });
       const result = await agent.run({
         sessionId: input.sessionId ?? "checkout_session",

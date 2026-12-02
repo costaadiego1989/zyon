@@ -525,21 +525,23 @@ export class SendChatMessageUseCase {
     });
     const fallback = execution?.message || (execution?.blocks?.length ? CHECKOUT_CHAT_NAVIGATION_MESSAGE : "Como posso ajudar com o seu pedido?");
     let text = result.content?.trim();
+    let objection: import("@zyon/conversation-engine").Objection = "unknown";
     if (text && merchantId && typeof this.chatLlmGateway.reviewText === "function") {
       const sessionId = uiContext?.sessionId ?? "checkout-chat";
       const value = JSON.parse(JSON.stringify({ cart, authorizedOffer: authorizedOffer ?? { approved: false, type: "none" },
         merchantRules, shippingOptions: uiContext?.shippingOptions ?? [], paymentMethods: uiContext?.paymentMethods ?? [], stage: uiContext?.stage ?? null }));
       const reviewed = await this.chatLlmGateway.reviewText(result, { schemaVersion: 1, scope: "checkout", kind: "reply", merchantId, sessionId,
         contextVersion: checkoutContractHash({ value, effects: execution ?? null }), candidate: text, userRequest: userMessage,
-        policy: { authority: "backend_only", amountUnit: "major_currency", offerIsApplied: false }, facts: [
+        policy: { authority: "backend_only", amountUnit: "major_currency", offerIsApplied: false, assessBuyerObjection: true }, facts: [
           { id: "checkout-state", source: "authorized_checkout_state", merchantId, sessionId, entity: {}, value },
           ...(execution ? [{ id: "tool-effects", source: "completed_tool_effects", merchantId, sessionId, entity: {},
             value: JSON.parse(JSON.stringify(execution)) }] : []),
         ] });
-      if (!reviewed.allowed) text = undefined;
+      if (!reviewed.allowed || reviewed.candidate !== text) text = undefined;
+      else objection = reviewed.buyerObjection ?? "unknown";
     } else text = undefined;
     return { message: text ? text + (execution?.message ? "\n" + execution.message : "") : fallback,
-      objection: "unknown" as any, blocks: execution?.blocks };
+      objection, blocks: execution?.blocks };
   }
 
   private async addCrossSellItemToCart(

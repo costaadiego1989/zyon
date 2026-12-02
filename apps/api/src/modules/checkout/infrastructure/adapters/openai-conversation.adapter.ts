@@ -1,6 +1,6 @@
 import { meteredAiFetch, withAiMetering } from "../../../../shared/ai-metering.js";
 import { Injectable, Optional } from "@nestjs/common";
-import { generateDeterministicReply, classifyObjection, OpenRouterProvider } from "@zyon/conversation-engine";
+import { generateDeterministicReply, OpenRouterProvider } from "@zyon/conversation-engine";
 import { generateStructuredText, reviewGeneratedText } from "../../../../shared/llm/semantic-review.js";
 import type { ConversationPort, ConversationReplyInput } from "../../domain/ports/conversation.port.js";
 import { HttpClientService } from "../../../../shared/http/http-client.service.js";
@@ -28,7 +28,8 @@ export class OpenAiConversationAdapter implements ConversationPort {
         context: checkoutReviewInput(input, "context").facts }) }, { role: "user", content: input.userMessage }]);
       if (!candidate) return fallback();
       const review = await reviewGeneratedText(complete, checkoutReviewInput(input, candidate));
-      return review.allowed ? { message: candidate, objection: classifyObjection(input.userMessage) } : fallback();
+      return review.allowed && review.candidate === candidate
+        ? { message: candidate, objection: review.buyerObjection ?? "unknown" } : fallback();
     });
   }
 }
