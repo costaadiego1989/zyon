@@ -3,6 +3,8 @@ import { selectChatChannel } from "./fixtures/cross-sell-mocks.js";
 
 for (const structuredConfirmation of [false, true]) {
   test(`confirmed CEP advances to address details and payment (structured=${structuredConfirmation})`, async ({ page }) => {
+    // Keep the real typing/block cadence across all five checkout exchanges.
+    test.setTimeout(90_000);
     const messages: string[] = [];
     let quoteRequests = 0;
     const address = { zip: "01310100", street: "Avenida Paulista", city: "São Paulo", state: "SP" };
@@ -26,7 +28,7 @@ for (const structuredConfirmation of [false, true]) {
         blocks: structuredConfirmation ? [{ type: "address_confirmation", data: { formatted: "Avenida Paulista · São Paulo/SP", address } }] : [],
         experience: { ...experience, copy: { quick_replies: ["Sim", "Não"] } },
       } : text === "Sim" ? {
-        message: "Já achei o endereço pelo CEP. Qual o número e complemento (apto/bloco, se houver)?",
+        message: "O endereço está correto. Informe o número do imóvel.",
         stage: "shipping", missing_fields: ["número"], experience,
       } : text === "100" ? {
         message: "Tem complemento, como apartamento ou bloco?",
@@ -36,7 +38,8 @@ for (const structuredConfirmation of [false, true]) {
         message: "Calculei as opções de frete. Selecione uma para seguirmos.",
         stage: "shipping", missing_fields: ["frete"],
         experience: { ...experience, copy: { quick_replies: ["Quero PAC", "Quero Sedex"] } },
-      } : { message: "Frete confirmado. Vamos às opções de pagamento.", stage: "payment", missing_fields: ["forma de pagamento"] };
+      } : { message: "Frete confirmado. Vamos às opções de pagamento.", stage: "payment", missing_fields: ["forma de pagamento"],
+        blocks: [{ type: "coupon_input", data: {} }] };
       await route.fulfill({ json: response });
     });
     await page.goto("/?embed=1&embedToken=tok_test&merchantId=mrc_test&cartRef=cart_test&apiBaseUrl=http://127.0.0.1:5174");

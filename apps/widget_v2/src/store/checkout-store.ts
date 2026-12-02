@@ -267,10 +267,6 @@ function mergeBuyer(current: BuyerData, incoming: BuyerData): BuyerData {
   };
 }
 
-function isAddressConfirmationCopy(message: string | undefined): boolean {
-  return Boolean(message && /endere[cç]o[\s\S]{0,160}(?:est[aá]\s+correto|confirma|sim\s*\/\s*n[aã]o)/i.test(message));
-}
-
 function hasCompleteLead(buyer: BuyerData): boolean {
   return Boolean(
     buyer.name?.trim() &&
@@ -512,8 +508,7 @@ function resolveAgentText(message: string | undefined, blocks: ChatBlock[]): str
 
 /**
  * Derive UI blocks from the server-reported checkout stage when the backend
- * response carries only text (no blocks). This bridges the gap for voice/
- * free-text flows where the deterministic string-match logic doesn't fire.
+ * response carries only text (no blocks), including voice/free-text flows.
  */
 function deriveBlocksFromStage(
   stage: string | undefined,
@@ -1107,9 +1102,7 @@ export const useCheckoutStore = create<CheckoutState>((set, get) => ({
       const experienceShipping = checkoutShippingFromExperience(res.experience?.shipping);
       const baseBlocks = res.blocks && res.blocks.length > 0
         ? res.blocks
-        : (isAddressConfirmationCopy(res.message)
-          ? []
-          : (deriveBlocksFromStage(res.stage, { buyer: updatedBuyer, cart, merchantPaymentConfig }, res.missing_fields) ?? []));
+        : (deriveBlocksFromStage(res.stage ?? res.experience?.stage, { buyer: updatedBuyer, cart, merchantPaymentConfig }, res.missing_fields) ?? []);
       const crossSellBlock = crossSellBlockFromSuggestions(res.experience?.suggestedProducts);
       const responseBlocks = crossSellBlock
         ? [...baseBlocks, crossSellBlock]
