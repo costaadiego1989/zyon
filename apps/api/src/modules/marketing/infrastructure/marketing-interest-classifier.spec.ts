@@ -21,6 +21,8 @@ function setup(content: string) {
       requests.push(request);
       return {
         content,
+        finishReason: "stop",
+        usageKnown: true,
         usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
       };
     },

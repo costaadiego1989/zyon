@@ -7,12 +7,22 @@ import { findPromptInjection, redactSensitiveReference } from "../../../shared/p
 import { conversationHistoryText } from "../../../shared/privacy/conversation-history-text.js";
 import { RecordAiUsageUseCase } from "../../ai-usage/public-api.js";
 import { CorrelationIdStorage } from "../../../shared/logger/correlation-id.storage.js";
+import { z } from "zod";
+import { parseStructuredCompletion } from "../../../shared/llm/semantic-review.js";
 import type {
   MarketingClassifier,
   MarketingInterest,
 } from "../domain/marketing-classifier.port.js";
 export const MARKETING_MODEL_CLIENT = Symbol("MARKETING_MODEL_CLIENT");
 type ModelClient = Pick<OpenRouterProvider, "chat" | "getModel" | "getBaseUrl">;
+const interestSchema = z.strictObject({
+  interested: z.boolean(), evidence: z.string().max(160),
+  interests: z.array(z.string().min(1).max(80)).max(5),
+});
+const interestJsonSchema = { type: "object", additionalProperties: false,
+  properties: { interested: { type: "boolean" }, evidence: { type: "string", maxLength: 160 },
+    interests: { type: "array", maxItems: 5, items: { type: "string", minLength: 1, maxLength: 80 } } },
+  required: ["interested", "evidence", "interests"] };
 
 function configuredModel(): ModelClient | null {
   if (process.env.MARKETING_AI_CLASSIFICATION_ENABLED === "false") return null;
@@ -88,6 +98,7 @@ export class MarketingInterestClassifier implements MarketingClassifier {
       signal:AbortSignal.timeout(5000),
       temperature: 0,
       maxTokens: 180,
+      responseFormat: { type: "json_schema", json_schema: { name: "marketing_interest", strict: true, schema: interestJsonSchema } },
       messages: [
         {
           role: "system",
@@ -110,42 +121,24 @@ export class MarketingInterestClassifier implements MarketingClassifier {
       provider: new URL(this.model.getBaseUrl()).hostname,
       model: this.model.getModel(),
       recordingId,
-      executionStatus: result.usageKnown === false ? "unknown" : "succeeded",
-      ...(result.usageKnown === false ? {} : result.usage),
+      executionStatus: result.usageKnown !== true ? "unknown" : result.finishReason === "stop" && !result.refusal && !result.outputError ? "succeeded" : "failed",
+      ...(result.usageKnown !== true ? {} : result.usage),
       startedAt,
       completedAt,
       latencyMs: completedAt.getTime() - startedAt.getTime(),
       conversationId: input.conversationId,
       correlationId: CorrelationIdStorage.get(),
     });
-    let value: unknown;
-    try {
-      value = JSON.parse(result.content);
-    } catch {
-      return null;
-    }
-    if (!value || typeof value !== "object" || Array.isArray(value))
-      return null;
-    const candidate = value as Record<string, unknown>;
+    const candidate = parseStructuredCompletion(result, interestSchema);
     if (
-      candidate.interested !== true ||
-      typeof candidate.evidence !== "string" ||
+      !candidate || candidate.interested !== true ||
       !candidate.evidence.trim() ||
       candidate.evidence.length > 160 ||
       !text.includes(candidate.evidence)
     )
       return null;
-    const interests = Array.isArray(candidate.interests)
-      ? candidate.interests
-          .filter(
-            (v): v is string =>
-              typeof v === "string" &&
-              v.length > 0 &&
-              v.length <= 80 &&
-              !/@|\d{7}/.test(v)
-          )
-          .slice(0, 5)
-      : [];
+    // Redaction is a privacy transform, never evidence of semantic correctness.
+    const interests = candidate.interests.filter(value => redactSensitiveReference(value) === value);
     return { evidence: candidate.evidence, interests };
   }
 }
