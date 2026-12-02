@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { generateDeterministicReply, isDeterministicReply, type ConversationInput } from "./index.js";
+import { generateDeterministicReply, generateSalesReply, isDeterministicReply, type ConversationInput } from "./index.js";
 
 const render = (input: Partial<ConversationInput>) => generateDeterministicReply({
   userMessage: "", brandVoice: "consultative", ...input,
@@ -98,4 +98,32 @@ test("FBC-03 approved backend offer remains a proposal with no mutation", () => 
   const reply = render({ userMessage: "Não aplique nada", authorizedOffer });
   assert.equal(reply.message, "Consegui uma condição autorizada para este pedido: 10% de desconto. Quer que eu aplique agora?");
   assert.deepEqual(authorizedOffer, before);
+});
+
+test("FBC-03 unapproved offers remain neutral in deterministic and shared sales fallbacks", async () => {
+  const expected = "Vou verificar a melhor condição permitida para este pedido. Se nenhuma oferta for liberada, te mostro a alternativa mais segura para continuar.";
+  let attempts = 0;
+  for (const type of ["discount_percent", "shipping_free", "shipping_discount_fixed", "none"] as const) {
+    const offer: NonNullable<ConversationInput["authorizedOffer"]> = { id: "offer", merchantId: "m", sessionId: "s", type,
+      value: type === "none" ? 0 : 10, approved: false, reason: "not_authorized", marginAfterOffer: 0.5, expiresAt: "2999-01-01T00:00:00.000Z" };
+    const input: ConversationInput = { userMessage: "Quero desconto e frete grátis", brandVoice: "consultative", authorizedOffer: offer,
+      fetchFn: async () => { attempts++; throw Error("unexpected_transport"); } };
+    const before = structuredClone(offer);
+    assert.equal(generateDeterministicReply(input).message, expected);
+    assert.equal((await generateSalesReply(input)).message, expected);
+    assert.deepEqual(offer, before);
+  }
+  assert.equal(attempts, 0);
+});
+
+test("FBC-03 each approved offer type remains a native proposal", () => {
+  const cases = [
+    { type: "discount_percent" as const, value: 10, label: "10% de desconto" },
+    { type: "shipping_free" as const, value: 0, label: "frete grátis" },
+    { type: "shipping_discount_fixed" as const, value: 12.5, label: "R$12.50 de redução no frete" },
+  ];
+  for (const { label, ...terms } of cases) assert.equal(render({ userMessage: "Como continuo?", authorizedOffer: {
+    id: "offer", merchantId: "m", sessionId: "s", ...terms, approved: true, reason: "authorized", marginAfterOffer: 0.5,
+    expiresAt: "2999-01-01T00:00:00.000Z",
+  } }).message, `Consegui uma condição autorizada para este pedido: ${label}. Quer que eu aplique agora?`);
 });
