@@ -376,6 +376,8 @@ export interface ChatTurn {
   chatRequestId?: string;
   /** Server-owned pending correction emitted by the native checkout workflow. */
   customerCorrectionField?: CheckoutCustomerCorrectionField;
+  /** Advisory event emitted only after the backend confirms a failed payment. */
+  checkoutPaymentOutcome?: "failed";
 }
 
 export interface CrossStoreLineItem {

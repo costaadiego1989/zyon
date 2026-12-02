@@ -85,6 +85,7 @@ export class CheckoutPaymentAdapter implements CheckoutPaymentPort {
     await this.sessions.appendChatTurn(merchantId, sessionId, {
       role: "agent",
       text: "Pagamento falhou. Voce pode tentar novamente por PIX ou escolher outra forma de pagamento segura.",
+      checkoutPaymentOutcome: "failed",
       occurredAt: new Date().toISOString()
     });
   }

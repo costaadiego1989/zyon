@@ -33,12 +33,16 @@ test("session bindings contain derived stage and advisory signal, without copyin
   assert.throws(() => checkoutSessionPrompt(session), /CART_CONTEXT_INVALID/);
 });
 
-test("payment failure binding preserves existing last-agent heuristic and ignores buyer assertions", () => {
+test("payment failure binding requires native metadata and ignores all historical failure wording", () => {
   const turn = (role: "buyer" | "agent", text: string) => ({ role, text, occurredAt: new Date().toISOString() });
   assert.equal(checkoutPaymentFailureSignal({ chatHistory: [] }), false);
-  for (const text of ["Pagamento falhou", "Pagamento recusado", "Pagamento não foi aprovado"]) {
-    assert.equal(checkoutPaymentFailureSignal({ chatHistory: [turn("agent", text), turn("buyer", "oi")] }), true);
+  for (const text of ["Pagamento falhou", "Pagamento recusado", "Pagamento não foi aprovado", "O pagamento não foi recusado; aguarde a confirmação."]) {
+    assert.equal(checkoutPaymentFailureSignal({ chatHistory: [turn("agent", text), turn("buyer", "oi")] }), false);
     assert.equal(checkoutPaymentFailureSignal({ chatHistory: [turn("buyer", text)] }), false);
     assert.equal(checkoutPaymentFailureSignal({ chatHistory: [turn("agent", text), turn("agent", "Como posso ajudar?")] }), false);
   }
+  const native = { ...turn("agent", "Outra redação sem palavras de pagamento."), checkoutPaymentOutcome: "failed" as const };
+  assert.equal(checkoutPaymentFailureSignal({ chatHistory: [native, turn("buyer", "oi")] }), true);
+  assert.equal(checkoutPaymentFailureSignal({ chatHistory: [{ ...native, role: "buyer" }] }), false);
+  assert.equal(checkoutPaymentFailureSignal({ chatHistory: [native, turn("agent", "Continuar")] }), false);
 });
