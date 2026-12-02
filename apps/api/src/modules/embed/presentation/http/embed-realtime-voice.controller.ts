@@ -6,6 +6,7 @@ import { EmbedAuthGuard } from "./embed-auth.guard.js";
 import { RequireEmbedScope } from "./embed-scope.decorator.js";
 import { EmbedCheckoutGuardHelper, type EmbedHttpRequest } from "./embed-checkout.controller.js";
 import { deriveChatStage, missingFieldsForStage } from "../../../checkout/domain/services/customer-extraction.service.js";
+import { correctionQuestions, pendingCustomerCorrection } from "../../../checkout/domain/services/customer-correction-prompts.js";
 
 @UseGuards(EmbedAuthGuard)
 @Controller("embed/realtime")
@@ -61,12 +62,9 @@ export function checkoutVoicePrompt(session: CheckoutSession): string {
   if (stage === "payment") {
     return "Seu endereço e frete já estão definidos. Escolha a forma de pagamento exibida na tela.";
   }
-  const previous = [...session.chatHistory].reverse().find(turn => turn.role === "agent")?.text;
-  // Only reuse a genuine checkout turn, never the storefront introduction.
+  const correction = pendingCustomerCorrection(session);
+  if (correction) return correctionQuestions[correction];
   const next = missingFieldsForStage(session, stage)[0];
-  if (session.chatHistory.some(turn => turn.role === "buyer") && previous && promptMatchesPendingField(previous, next) && !/a partir de agora|sou (?:o |a |seu |sua )?assistente|como posso (?:te )?ajudar hoje/i.test(previous)) {
-    return previous.replace(/^(?:Zion|Zyon)\s*:\s*/i, "").slice(0, 1200);
-  }
   const prompts: Record<string, string> = {
     telefone: "Qual é seu celular com DDD para contato sobre o pedido? Para confirmar seu acesso, enviaremos um código por e-mail.",
     email: "Qual é seu e-mail para este pedido?",
@@ -87,17 +85,6 @@ export function checkoutVoicePrompt(session: CheckoutSession): string {
 function voiceSessionInput(session: CheckoutSession) {
   return { merchantId: session.merchantId, conversationId: session.sessionId, surface: "checkout" as const,
     checkoutPrompt: checkoutVoicePrompt(session), cart: checkoutCartContext(session) };
-}
-
-function promptMatchesPendingField(prompt: string, field: string | undefined): boolean {
-  if (!field) return false;
-  const patterns: Record<string, RegExp> = {
-    telefone: /celular|telefone|DDD/i, email: /e-?mail/i, "código de verificação": /código|verifica/i,
-    nome: /nome/i, CPF: /CPF/i, CEP: /CEP/i, "confirmar CEP": /CEP/i,
-    "confirmar endereço": /endereço/i, "número": /número|imóvel/i,
-    "complemento (ou responda que não tem)": /complemento/i, frete: /frete|entrega/i,
-  };
-  return patterns[field]?.test(prompt) ?? false;
 }
 
 function checkoutCartContext(session: CheckoutSession) {
