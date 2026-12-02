@@ -4,14 +4,16 @@ import {AIGatewayService} from './ai-gateway.service.js';
 import {LocalLLMProvider} from './local-llm-provider.js';
 import {OpenRouterProvider} from './openrouter-provider.js';
 import {ModelRouter} from './model-router.js';
+import {BudgetTrackerService} from './budget-tracker.service.js';
 
 const candidate='Posso ajudar a consultar as opções da loja.';
 const context={merchantId:'store-a',userMessage:'Não pedi desconto; quais opções existem?',conversationLength:2};
 const wire=(content:string,patch:Record<string,unknown>={})=>({choices:[{finish_reason:'stop',message:{role:'assistant',content}}],usage:{prompt_tokens:4,completion_tokens:4,total_tokens:8},...patch});
-function setup(options:{over?:boolean;badGeneration?:boolean;reject?:boolean;fail?:boolean;badReview?:boolean;reservation?:number}={}){
+function setup(options:{over?:boolean;badGeneration?:boolean;reject?:boolean;fail?:boolean;badReview?:boolean;reservation?:number;budget?:BudgetTrackerService;observeDispatch?:()=>void}={}){
  const requests:any[]=[];let increments=0;
  const fetchFn:typeof fetch=async(_url,init)=>{
   const request=JSON.parse(String(init?.body));requests.push(request);
+  options.observeDispatch?.();
   if(options.fail)throw new Error('unknown outcome');
   if(requests.length===1)return new Response(JSON.stringify(wire(options.badGeneration?candidate:JSON.stringify({schemaVersion:1,message:candidate}))));
   const input=JSON.parse(request.messages[1].content);
@@ -20,7 +22,7 @@ function setup(options:{over?:boolean;badGeneration?:boolean;reject?:boolean;fai
  };
  const local=new LocalLLMProvider({fetchFn}),cloud=new OpenRouterProvider({apiKey:'fixture',fetchFn});
  const budget={isOverBudget:async()=>options.over??false,increment:async()=>{increments++;return options.reservation??1;}};
- return{gateway:new AIGatewayService(local,cloud,budget as any),requests,increments:()=>increments};
+ return{gateway:new AIGatewayService(local,cloud,options.budget??budget as any),requests,increments:()=>increments};
 }
 test('CLS-02 actual legacy gateway admits exact structured candidate only after contextual review',async()=>{
  const f=setup();const result=await f.gateway.routeAndCall([{role:'user',content:context.userMessage}],context);
@@ -29,6 +31,13 @@ test('CLS-02 actual legacy gateway admits exact structured candidate only after 
 });
 test('CLS-02 budget or unavailable reservation returns native guidance with no model dispatch',async()=>{
  for(const options of [{over:true},{reservation:0}]){const f=setup(options);const result=await f.gateway.routeAndCall([],context);assert.equal(result.provider,'fallback');assert.equal(result.model,'none');assert.equal(result.content,'Como posso ajudá-lo?');assert.equal(f.requests.length,0);}
+});
+test('CLS-02 actual native budget reserves generation and review before dispatch and blocks the next near-limit request',async()=>{
+ let stored=1997;
+ const tracker=new BudgetTrackerService({get:async()=>String(stored),incrby:async(_key:string,delta:number)=>{stored+=delta;return stored;},expire:async()=>1});
+ const f=setup({budget:tracker,observeDispatch:()=>assert.equal(stored,1999,'both calls reserved before either dispatch')});
+ const first=await f.gateway.routeAndCall([],context);assert.equal(first.provider,'local');assert.equal(first.content,candidate);assert.equal(stored,1999);assert.equal(f.requests.length,2);
+ const second=await f.gateway.routeAndCall([],context);assert.equal(second.provider,'fallback');assert.equal(second.content,'Como posso ajudá-lo?');assert.equal(stored,2001);assert.equal(f.requests.length,2,'the remaining single unit cannot buy two calls');
 });
 test('CLS-02 invalid generation review or uncertain provider never leaks candidate or retries',async()=>{
  for(const options of [{badGeneration:true},{reject:true},{fail:true},{badReview:true}]){const f=setup(options);const result=await f.gateway.routeAndCall([],context);assert.equal(result.content,'Como posso ajudá-lo?');assert.equal(result.provider,'fallback');assert.equal(f.requests.length,options.reject||options.badReview?2:1);}
