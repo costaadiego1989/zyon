@@ -14,12 +14,17 @@ import { DeterministicConversationAdapter } from "../src/modules/checkout/infras
 import { localCheckoutScope } from "../src/modules/checkout/__tests__/local-checkout-scope.fixture.js";
 
 test("source context audit: preserves historical artifacts and distinguishes inventory from semantic evidence", () => {
+  const sourceArchive = new URL("../../../.specs/features/llm-source-context-continuation/", import.meta.url);
+  const archiveNames = ["audit.json", "inventory-current.json"];
+  const archiveBytes = archiveNames.map(name => fs.existsSync(new URL(name, sourceArchive)) ? fs.readFileSync(new URL(name, sourceArchive)) : undefined);
   const history = new URL("../../../.specs/features/llm-expanded-improvements/inventory-reconciliation.json", import.meta.url);
   const before = fs.existsSync(history) ? fs.readFileSync(history, "utf8") : undefined;
   const prior = reconcileExpandedInventory({ persist: false });
   assert.equal(fs.existsSync(history) ? fs.readFileSync(history, "utf8") : undefined, before);
   assert.equal(prior.semanticAccuracy, "not_evaluated");
   const report = writeSourceContextAudit();
+  for (const [index, name] of archiveNames.entries())
+    assert.deepEqual(fs.existsSync(new URL(name, sourceArchive)) ? fs.readFileSync(new URL(name, sourceArchive)) : undefined, archiveBytes[index]);
   if (before !== undefined) assert.equal(JSON.parse(before).revision, report.baseline, "archived predecessor keeps its own revision");
   assert.equal(report.evidence, "bounded_source_and_native_tests");
   assert.equal(report.semanticAccuracy, "not_evaluated");

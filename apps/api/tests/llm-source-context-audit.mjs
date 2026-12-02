@@ -34,9 +34,10 @@ function gatewayReferences() {
   return references;
 }
 
-export function writeSourceContextAudit() {
+/** Completed-feature evidence is immutable unless a caller explicitly opts in. */
+export function writeSourceContextAudit({ persist = false } = {}) {
   const directory = path.join(root, ".specs/features/llm-source-context-continuation");
-  const current = writeRegexInventory(path.join(directory, "inventory-current.json"));
+  const current = writeRegexInventory(persist ? path.join(directory, "inventory-current.json") : undefined);
   const references = gatewayReferences();
   const report = { evidence: "bounded_source_and_native_tests", semanticAccuracy: "not_evaluated",
     revision: execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim(),
@@ -58,7 +59,7 @@ export function writeSourceContextAudit() {
       "Previous feature artifacts remain bound to their own revisions; remaining unreviewed occurrences are not silently classified.",
       "No paid provider request, real customer message, remote database mutation, push or deployment was performed."],
   };
-  fs.writeFileSync(path.join(directory, "audit.json"), JSON.stringify(report, null, 2) + "\n");
+  if (persist) fs.writeFileSync(path.join(directory, "audit.json"), JSON.stringify(report, null, 2) + "\n");
   return report;
 }
 
