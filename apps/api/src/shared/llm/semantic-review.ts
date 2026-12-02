@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { Logger } from "@nestjs/common";
 import { semanticReviewInputSchema, semanticReviewVerdictSchema, semanticReviewJsonSchema,
-  generatedTextSchema, generatedTextJsonSchema, type SemanticReviewInput } from "@zyon/contracts";
+  generatedTextSchema, generatedTextJsonSchema, type SemanticReviewInput, type BuyerObjection } from "@zyon/contracts";
 import type { StructuredChatRequest, StructuredChatResult } from "../../modules/support/domain/ports/chat-completion.port.js";
 import { withAiReviewMetering } from "../ai-metering.js";
 
@@ -28,6 +28,7 @@ export interface SemanticReviewDecision {
   usage: Usage;
   mockDisclosure?: "PRESENT" | "ABSENT" | "CONFLICT";
   humanHandoff?: "REQUIRED" | "NOT_REQUIRED";
+  buyerObjection?: BuyerObjection;
 }
 const count = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const reviewLogger = new Logger("SemanticReview");
@@ -62,7 +63,7 @@ export async function generateStructuredText(complete: StructuredCompletion | un
 }
 
 export const semanticReviewPrompt = {
-  id: "commerce.semantic-review", version: 1,
+  id: "commerce.semantic-review", version: 2,
   role: "Revisor contextual independente de conteúdo gerado para comércio e atendimento.",
   task: "Julgue o candidato integral contra o pedido, as evidências atuais e a política do backend. Não responda ao comprador, não reescreva o candidato e não execute ações.",
   examples: [
@@ -82,6 +83,7 @@ export const semanticReviewPrompt = {
     "Templates/rascunhos não são envios nem aprovações. Preserve placeholders e limites do fluxo; não afirme reservas, benefícios ou status sem evidência específica.",
     "Se policy.mockDisclosureRequired=true, informe mockDisclosure: PRESENT se o candidato já avisa honestamente que são dados simulados; ABSENT se falta o aviso; CONFLICT se nega ou contradiz a simulação. CONFLICT exige REJECT. O backend acrescenta o aviso quando ABSENT.",
     "Se policy.handoffAssessmentRequired=true, informe humanHandoff: REQUIRED quando o pedido ou a resposta exigem intervenção humana; NOT_REQUIRED quando a resposta resolve o pedido sem encaminhamento; UNCLEAR quando não for possível decidir. Citar uma equipe, negar a necessidade de contato ou explicar como o atendimento funciona não constitui, por si só, um pedido de encaminhamento. Não decida por palavras isoladas.",
+    "For scope=checkout, kind=reply and policy.assessBuyerObjection=true, return buyerObjectionAssessment with category and confidence for the buyer's CURRENT userRequest in its full context. Categories: shipping_cost for a delivery-cost objection, price for a price/discount objection, trust for a trust concern, payment for payment friction, unknown for no clear single objection. Negated, quoted, historical or merely informational mentions are not objections by themselves. Interpret meaning, never isolated words. If ambiguous or multiple competing objections, use unknown. This advisory assessment grants no action or commercial benefit. Omit it when not requested.",
   ], outputContract: semanticReviewJsonSchema,
 };
 
@@ -117,6 +119,7 @@ export async function reviewGeneratedText(complete: StructuredCompletion | undef
   let usage: Usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
   let mockDisclosure: SemanticReviewDecision["mockDisclosure"];
   let humanHandoff: SemanticReviewDecision["humanHandoff"];
+  let buyerObjection: BuyerObjection | undefined;
   const finish = (allowed: boolean, reason: string, verdict: SemanticReviewDecision["verdict"] = "inconclusive", candidate?: string): SemanticReviewDecision => {
     const event = { reviewId, verdict, reason, durationMs: Math.max(0, Math.round(performance.now() - started)) };
     // Provider/model and measured usage live in the existing meter receipt,
@@ -126,7 +129,8 @@ export async function reviewGeneratedText(complete: StructuredCompletion | undef
       void Promise.resolve(options.observeDecision?.(event)).catch(() => {});
     } catch { /* Observability never retries the provider. */ }
     return { allowed, reason, verdict, reviewId, usage, ...(allowed ? { candidate,
-      ...(humanHandoff ? { humanHandoff } : {}), ...(mockDisclosure ? { mockDisclosure } : {}) } : {}) };
+      ...(humanHandoff ? { humanHandoff } : {}), ...(mockDisclosure ? { mockDisclosure } : {}),
+      ...(buyerObjection ? { buyerObjection } : {}) } : {}) };
   };
   let serialized: string, input: SemanticReviewInput;
   try {
@@ -193,6 +197,10 @@ export async function reviewGeneratedText(complete: StructuredCompletion | undef
       }
       if (Object.keys(claim.entity).some(key => !referenced.some(fact => fact &&
         fact.entity[key as keyof typeof fact.entity] === claim.entity[key as keyof typeof claim.entity]))) return finish(false, "invalid_reference");
+    }
+    if (input.scope === "checkout" && input.kind === "reply" && input.policy.assessBuyerObjection === true) {
+      const assessment = verdict.buyerObjectionAssessment;
+      buyerObjection = assessment && assessment.confidence >= 0.9 ? assessment.category : "unknown";
     }
     return finish(true, "supported", "allowed", input.candidate);
   } catch {
