@@ -203,7 +203,7 @@ test("contextual reason rejection or incomplete generation cannot change the nat
     assert.equal(result.agentMessage.endsWith("Quer incluir uma unidade?"), true);
     const generated = JSON.parse(calls[0].messages[1].content);
     assert(generated.quotedFacts.every((fact: any) => fact.entity.productId === catalog.target.id && fact.entity.variantId === "bruma"));
-    assert.deepEqual(Object.keys(generated.quotedFacts[0].value).sort(), ["blockId", "context", "origin", "path", "text"]);
+    assert.deepEqual(Object.keys(generated.quotedFacts[0].value).sort(), ["blockId", "context", "locale", "origin", "path", "text"]);
   }
 });
 for (const message of ["Adicionar sugestão", "Quero essa recomendação"])

@@ -27,6 +27,8 @@ export interface PublicTargetFact {
   readonly source: "description" | "public_block";
   readonly productId: string;
   readonly variantId: string;
+  /** Normalized locale bound by the native public-source filter. */
+  readonly locale: string;
   readonly blockId?: string;
   readonly path: string;
   readonly start: number;
@@ -57,7 +59,7 @@ export function projectPublicTargetSources(input: PublicTargetFactsInput): Publi
     context: PublicTargetSource["context"], blockId?: string) => {
     if (!technicalText(text) || sources.length === MAX_SOURCES) return false;
     sources.push({ id: `public-target-${sources.length}`, text, source, path,
-      productId: input.productId, variantId: input.variantId, ...(blockId ? { blockId } : {}), context: structuredClone(context) });
+      productId: input.productId, variantId: input.variantId, locale, ...(blockId ? { blockId } : {}), context: structuredClone(context) });
     return true;
   };
   const blocks = Array.isArray(input.publicBlocks) ? input.publicBlocks : [];
@@ -129,12 +131,12 @@ export async function extractSafeTargetFacts(input: PublicTargetFactsInput, comp
     requirements, userRequest: "Prepare optional, independently supported descriptive reasons for the current native product suggestion.",
     facts: sources.map(source => ({ id: source.id, source: "canonical_public_product_source",
       entity: { productId: input.productId, variantId: input.variantId }, value: { text: source.text, context: source.context,
-        origin: source.source, path: source.path, blockId: source.blockId ?? null } })),
+        origin: source.source, path: source.path, locale: source.locale, blockId: source.blockId ?? null } })),
   });
   return draft?.facts.map(quote => {
     const source = byId.get(quote.sourceId)!;
     const start = source.text.indexOf(quote.text);
-    return { text: quote.text, source: source.source, path: source.path, productId: source.productId, variantId: source.variantId,
+    return { text: quote.text, source: source.source, path: source.path, productId: source.productId, variantId: source.variantId, locale: source.locale,
       ...(source.blockId ? { blockId: source.blockId } : {}), start, end: start + quote.text.length };
   }) ?? [];
 }
