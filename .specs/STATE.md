@@ -2,12 +2,12 @@
 
 ## Handoff
 
-- Active feature: llm-source-context-continuation at C:/tmp/zyon-llm-semantic-validation-20261130, branch feat/llm-semantic-validation-20261130, baseline a7f7558d. Latest user "prossiga" continues the approved local audit/correction policy; direct sequential implementation, no implementation workers.
-- T1 native payment failure advisory context gated78/78 plus shared-types build and strict API types. The actual backend failure producer emits typed agent-turn metadata; historical prose cannot choose the branch. Renderer v3 rejects old lexical v2 experimental baselines. T1 commits with this status.
-- T1 native payment context committed57785646, T2 reviewed public reasons committed4c7e314c, T3 neutral offline MCP committed459f893b. T4 audit/registration gated682/682 native tests, four package builds and affected types; commits with this status. All author tasks complete. Final authority is current-HEAD proofs.md, independent verification.md, mutations.json and validate_verification in llm-source-context-continuation; author gates alone do not certify completion.
-- Independent continuation review found a masked cardinality test, omitted locale provenance and a C6 proof binding gap. Focused fixes are gated: native39, native122 including both verifier examples, and C6 actual-service121 plus types. Final current-HEAD proof/mutation closure remains authoritative in the feature artifacts.
-- Predecessor llm-expanded-improvements completed at a7f7558d:22 criteria+build passed,3 independent mutations killed, F1 closed, final validation0errors0warnings. Its artifacts remain bound to that revision; do not overwrite or treat them as certification for this increment.
-- Inventory at previous baseline was4110 sourcefiles/3347 syntax occurrences; remaining contextual coverage is not inferred from counts. Original dirty AACP workspace preserved. Local code/tests/commits only; no live provider, remote DB change, buyer message, push or deploy.
+
+- Active feature: llm-native-fallback-context in C:/tmp/zyon-llm-semantic-validation-20261130, branch feat/llm-semantic-validation-20261130, baseline dc40c5fc. User explicitly corrected the accidental Cura Viva message and requested continuation of AACP; no Cura Viva changes. Existing local semantic/native policy and direct sequential execution continue.
+- T1 shared fallback gated: RED37 then GREEN61 native tests and conversation-engine build. Free buyer prose no longer selects merchant policy, code sending or payment-completion claims. Exact pending-field guidance, actual quote count and backend offer proposal retained; advisory objection tags remain separately identified follow-up.
+- T2 actual API fallback/checkout consumers and T3 immutable audit/registration remain. No implementation workers; fresh independent verifier after all tasks and current-HEAD proofs.
+- Predecessor llm-source-context-continuation completed at dc40c5fc:684 native tests,9criteria+build,3 mutations killed and all3 findings closed; validate_verification0errors0warnings. Its artifact bytes/revision must remain preserved; previous completed llm-expanded-improvements remains at a7f7558d.
+- Original dirty AACP workspace preserved. Local code/tests/commits only; no live provider, remote DB change, buyer message, push or deployment.
 
 ## Decisions
 
