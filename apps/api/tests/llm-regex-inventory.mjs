@@ -63,7 +63,9 @@ export function writeRegexInventory(outputPath) {
     categories: taxonomy.categories, purposeCounts: purposes,
     reviewedBoundaries: taxonomy.boundaries.map(boundary => ({ ...boundary, sourcePresent: scanned.has(boundary.file) })),
     totals: Object.fromEntries(Object.entries(totals).sort((a, b) => b[1] - a[1])), files: inventory };
-  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-  fs.writeFileSync(outputPath, JSON.stringify(result, null, 2) + "\n");
+  if (outputPath) {
+    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+    fs.writeFileSync(outputPath, JSON.stringify(result, null, 2) + "\n");
+  }
   return result;
 }

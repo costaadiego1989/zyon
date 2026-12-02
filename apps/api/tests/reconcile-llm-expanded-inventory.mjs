@@ -8,9 +8,9 @@ const root = fileURLToPath(new URL("../../../", import.meta.url));
 
 /** Refresh syntax evidence separately from the preserved historical audit.
  * Changes in counts never imply meaning review or closure of an occurrence. */
-export function reconcileExpandedInventory() {
+export function reconcileExpandedInventory({ persist = true } = {}) {
   const directory = path.join(root, ".specs/features/llm-expanded-improvements");
-  const current = writeRegexInventory(path.join(directory, "inventory-current.json"));
+  const current = writeRegexInventory(persist ? path.join(directory, "inventory-current.json") : undefined);
   const report = { evidence: "syntax_inventory_only", occurrencesAreDefects: false, semanticAccuracy: "not_evaluated",
     revision: execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim(),
     baseline: { revision: "7cf8fa6279bf06c6c66a69a22c85f124ae2bface",
@@ -25,7 +25,7 @@ export function reconcileExpandedInventory() {
       "No fresh contextual judgement is inferred for baseline-unreviewed occurrences or aliased regular expressions.",
       "Native regression proofs, independent verification and real-model accuracy are separate evidence."],
   };
-  fs.writeFileSync(path.join(directory, "inventory-reconciliation.json"), JSON.stringify(report, null, 2) + "\n");
+  if (persist) fs.writeFileSync(path.join(directory, "inventory-reconciliation.json"), JSON.stringify(report, null, 2) + "\n");
   return report;
 }
 

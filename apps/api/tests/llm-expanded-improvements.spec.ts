@@ -30,7 +30,7 @@ test("expanded coverage: guarded runner removes inherited provider credentials a
 });
 
 test("expanded coverage: fresh syntax inventory retains scope limits and cannot certify semantic accuracy", () => {
-  const report = reconcileExpandedInventory();
+  const report = reconcileExpandedInventory({ persist: false });
   assert.equal(report.evidence, "syntax_inventory_only");
   assert.equal(report.occurrencesAreDefects, false);
   assert.equal(report.semanticAccuracy, "not_evaluated");
