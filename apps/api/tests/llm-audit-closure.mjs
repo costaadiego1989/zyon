@@ -59,8 +59,11 @@ export function closureAudit({persist=false}={}){
    'Controlled human-labelled completions prove enforcement only. Actual provider/model accuracy, independent human-labelled quality evaluation and deployment were not run.',
    'Co-located SQL integration examples remain source evidence unless explicitly executed against an owned loopback fixture. No remote DB, paid model, buyer message, push or deploy.']};
  if(persist){const folder=path.join(root,'.specs/features/llm-audit-closure');fs.mkdirSync(folder,{recursive:true});
-  fs.writeFileSync(path.join(folder,'audit.json'),JSON.stringify(report,null,2)+'\n');
-  fs.writeFileSync(path.join(folder,'inventory-current.json'),JSON.stringify(inventory,null,2)+'\n');}
+  // Completed evidence is write-once. Later suites receive the fresh in-memory
+  // inventory without replacing an earlier revision's archived receipt.
+  for(const [name,value] of [['audit.json',report],['inventory-current.json',inventory]]){
+   const target=path.join(folder,name);if(!fs.existsSync(target))fs.writeFileSync(target,JSON.stringify(value,null,2)+'\n',{flag:'wx'});
+  }}
  return report;
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
