@@ -18,12 +18,13 @@ import { assertCheckoutChatBaseline, checkoutBaselineReference, checkoutContract
 import { assertMeasurementPlanning } from "../domain/strategy-measurement.js";
 import { SharedStrategyLearningService } from "./shared-strategy-learning.service.js";
 import { sharedLearningPrompt, type SharedStrategyLearning } from "../domain/shared-strategy-learning.js";
-import { executeStrategyPlannerTool, strategyPlannerContext, strategyPlannerTool, validateStrategyPlannerNarrative,
-  STRATEGY_PLANNER_TOOL, STRATEGY_PLANNER_NARRATIVE_INSTRUCTIONS } from "./strategy-planner-tool.js";
+import { executeStrategyPlannerTool, strategyPlannerContext, strategyPlannerTool,
+  STRATEGY_PLANNER_TOOL, STRATEGY_PLANNER_NARRATIVE_INSTRUCTIONS, STRATEGY_PLANNER_NARRATIVE_POLICY } from "./strategy-planner-tool.js";
 import { selectedIncentive } from "../domain/strategy-orchestration.js";
 
 const DEFAULT_HYPOTHESIS_LLM_TIMEOUT_MS = 20_000;
 const MAX_HYPOTHESIS_LLM_TIMEOUT_MS = 25_000;
+const HYPOTHESIS_REVIEW_VERSION = 2;
 
 function hypothesisLlmTimeoutMs(): number {
   const configured = Number(process.env.HYPOTHESIS_LLM_TIMEOUT_MS);
@@ -77,7 +78,8 @@ export class LLMHypothesisGenerator implements HypothesisGeneratorPort {
     @Optional() private readonly sharedLearning?: SharedStrategyLearningService) {}
 
   private readonly reviewed = new WeakMap<HypothesisGenerationResponse, string>();
-  private stamp(request: HypothesisGenerationRequest, response: HypothesisGenerationResponse) { return checkoutContractHash({ request, response }); }
+  private reviewContextHash(request: HypothesisGenerationRequest) { return checkoutContractHash({ reviewVersion: HYPOTHESIS_REVIEW_VERSION, request }); }
+  private stamp(request: HypothesisGenerationRequest, response: HypothesisGenerationResponse) { return checkoutContractHash({ context: this.reviewContextHash(request), response }); }
   async review(request: HypothesisGenerationRequest, response: HypothesisGenerationResponse): Promise<boolean> {
     return this.reviewed.get(response) === this.stamp(request, response);
   }
@@ -122,9 +124,9 @@ export class LLMHypothesisGenerator implements HypothesisGeneratorPort {
         if (request.checkout_baseline && (checkpoint.definition !== "checkout-hypothesis-cache-v1"
           || checkpoint.baselineReference !== request.current_prompt || checkpoint.contextHash !== contextHash)) throw new Error("HYPOTHESIS_BASELINE_CHANGED");
         const parsed = this.validateResponse(checkpoint.response ?? cached, request);
-        const receipt = checkpoint.semanticReview, requestHash = checkoutContractHash(request), responseHash = checkoutContractHash(parsed);
+        const receipt = checkpoint.semanticReview, requestHash = this.reviewContextHash(request), responseHash = checkoutContractHash(parsed);
         if (receipt) {
-          if (receipt.version !== 1 || receipt.contextHash !== requestHash || receipt.responseHash !== responseHash) throw new Error("HYPOTHESIS_REVIEW_CONTEXT_CHANGED");
+          if (receipt.version !== HYPOTHESIS_REVIEW_VERSION || receipt.contextHash !== requestHash || receipt.responseHash !== responseHash) throw new Error("HYPOTHESIS_REVIEW_CONTEXT_CHANGED");
           return this.accept(request, parsed);
         }
         if (!providers[0] || !await this.reviewForProvider(providers[0], request, parsed)) throw new AnalysisDeferred("cached_semantic_review_required");
@@ -209,7 +211,7 @@ export class LLMHypothesisGenerator implements HypothesisGeneratorPort {
 
   private async cacheReviewed(request: HypothesisGenerationRequest, response: HypothesisGenerationResponse, contextHash?: string) {
     if (!request.analysis_context) return;
-    const semanticReview = { version: 1 as const, contextHash: checkoutContractHash(request), responseHash: checkoutContractHash(response) };
+    const semanticReview = { version: HYPOTHESIS_REVIEW_VERSION, contextHash: this.reviewContextHash(request), responseHash: checkoutContractHash(response) } as const;
     await this.budget!.cache(request.analysis_context, request.merchant_id, request.checkout_baseline
       ? { definition: "checkout-hypothesis-cache-v1", baselineReference: request.current_prompt, contextHash: contextHash!, response, semanticReview }
       : { definition: "reviewed-hypothesis-cache-v1", contextHash: semanticReview.contextHash, response, semanticReview });
@@ -218,8 +220,9 @@ export class LLMHypothesisGenerator implements HypothesisGeneratorPort {
   private async reviewForProvider(config: HypothesisAiProvider, request: HypothesisGenerationRequest, response: HypothesisGenerationResponse) {
     const merchantId = request.merchant_id, sessionId = request.analysis_context?.runId ?? request.observation.id;
     const envelope = { schemaVersion: 1, scope: "revenue", kind: "prompt", merchantId, sessionId,
-      contextVersion: checkoutContractHash(request), candidate: JSON.stringify(response), userRequest: "Prepare uma proposta para revisão manual com base na observação atual.",
+      contextVersion: this.reviewContextHash(request), candidate: JSON.stringify(response), userRequest: "Prepare uma proposta para revisão manual com base na observação atual.",
       policy: { manualApprovalRequired: true, draftOnly: true, limitsAreAuthorization: false, qualitativeNarrativeOnly: !!request.incentive_options,
+        ...(request.incentive_options ? { qualitativeNarrativeContract: STRATEGY_PLANNER_NARRATIVE_POLICY } : {}),
         communicationPatternReview: { scope: "communication_only", allowedPatterns: [...COMMUNICATION_PATTERNS],
           requirement: "If communication_pattern is present, verify its meaning against the entire proposed addendum. shipping_clarity explains verified delivery information; payment_guidance helps with the existing payment step; concise_next_step asks a short clear next-step question. Reject contradictory or mixed labels, financial incentives, quoted or negated instructions labelled as positive techniques. Uncertain or ineligible proposals require null. This label never authorizes a commercial action." },
         maxDiscountPercent: request.constraints.max_discount_percent, allowFreeShipping: request.constraints.allow_free_shipping },
@@ -374,7 +377,6 @@ Constraints:
     if (request.checkout_baseline && (response.template.variant_b.system_prompt.includes("checkout-chat-baseline-v1:")
       || response.template.variant_b.system_prompt.length > 4000)) throw new Error("HYPOTHESIS_INVALID_COMMUNICATION_ADDENDUM");
     validateHypothesisConstraints(request.constraints);
-    if (request.incentive_options) validateStrategyPlannerNarrative(response);
     return response;
   }
 

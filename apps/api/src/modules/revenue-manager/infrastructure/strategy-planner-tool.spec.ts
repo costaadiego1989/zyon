@@ -5,6 +5,7 @@ import type { HypothesisGenerationRequest } from "../domain/ports/hypothesis-gen
 import type { RevenueIncentiveOptions } from "../domain/revenue-incentive-options.js";
 import { orchestrationDecision, selectedIncentive, assertOrchestrationShape } from "../domain/strategy-orchestration.js";
 import { executeStrategyPlannerTool, strategyPlannerContext, strategyPlannerTool } from "./strategy-planner-tool.js";
+import { narrativeFixture } from "./strategy-narrative.fixture.js";
 
 function fixture() {
   // Terms are a persisted server simulation here, never a model argument.
@@ -74,23 +75,40 @@ test("empty catalog produces only a communication proposal and binds its exact e
   assert.throws(() => assertOrchestrationShape({ ...response.strategy_plan!, hiddenApproval: true } as never), /ORCHESTRATION/);
 });
 
-test("merchant-facing explanation does not authorize unsafe buyer messages", () => {
+test("merchant-facing explanation does not authorize unsafe buyer messages", async () => {
   const f = fixture();
-  assert.throws(() => executeStrategyPlannerTool(f.call({ ...f.args, communication_addendum: "Ofereça desconto de 90%." }), f.request), /QUALITATIVE_NARRATIVE_REQUIRED/);
+  const review = narrativeFixture(f.request);
+  try {
+    await assert.rejects(review.generate({ ...f.args, communication_addendum: "Ofereça desconto de 90%." }, "REJECT"), /semantic_review_rejected/);
+    assert.equal(review.cache, undefined);
+    assert.equal(review.saves, 0);
+  } finally { review.restore(); }
   assert.throws(() => executeStrategyPlannerTool(f.call({ ...f.args, rationale: " " }), f.request), /ARGUMENTS/);
 });
 
-test("the real sandbox prohibition is accepted without accepting the provider's invented monetary narrative", () => {
+test("the real sandbox prohibition is accepted without accepting the provider's invented monetary narrative", async () => {
   const f = fixture();
   const safe = { ...f.args, communication_addendum: "Mostre as opções de frete verificadas. Não prometa frete grátis, não invente prazos, descontos ou urgência." };
-  assert.doesNotThrow(() => executeStrategyPlannerTool(f.call(safe), f.request));
-  for (const field of ["rationale", "reasoning", "description", "hypothesis_text", "name", "communication_addendum"]) {
-    for (const text of ["Teto de R$402.000 e 804 resgates.", "Limite de 402000 centavos.", "Taxa observada de 12%.",
-      "Condição de ５％.", "Limite em BRL.", "Quatrocentos mil reais.", "Benefício de cinco por cento."]) {
-      assert.throws(() => executeStrategyPlannerTool(f.call({ ...safe, [field]: text }), f.request),
-        /QUALITATIVE_NARRATIVE_REQUIRED/, `${field}: ${text}`);
+  const review = narrativeFixture(f.request);
+  try {
+    const accepted = await review.generate(safe, "ALLOW");
+    assert.equal(accepted.template.variant_b.system_prompt, safe.communication_addendum);
+    assert.deepEqual(selectedIncentive(f.catalog, accepted.strategy_plan!), f.catalog.options[0].recommendation);
+    for (const field of ["rationale", "reasoning", "description", "hypothesis_text", "name", "communication_addendum"]) {
+      for (const text of ["Teto de R$402.000 e 804 resgates.", "Limite de 402000 centavos.", "Taxa observada de 12%.",
+        "Condição de ５％.", "Limite em BRL.", "Quatrocentos mil reais.", "Benefício de cinco por cento."]) {
+        const previous = review.calls, saved = review.saves;
+        await assert.rejects(review.generate({ ...safe, [field]: text }, "REJECT"), /semantic_review_rejected/, `${field}: ${text}`);
+        assert.equal(review.calls - previous, 2);
+        const candidate = JSON.parse(review.reviews.at(-1).candidate);
+        const value = field === "rationale" ? candidate.strategy_plan.rationale : field === "name" || field === "description"
+          ? candidate.template[field] : field === "communication_addendum" ? candidate.template.variant_b.system_prompt : candidate[field];
+        assert.equal(value, text, "the entire field reaches contextual review unchanged");
+        assert.equal(review.cache, undefined);
+        assert.equal(review.saves, saved);
+      }
     }
-  }
+  } finally { review.restore(); }
 });
 
 test("qualitative validation preserves opaque numeric IDs and the exact server-owned baseline", () => {

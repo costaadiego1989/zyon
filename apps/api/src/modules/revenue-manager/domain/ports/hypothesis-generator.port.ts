@@ -57,10 +57,10 @@ export type HypothesisGenerationCheckpoint = HypothesisGenerationResponse | {
   baselineReference: string;
   contextHash: string;
   response: HypothesisGenerationResponse;
-  semanticReview?: { version: 1; contextHash: string; responseHash: string };
+  semanticReview?: { version: 1 | 2; contextHash: string; responseHash: string };
 } | {
   definition: "reviewed-hypothesis-cache-v1";
   contextHash: string;
   response: HypothesisGenerationResponse;
-  semanticReview: { version: 1; contextHash: string; responseHash: string };
+  semanticReview: { version: 1 | 2; contextHash: string; responseHash: string };
 };

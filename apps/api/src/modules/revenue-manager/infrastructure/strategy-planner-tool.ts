@@ -12,6 +12,13 @@ export const STRATEGY_PLANNER_NARRATIVE_INSTRUCTIONS = "Write every narrative fi
   + "Explain the observed obstacle, the chosen approach and uncertainty without restating figures. "
   + "This restriction does not apply to selected_action: copy that option ID exactly.";
 
+export const STRATEGY_PLANNER_NARRATIVE_POLICY = {
+  quantityMeaning: "forbidden_including_spelled_out",
+  narrativePaths: ["hypothesis_text", "reasoning", "template.name", "template.description", "template.variant_b.system_prompt", "strategy_plan.rationale"],
+  requirement: "Review each complete narrative in context. It must explain the obstacle, approach and uncertainty qualitatively, without asserting amounts, percentages, counts, dates or other quantities, whether digits, symbols or words. A prohibition against inventing discounts or deadlines is permitted when it asserts no quantified term. Never decide from isolated words or glyphs.",
+  nativeFields: "Opaque selected_action IDs, the unchanged control reference, native expected_lift_percent and separately frozen backend financial terms and observed metrics are outside the narrative restriction. They remain backend-owned; reviewing prose cannot authorize or change them.",
+} as const;
+
 export function strategyPlannerTool(catalog: RevenueIncentiveOptions) {
   const text = (maxLength: number) => ({ type: "string", minLength: 1, maxLength,
     description: "Qualitative Brazilian Portuguese only. No digits, amounts, currencies, percentages, counts or dates, including spelled-out quantities. The server displays exact terms and metrics separately." });
@@ -31,8 +38,8 @@ export function strategyPlannerTool(catalog: RevenueIncentiveOptions) {
   } };
 }
 
-/** One bounded, side-effect-free tool call replaces the former free-text JSON
- * response. The ordinary fenced publication transaction performs persistence. */
+/** Structural, side-effect-free decoding only. The generator must contextually
+ * review this full DTO before admitting a receipt, cache entry or proposal. */
 export function executeStrategyPlannerTool(message: unknown, request: HypothesisGenerationRequest): HypothesisGenerationResponse {
   const catalog = request.incentive_options;
   const envelope = message as { tool_calls?: Array<{ id?: string; type?: string; function?: { name?: string; arguments?: string } }> } | null;
@@ -66,20 +73,7 @@ export function executeStrategyPlannerTool(message: unknown, request: Hypothesis
     strategy_plan };
   validateHypothesisResponse(response);
   validateHypothesisConstraints(request.constraints);
-  validateStrategyPlannerNarrative(response);
   return response;
-}
-
-/** Financial authority already comes only from the selected frozen option.
- * Its merchant-facing explanation must not independently reinterpret cents,
- * promise different quantities or invent numerical evidence. Apply this to
- * cached responses too; opaque action/control identifiers are not narrative. */
-export function validateStrategyPlannerNarrative(response: HypothesisGenerationResponse): void {
-  const narratives = [response.hypothesis_text, response.reasoning, response.template.name,
-    response.template.description, response.template.variant_b.system_prompt, response.strategy_plan?.rationale ?? ""];
-  if (narratives.some(text => /[\p{N}\p{Sc}%‰٪]|\b(?:BRL|USD|EUR|reais|centavos?|d[oó]lares?|euros?|por cento)\b/iu.test(text.normalize("NFKC")))) {
-    throw new Error("STRATEGY_PLANNER_QUALITATIVE_NARRATIVE_REQUIRED");
-  }
 }
 
 export function strategyPlannerContext(catalog: RevenueIncentiveOptions): string {

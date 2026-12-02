@@ -93,7 +93,7 @@ test("planner gateway budgets the tool schema, accepts a tool decision, and reus
     cached = validCache;
     cached = structuredClone(cached);
     (cached as { response: { reasoning: string } }).response.reasoning = "O teto é R$402.000.";
-    await assert.rejects(generator.generate(request), /QUALITATIVE_NARRATIVE_REQUIRED/);
+    await assert.rejects(generator.generate(request), /HYPOTHESIS_REVIEW_CONTEXT_CHANGED/);
     assert.equal(calls, 2); assert.equal(settled, 2);
     cached = validCache;
     await assert.rejects(generator.generate({ ...request, incentive_options: { ...request.incentive_options!, studyHash: "changed" } }), /BASELINE_CHANGED/);
