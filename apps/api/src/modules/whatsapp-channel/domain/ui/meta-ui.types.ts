@@ -79,7 +79,7 @@ export interface WhatsAppConversationState {
   };
   declinedCrossSellKeys?: string[];
   expectsFreeInput?: boolean;
-  history: Array<{ role: "user" | "assistant"; content: string }>;
+  history: import("../../../../shared/contracts/conversation-interaction.js").NativeConversationHistoryEntry[];
   revision: string;
   view?: MetaUiView;
   selections?: Record<string, StoreUiAction>;

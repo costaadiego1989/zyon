@@ -1,3 +1,4 @@
+import type { ConversationInteractionKind } from "./conversation-interaction.js";
 /** Trusted in-process contract. Channel controllers remain responsible for authentication. */
 export const MARKETING_RELATIONSHIP = Symbol("MARKETING_RELATIONSHIP");
 export const MARKETING_CONSENT_VERSION = "marketing-opening-v1";
@@ -96,7 +97,8 @@ export interface MarketingRelationshipPort {
     deliver: () => Promise<{
       status: "accepted" | "unknown" | "failed";
       messageId?: string;
-    }>
+    }>,
+    interactionKind?: ConversationInteractionKind
   ): Promise<boolean>;
   opening(
     merchantId: string,
@@ -140,5 +142,6 @@ export interface MarketingRelationshipPort {
     createdAt: string;
     status: string;
     requestId?: string;
+    interactionKind?: ConversationInteractionKind;
   }> | null>;
 }

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createAllowedScopeAgent } from "./storefront-scope.fixture.js";
 import { storefrontQuickReplies } from "../../domain/services/storefront-quick-replies.service.js";
+import { MAX_SALES_DISCOVERY_ROUNDS } from "../../domain/services/sales-discovery.js";
 
 // Explicit human labels exercise the delivery boundary, not model accuracy.
 for (const [question, replies, verdict] of [
@@ -45,4 +46,23 @@ test("residual discovery quick replies depend on structured state rather than pu
   for (const assistantMessage of ["Qual sabor?", "Escolha um sabor", "Tudo bem."])
     assert.deepEqual(storefrontQuickReplies(null, config, undefined, undefined, "Preferência", undefined,
       { assistantMessage, hasBlocks: false }), []);
+});
+
+test("expanded discovery agent consumes native history and cannot approve a fourth interview round", async () => {
+  for (const rounds of [1, MAX_SALES_DISCOVERY_ROUNDS]) {
+    const visible = { question: "Informe sua preferência de sabor.", replies: ["Cacau", "Leite"] };
+    const history: any[] = [{ role: "user", content: "Quero escolher um chocolate" }];
+    for (let i = 0; i < rounds; i++) history.push({ role: "assistant", content: "Informe a preferência.", interactionKind: "sales_discovery" }, { role: "user", content: "Quero escolher" });
+    let writes = 0;
+    const agent = createAllowedScopeAgent({ structuredRouting: true,
+      provider: { chat: async () => ({ content: "", usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
+        toolCalls: [{ id: "ask", name: "ask_product_preferences", args: visible }] }) } as never,
+      toolHandlers: { addItemToCart: async () => { writes++; throw Error("no write grant"); },
+        createCheckoutSession: async () => { writes++; throw Error("no checkout grant"); } } as never,
+    }, { intent: "PRODUCT_SEARCH", requiresTool: true, needsProductDiscovery: true, shoppingPhase: "clarify" }, ["ALLOW"]);
+    const result = await agent.run({ merchantId: "m", sessionId: "s", history, userMessage: "Pode me ajudar a escolher um chocolate?" });
+    assert.equal(writes, 0);
+    if (rounds === 1) assert.deepEqual(result.discoveryQuestion, visible);
+    else assert.equal(result.discoveryQuestion, undefined);
+  }
 });

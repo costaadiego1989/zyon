@@ -38,27 +38,27 @@ test("selection and filtering navigation are not another preference-discovery tu
 });
 
 test("consecutive clarification history is bounded at three, ignoring the opening greeting", () => {
-  const history:Array<{role:"user"|"assistant";content:string}>=[{role:"assistant",content:"Olá! Como posso ajudar?"}];
+  const history:import("../../../../shared/contracts/conversation-interaction.js").NativeConversationHistoryEntry[]=[{role:"assistant",content:"Olá! Como posso ajudar?",interactionKind:"answer"}];
   assert.equal(countSalesDiscoveryRounds(history),0);
   for (let round=1; round<=4; round++) {
-    history.push({role:"user",content:"resposta"},{role:"assistant",content:`Preferência ${round}?`});
+    history.push({role:"user",content:"resposta"},{role:"assistant",content:`Preferência ${round}?`,interactionKind:"sales_discovery"});
     assert.equal(countSalesDiscoveryRounds(history), Math.min(round,3));
   }
-  history.push({role:"assistant",content:"Aqui estão os detalhes confirmados."});
+  history.push({role:"assistant",content:"Aqui estão os detalhes confirmados.",interactionKind:"answer"});
   assert.equal(countSalesDiscoveryRounds(history),0);
 });
 
 test("a catalog recommendation ending in a question closes the discovery interview", () => {
-  const history: Array<{ role: "user" | "assistant"; content: string }> = [
-    { role: "user", content: "Quero um produto" }, { role: "assistant", content: "Qual necessidade?" },
-    { role: "user", content: "Hidratação leve" }, { role: "assistant", content: "Para o rosto ou corpo?" },
+  const history: import("../../../../shared/contracts/conversation-interaction.js").NativeConversationHistoryEntry[] = [
+    { role: "user", content: "Quero um produto" }, { role: "assistant", content: "Qual necessidade?", interactionKind: "sales_discovery" },
+    { role: "user", content: "Hidratação leve" }, { role: "assistant", content: "Para o rosto ou corpo?", interactionKind: "sales_discovery" },
     { role: "user", content: "Rosto, até R$ 150" },
   ];
   for (const reply of ["Encontrei três opções. A Bruma tem hidratação leve, por R$ 79,90. Quer ver os detalhes dela?",
     "Esta opção tem textura leve. Quer ver os detalhes?", "Encontrei estas opções. Qual você prefere?"]) {
-    assert.equal(countSalesDiscoveryRounds([...history, { role: "assistant", content: reply }]), 0, reply);
-    assert.equal(countSalesDiscoveryRounds([...history, { role: "assistant", content: reply },
-      { role: "user", content: "Está caro" }, { role: "assistant", content: "Qual faixa de valor fica confortável?" }]), 1);
+    assert.equal(countSalesDiscoveryRounds([...history, { role: "assistant", content: reply, interactionKind: "answer" }]), 0, reply);
+    assert.equal(countSalesDiscoveryRounds([...history, { role: "assistant", content: reply, interactionKind: "answer" },
+      { role: "user", content: "Está caro" }, { role: "assistant", content: "Qual faixa de valor fica confortável?", interactionKind: "sales_discovery" }]), 1);
   }
 });
 

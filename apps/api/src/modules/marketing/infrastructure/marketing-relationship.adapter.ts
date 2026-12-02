@@ -124,6 +124,7 @@ export class MarketingRelationshipAdapter implements MarketingRelationshipPort {
           content: m.content,
           createdAt: m.createdAt,
           status: m.status,
+          ...(m.role === "ai" && m.interactionKind ? { interactionKind: m.interactionKind } : {}),
           ...(channel === "site" && (m.role === "buyer" || m.role === "ai")
             ? { requestId: m.dedupKey.slice(m.dedupKey.lastIndexOf(":") + 1) }
             : {}),

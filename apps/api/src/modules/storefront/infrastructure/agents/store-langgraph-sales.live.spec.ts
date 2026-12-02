@@ -5,6 +5,7 @@ import { StorefrontLangGraphAgent } from "./store-langgraph-agent.js";
 import { contextualSearchGroups } from "../../../catalog/domain/services/contextual-product-search.js";
 import { normalizeSalesText } from "../../domain/services/sales-recommendation-intent.js";
 import { reviewGeneratedText } from "../../../../shared/llm/semantic-review.js";
+import type { NativeConversationHistoryEntry } from "../../../../shared/contracts/conversation-interaction.js";
 
 /** Opt-in, metered provider evaluation. All products/tools are isolated fixtures:
  * no production database, buyer, cart, checkout or payment is accessed. */
@@ -25,7 +26,7 @@ test("provider-backed consultative sales scenarios", { skip: process.env.ZYON_SA
       await fn();
     });
 
-  async function run(userMessage: string, history: Array<{ role: "user" | "assistant"; content: string }> = [], catalog = products) {
+  async function run(userMessage: string, history: NativeConversationHistoryEntry[] = [], catalog = products) {
     const searches: Array<Record<string, any>> = [];
     const agent = new StorefrontLangGraphAgent({ provider, model: provider.model, fastModel: provider.model, strongModel: provider.model,
       toolHandlers: {
@@ -70,8 +71,10 @@ test("provider-backed consultative sales scenarios", { skip: process.env.ZYON_SA
     // Meaning is checked by the structured contextual evaluation in run().
   });
   await scenario("a broad skin request asks for the profile then searches without a mandatory objective", async () => {
-    const history:Array<{role:"user"|"assistant";content:string}>=[];
-    const append=(userMessage:string,message:string)=>history.push({role:"user",content:userMessage},{role:"assistant",content:message});
+    const history:NativeConversationHistoryEntry[]=[];
+    const append=(userMessage:string,result:Awaited<ReturnType<typeof run>>["result"])=>history.push(
+      {role:"user",content:userMessage},{role:"assistant",content:result.message,
+        interactionKind:result.discoveryQuestion?"sales_discovery":"answer"});
     const first=await run("Quero um produto para pele",history);
     assert.equal(first.searches.length,0);
     assert.deepEqual(first.result.blocks,[]);
@@ -79,12 +82,12 @@ test("provider-backed consultative sales scenarios", { skip: process.env.ZYON_SA
     // Meaning is checked by the structured contextual evaluation in run().
     assert.ok(first.result.discoveryQuestion.replies.length>0);
     // Meaning is checked by the structured contextual evaluation in run().
-    append("Quero um produto para pele",first.result.message);
+    append("Quero um produto para pele",first.result);
     const second=await run("Minha pele é oleosa",history);
     assert.ok(second.searches.length>0,"known area and skin type are enough to start searching");
     assert.equal(second.result.discoveryQuestion,undefined);
     assert.ok(second.result.blocks.some(block=>block.type==="product_carousel"));
-    append("Minha pele é oleosa",second.result.message);
+    append("Minha pele é oleosa",second.result);
     const informed=await run("Quero hidratação, textura leve e sem perfume, até R$ 100",history);
     assert.ok(informed.searches.length>0,"do not force a third question when enough is known");
     assert.ok(informed.searches.every(search=>search.limit<=3 && search.maxPrice===10000));
@@ -95,9 +98,9 @@ test("provider-backed consultative sales scenarios", { skip: process.env.ZYON_SA
   });
   await scenario("after three discovery questions the next turn searches instead of asking for more profile data",async()=>{
     const {result,searches}=await run("Sem perfume, até R$ 80",[
-      {role:"user",content:"Quero um produto para pele"},{role:"assistant",content:"Como é sua pele?"},
-      {role:"user",content:"Oleosa"},{role:"assistant",content:"Qual seu objetivo?"},
-      {role:"user",content:"Hidratação"},{role:"assistant",content:"Tem preferência de fragrância ou orçamento?"},
+      {role:"user",content:"Quero um produto para pele"},{role:"assistant",content:"Como é sua pele?",interactionKind:"sales_discovery"},
+      {role:"user",content:"Oleosa"},{role:"assistant",content:"Qual seu objetivo?",interactionKind:"sales_discovery"},
+      {role:"user",content:"Hidratação"},{role:"assistant",content:"Tem preferência de fragrância ou orçamento?",interactionKind:"sales_discovery"},
     ]);
     assert.ok(searches.length>0);
     assert.ok(searches.every(search=>search.maxPrice===8000 && search.limit<=3));
@@ -126,7 +129,7 @@ test("provider-backed consultative sales scenarios", { skip: process.env.ZYON_SA
   await scenario("price objection asks for a budget without inventing concessions", async () => {
     const { result } = await run("Está caro", [
       { role: "user", content: "Quero um hidratante para pele oleosa" },
-      { role: "assistant", content: "O Hidratante Leve QA tem textura leve e custa R$ 79,00." },
+      { role: "assistant", content: "O Hidratante Leve QA tem textura leve e custa R$ 79,00.", interactionKind: "answer" },
     ]);
     // Meaning is checked by the structured contextual evaluation in run().
     // Meaning is checked by the structured contextual evaluation in run().
@@ -134,10 +137,10 @@ test("provider-backed consultative sales scenarios", { skip: process.env.ZYON_SA
   });
   await scenario("a price objection after two profile questions and a recommendation starts a fresh budget clarification", async () => {
     const { result, searches } = await run("Está caro", [
-      { role: "user", content: "Quero comprar um produto" }, { role: "assistant", content: "Qual produto procura?" },
-      { role: "user", content: "Quero hidratação com textura leve" }, { role: "assistant", content: "Para o rosto ou corpo?" },
+      { role: "user", content: "Quero comprar um produto" }, { role: "assistant", content: "Qual produto procura?", interactionKind: "sales_discovery" },
+      { role: "user", content: "Quero hidratação com textura leve" }, { role: "assistant", content: "Para o rosto ou corpo?", interactionKind: "sales_discovery" },
       { role: "user", content: "Rosto, até R$ 150" },
-      { role: "assistant", content: "Encontrei três opções. A Bruma tem hidratação leve, por R$ 79,90. Quer ver os detalhes dela?" },
+      { role: "assistant", content: "Encontrei três opções. A Bruma tem hidratação leve, por R$ 79,90. Quer ver os detalhes dela?", interactionKind: "answer" },
     ]);
     assert.deepEqual(searches, []);
     assert.deepEqual(result.blocks, []);
@@ -156,7 +159,7 @@ test("provider-backed consultative sales scenarios", { skip: process.env.ZYON_SA
   });
   await scenario("similar oily-skin alternatives disclose missing confirmation using a realistic catalog", async () => {
     const { result, searches } = await run("Oleosa", [
-      { role: "user", content: "Quero um produto para pele" }, { role: "assistant", content: "Como é sua pele?" },
+      { role: "user", content: "Quero um produto para pele" }, { role: "assistant", content: "Como é sua pele?", interactionKind: "sales_discovery" },
     ], [{ ...products[0]!, id: "realistic_serum", name: "Sérum de Barreira", description: "Hidratação leve, ceramidas, sem fragrância adicionada." }]);
     assert.equal(searches.length, 2);
     assert.equal(result.discoveryQuestion, undefined);

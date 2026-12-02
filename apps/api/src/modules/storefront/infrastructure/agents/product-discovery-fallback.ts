@@ -1,4 +1,5 @@
 import type { ConversationBlock } from "../../domain/types/conversation-block.js";
+import type { NativeConversationHistoryEntry } from "../../../../shared/contracts/conversation-interaction.js";
 import type { StoreToolHandlers } from "../../domain/tools/types.js";
 import { buildConversationBlocks } from "./conversation-block.builder.js";
 import { allowsSalesDiscovery, countSalesDiscoveryRounds, isBroadShoppingRequest, isUnspecifiedShoppingRequest,
@@ -13,7 +14,7 @@ import { SHOPPING_SEARCH_PLAN_UNCONFIRMED } from "../../domain/contracts/shoppin
  * domain decision; clarification is never replaced by a product dump. */
 export async function ensureProductDiscovery<T extends { message: string; blocks: ConversationBlock[]; toolsUsed: string[]; discoveryQuestion?: SalesDiscoveryQuestion }>(
   result: T, input: { userMessage: string; merchantId: string; handlers: StoreToolHandlers;
-    history?: Array<{ role: "user" | "assistant"; content: string }>; discoveryDecision?: boolean; structuredSearchRequired?: boolean },
+    history?: NativeConversationHistoryEntry[]; discoveryDecision?: boolean; structuredSearchRequired?: boolean },
 ): Promise<T> {
   if (result.toolsUsed.length || result.blocks.length || input.discoveryDecision === false) return result;
   if (input.structuredSearchRequired && !result.discoveryQuestion)

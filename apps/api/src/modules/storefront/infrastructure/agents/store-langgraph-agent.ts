@@ -1,3 +1,5 @@
+import type { NativeConversationHistoryEntry } from "../../../../shared/contracts/conversation-interaction.js";
+
 /**
  * LangGraph store agent — orchestrates LLM + store tools with hybrid AI routing.
  *
@@ -107,7 +109,7 @@ export interface StorefrontAgentInput {
   userMessage: string;
   cartId?: string;
   systemPrompt?: string;
-  history: Array<{ role: "user" | "assistant"; content: string }>;
+  history: NativeConversationHistoryEntry[];
   /** Bounded, server-derived attachment context; the original blob never reaches the agent. */
   attachmentContext?: string;
   merchantName?: string;
@@ -254,7 +256,7 @@ export class StorefrontLangGraphAgent {
       throw new Error("agent_budget_exhausted");
     }
     const semantic = await classifyStorefrontIntent(this.provider,
-      { userMessage: captured.userMessage, history: captured.history.slice(-6) },
+      { userMessage: captured.userMessage, history: captured.history.slice(-6).map(({ role, content }) => ({ role, content })) },
       { model: this.fastModel, structuredOutputMode: this.outputMode });
     this.costTracker.record(semantic.usage);
     if (!isStorefrontDomainAllowed(semantic.classification.domain)) {
@@ -490,7 +492,7 @@ export class StorefrontLangGraphAgent {
     let turnPlan: ShoppingSearchPlan | undefined;
     if (structuredSearchRequired && !needsDiscovery) {
       const planned = await planStorefrontShopping(this.provider, { userMessage: input.userMessage,
-        history: history.slice(-10), attachmentContext: input.attachmentContext }, { model: this.fastModel, mode: this.outputMode });
+        history: history.slice(-10).map(({ role, content }) => ({ role, content })), attachmentContext: input.attachmentContext }, { model: this.fastModel, mode: this.outputMode });
       this.costTracker.record(planned.usage);
       totalPromptTokens += planned.usage.promptTokens; totalCompletionTokens += planned.usage.completionTokens;
       totalTokens += planned.usage.totalTokens;

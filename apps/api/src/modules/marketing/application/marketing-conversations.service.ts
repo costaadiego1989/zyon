@@ -23,6 +23,7 @@ import {
   type MarketingMessageCursor,
 } from "../domain/marketing.js";
 import { MarketingContactsService } from "./marketing-contacts.service.js";
+import type { ConversationInteractionKind } from "../../../shared/contracts/conversation-interaction.js";
 
 @Injectable()
 export class MarketingConversationsService {
@@ -207,7 +208,8 @@ export class MarketingConversationsService {
     deliver: () => Promise<{
       status: "accepted" | "unknown" | "failed";
       messageId?: string;
-    }>
+    }>,
+    interactionKind?: ConversationInteractionKind
   ): Promise<boolean> {
     return (
       await this.outgoing(
@@ -218,7 +220,8 @@ export class MarketingConversationsService {
         text,
         null,
         undefined,
-        deliver
+        deliver,
+        interactionKind
       )
     ).attempted;
   }
@@ -253,7 +256,8 @@ export class MarketingConversationsService {
     deliver: (
       conversation: MarketingConversation,
       phone?: string | null
-    ) => Promise<MerchantMarketingSendResult>
+    ) => Promise<MerchantMarketingSendResult>,
+    interactionKind?: ConversationInteractionKind
   ) {
     const prepared = await this.repository.transaction(
       merchantId,
@@ -278,6 +282,7 @@ export class MarketingConversationsService {
         if (conversation.channel === "whatsapp")
           requireWhatsAppWindow(conversation.lastInboundAt, this.clock.now());
         const message: MarketingMessage = {
+          ...(role === "ai" && interactionKind ? { interactionKind } : {}),
           id: randomUUID(),
           merchantId,
           conversationId: id,

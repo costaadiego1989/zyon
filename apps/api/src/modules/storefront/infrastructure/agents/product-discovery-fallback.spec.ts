@@ -1,6 +1,7 @@
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ensureProductDiscovery } from './product-discovery-fallback.js';
+import type { NativeConversationHistoryEntry } from '../../../../shared/contracts/conversation-interaction.js';
 const result={message:'Você já viu a Bruma. Quer ver de novo?',blocks:[],toolsUsed:[],cartId:'same-cart'};
 
 test('a discovery request with prior product history still performs the shared filtered search when the model skips tools', async()=>{
@@ -19,10 +20,10 @@ test('a broad request and a structured clarification never get replaced by a cat
 });
 
 test('after three clarifications the fallback searches the combined need, not the last short answer alone',async()=>{
-  const history:Array<{role:'user'|'assistant';content:string}>=[
-    {role:'user',content:'Quero um produto para pele'}, {role:'assistant',content:'Como é sua pele?'},
-    {role:'user',content:'Oleosa'}, {role:'assistant',content:'Qual seu objetivo?'},
-    {role:'user',content:'Hidratação sem perfume'}, {role:'assistant',content:'Qual seu orçamento?'},
+  const history:NativeConversationHistoryEntry[]=[
+    {role:'user',content:'Quero um produto para pele'}, {role:'assistant',content:'Como é sua pele?',interactionKind:'sales_discovery'},
+    {role:'user',content:'Oleosa'}, {role:'assistant',content:'Qual seu objetivo?',interactionKind:'sales_discovery'},
+    {role:'user',content:'Hidratação sem perfume'}, {role:'assistant',content:'Qual seu orçamento?',interactionKind:'sales_discovery'},
   ];
   const output=await ensureProductDiscovery(result,{userMessage:'Até R$ 80',history,merchantId:'owned',handlers:{searchProducts:async(args:any)=>{
     assert.match(args.query,/produto para pele/i);

@@ -9,6 +9,13 @@ const view = (ids = ["one", "two"]): MetaUiView => ({ title: "Loja", body: "Conf
 const state = (): WhatsAppConversationState => ({ version: 1, conversationId: "owned", stage: "store", page: 0, revision: "r1",
   history: [{ role: "user", content: "Até 100 reais" }, { role: "assistant", content: "Confira as opções." }], previousViews: [], view: view() });
 
+test("expanded discovery product identity hints preserve the original native interaction event", () => {
+  const input = state(); input.history[1]!.interactionKind = "sales_discovery";
+  const snapshot = structuredClone(input), history = withMetaProductReferences(input);
+  assert.equal(history[1]!.interactionKind, "sales_discovery");
+  assert.deepEqual(input, snapshot); assert.equal(history[1]!.content.startsWith(snapshot.history[1]!.content), true);
+});
+
 test("identical product names retain distinct displayed ids without cached price or stock claims", () => {
   const before = state(), snapshot = structuredClone(before);
   const history = withMetaProductReferences(before);

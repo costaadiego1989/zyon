@@ -1,5 +1,7 @@
 import { MARKETING_RELATIONSHIP, type MarketingRelationshipPort, type MarketingInboundDecision } from "../../../../shared/contracts/marketing.js";
 import { conversationHistoryText } from "../../../../shared/privacy/conversation-history-text.js";
+import type { NativeConversationHistoryEntry } from "../../../../shared/contracts/conversation-interaction.js";
+import type { StorefrontInteractionContext } from "../../domain/ports/conversation.port.js";
 import { MERCHANT_AGENT_RULE_READER, type MerchantAgentRuleReaderPort } from "../../../agent-rules/domain/ports/merchant-agent-rule-reader.port.js";
 /**
  * Send store message use-case.
@@ -27,7 +29,7 @@ import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module
 import type { OneBuyClickConversationContext } from "../../domain/ports/conversation.port.js";
 import { outputMatchesStorefrontScope, sendStoreMessageInputSchema, sendStoreMessageOutputSchema,
   STOREFRONT_CONTRACT_FALLBACK, STOREFRONT_CONVERSATION_CONTRACT_VERSION,
-  storefrontConversationInputSchema, storefrontConversationOutputSchema } from "../../domain/contracts/storefront-conversation.schemas.js";
+  storefrontConversationInputSchema, storefrontConversationOutputSchema, nativeStorefrontHistorySchema } from "../../domain/contracts/storefront-conversation.schemas.js";
 import { NOOP_STOREFRONT_USE_CASE_OBSERVATION, STOREFRONT_USE_CASE_OBSERVATION, type StorefrontUseCaseObservation,
   type StorefrontObservationBoundary } from "../../domain/ports/storefront-use-case-observation.port.js";
 import type { StorefrontSuggestedReadActions } from "@zyon/shared-types";
@@ -96,14 +98,22 @@ export class SendStoreMessageUseCase {
   private readonly marketing?: MarketingRelationshipPort;
   private readonly knowledgeAudit?: KnowledgeResponseAuditService;
 
-  async execute(input: SendStoreMessageInput, deferredContext?: StorefrontDeferredContext, messageFormat?: "whatsapp", serviceBooking?: StorefrontServiceBookingFactory): Promise<SendStoreMessageOutput> {
-    return this.observation.turn(() => this.executeTurn(input, deferredContext, messageFormat, serviceBooking));
+  async execute(input: SendStoreMessageInput, deferredContext?: StorefrontDeferredContext, messageFormat?: "whatsapp", serviceBooking?: StorefrontServiceBookingFactory, interactionContext?: StorefrontInteractionContext): Promise<SendStoreMessageOutput> {
+    return this.observation.turn(() => this.executeTurn(input, deferredContext, messageFormat, serviceBooking, interactionContext));
   }
 
-  private async executeTurn(input: SendStoreMessageInput, deferredContext?: StorefrontDeferredContext, messageFormat?: "whatsapp", serviceBooking?: StorefrontServiceBookingFactory): Promise<SendStoreMessageOutput> {
+  private async executeTurn(input: SendStoreMessageInput, deferredContext?: StorefrontDeferredContext, messageFormat?: "whatsapp", serviceBooking?: StorefrontServiceBookingFactory, interactionContext?: StorefrontInteractionContext): Promise<SendStoreMessageOutput> {
     const parsedInput = await this.validate("input", () => sendStoreMessageInputSchema.safeParse(input), "invalid_input");
     if (!parsedInput.success) throw new BadRequestException("invalid_storefront_input");
     input = parsedInput.data;
+    let channelHistory: NativeConversationHistoryEntry[] | undefined;
+    if (interactionContext) {
+      const parsed = nativeStorefrontHistorySchema.safeParse(interactionContext.history);
+      if (messageFormat !== "whatsapp" || interactionContext.merchantId !== input.merchant_id
+        || interactionContext.conversationId !== input.conversation_id || !parsed.success)
+        throw new BadRequestException("invalid_storefront_interaction_context");
+      channelHistory = parsed.data;
+    }
     const merchant = await this.merchant.getProfile(input.merchant_id);
     if (!merchant) throw new NotFoundException("merchant_not_found");
     if (
@@ -140,12 +150,14 @@ export class SendStoreMessageUseCase {
         };
     }
 
-    let history = input.history ?? [];
+    let history: NativeConversationHistoryEntry[] = channelHistory ?? input.history ?? [];
     if (relationship && this.marketing) {
       const projected = await this.marketing.history(input.merchant_id, "site", input.conversation_id);
       history = (projected ?? []).filter(m => m.role !== "system" && ["recorded", "accepted", "delivered", "read"].includes(m.status))
         .filter(m => !(m.role === "buyer" && m.requestId === messageId)).slice(-20)
-        .map(m => ({role: m.role === "buyer" ? "user" as const : "assistant" as const, content: conversationHistoryText(m.content, 8000)}));
+        .map(m => ({role: m.role === "buyer" ? "user" as const : "assistant" as const, content: conversationHistoryText(m.content, 8000),
+          ...(m.role === "ai" && m.interactionKind ? { interactionKind: m.interactionKind }
+            : m.role === "agent" ? { interactionKind: "answer" as const } : {}) }));
     }
     let storeSettings: Record<string, any> | undefined;
     try {
@@ -382,7 +394,7 @@ export class SendStoreMessageUseCase {
 
     if (relationship && this.marketing) {
       const released = await this.marketing.aiReply(input.merchant_id, relationship.conversationId, relationship.responseKey ?? messageId,
-        conversationHistoryText(result.message, 8000), async () => ({status: "accepted"}));
+        conversationHistoryText(result.message, 8000), async () => ({status: "accepted"}), result.interactionKind ?? "answer");
       if (!released) return {message: "", blocks: [], conversation_id: input.conversation_id, suggested_next: [], history_saved: true, handoff: true};
       await this.marketing.commerce(input.merchant_id, input.conversation_id);
     }
@@ -442,6 +454,8 @@ export class SendStoreMessageUseCase {
         channel: messageFormat === "whatsapp" ? "whatsapp" : "storefront", finalResponse: response.data.message, admission });
     }
     if (servicePublicAnswer) await persistHistory();
+    try { interactionContext?.capture(result.interactionKind ?? "answer", response.data.message); }
+    catch { this.logger.warn("storefront_interaction_capture_unavailable"); }
     return response.data;
   }
 

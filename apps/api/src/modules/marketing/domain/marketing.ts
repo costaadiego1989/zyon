@@ -77,6 +77,7 @@ export interface MarketingConversation {
 }
 
 export interface MarketingMessage {
+  interactionKind?: import("../../../shared/contracts/conversation-interaction.js").ConversationInteractionKind;
   id: string;
   merchantId: string;
   conversationId: string;

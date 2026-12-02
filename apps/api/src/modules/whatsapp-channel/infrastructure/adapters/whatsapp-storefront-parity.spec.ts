@@ -91,6 +91,25 @@ test("store actions use the shared storefront use case and retain the verified b
   assert.equal(seen.ui_action.args.cursor, "cursor"); assert.equal(output.quickReplies.length, 20);
 });
 
+test("expanded discovery WhatsApp forwards native history outside buyer JSON and retains the captured event", async () => {
+  let context: any, wire: any;
+  const message = "Informe sua preferência.";
+  const adapter = new CheckoutWhatsAppConversationAdapter({} as never, {} as never, {
+    execute: async (input: any, _deferred: unknown, _format: unknown, _booking: unknown, native: any) => {
+      wire = input; context = native; native.capture("sales_discovery", message);
+      return { message, suggested_next: [], blocks: [] };
+    },
+  } as never, { executeForMerchant: async () => ({ name: "Empresa" }) } as never);
+  const history = [{ role: "user" as const, content: "Quero escolher" },
+    { role: "assistant" as const, content: "Preferência inicial", interactionKind: "sales_discovery" as const }];
+  const result = await adapter.respondStore({ merchantId: "merchant", buyer, message: "Prefiro sem perfume", state: { ...initial, history } });
+  assert.equal(context.merchantId, "merchant"); assert.equal(context.conversationId, initial.conversationId);
+  assert.deepEqual(context.history, history);
+  assert.deepEqual(wire.history, history.map(({ role, content }) => ({ role, content })));
+  assert.equal(result.state.history.at(-1)?.interactionKind, "sales_discovery");
+  assert.equal(result.state.history.at(-1)?.content, message);
+});
+
 test("ordinary chat cannot create a charge; a bound native Pix action uses stable provider idempotency", async () => {
   let creates = 0; const keys: string[] = [];
   const adapter = new CheckoutWhatsAppConversationAdapter({ execute: async () => ({ message: "Confira as opções", actions: [], experience: { copy: { quick_replies: [] } } }) } as any,

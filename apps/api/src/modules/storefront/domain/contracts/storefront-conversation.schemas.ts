@@ -2,12 +2,15 @@ import { z } from "zod";
 import { conversationBlockSchema } from "./conversation-block.schemas.js";
 import { storefrontUiActionSchema } from "./storefront-ui-action.schemas.js";
 import { storefrontSuggestedReadActionsSchema } from "./storefront-suggested-read-actions.schemas.js";
+import { CONVERSATION_INTERACTION_KINDS } from "../../../../shared/contracts/conversation-interaction.js";
 
 export const STOREFRONT_CONVERSATION_CONTRACT_VERSION = 1;
 export const STOREFRONT_CONTRACT_FALLBACK = "Não consegui confirmar a resposta agora. Confira seu carrinho antes de tentar novamente.";
 const id = z.string().min(1).max(191);
 const message = z.string().max(4000).refine(value => value.trim().length > 0);
 const history = z.array(z.strictObject({ role: z.enum(["user", "assistant"]), content: z.string().max(8000) })).max(100);
+export const nativeStorefrontHistorySchema = z.array(z.strictObject({ role: z.enum(["user", "assistant"]),
+  content: z.string().max(8000), interactionKind: z.enum(CONVERSATION_INTERACTION_KINDS).optional() })).max(100);
 const attachment = z.string().max(24000).optional();
 const identity = z.strictObject({ agentName: z.string().max(200).optional(), persona: z.string().max(4000).optional(),
   tone: z.string().max(200).optional(), greeting: z.string().max(4000).optional(), language: z.string().max(80).optional(),
@@ -39,7 +42,7 @@ export const sendStoreMessageInputSchema = z.strictObject({
 });
 
 export const storefrontConversationInputSchema = z.strictObject({
-  userMessage: message, merchantId: id, sessionId: id, cartId: id.optional(), history,
+  userMessage: message, merchantId: id, sessionId: id, cartId: id.optional(), history: nativeStorefrontHistorySchema,
   attachmentContext: attachment, merchantName: z.string().max(500).optional(), storeCategory: z.string().min(1).max(200),
   storeSettings: z.record(z.string(), z.json()).optional(), agentIdentity: identity.optional(), merchantPolicy: policy.optional(),
   advancedRules: z.array(z.string().max(8000)).max(200).optional(), experimentSystemPrompt: z.string().max(24000).optional(),
@@ -48,6 +51,7 @@ export const storefrontConversationInputSchema = z.strictObject({
 });
 
 export const storefrontConversationOutputSchema = z.strictObject({
+  interactionKind: z.enum(CONVERSATION_INTERACTION_KINDS).optional(),
   message: z.string().max(8000).refine(value => value.trim().length > 0),
   blocks: z.array(conversationBlockSchema).max(100), cartId: id.optional(),
   suggestedNext: z.array(z.string().min(1).max(500)).max(50).optional(),

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { marketingTestFixture } from "../marketing-test-fixture.js";
 import { MarketingContactsService } from "./marketing-contacts.service.js";
 import { MarketingConversationsService } from "./marketing-conversations.service.js";
+import { MarketingRelationshipAdapter } from "../infrastructure/marketing-relationship.adapter.js";
 import type { MerchantMarketingMessaging } from "../../../shared/contracts/marketing.js";
 
 async function setup(channel: "site" | "whatsapp" = "site") {
@@ -59,6 +60,26 @@ async function setup(channel: "site" | "whatsapp" = "site") {
     sends: () => sends,
   };
 }
+
+test("expanded discovery native interaction persists in SQL and survives projection without replay overwrites", async () => {
+  const f = await setup();
+  try {
+    let deliveries = 0;
+    const deliver = async () => { deliveries++; return { status: "accepted" as const }; };
+    assert.equal(await f.service.aiReply(f.merchantId, f.inbound.conversationId, "native-interaction", "Informe sua preferência.", deliver, "sales_discovery"), true);
+    assert.equal(await f.service.aiReply(f.merchantId, f.inbound.conversationId, "native-interaction", "Replacement", deliver, "answer"), false);
+    const dedupKey = `ai:${f.inbound.conversationId}:native-interaction`;
+    const rows = await f.db.$queryRaw<Array<{ kind: string; content: string }>>`SELECT data->>'interactionKind' kind, data->>'content' content
+      FROM marketing_messages WHERE merchant_id=${f.merchantId} AND dedup_key=${dedupKey}`;
+    assert.deepEqual(rows, [{ kind: "sales_discovery", content: "Informe sua preferência." }]);
+    const adapter = new MarketingRelationshipAdapter(f.contacts, f.service, {} as never, {} as never, f.repository, f.clock);
+    const projected = await adapter.history(f.merchantId, "site", "conversation");
+    const reply = projected?.find(message => message.role === "ai");
+    assert.equal(reply?.interactionKind, "sales_discovery"); assert.equal(reply?.content, "Informe sua preferência.");
+    assert.equal(reply?.status, "accepted"); assert.equal(deliveries, 1);
+    assert.equal(await adapter.history("foreign-merchant", "site", "conversation"), null);
+  } finally { await f.cleanup(); }
+});
 test("MKT-03/1 conversation detail shows chronological messages and known context", async () => {
   const f = await setup();
   try {

@@ -36,6 +36,7 @@ import { metaWelcomeMessage } from "../../domain/ui/meta-ui-renderer.js";
 import { presentationAssetUrl, withCartAnimations } from "../../domain/ui/commerce-animations.js";
 import { metaCatalogCopy } from "../../domain/ui/meta-compact-presentation.js";
 import { buyerHubCommands } from "../../domain/ui/buyer-hub.js";
+import type { ConversationInteractionKind } from "../../../../shared/contracts/conversation-interaction.js";
 import { isHumanSupportDiscussion } from "../../domain/services/whatsapp-human-intent.js";
 import { projectPaidOrderReceipt } from "../../../notifications/domain/paid-order-receipt.js";
 import { STOREFRONT_CONVERSATION_PORT, type StorefrontConversationPort } from "../../../storefront/domain/ports/conversation.port.js";
@@ -524,17 +525,21 @@ export class CheckoutWhatsAppConversationAdapter implements WhatsAppConversation
       : action ? { tool: action.tool, args: action.args }
       : pendingQuestion ? { tool: "create_question", args: { productId: pendingQuestion.productId, question: input.message } } : undefined;
     if (pendingQuestion) { state.pendingProductQuestion = undefined; state.expectsFreeInput = false; }
+    const interactionHistory = withMetaProductReferences(state);
+    let interactionKind: ConversationInteractionKind = "answer";
+    let interactionMessage: string | undefined;
+    const interactionContext = { merchantId: input.merchantId, conversationId: state.conversationId, history: interactionHistory,
+      capture: (kind: ConversationInteractionKind, message: string) => { interactionKind = kind; interactionMessage = message; } };
     const sharedInput: Parameters<SendStoreMessageUseCase["execute"]>[0] = {
       merchant_id: input.merchantId, conversation_id: state.conversationId, cart_id: state.conversationId,
       user_message: input.message, global_user_id: shopper.globalUserId,
       trusted_buyer_context: { globalUserId: shopper.globalUserId, name: shopper.fullName, phone: shopper.phone, email: shopper.email },
-      history: withMetaProductReferences(state), ui_action: canonicalAction,
+      history: interactionHistory.map(({ role, content }) => ({ role, content })), ui_action: canonicalAction,
       attachment_context: input.attachmentContext,
     };
     const nativeBinding = !canonicalAction && input.verifiedSender && this.serviceBooking && await this.serviceBooking.isServices(input.merchantId)
       ? this.serviceBooking.storeBinding({ merchantId: input.merchantId, state, verifiedSender: input.verifiedSender }) : undefined;
-    const response = nativeBinding ? await this.store.execute(sharedInput, undefined, "whatsapp", nativeBinding.factory)
-      : await this.store.execute(sharedInput, undefined, "whatsapp");
+    const response = await this.store.execute(sharedInput, undefined, "whatsapp", nativeBinding?.factory, interactionContext);
     const nativeView = nativeBinding ? await nativeBinding.present(response) : undefined;
     if (nativeView) return { ...nativeView, merchantName: config.name };
     // A natural-language search with one result should expose its purchase
@@ -610,7 +615,8 @@ export class CheckoutWhatsAppConversationAdapter implements WhatsAppConversation
       }
     }
     response.message = metaCatalogCopy(response.message, response.blocks);
-    state.history = [...state.history, { role: "user" as const, content: input.message }, { role: "assistant" as const, content: response.message }].slice(-24);
+    state.history = [...state.history, { role: "user" as const, content: input.message }, { role: "assistant" as const, content: response.message,
+      interactionKind: response.message === interactionMessage ? interactionKind : "answer" as const }].slice(-24);
     const product = response.blocks.find(b => b.type === "product_card");
     const submission = response.blocks.find(b => b.type === "review_submission");
     const questionContext = response.blocks.find(b => b.type === "question_submission")

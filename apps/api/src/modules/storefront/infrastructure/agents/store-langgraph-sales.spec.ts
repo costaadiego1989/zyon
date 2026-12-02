@@ -7,6 +7,7 @@ import { ensureProductDiscovery } from "./product-discovery-fallback.js";
 import { contextualSearchGroups } from "../../../catalog/domain/services/contextual-product-search.js";
 import { normalizeSalesText } from "../../domain/services/sales-recommendation-intent.js";
 import { STOREFRONT_REPLY_CONTRACT_REMINDER } from "./storefront-reply-contract.js";
+import type { NativeConversationHistoryEntry } from "../../../../shared/contracts/conversation-interaction.js";
 
 const createAllowedScopeAgent = (deps: Parameters<typeof createScopeAgent>[0]) => createScopeAgent(deps, { domain: "STORE_COMMERCE", intent: "PRODUCT_SEARCH", requiresTool: true, needsProductDiscovery: true });
 const usage = { promptTokens: 20, completionTokens: 10, totalTokens: 30 };
@@ -29,7 +30,7 @@ test("known skin profile skips the objective interview and discloses related res
           ? [{ id: "bruma", name: "Bruma", description, inStock: true, price: 7990, variants: [], images: [] }] : [] };
       } } as any });
     const result = await agent.run({ merchantId: "qa", sessionId: "qa", userMessage: "Oleosa", history: [
-      { role: "user", content: "Quero um produto para pele" }, { role: "assistant", content: "Como é sua pele?" },
+      { role: "user", content: "Quero um produto para pele" }, { role: "assistant", content: "Como é sua pele?", interactionKind: "sales_discovery" },
     ] });
     assert.equal(calls, 1);
     assert.equal(queries.length, 2);
@@ -161,7 +162,7 @@ test("product-result guidance reaches primary and fallback replies without an ad
 
 test("three useful discovery rounds carry coherent answer choices and then search without a fourth interview", async () => {
   for (const failover of [false,true]) {
-    const history:Array<{role:"user"|"assistant";content:string}>=[];
+    const history:NativeConversationHistoryEntry[]=[];
     const questions=[
       {question:"Como você descreveria sua pele?",replies:["Oleosa","Seca","Mista","Não sei"]},
       {question:"Qual seu principal objetivo?",replies:["Limpeza","Hidratação","Controle da oleosidade"]},
@@ -202,7 +203,8 @@ test("three useful discovery rounds carry coherent answer choices and then searc
         assert.equal(result.discoveryQuestion,undefined);
         assert.ok(result.blocks.some(block=>block.type==="product_carousel"));
       }
-      history.push({role:"user",content:userMessage},{role:"assistant",content:result.message});
+      history.push({role:"user",content:userMessage},{role:"assistant",content:result.message,
+        interactionKind:result.discoveryQuestion?"sales_discovery":"answer"});
     }
     assert.equal(calls,5,"one call per clarification, then lookup plus grounded response");
     assert.equal(searches,1);
@@ -286,10 +288,10 @@ test("a bare price objection cannot search and repeat the same cards before clar
       toolHandlers: { searchProducts: async () => { searches++; return { products: [] }; } } as never,
     });
     const result = await agent.run({ merchantId: "qa", sessionId: "qa", storeCategory: "others", userMessage: "Está caro", history: [
-      { role: "user", content: "Quero comprar um produto" }, { role: "assistant", content: "Qual produto procura?" },
-      { role: "user", content: "Quero hidratação leve" }, { role: "assistant", content: "Para rosto ou corpo?" },
+      { role: "user", content: "Quero comprar um produto" }, { role: "assistant", content: "Qual produto procura?", interactionKind: "sales_discovery" },
+      { role: "user", content: "Quero hidratação leve" }, { role: "assistant", content: "Para rosto ou corpo?", interactionKind: "sales_discovery" },
       { role: "user", content: "Rosto, até R$ 150" },
-      { role: "assistant", content: "Encontrei três opções. A Bruma tem hidratação leve, por R$ 79,90. Quer ver os detalhes dela?" },
+      { role: "assistant", content: "Encontrei três opções. A Bruma tem hidratação leve, por R$ 79,90. Quer ver os detalhes dela?", interactionKind: "answer" },
     ] });
     assert.equal(searches, 0);
     assert.deepEqual(result.blocks, []);

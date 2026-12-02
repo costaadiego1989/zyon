@@ -1,3 +1,5 @@
+import type { NativeConversationHistoryEntry } from "../../../../shared/contracts/conversation-interaction.js";
+
 const genericShoppingWords = new Set(
   "oi ola bom boa dia tarde noite eu quero queria gostaria desejo preciso estou querendo a o as os de da do para pra por favor um uma uns umas algum alguma alguns algumas algo coisa coisas produto produtos item itens comprar compra levar adquirir escolher escolha encontrar procurar buscar ajuda ajudar ajude me voce voces pode poderia podem indicacao recomendacao indique recomende aqui loja nessa nesta".split(" "),
 );
@@ -85,26 +87,22 @@ export interface SalesDiscoveryQuestion {
 
 /** Some clients include the current message in history; it is also sent as the
  * separate userMessage. Do not count it twice or evict an earlier preference. */
-export function salesDiscoveryHistory(history: Array<{ role: "user" | "assistant"; content: string }>, userMessage: string) {
+export function salesDiscoveryHistory(history: NativeConversationHistoryEntry[], userMessage: string) {
   return history.at(-1)?.role === "user" && history.at(-1)?.content === userMessage ? history.slice(0, -1) : history;
 }
 
-/** Budget consecutive clarification turns from the same history sent to the
- * model. It is not a security/commerce permit. A substantive answer ends the
- * sequence; the initial greeting does not consume a discovery round. */
-export function countSalesDiscoveryRounds(history: Array<{ role: "user" | "assistant"; content: string }>): number {
+/** Only native events establish discovery state. Legacy/untracked assistant
+ * turns exhaust this optional interview budget instead of guessing from prose.
+ * This state never authorizes a commercial action. */
+export function countSalesDiscoveryRounds(history: readonly NativeConversationHistoryEntry[]): number {
   let rounds = 0;
   const firstUser = history.findIndex(message => message.role === "user");
   if (firstUser < 0) return 0;
   for (let index = history.length - 1; index > firstUser; index--) {
     const message = history[index]!;
     if (message.role !== "assistant") continue;
-    // A recommendation often ends in "Quer ver os detalhes?". It closes the
-    // interview rather than consuming another profile question. In particular,
-    // do not let two profile questions + a priced recommendation exhaust the
-    // budget when the buyer later raises a new price objection.
-    if (!message.content.trim().endsWith("?")
-      || /R\$\s*\d|\b(?:encontrei|separei)\b|quer ver (?:os |mais )?detalhes/i.test(message.content)) break;
+    if (message.interactionKind === "answer") break;
+    if (message.interactionKind !== "sales_discovery") return MAX_SALES_DISCOVERY_ROUNDS;
     if (++rounds === MAX_SALES_DISCOVERY_ROUNDS) break;
   }
   return rounds;

@@ -17,6 +17,23 @@ function adapterFixture(cartRepo: unknown = {}, productRepo: unknown = {}) {
   }
 }
 
+test("expanded discovery adapter emits an event only for the actual projected discovery question", async () => {
+  for (const question of ["Qual sabor prefere?", "Informe a preferência.", "Encontrei estas opções. Qual sabor prefere?"]) {
+    const adapter = adapterFixture({ getOrCreate: async () => ({ items: [], total: 0 }) });
+    (adapter as any).agent = { prepare: async () => ({ allowed: true, run: async () => ({ message: question, blocks: [],
+      toolsUsed: ["ask_product_preferences"], discoveryQuestion: { question, replies: ["Uma opção", "Outra opção"] },
+      routing: { source: "structured", intent: "PRODUCT_SEARCH", needsProductDiscovery: false } }) }) };
+    const result = await adapter.reply({ merchantId: "qa", sessionId: "session", userMessage: "Quero um produto para pele", history: [], storeCategory: "others" });
+    assert.equal(result.message, question); assert.equal(result.interactionKind, "sales_discovery");
+  }
+  const adapter = adapterFixture();
+  (adapter as any).agent = { prepare: async () => ({ allowed: true, run: async () => ({ message: "Confira os detalhes.", blocks: [],
+    toolsUsed: [], discoveryQuestion: { question: "Uma pergunta descartada", replies: [] },
+    routing: { source: "structured", intent: "COMPLEX_QUESTION", needsProductDiscovery: false } }) }) };
+  const answer = await adapter.reply({ merchantId: "qa", sessionId: "session", userMessage: "Sobre o produto", history: [], storeCategory: "others" });
+  assert.equal(answer.interactionKind, undefined);
+});
+
 test("the storefront adapter projects discovery choices, even with a populated cart and custom action defaults",async()=>{
   const adapter=adapterFixture({getOrCreate:async()=>({items:[{variantId:"old",name:"Anterior",quantity:1}],total:100})});
   const discoveryQuestion={question:"Como você descreveria sua pele?",replies:["Oleosa","Seca","Mista","Não sei"]};

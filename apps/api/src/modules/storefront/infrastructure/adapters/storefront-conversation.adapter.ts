@@ -468,6 +468,7 @@ export class StorefrontConversationAdapter implements StorefrontConversationPort
       .filter(Boolean);
     return finish({
       message: finalMessage,
+      ...(result.discoveryQuestion?.question === finalMessage ? { interactionKind: "sales_discovery" as const } : {}),
       blocks,
       cartId: result.cartId,
       suggestedNext: storefrontQuickReplies(lastTool, quickRepliesConfig, cartState, shippingOptions, input.userMessage, listedCouponCodes,

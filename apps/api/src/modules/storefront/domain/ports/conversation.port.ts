@@ -2,6 +2,15 @@ import type { ConversationBlock } from "../types/conversation-block.js";
 import type { BusinessAnswerAdmission } from "../../../knowledge-base/application/services/knowledge-response-audit.service.js";
 
 import type { StorefrontServiceBookingFactory } from "./service-booking-tools.port.js";
+import type { ConversationInteractionKind, NativeConversationHistoryEntry } from "../../../../shared/contracts/conversation-interaction.js";
+
+/** In-process channel context. Never part of buyer JSON or a model tool. */
+export interface StorefrontInteractionContext {
+  merchantId: string;
+  conversationId: string;
+  history: NativeConversationHistoryEntry[];
+  capture(kind: ConversationInteractionKind, message: string): void;
+}
 
 export interface MerchantPolicy {
   maxDiscountPercent?: number;
@@ -32,7 +41,7 @@ export interface StorefrontConversationInput {
   cartId?: string;
   merchantId: string;
   sessionId: string;
-  history: Array<{ role: "user" | "assistant"; content: string }>;
+  history: NativeConversationHistoryEntry[];
   /** Bounded attachment analysis. Never contains the original image/blob. */
   attachmentContext?: string;
   merchantName?: string;
@@ -51,6 +60,7 @@ export interface StorefrontConversationInput {
 }
 
 export interface StorefrontConversationOutput {
+  interactionKind?: ConversationInteractionKind;
   message: string;
   blocks: ConversationBlock[];
   cartId?: string;

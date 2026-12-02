@@ -30,6 +30,6 @@ export function withMetaProductReferences(state: WhatsAppConversationState): Wha
   let index = history.length - 1;
   while (index >= 0 && history[index]!.role !== "assistant") index--;
   if (index >= 0) history[index]!.content += hint;
-  else history.push({ role: "assistant", content: hint.trim() });
+  else history.push({ role: "assistant", content: hint.trim(), interactionKind: "answer" });
   return history;
 }
