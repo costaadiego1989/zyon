@@ -24,7 +24,7 @@ export interface CreateServerOptions {
  * Tools:
  *   - aacp_evaluate_discount  (in-process rules-engine)
  *   - aacp_evaluate_shipping  (in-process shipping-engine)
- *   - aacp_generate_message   (in-process conversation-engine + safety)
+ *   - aacp_generate_message   (neutral native intent/stage guidance)
  *   - aacp_search_catalog     (HTTP → AACP API)
  *   - aacp_get_agent_card     (HTTP → AACP API)
  */
