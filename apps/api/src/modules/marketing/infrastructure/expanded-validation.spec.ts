@@ -42,5 +42,7 @@ test("expanded marketing completed typed interest preserves literal evidence and
   const f=await classifyWire();assert.equal(f.contact.stage,"interested");assert.deepEqual(f.contact.interests,["Sabonete"]);
   assert.equal(f.moves[0][3],"Quero sabonete");assert.equal(f.moves[0][6],"ai");assert.equal(f.saved.length,1);
   assert.equal(f.usage[0].totalTokens,2);assert.equal(f.usage[0].merchantId,"audit");assert.equal(f.providerCalls,1);
-  assert.equal(f.requests[0].response_format?.type,"json_schema");
+  assert.deepEqual(f.requests[0].response_format,{type:"json_object"});
+  const contract=JSON.parse(f.requests[0].messages[0].content).outputContract;
+  assert.equal(contract.additionalProperties,false);assert.deepEqual(contract.required,["interested","evidence","interests"]);
 });
