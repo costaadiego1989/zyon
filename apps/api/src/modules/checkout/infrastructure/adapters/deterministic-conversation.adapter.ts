@@ -9,8 +9,8 @@ import type { ConversationPort, ConversationReplyInput } from "../../domain/port
  * This adapter must NOT call providers (Ollama/DeepSeek/OpenAI) — that dual stack
  * caused divergent safety/env behavior when the gateway failed or was skipped.
  *
- * Off-script / objection copy still comes from generateDeterministicReply
- * (classifyObjection + safe templates + authorizedOffer).
+ * Fallback wording uses native stage/field/quote context and approved offers.
+ * Advisory objection tags do not substantiate actions or merchant policies.
  */
 @Injectable()
 export class DeterministicConversationAdapter implements ConversationPort {

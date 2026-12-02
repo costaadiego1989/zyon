@@ -5,7 +5,7 @@
 
 - Active feature: llm-native-fallback-context in C:/tmp/zyon-llm-semantic-validation-20261130, branch feat/llm-semantic-validation-20261130, baseline dc40c5fc. User explicitly corrected the accidental Cura Viva message and requested continuation of AACP; no Cura Viva changes. Existing local semantic/native policy and direct sequential execution continue.
 - T1 shared fallback gated: RED37 then GREEN61 native tests and conversation-engine build. Free buyer prose no longer selects merchant policy, code sending or payment-completion claims. Exact pending-field guidance, actual quote count and backend offer proposal retained; advisory objection tags remain separately identified follow-up.
-- T2 actual API fallback/checkout consumers and T3 immutable audit/registration remain. No implementation workers; fresh independent verifier after all tasks and current-HEAD proofs.
+- T1 committed b0a5f7d6. T2 actual three adapters/shared sales failure/rejection and actual checkout persisted unpaid state passed13/13 plus strict API types. No payment dispatch on three thanks variants. T3 immutable audit/registration remains. No implementation workers; fresh independent verifier after all tasks and current-HEAD proofs.
 - Predecessor llm-source-context-continuation completed at dc40c5fc:684 native tests,9criteria+build,3 mutations killed and all3 findings closed; validate_verification0errors0warnings. Its artifact bytes/revision must remain preserved; previous completed llm-expanded-improvements remains at a7f7558d.
 - Original dirty AACP workspace preserved. Local code/tests/commits only; no live provider, remote DB change, buyer message, push or deployment.
 
