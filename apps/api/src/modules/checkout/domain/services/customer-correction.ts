@@ -1,16 +1,16 @@
 import type { CheckoutSession, CustomerHints } from "@zyon/shared-types";
 import { extractAddressDetailLine, extractCep, extractEmail, extractPhone, extractStandaloneName, isBrazilianMobilePhone } from "./customer-extraction.service.js";
 
-import { correctionQuestions as questions, correctionFieldFromPrompt, type CorrectionField } from "./customer-correction-prompts.js";
+import { correctionQuestions as questions, pendingCustomerCorrection, type CorrectionField } from "./customer-correction-prompts.js";
 export type CustomerCorrection = { field: CorrectionField; question: string; patch?: Partial<CustomerHints>; cancelled?: boolean };
 
 /** Explicit corrections take precedence over OTP and ordinary field extraction.
- * The persisted agent question keeps the repair active across voice/chat/reload.
+ * Native agent-turn metadata keeps the repair active across voice/chat/reload.
  * No identity proof or arbitrary customer property is accepted from the model.
  */
-export function customerCorrection(session: CheckoutSession, text: string, lastAgentTurn?: string): CustomerCorrection | null {
+export function customerCorrection(session: CheckoutSession, text: string, _lastAgentTurn?: string): CustomerCorrection | null {
   const normalized = text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-  const pending = correctionFieldFromPrompt(lastAgentTurn);
+  const pending = pendingCustomerCorrection(session);
   if (pending && /^cancelar(?: corre[cç][aã]o)?[.!]?$/i.test(text.trim())) return { field: pending, question: questions[pending], cancelled: true };
   const correctionIntent = /\b(corrigir|corrija|corrige|correcao|alterar|altere|trocar|troque|mudar|mude|outro|outra|errad[oa]|incorret[oa])\b/.test(normalized);
   let field: CorrectionField | undefined;

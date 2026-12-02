@@ -54,9 +54,10 @@ test("refreshing voice context checks the merchant boundary and does not issue a
 test("voice reconnection resumes a pending correction without speaking its author prefix", () => {
   const session = checkoutSession({ chatHistory: [
     { role: "buyer", text: "Meu e-mail está errado", occurredAt: new Date().toISOString() },
-    { role: "agent", text: "Zion: Qual é o e-mail correto para este pedido?", occurredAt: new Date().toISOString() },
+    { role: "agent", text: "Zion: Qual é o e-mail correto para este pedido?", customerCorrectionField: "email", occurredAt: new Date().toISOString() },
   ] });
   assert.equal(checkoutVoicePrompt(session), "Qual é o e-mail correto para este pedido?");
   session.chatHistory[1]!.text = "Olá! Sou sua assistente. A partir de agora vou encontrar produtos.";
+  assert.equal(checkoutVoicePrompt(session), "Qual é o e-mail correto para este pedido?");
   assert.doesNotMatch(checkoutVoicePrompt(session), /Olá|Sou|A partir/);
 });

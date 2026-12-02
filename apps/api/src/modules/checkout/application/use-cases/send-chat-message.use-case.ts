@@ -160,6 +160,7 @@ export class SendChatMessageUseCase {
         }
         const response = await this.chatResponseBuilder.build({
           reply: nextReply, safeMessage: nextReply.message, userMessage: input.user_message, session: working, chatRequest,
+          customerCorrectionField: correction.needsInput && !correction.blocked ? correction.field : undefined,
           offer, merchant: context.merchant, rules: context.rules, stage, previousStage: stage, missingFields,
           isHoldout: true, preSearchedProducts: [], suppressPaymentActions: true, merchantId: input.merchant_id, sessionId: input.session_id,
         });

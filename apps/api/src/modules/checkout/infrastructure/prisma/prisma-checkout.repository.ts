@@ -858,6 +858,7 @@ export class PrismaCheckoutRepository implements CheckoutRepository {
       const now = await executionClock(tx);
       const pair = [input.buyer, input.agent].map(turn => ({ role: turn.role, text: turn.text,
         occurredAt: now.toISOString(), ...(turn.authorizedOfferId ? { authorizedOfferId: turn.authorizedOfferId } : {}),
+        ...(turn.role === "agent" && turn.customerCorrectionField ? { customerCorrectionField: turn.customerCorrectionField } : {}),
         ...(input.claim ? { chatRequestId: input.claim.requestId } : {}) }));
       if (!Array.isArray(row.chatHistory)) throw new Error("CHAT_EXCHANGE_INVALID_HISTORY");
       const updated = await tx.checkoutSession.update({ where,

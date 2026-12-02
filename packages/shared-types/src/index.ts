@@ -365,6 +365,7 @@ export type ChatStage = "data_collection" | "shipping" | "payment" | "payment_pe
 export type PaymentMethod = "pix" | "credit_card" | "boleto" | "crypto";
 
 export type ChatTurnRole = "buyer" | "agent";
+export type CheckoutCustomerCorrectionField = "email" | "phone" | "fullName" | "cpf" | "zip" | "number" | "complement";
 
 export interface ChatTurn {
   role: ChatTurnRole;
@@ -373,6 +374,8 @@ export interface ChatTurn {
   authorizedOfferId?: string;
   /** Server-owned link to the durable buyer-message admission, when present. */
   chatRequestId?: string;
+  /** Server-owned pending correction emitted by the native checkout workflow. */
+  customerCorrectionField?: CheckoutCustomerCorrectionField;
 }
 
 export interface CrossStoreLineItem {

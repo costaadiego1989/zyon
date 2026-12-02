@@ -6,6 +6,7 @@ import { checkoutSession, merchantRules } from "../../__tests__/checkout-test-fi
 import { PrismaCheckoutRepository } from "./prisma-checkout.repository.js";
 import { toCheckoutSession } from "./checkout-session.mapper.js";
 import { CheckoutBootstrapService } from "../../application/services/checkout-bootstrap.service.js";
+import { pendingCustomerCorrection } from "../../domain/services/customer-correction-prompts.js";
 
 type Row = Parameters<typeof toCheckoutSession>[0] & { version: number };
 type Entry = { kind: string; tx: boolean; sql?: string; values?: unknown[] };
@@ -76,6 +77,20 @@ function assertAnchor(trace: Entry[]) {
     if (entry.sql?.includes("merchants") || entry.sql?.includes("merchant_rules")) assert.ok(index < anchor);
   }
 }
+
+test("native correction metadata survives the actual Prisma exchange projection and JSON reload", async () => {
+  const f = harness();
+  const updated = await f.repo.appendChatExchange({ merchantId, sessionId,
+    buyer: { role: "buyer", text: "Corrigir e-mail", occurredAt: session().createdAt, customerCorrectionField: "cpf" },
+    agent: { role: "agent", text: "Uma pergunta com outra redação.", occurredAt: session().createdAt, customerCorrectionField: "email" },
+  });
+  assert.equal(updated.chatHistory.at(-2)?.customerCorrectionField, undefined);
+  assert.equal(updated.chatHistory.at(-1)?.customerCorrectionField, "email");
+  const stored = JSON.parse(JSON.stringify(f.stored()));
+  const restored = toCheckoutSession({ ...stored, createdAt: new Date(stored.createdAt), updatedAt: new Date(stored.updatedAt) });
+  assert.equal(pendingCustomerCorrection(restored), "email");
+  assertAnchor(f.trace);
+});
 const operations = {
   save: (repo: PrismaCheckoutRepository) => repo.saveSession(session()),
   cas: (repo: PrismaCheckoutRepository) => repo.saveSessionIfUnchanged(session(), session()),

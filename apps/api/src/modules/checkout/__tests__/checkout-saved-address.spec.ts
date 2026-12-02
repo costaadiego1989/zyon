@@ -8,6 +8,7 @@ import { BuyerAddress } from "../../buyer-account/domain/entities/buyer-address.
 import type { BuyerAddressRepository } from "../../buyer-account/domain/ports/buyer-address.port.js";
 import { InMemoryCheckoutRepository } from "../infrastructure/repositories/in-memory-checkout.repository.js";
 import { checkoutSession } from "./checkout-test-fixtures.js";
+import { localCheckoutScope } from "./local-checkout-scope.fixture.js";
 
 const home = { zip: "01310100", street: "Paulista", number: "100", complement: "", neighborhood: "Bela Vista", city: "São Paulo", state: "SP" };
 const work = { ...home, zip: "01001000", street: "Praça da Sé", number: "20" };
@@ -59,7 +60,7 @@ test("shipping preferences choose actual cheapest and fastest quotes instead of 
       { carrier: "Jadlog", method: "Econômico", customerPrice: 12, deliveryDays: 5 },
       { carrier: "Azul", method: "Expresso", customerPrice: 22, deliveryDays: 1 } ] });
     repo.saveSession(session);
-    const service = new CheckoutShippingService(repo, new CheckoutCustomerService(repo));
+    const service = new CheckoutShippingService(repo, new CheckoutCustomerService(repo), undefined, undefined, undefined, localCheckoutScope(repo));
     assert.equal((await service.processShippingState(session, text!)).shipping?.carrier, carrier);
   }
 });

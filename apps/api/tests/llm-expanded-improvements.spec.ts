@@ -7,7 +7,8 @@ import { reconcileExpandedInventory } from "./reconcile-llm-expanded-inventory.m
 test("expanded coverage: registered defaults preserve admission, identity and effect regressions without live suites", () => {
   const files = expandedTestPlan().flatMap((group: any) => group.files);
   for (const required of ["send-store-message.contract.spec.ts", "storefront-scope-agent.spec.ts", "expanded-draft.spec.ts",
-    "strategy-planner-generator.spec.ts", "llm-expanded-evaluation.spec.ts", "checkout-native-contact.spec.ts", "variant-selection.spec.ts", "support-failure.spec.ts"]) {
+    "strategy-planner-generator.spec.ts", "llm-expanded-evaluation.spec.ts", "checkout-native-contact.spec.ts", "variant-selection.spec.ts", "support-failure.spec.ts",
+    "checkout-customer-correction.spec.ts", "prisma-checkout.session-anchor.spec.ts"]) {
     assert.ok(files.some((file: string) => file.endsWith(required)), required);
   }
   assert.equal(new Set(files).size, files.length);

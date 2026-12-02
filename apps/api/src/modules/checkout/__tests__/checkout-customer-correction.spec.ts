@@ -10,6 +10,8 @@ import { CheckoutShippingService } from "../application/services/checkout-shippi
 import { CheckoutOfferService } from "../application/services/checkout-offer.service.js";
 import { createSendChatUseCase } from "../application/use-cases/send-chat-message.fixture.js";
 import { deriveChatStage, missingFieldsForStage } from "../domain/services/customer-extraction.service.js";
+import { checkoutVoicePrompt } from "../../embed/presentation/http/embed-realtime-voice.controller.js";
+import { pendingCustomerCorrection } from "../domain/services/customer-correction-prompts.js";
 
 function setup() {
   const repository = new InMemoryCheckoutRepository();
@@ -58,6 +60,23 @@ test("email correction leaves OTP loop, survives reload, replaces email and reje
   assert.equal(current().customer?.email_verified, false);
   assert.deepEqual(sent, []);
   assert.equal(current().customer?.email_verified, false);
+});
+
+test("native correction field survives reload and changed copy, then clears on resolution or cancellation", async () => {
+  for (const answer of ["right@example.test", "Cancelar correção"]) {
+    const { send, current, repository } = setup();
+    await send("Meu e-mail está errado.");
+    const restored = JSON.parse(JSON.stringify(current()));
+    assert.equal(restored.chatHistory.at(-1).customerCorrectionField, "email");
+    restored.chatHistory.at(-1).text = "Uma explicação diferente sobre o pedido.";
+    repository.saveSession(restored);
+    assert.equal(pendingCustomerCorrection(current()), "email");
+    assert.equal(checkoutVoicePrompt(current()), "Qual é o e-mail correto para este pedido?");
+    await send(answer);
+    assert.equal(pendingCustomerCorrection(current()), undefined);
+    assert.equal(current().chatHistory.at(-1)?.customerCorrectionField, undefined);
+    assert.equal(current().customer?.email, answer.includes("@") ? answer : "wrong@example.test");
+  }
 });
 
 test("direct replacement and correction quick reply work with a pending code", async () => {

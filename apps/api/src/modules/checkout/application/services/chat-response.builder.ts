@@ -4,7 +4,8 @@ import type {
   CheckoutSession,
   MerchantRules,
   SuggestedProduct,
-  ChatStage
+  ChatStage,
+  CheckoutCustomerCorrectionField
 } from "@zyon/shared-types";
 import type { Objection } from "@zyon/conversation-engine";
 import { CHECKOUT_SESSION_REPOSITORY, type CheckoutSessionRepository, type ChatExchangeClaim } from "../../domain/ports/checkout-session.repository.port.js";
@@ -36,6 +37,7 @@ export interface ChatReplyInput {
   preSearchedProducts: SuggestedProduct[];
   suppressPaymentActions?: boolean;
   chatRequest?: ChatExchangeClaim;
+  customerCorrectionField?: CheckoutCustomerCorrectionField;
 }
 
 @Injectable()
@@ -69,6 +71,7 @@ export class ChatResponseBuilder {
         role: "agent",
         text: input.safeMessage.replace(/^(?:Zion|Zyon)\s*:\s*/i, ""),
         occurredAt: now,
+        ...(input.customerCorrectionField ? { customerCorrectionField: input.customerCorrectionField } : {}),
         authorizedOfferId: input.offer.approved ? input.offer.id : undefined
       }
     });
