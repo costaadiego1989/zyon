@@ -8,8 +8,7 @@ const REQUIREMENTS = {
   shipping: "Explique consulta de frete e prazo no checkout conforme CEP, itens e modalidade disponível. Não invente regiões atendidas, transportadoras, entrega em 2 a 10 dias, frete grátis, prazo de postagem ou obrigação do cliente de resolver extravios. Preserve o atendimento e os direitos em caso de atraso e descumprimento da oferta.",
 };
 
-export function storePolicyGenerationPrompt(type: unknown, company: unknown): string {
-  if (typeof type !== "string" || !Object.hasOwn(LABELS, type)) throw new BadRequestException("invalid_policy_type");
+export function storePolicyGenerationCompany(company: unknown): Record<string, string> {
   if (company !== undefined && (!company || typeof company !== "object" || Array.isArray(company))) throw new BadRequestException("invalid_policy_company");
   const fields = ["storeName", "cnpj", "razaoSocial", "email", "phone", "street", "number", "complement", "neighborhood", "city", "state", "zip"];
   const facts: Record<string, string> = {};
@@ -19,6 +18,17 @@ export function storePolicyGenerationPrompt(type: unknown, company: unknown): st
     if (typeof value !== "string" || value.length > 300) throw new BadRequestException("invalid_policy_company_field");
     if (value.trim()) facts[field] = value.trim();
   }
+  return facts;
+}
+
+export function storePolicyGenerationRequirements(type: unknown): string {
+  if (typeof type !== "string" || !Object.hasOwn(REQUIREMENTS, type)) throw new BadRequestException("invalid_policy_type");
+  return REQUIREMENTS[type as keyof typeof REQUIREMENTS];
+}
+
+export function storePolicyGenerationPrompt(type: unknown, company: unknown): string {
+  if (typeof type !== "string" || !Object.hasOwn(LABELS, type)) throw new BadRequestException("invalid_policy_type");
+  const facts = storePolicyGenerationCompany(company);
   const key = type as keyof typeof LABELS;
   return `Prepare um RASCUNHO de ${LABELS[key]} para revisão humana pelo lojista de e-commerce brasileiro.
 Use português brasileiro e texto puro com títulos, sem markdown, em até 600 palavras.

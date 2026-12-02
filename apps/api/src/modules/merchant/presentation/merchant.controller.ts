@@ -1,6 +1,8 @@
 import { enqueueCanonicalPublicBusinessSources } from "../../graph-rag/infrastructure/public-business-write.js";
-import { meteredAiFetch } from "../../../shared/ai-metering.js";
-import { Body, Controller, Get, Post, Put, Inject, UseGuards, ValidationPipe, BadRequestException, ForbiddenException, Param, Res } from "@nestjs/common";
+import { Body, Controller, Get, Post, Put, Inject, UseGuards, ValidationPipe, BadRequestException, ForbiddenException, Param, Res, Optional, NotFoundException } from "@nestjs/common";
+import { z } from "zod";
+import { generateReviewedDraft, STRUCTURED_DRAFT_COMPLETION } from "../../../shared/llm/structured-draft.js";
+import type { StructuredCompletion } from "../../../shared/llm/semantic-review.js";
 import type { MerchantTheme } from "@zyon/shared-types";
 import type { PrismaClient } from "@prisma/client";
 import { PRISMA_CLIENT } from "../../../shared/persistence/persistence.module.js";
@@ -23,13 +25,16 @@ import {
 import { GetMerchantThemeUseCase } from "../application/get-merchant-theme.use-case.js";
 import { UpdateMerchantThemeUseCase } from "../application/update-merchant-theme.use-case.js";
 import { UpdateMerchantRulesDto } from "./dto/update-merchant-rules.dto.js";
-import { storePolicyGenerationPrompt } from "../domain/services/store-policy-generation.js";
+import { storePolicyGenerationCompany, storePolicyGenerationPrompt, storePolicyGenerationRequirements } from "../domain/services/store-policy-generation.js";
 import { SubmitPlatformFeedbackDto } from "./dto/submit-platform-feedback.dto.js";
 import { Idempotent } from "../../../shared/http/idempotency/idempotent.decorator.js";
 import { MerchantStoreService } from "../application/merchant-store.service.js";
 import { ActivateMerchantStoreUseCase } from "../application/activate-merchant-store.use-case.js";
 import { AuthCookieService } from "../../auth/domain/services/auth-cookie.service.js";
 import type { AuthenticatedPrincipal } from "../../auth/domain/auth.types.js";
+
+const policyDraftInput = z.strictObject({ type: z.enum(["privacy", "returns", "terms", "shipping"]), company: z.unknown().optional() });
+const policyDraftOutput = z.strictObject({ policy: z.string().trim().min(1).max(10000) });
 
 /**
  * MERC-H2: Uses @CurrentTenant() decorator instead of unsafe request casting.
@@ -50,6 +55,7 @@ export class MerchantController {
     private readonly stores: MerchantStoreService,
     private readonly activateStore: ActivateMerchantStoreUseCase,
     private readonly cookies: AuthCookieService,
+    @Optional() @Inject(STRUCTURED_DRAFT_COMPLETION) private readonly complete?: StructuredCompletion,
   ) {}
 
   @Get("stores")
@@ -269,51 +275,24 @@ export class MerchantController {
     @CurrentTenant() merchantId: string,
     @Body() body: { type: "privacy" | "returns" | "terms" | "shipping"; company?: Record<string, unknown> },
   ) {
-    const prompt = storePolicyGenerationPrompt(body?.type, body?.company);
-
-    const providers = [
-      {
-        baseUrl: process.env.LOCAL_LLM_BASE_URL || "http://localhost:11434/v1",
-        apiKey: process.env.LOCAL_LLM_API_KEY || "ollama",
-        model: process.env.LOCAL_LLM_MODEL || "llama3.2",
-      },
-      {
-        baseUrl: process.env.DEEPSEEK_BASE_URL || process.env.OPENAI_BASE_URL || "https://api.deepseek.com/v1",
-        apiKey: process.env.DEEPSEEK_API_KEY || process.env.OPENAI_API_KEY || "",
-        model: process.env.DEEPSEEK_MODEL || process.env.OPENAI_MODEL || "deepseek-chat",
-      },
-    ];
-
-    for (const provider of providers) {
-      if (!provider.apiKey) continue;
-      try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 30000);
-
-        const res = await meteredAiFetch("merchant_generation")(`${provider.baseUrl}/chat/completions`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${provider.apiKey}` },
-          body: JSON.stringify({
-            model: provider.model,
-            messages: [{ role: "user", content: prompt }],
-            max_tokens: 1200,
-            temperature: 0.2,
-          }),
-          signal: controller.signal,
-        });
-
-        clearTimeout(timeout);
-        if (!res.ok) continue;
-
-        const data = await res.json() as { choices?: Array<{ finish_reason?: string; message?: { content?: string } }> };
-        const text = data.choices?.[0]?.message?.content?.trim() ?? "";
-        if (text && text.length <= 10000 && data.choices?.[0]?.finish_reason !== "length") return { policy: text };
-      } catch {
-        continue;
-      }
-    }
-
-    throw new BadRequestException("ai_generation_failed: all providers unavailable");
+    const parsed = policyDraftInput.safeParse(body);
+    if (!parsed.success) throw new BadRequestException("invalid_policy_draft_input");
+    const proposedCompany = storePolicyGenerationCompany(parsed.data.company);
+    const prompt = storePolicyGenerationPrompt(parsed.data.type, proposedCompany);
+    const merchant = await this.prisma.merchant.findUnique({ where: { id: merchantId }, select: { id: true, name: true } });
+    if (!merchant || merchant.id !== merchantId) throw new NotFoundException("merchant_not_found");
+    const draft = await generateReviewedDraft({ merchantId, source: "merchant_generation", complete: this.complete,
+      schema: policyDraftOutput, maxTokens: 1600,
+      requirements: "Plain-text Brazilian Portuguese draft with titles, at most six hundred words, no markdown or HTML, for manual merchant review. Missing identity details require completion; no guaranteed legal compliance, invented identity or operational commitments. " + storePolicyGenerationRequirements(parsed.data.type),
+      prompt,
+      userRequest: JSON.stringify({ task: "store_policy_draft", type: parsed.data.type, proposedCompany,
+        status: "merchant_proposed_identity_details_require_human_confirmation_before_publication",
+        requirements: "Brazilian Portuguese plain text for manual merchant review. Follow the policy drafting requirements, preserve statutory rights, and do not invent company identity, operational or commercial commitments, or guaranteed legal compliance. Missing details must be identified for the merchant to complete.",
+        format: "plain_text" }),
+      facts: [{ id: "current-merchant", source: "canonical_merchant", entity: {}, value: { id: merchant.id, name: merchant.name } }],
+    });
+    if (!draft) throw new BadRequestException("ai_generation_failed");
+    return draft;
   }
 
   @Post("platform-feedback")

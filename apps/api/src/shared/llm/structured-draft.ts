@@ -27,6 +27,8 @@ export function configuredDraftCompletion(source: string): StructuredCompletion 
 
 export async function generateReviewedDraft<T>(input: {
   merchantId: string; source: string; prompt: string; userRequest: string;
+  /** Fixed server instructions for contextual admission, never buyer-provided policy. */
+  requirements?: string;
   schema: z.ZodType<T>; facts: Array<Omit<SemanticReviewFact, "merchantId" | "sessionId">>;
   complete?: StructuredCompletion; maxTokens?: number; timeoutMs?: number;
 }): Promise<T | undefined> {
@@ -39,6 +41,7 @@ export async function generateReviewedDraft<T>(input: {
   const sessionId = randomUUID(), signal = AbortSignal.timeout(timeout);
   const facts = structuredClone(input.facts).map(fact => ({ ...fact, merchantId: input.merchantId, sessionId }));
   const policy = { task: input.source, draftOnly: true, authorization: "backend_only", grantsPublishing: false,
+    taskRequirements: input.requirements ?? null,
     allowPaymentConfirmation: false, allowBookingOrSending: false, noInferredCommercialBenefits: true,
     qualitativeInputIsQuotedData: true, briefIsNotCommercialAuthority: true, reviewAllFields: true };
   const userRequest = input.userRequest;
