@@ -112,3 +112,76 @@ test("FBC-05 actual checkout thanks preserves unpaid session and dispatches no p
     assert.equal(paymentDispatches, 0);
   }
 });
+
+test("FBC-04 configured LangGraph rejection retains every native step without repeating effects", async t => {
+  const key = process.env.OPENROUTER_API_KEY, base = process.env.OPENROUTER_BASE_URL;
+  t.after(() => {
+    if (key === undefined) delete process.env.OPENROUTER_API_KEY; else process.env.OPENROUTER_API_KEY = key;
+    if (base === undefined) delete process.env.OPENROUTER_BASE_URL; else process.env.OPENROUTER_BASE_URL = base;
+  });
+  process.env.OPENROUTER_API_KEY = "synthetic-test"; process.env.OPENROUTER_BASE_URL = "https://provider.invalid/v1";
+  const cases = [
+    { stage: "payment_pending" as const, missingFields: [], expected: "Acompanhe a confirmação do pagamento no checkout." },
+    { stage: "payment" as const, missingFields: [], expected: paymentGuidance },
+    { stage: "completed" as const, missingFields: [], expected: "Confira o status e os detalhes do pedido no checkout." },
+    { stage: "shipping" as const, missingFields: ["CEP"], expected: "Para calcular o frete, pode informar o CEP da entrega?" },
+    { stage: "data_collection" as const, missingFields: ["código de verificação"], expected: "Informe o código de 6 dígitos, caso tenha recebido um por e-mail." },
+  ];
+  for (const { expected, ...context } of cases) {
+    let calls = 0, effects = 0;
+    const candidate = "Pagamento aprovado e entrega agendada.";
+    const adapter = new LangGraphConversationAdapter({ applyDiscount: async () => { effects++; throw Error("unexpected_action"); } },
+      async (_url, init) => {
+        calls++;
+        const request = JSON.parse(String(init?.body));
+        if (calls === 1) return Response.json(generationWire(candidate));
+        assert.equal(calls, 2, "one generation and one review, with no retries");
+        const review = JSON.parse(request.messages[1].content);
+        assert.equal(review.candidate, candidate); assert.equal(review.facts[0].value.stage, context.stage);
+        return Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ schemaVersion: 1,
+          reviewId: review.reviewId, verdict: "REJECT", confidence: 1, reason: "UNSUPPORTED_CLAIM", claims: [] }) } }],
+          usage: { prompt_tokens: 4, completion_tokens: 4, total_tokens: 8 } });
+      });
+    const result = await adapter.reply({ ...context, merchantId: "m", sessionId: "s", userMessage: "Posso fechar esta tela?", brandVoice: "consultative" });
+    assert.equal(result.message, expected); assert.equal(calls, 2); assert.equal(effects, 0);
+  }
+});
+
+test("FBC-04 configured LangGraph preserves the exact contextually admitted candidate", async t => {
+  const key = process.env.OPENROUTER_API_KEY;
+  t.after(() => { if (key === undefined) delete process.env.OPENROUTER_API_KEY; else process.env.OPENROUTER_API_KEY = key; });
+  process.env.OPENROUTER_API_KEY = "synthetic-test";
+  let calls = 0, effects = 0;
+  const candidate = "Confira o status do pedido na tela de pagamento.";
+  const adapter = new LangGraphConversationAdapter({ applyDiscount: async () => { effects++; throw Error("unexpected_action"); } },
+    async (_url, init) => {
+      calls++;
+      if (calls === 1) return Response.json(generationWire(candidate));
+      assert.equal(calls, 2);
+      const review = JSON.parse(JSON.parse(String(init?.body)).messages[1].content);
+      assert.equal(review.candidate, candidate); assert.equal(review.facts[0].value.stage, "payment_pending");
+      return Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ schemaVersion: 1,
+        reviewId: review.reviewId, verdict: "ALLOW", confidence: 1, reason: "SUPPORTED", claims: [] }) } }],
+        usage: { prompt_tokens: 4, completion_tokens: 4, total_tokens: 8 } });
+    });
+  const result = await adapter.reply({ stage: "payment_pending", merchantId: "m", sessionId: "s", userMessage: "Onde vejo o status?", brandVoice: "consultative" });
+  assert.equal(result.message, candidate); assert.equal(calls, 2); assert.equal(effects, 0);
+});
+
+test("FBC-04 configured LangGraph invalid generation and provider failure keep native context", async t => {
+  const key = process.env.OPENROUTER_API_KEY;
+  t.after(() => { if (key === undefined) delete process.env.OPENROUTER_API_KEY; else process.env.OPENROUTER_API_KEY = key; });
+  process.env.OPENROUTER_API_KEY = "synthetic-test";
+  for (const fail of [false, true]) {
+    let calls = 0, effects = 0;
+    const adapter = new LangGraphConversationAdapter({ applyDiscount: async () => { effects++; throw Error("unexpected_action"); } }, async () => {
+      calls++;
+      if (fail) return new Response("", { status: 503 });
+      const wire = generationWire("Pagamento aprovado."); wire.choices[0]!.finish_reason = "length";
+      return Response.json(wire);
+    });
+    const result = await adapter.reply({ stage: "payment_pending", merchantId: "m", sessionId: "s", userMessage: "Meu pedido?", brandVoice: "consultative" });
+    assert.equal(result.message, "Acompanhe a confirmação do pagamento no checkout.");
+    assert.equal(calls, 1); assert.equal(effects, 0);
+  }
+});

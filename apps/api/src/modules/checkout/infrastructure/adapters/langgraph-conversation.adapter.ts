@@ -126,6 +126,7 @@ export class LangGraphConversationAdapter implements ConversationPort {
       }));
 
       const effects: unknown[] = [], baseProvider = this.deps.provider;
+      let reviewedCandidate: string | undefined;
       const tracker = new CostTracker({ budgetCents: AI_BUDGET_CENTS, model: OPENROUTER_MODEL });
       const generationProvider = { chat: async (request: OpenRouterChatRequest) => {
         const wire = await baseProvider.chat({ ...request, responseFormat: { type: "json_object" }, signal: AbortSignal.timeout(15_000),
@@ -137,6 +138,7 @@ export class LangGraphConversationAdapter implements ConversationPort {
       const agent = new LangGraphChatAgent({ ...this.deps, provider: generationProvider, safety: { isSafe: async candidate => {
         const decision = await reviewGeneratedText(request => baseProvider.chat(request), checkoutReviewInput(input, candidate, effects),
           { budget: { tracker, reservedCents: 0 } });
+        reviewedCandidate = decision.allowed ? decision.candidate : undefined;
         return { safe: decision.allowed, reason: decision.reason };
       } } });
       const result = await agent.run({
@@ -152,6 +154,9 @@ export class LangGraphConversationAdapter implements ConversationPort {
         systemPrompt: this.buildContextualSystemPrompt(input)
       });
 
+      // The SDK's generic fallback has no native checkout stage context.
+      // Only the exact admitted candidate may bypass our native fallback.
+      if (result.message !== reviewedCandidate) return this.fallback(input);
       return {
         message: result.message,
         objection: result.objection as Objection
