@@ -105,7 +105,7 @@ async function untilAbort<T>(pending: Promise<T>, signal: AbortSignal): Promise<
   finally { signal.removeEventListener("abort", abort); }
 }
 
-async function completeUntilAbort(complete: StructuredCompletion, request: StructuredChatRequest): Promise<StructuredChatResult | null> {
+export async function completeUntilAbort(complete: StructuredCompletion, request: StructuredChatRequest): Promise<StructuredChatResult | null> {
   request.signal!.throwIfAborted();
   return untilAbort(complete(request), request.signal!);
 }
