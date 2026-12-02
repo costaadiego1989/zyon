@@ -135,24 +135,36 @@ test("SDP rejection retains the API error code and releases the microphone", asy
   await expect(page.locator("audio[data-zyon-realtime-audio]")).toHaveCount(0);
 });
 
-test("product narration sends summary and SDP without enabling purchase voice or microphone", async ({ page }) => {
+test("product narration sends the current product ID and SDP without enabling purchase voice or microphone", async ({ page }) => {
   const calls = await prepare(page);
   await fakeVoicePeer(page);
   const requests: any[] = [];
+  await page.route("**/products/narration-product/**", route => route.fulfill({ json: {
+    merchantId: "voice-qa", productId: "narration-product", blocks: [], faqs: [], testimonials: [], videos: [],
+    purchase: { productName: "Sérum capilar", description: "Resumo do sérum capilar.", defaultVariantId: "narration-variant", priceReais: 49.9, currency: "BRL",
+      variants: [{ id: "narration-variant", attributes: {}, available: true, priceReais: 49.9, currency: "BRL", lowStock: false }], images: [], optionGroups: [] },
+  } }));
   await page.route("**/realtime/narration", route => {
     const body = route.request().postDataJSON();
     requests.push(body);
-    return route.fulfill(body?.sdp && body?.summary
+    return route.fulfill(body?.sdp && body?.productId === "narration-product" && body?.summary === undefined
       ? { json: { sdp: "v=0\na=sendonly\n" } }
       : { status: 400, json: { code: "voice_sdp_offer_required" } });
   });
+  await page.route("**/messages", route => route.fulfill({ json: { conversation_id: "voice-conversation",
+    message: "Confira o produto solicitado.", blocks: [{ type: "product_card", data: {
+      id: "narration-product", name: "Sérum capilar", price: 4990, priceFormatted: "R$ 49,90", inStock: true, variants: [],
+    } }],
+  } }));
   await enterChat(page);
   expect(requests).toEqual([]);
-  await page.evaluate(() => window.dispatchEvent(new CustomEvent("zyon:realtime-product-summary", {
-    detail: { summary: "Resumo do sérum capilar.", requestId: "summary-contract" },
-  })));
+  await page.getByRole("textbox", { name: "Mensagem", exact: true }).fill("Quero conhecer o sérum capilar");
+  await page.getByRole("button", { name: "Enviar mensagem", exact: true }).click();
+  await expect(page.locator("[data-aacp-rich-product-experience]")).toBeVisible();
+  await expect(page.locator("[data-aacp-rich-product-experience]").getByRole("heading", { name: "Sérum capilar", exact: true, level: 1 })).toBeVisible();
+  await page.locator("[data-aacp-rich-product-experience]").getByRole("button", { name: "Ouvir resumo do produto", exact: true }).click();
   await expect.poll(() => requests.length).toBe(1);
-  expect(requests[0]).toEqual({ summary: "Resumo do sérum capilar.", sdp: "v=0\r\na=sendrecv\r\n" });
+  expect(requests[0]).toEqual({ productId: "narration-product", sdp: "v=0\r\na=sendrecv\r\n" });
   await expect.poll(() => page.evaluate(() => (window as any).__sdpContract.answers)).toEqual(["v=0\r\na=sendonly\r\n"]);
   expect(await page.evaluate(() => (window as any).__sdpContract.microphones)).toBe(0);
   expect(await page.evaluate(() => (window as any).__sdpContract.directions)).toEqual(["recvonly"]);
