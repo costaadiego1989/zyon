@@ -206,6 +206,21 @@ test("contextual reason rejection or incomplete generation cannot change the nat
     assert.deepEqual(Object.keys(generated.quotedFacts[0].value).sort(), ["blockId", "context", "locale", "origin", "path", "text"]);
   }
 });
+
+test("unmetered contextual review omits reasons without repeating a quote or cart effect", async () => {
+  const f = fixture(), catalog = publicReasonCatalog(), calls: string[] = [], input = base();
+  const service = new WhatsAppPostCartOfferService(f.carts as any, undefined,
+    { findById: async (_merchant, id) => (id === catalog.source.id ? catalog.source : catalog.target) as any }, undefined,
+    targetContextFixture(reviewedBrumaQuotes, "ALLOW", { reviewPatch: { usageKnown: false }, observe: request => calls.push(request.purpose) }));
+  const result = await service.decorate("merchant", input);
+  assert.deepEqual(calls, ["generation", "semantic_review"]);
+  assert.deepEqual(f.calls, { quote: 1, accept: 0, project: 0, details: 0 });
+  assert.deepEqual(result.agentMessage.split("\n").filter(line => line.startsWith("• ")), []);
+  assert.deepEqual(result.state.postCartOffer?.expectedQuote, quote());
+  assert.equal(result.state.postCartOffer?.status, "pending");
+  assert.equal(result.blocks.find(b => b.type === "cart_add_result"), input.blocks.find(b => b.type === "cart_add_result"));
+  assert.equal(result.agentMessage.endsWith("Quer incluir uma unidade?"), true);
+});
 for (const message of ["Adicionar sugestão", "Quero essa recomendação"])
   test(`visible optional suggestion wording retains the same scoped one-unit consent: ${message}`, async () => {
     const f = fixture(), shown = await f.offer();
