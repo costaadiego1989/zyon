@@ -19,7 +19,7 @@ function fixture(verdict: unknown = compatible, overrides: Record<string, unknow
   const request: typeof fetch = async (url, init) => {
     requests.push({ url: String(url), init });
     if (String(url).endsWith("/images/edits")) return new Response(JSON.stringify({ data: [{ b64_json: png }], usage: { input_tokens_details: { text_tokens: 100, image_tokens: 200 }, output_tokens: 300 } }), { headers: { "x-request-id": "req-image" } });
-    return new Response(JSON.stringify({ status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(verdict) }] }], usage: { input_tokens: 1000, input_tokens_details: { cached_tokens: 0 }, output_tokens: 100 }, ...overrides }), { headers: { "x-request-id": "req-review" } });
+    return new Response(JSON.stringify({ status: "completed", output: [{ type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: JSON.stringify(verdict) }] }], usage: { input_tokens: 1000, input_tokens_details: { cached_tokens: 0 }, output_tokens: 100 }, ...overrides }), { headers: { "x-request-id": "req-review" } });
   };
   const review = new CreativeReviewAdapter(env, request);
   const storage = { isConfigured: () => true, upload: async (buffer: Buffer) => { saved.push(buffer); return { url: "https://media.example.test/result.png", key: "result.png", bucket: "test" }; } };

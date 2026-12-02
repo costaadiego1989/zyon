@@ -21,6 +21,12 @@ test('CLS-04 both actual readers reject contradictory incomplete unmetered or no
   const f=adapters(patch),result=await both(f);assert.equal(result.visual.status,'unavailable',JSON.stringify(patch));assert.deepEqual(result.proposal.recommendations,[],JSON.stringify(patch));assert.equal(f.calls(),2);assert.equal(JSON.stringify(result).includes('private'),false);
  }
 });
+test('CLS-04 absent assistant identity is rejected through both actual readers',async()=>{
+ for(const payload of [verdict,suggestion]){
+  const body=envelope(payload);delete (body.output[0] as {role?:string}).role;
+  const f=adapters({output:body.output});const result=await both(f);assert.equal(result.visual.status,'unavailable');assert.deepEqual(result.proposal.recommendations,[]);assert.equal(f.calls(),2);
+ }
+});
 test('CLS-05 strict payloads reject extra fields typed mistakes or native commercial mismatch',async()=>{
  for(const [visual,proposal] of [[{...verdict,approved:true},{recommendations:[{...suggestion.recommendations[0],approved:true}]}],[{...verdict,product_matches:'true'},{recommendations:[{...suggestion.recommendations[0],amountCents:'2500'}]}],[{...verdict,observed_prices_cents:[1990]},{recommendations:[{...suggestion.recommendations[0],campaignId:'foreign'}]}],[{...verdict,unverified_claims:true},{recommendations:[{...suggestion.recommendations[0],action:'publish'}]}]] as const){const f=adapters({},visual,proposal),result=await both(f);assert.notEqual(result.visual.status,'verified');assert.deepEqual(result.proposal.recommendations,[]);}
 });

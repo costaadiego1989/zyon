@@ -1,7 +1,7 @@
 import {z} from 'zod';
 
 const count=z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
-const message=z.object({type:z.literal('message'),role:z.literal('assistant').optional(),status:z.literal('completed').optional(),
+const message=z.object({type:z.literal('message'),role:z.literal('assistant'),status:z.literal('completed').optional(),
  content:z.tuple([z.object({type:z.literal('output_text'),text:z.string().min(1).max(100_000)})]),
  refusal:z.string().max(0).optional(),tool_calls:z.array(z.never()).max(0).optional(),function_call:z.never().optional()});
 const envelope=z.object({status:z.literal('completed'),error:z.null().optional(),incomplete_details:z.null().optional(),
