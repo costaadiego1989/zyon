@@ -12,57 +12,54 @@ test("faqLookup returns null when no items configured", () => {
   assert.equal(faqLookup("anything", []), null);
 });
 
-test("faqLookup matches keywords (>3 chars) shared with the buyer message", () => {
+test("faqLookup does not turn free-text keyword overlap into a selection", () => {
   const items = [
     item("faq_track", "Como rastrear meu pedido"),
     item("faq_return", "Posso devolver um produto"),
     item("faq_payment", "Quais formas de pagamento aceitas")
   ];
 
-  assert.equal(faqLookup("como rastrear pedido", items), "answer faq_track");
-  assert.equal(faqLookup("posso devolver produto", items), "answer faq_return");
-  assert.equal(faqLookup("formas pagamento aceitas", items), "answer faq_payment");
+  assert.equal(faqLookup("como rastrear pedido", items), null);
+  assert.equal(faqLookup("posso devolver produto", items), null);
+  assert.equal(faqLookup("formas pagamento aceitas", items), null);
 });
 
-test("faqLookup is accent-insensitive (NFD normalization)", () => {
+test("faqLookup does not infer an identity from a similar word", () => {
   const items = [item("faq_track", "Como rastrear meu pedido")];
 
-  assert.equal(faqLookup("como rastreador pedido", items), "answer faq_track");
+  assert.equal(faqLookup("como rastreador pedido", items), null);
 });
 
-test("faqLookup ignores keywords with length <=3", () => {
+test("faqLookup does not treat partial word overlap as identity", () => {
   const items = [item("faq_short", "Problem with payment?")];
 
-  // "Problem" (7 chars) and "payment" (7 chars) are both >3; need 2 keyword matches.
-  assert.equal(faqLookup("I have payment problems", items), "answer faq_short"); // matches "payment" + "problem"
-  assert.equal(faqLookup("payment only", items), null); // only 1 keyword match
+  assert.equal(faqLookup("I have payment problems", items), null);
+  assert.equal(faqLookup("payment only", items), null);
 });
 
-test("faqLookup requires at least two keyword matches before returning", () => {
+test("faqLookup declines free text independently of keyword count", () => {
   const items = [
     item("faq_track", "Como rastrear meu pedido"),
     item("faq_payment", "Quais formas de pagamento aceitas")
   ];
 
-  // "pedido" alone is one match, "rastrear" alone is one match — neither reaches threshold.
   assert.equal(faqLookup("pedido avulso", items), null);
 });
 
-test("faqLookup picks the FAQ with the highest match score", () => {
+test("faqLookup does not approve the highest lexical score", () => {
   const items = [
     item("faq_a", "Como rastrear meu pedido rapidamente"),
     item("faq_b", "Como rastrear meu pedido")
   ];
 
-  // Both match; faq_a has 3 keyword matches >=4 chars (rastrear/pedido/rapidamente).
   const best = faqLookup("como rastrear meu pedido rapidamente", items);
-  assert.equal(best, "answer faq_a");
+  assert.equal(best, null);
 });
 
-test("faqLookup ignores non-word characters during keyword splitting", () => {
+test("faqLookup does not strip punctuation to infer a selection", () => {
   const items = [item("faq_track", "Como rastrear - meu pedido??")];
 
-  assert.equal(faqLookup("como rastrear meu pedido", items), "answer faq_track");
+  assert.equal(faqLookup("como rastrear meu pedido", items), null);
 });
 
 test("faqLookup does not mutate input items", () => {
@@ -70,4 +67,10 @@ test("faqLookup does not mutate input items", () => {
   const before = JSON.stringify(items);
   faqLookup("como rastrear meu pedido", items);
   assert.equal(JSON.stringify(items), before);
+});
+
+test("faqLookup preserves an explicit current FAQ ID without inferring relevance from prose", () => {
+ const items=[item("faq_track","Track order")];
+ assert.equal(faqLookup("faq_track",items),"answer faq_track");
+ assert.equal(faqLookup("foreign_faq",items),null);
 });

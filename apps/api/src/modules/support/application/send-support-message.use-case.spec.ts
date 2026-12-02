@@ -21,7 +21,7 @@ function buildUseCase(tickets: InMemorySupportTicketRepository) {
   return new SendSupportMessageUseCase(chat, handoff);
 }
 
-test("explicit human request creates a real ticket before FAQ or AI can answer it", async () => {
+test("explicit human request creates a real ticket when contextual handling is unavailable", async () => {
   const tickets = new InMemorySupportTicketRepository();
   const handoff = new SupportHandoffService(tickets, new SupportTicketEventPublisher());
   const useCase = new SendSupportMessageUseCase({ complete: async () => { throw Error("AI must not handle the human request"); } }, handoff);
@@ -45,9 +45,12 @@ test("declining a human agent does not create a ticket", async () => {
   assert.deepEqual(await tickets.list("merchant"), []);
 });
 
-test("SendSupportMessageUseCase answers matching FAQ without creating ticket", async () => {
+test("SendSupportMessageUseCase answers contextually reviewed FAQ without creating ticket", async () => {
   const tickets = new InMemorySupportTicketRepository();
-  const useCase = buildUseCase(tickets);
+  const useCase = new SendSupportMessageUseCase(
+    structuredSupportChat(async () => "Use o codigo enviado por e-mail quando a transportadora liberar o rastreio."),
+    new SupportHandoffService(tickets, new SupportTicketEventPublisher()),
+  );
 
   const output = await useCase.execute(
     {

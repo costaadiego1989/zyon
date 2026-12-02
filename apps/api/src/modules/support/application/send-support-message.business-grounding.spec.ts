@@ -11,7 +11,7 @@ import { PublicBusinessAnswerSession, type LiveBusinessSnapshot, type SessionDep
 const merchantId = "synthetic-t71-support", request = { productId: "service", professionalId: "professional",
   fromDate: "2030-01-02", toDate: "2030-01-02" };
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
-async function fixture() {
+async function fixture(humanHandoff: "REQUIRED" | "NOT_REQUIRED" = "NOT_REQUIRED") {
   let content = "PUBLISHED_PREPARATION", price = 7300, serviceMode = true;
   const handles = new WeakMap<object, string>();
   const sources = () => (["company", "service", "professional"] as const).map(type => ({ id: type, content: type + ":" + content,
@@ -50,7 +50,7 @@ async function fixture() {
     prompts.push(messages);
     if (messages[0]!.content.startsWith('{"id":"business.answer-plan"')) return JSON.stringify(plans.shift());
     afterAnswer(); return "ANSWER_FROM_PUBLISHED_SOURCE";
-  }), new SupportHandoffService(tickets, new SupportTicketEventPublisher()), query as never,
+  }, "ALLOW", humanHandoff), new SupportHandoffService(tickets, new SupportTicketEventPublisher()), query as never,
     undefined, { async execute(value: any) { audit.push(value); } } as never);
   const run = () => uc.execute({ merchant_id: merchantId, session_id: "turn", message: "Qual o preparo publicado desse atendimento?" },
     { brandName: "STALE_DIRECT_BRAND", faqItems: [{ id: "stale", question: "Qual o preparo publicado desse atendimento?", answer: "STALE_DIRECT_FAQ" }] });
@@ -113,4 +113,22 @@ test("T71 invalid service planning cannot supply tenant, arbitrary query or live
   const output = await f.run(); assert.deepEqual(f.attached, []); assert.equal(f.prompts.length, 1);
   assert.doesNotMatch(output.reply, /ANSWER_FROM_PUBLISHED_SOURCE|DELETE|foreign/);
   assert.deepEqual(await f.tickets.list(merchantId), []);
+});
+
+test("expanded support service mode preserves contextual human referral and explicit refusal", async () => {
+  for (const humanHandoff of ["REQUIRED", "NOT_REQUIRED"] as const) {
+    const f = await fixture(humanHandoff); f.plans.push({ kind: "informational", liveRequests: [] });
+    const output = await f.uc.execute({ merchant_id: merchantId, session_id: "turn",
+      message: humanHandoff === "REQUIRED" ? "Pode me colocar em contato com alguém da equipe?" : "Não chame um atendente. Quero resolver por aqui." });
+    const tickets = await f.tickets.list(merchantId);
+    assert.equal(tickets.length, humanHandoff === "REQUIRED" ? 1 : 0);
+    assert.equal(f.prompts.length, 2);
+    if (humanHandoff === "REQUIRED") {
+      assert.equal(output.handoff?.ticketId, tickets[0].id); assert.equal(tickets[0].sessionId, "turn");
+      assert.equal(f.audit[0].admission.status, "insufficient"); assert.deepEqual(f.audit[0].admission.evidence, []);
+    } else {
+      assert.equal(output.handoff, undefined); assert.equal(output.reply, "ANSWER_FROM_PUBLISHED_SOURCE");
+      assert.equal(f.audit[0].admission.status, "ready");
+    }
+  }
 });

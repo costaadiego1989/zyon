@@ -4,7 +4,6 @@ import { createHash } from "node:crypto";
 import type { SemanticReviewFact } from "@zyon/contracts";
 import { generateStructuredText, parseStructuredCompletion, reviewGeneratedText, type SemanticReviewDecision } from "../../../shared/llm/semantic-review.js";
 import type { SupportFaqItem, SupportTicketStatus } from "@zyon/shared-types";
-import { faqLookup } from "./support-faq.service.js";
 import { smartFallback } from "./support-fallback.service.js";
 import { SupportHandoffService } from "./support-handoff.service.js";
 import type { ChatCompletionPort } from "../domain/ports/chat-completion.port.js";
@@ -79,14 +78,6 @@ export class SendSupportMessageUseCase {
     ctx?: SupportMessageContext,
   ): Promise<SupportMessageOutput> {
     return withAiMetering({ merchantId: input.merchant_id, conversationId: input.session_id, source: "buyer_support" }, async () => {
-    const request = input.message.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-    if (!/\b(nao quero|nao preciso|dispenso)\b/.test(request) &&
-        /\b(atendente|atendimento humano|falar com (uma? )?(pessoa|humano)|suporte humano)\b/.test(request)) {
-      const result = await this.handoff.createHandoff({
-        merchantId: input.merchant_id, sessionId: input.session_id, buyerMessage: input.message,
-      });
-      return { reply: result.reply, safe: true, handoff: { ticketId: result.ticketId, status: "open" } };
-    }
     if (typeof this.queryKnowledge?.openBusinessAnswer === "function") {
       const business = await this.queryKnowledge.openBusinessAnswer({ merchantId: input.merchant_id, fallbackPurpose: "existing_support_faq" });
       if (business?.kind === "services") return this.answerBusiness(input, business);
@@ -151,11 +142,6 @@ export class SendSupportMessageUseCase {
       return finish({ reply: result.reply, safe: true, handoff: { ticketId: result.ticketId, status: "open" } });
     }
 
-    if (!knowledgeContext) {
-      const faqReply = faqLookup(input.message, ctx?.faqItems ?? []);
-      if (faqReply) return finish({ reply: faqReply, safe: true });
-    }
-
     if (this.buyerOrderContext && ctx?.buyerGlobalUserId) {
       try {
         const orders = typeof this.buyerOrderContext.getRecentOrdersFacts === "function"
@@ -183,9 +169,6 @@ export class SendSupportMessageUseCase {
 
     const review = aiReply ? await this.reviewReply(input, aiReply, facts) : undefined;
     if (!aiReply || !review?.allowed) {
-      const faqFallback = faqLookup(input.message, ctx?.faqItems ?? []);
-      if (faqFallback) return finish({ reply: faqFallback, safe: true });
-
       const result = await this.handoff.createHandoff(
         { merchantId: input.merchant_id, sessionId: input.session_id, buyerMessage: input.message },
         aiReply ? undefined : smartFallback(input.message),
@@ -216,7 +199,7 @@ export class SendSupportMessageUseCase {
 
   private async reviewReply(input: SupportMessageInput, candidate: string, facts: SemanticReviewFact[], publicBusiness = false): Promise<SemanticReviewDecision> {
     const policy = { authorization: "backend_only", publishedFactsOnly: true, allowPaymentConfirmation: false,
-      allowProfessionalDecision: false, publicBusiness, allowBookingOrSending: false, handoffAssessmentRequired: !publicBusiness };
+      allowProfessionalDecision: false, publicBusiness, allowBookingOrSending: false, handoffAssessmentRequired: true };
     const contextVersion = createHash("sha256").update(JSON.stringify({ facts, policy })).digest("hex");
     const review = await reviewGeneratedText(this.chat.completeStructured?.bind(this.chat), {
       schemaVersion: 1, scope: "support", kind: "reply", merchantId: input.merchant_id,
@@ -265,7 +248,8 @@ export class SendSupportMessageUseCase {
       planned = businessAnswerRequestSchema.safeParse(parseStructuredCompletion(result, businessAnswerRequestSchema));
     } catch { return finish(safe()); }
     if (!planned.success) return finish(safe());
-    if (planned.data.kind === "professional_decision") {
+    const professionalReferral = planned.data.kind === "professional_decision";
+    const referToHuman = async (): Promise<SupportMessageOutput> => {
       let output = safe();
       try {
         // The existing handoff authenticates its tenant/conversation. A public
@@ -273,10 +257,12 @@ export class SendSupportMessageUseCase {
         const result = await this.handoff.createHandoff({ merchantId: input.merchant_id, sessionId: input.session_id, buyerMessage: input.message });
         output = { reply: result.reply, safe: true, handoff: { ticketId: result.ticketId, status: "open" } };
       } catch { /* Preserve unknown write outcomes; never claim success or retry. */ }
-      const referral = session.referProfessional(() => ({ message: output.reply, ...output }));
+      const callback = () => ({ message: output.reply, ...output });
+      const referral = professionalReferral ? session.referProfessional(callback) : session.referHuman(callback);
       await this.auditBusiness(input, output, { status: referral.status, evidence: referral.evidence });
       return output;
-    }
+    };
+    if (professionalReferral) return referToHuman();
     if (captured.status !== "ready") return finish(safe());
     if (planned.data.kind === "live_facts") {
       liveRequested = true;
@@ -301,6 +287,10 @@ export class SendSupportMessageUseCase {
       merchantId: input.merchant_id, sessionId, entity: source.sourceType === "service" ? { productId: source.sourceId }
         : source.sourceType === "professional" ? { professionalId: source.sourceId } : {},
       value: { sourceType: source.sourceType, sourceId: source.sourceId, content: source.publicText, linkedPairs: selected.linkedPairs as string[][] } }));
-    return finish(reply && (await this.reviewReply(input, reply, facts, true)).allowed ? { reply, safe: true } : safe());
+    if (!reply) return finish(safe());
+    const review = await this.reviewReply(input, reply, facts, true);
+    if (!review.allowed) return finish(safe());
+    if (review.humanHandoff === "REQUIRED") return referToHuman();
+    return finish({ reply, safe: true });
   }
 }

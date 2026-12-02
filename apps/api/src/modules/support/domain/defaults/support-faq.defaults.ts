@@ -18,22 +18,22 @@ export const DEFAULT_SUPPORT_FAQ: SupportFaqItem[] = [
     id: "default_delivery",
     question: "Qual o prazo de entrega?",
     answer:
-      "De 2 a 10 dias úteis, dependendo da região e da modalidade de envio escolhida no checkout.",
+      "Consulte a cotação atual do seu pedido para confirmar prazo e custo de entrega.",
   },
   {
     id: "default_returns",
     question: "Como solicitar troca ou devolução?",
     answer:
-      "Entre em contato em até 7 dias após o recebimento do produto. Nossa equipe orienta o processo.",
+      "Consulte a política publicada pela loja ou envie sua dúvida ao atendimento para confirmar as condições de troca ou devolução.",
   },
   {
     id: "default_payment",
     question: "Quais as formas de pagamento?",
-    answer: "Cartão de crédito, PIX e boleto bancário.",
+    answer: "Confirme as formas de pagamento nas opções atuais do seu pedido.",
   },
   {
     id: "default_installments",
     question: "Posso parcelar a compra?",
-    answer: "Sim, em até 12x no cartão de crédito (sujeito às condições da loja).",
+    answer: "Confirme as condições de parcelamento nas opções atuais do seu pedido.",
   },
 ];

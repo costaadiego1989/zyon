@@ -256,8 +256,12 @@ export class PublicBusinessAnswerSession {
     } catch { return this.safe("unavailable", "final_read_unavailable", options.safeReply); }
   }
   referProfessional<T extends Reply>(existingHumanReply: () => T): FinalAnswer<T> {
+    return this.referHuman(existingHumanReply, "professional_decision");
+  }
+
+  referHuman<T extends Reply>(existingHumanReply: () => T, reason = "human_request"): FinalAnswer<T> {
     if (this.phase !== "collecting") throw Error("grounding_answer_already_started");
     this.collecting(); this.phase = "closed";
-    return { reply: existingHumanReply(), status: "insufficient", route: "human_required", evidence: [], partial: this.partial, reason: "professional_decision" };
+    return { reply: existingHumanReply(), status: "insufficient", route: "human_required", evidence: [], partial: this.partial, reason };
   }
 }

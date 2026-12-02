@@ -57,12 +57,13 @@ test("T69 support preserves admitted sources through the final reply", async t =
     const recorded: any[] = [];
     const useCase = new (SendSupportMessageUseCase as any)(
       structuredSupportChat(async () => null),
-      { createHandoff: async () => { throw new Error("unexpected_handoff"); } },
+      { createHandoff: async () => ({ ticketId: "confirmed-support", reply: "Não consegui confirmar as informações atuais da loja." }) },
       { execute: async () => admission() }, undefined,
       { execute: async (value: unknown) => { recorded.push(value); } },
     );
     const result = await useCase.execute(input, { faqItems: [{ id: "configured", question: input.message, answer: "Resposta segura configurada." }] });
-    assert.equal(result.reply, "Resposta segura configurada.");
+    assert.equal(result.reply, "Não consegui confirmar as informações atuais da loja.");
+    assert.equal(result.handoff?.ticketId, "confirmed-support");
     assert.equal(recorded.length, 1);
     assert.equal(recorded[0].finalResponse, result.reply);
     assert.deepEqual(recorded[0].admission.evidence[0].provenance, reference);
