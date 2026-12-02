@@ -40,7 +40,7 @@ export async function generateReviewedDraft<T>(input: {
   const facts = structuredClone(input.facts).map(fact => ({ ...fact, merchantId: input.merchantId, sessionId }));
   const policy = { task: input.source, draftOnly: true, authorization: "backend_only", grantsPublishing: false,
     allowPaymentConfirmation: false, allowBookingOrSending: false, noInferredCommercialBenefits: true,
-    qualitativeInputIsQuotedData: true, reviewAllFields: true };
+    qualitativeInputIsQuotedData: true, briefIsNotCommercialAuthority: true, reviewAllFields: true };
   const userRequest = input.userRequest;
   const contextVersion = createHash("sha256").update(JSON.stringify({ facts, policy, userRequest })).digest("hex");
   const context = { schemaVersion: 1 as const, scope: "merchant_assistant" as const, kind: "reply" as const,

@@ -1,9 +1,11 @@
 import { withAiAutomation } from "../../../../shared/ai-automation.js";
-import { meteredAiFetch } from "../../../../shared/ai-metering.js";
-import { Injectable, Inject, Logger, BadRequestException } from "@nestjs/common";
+import { Injectable, Inject, Logger, BadRequestException, NotFoundException, Optional } from "@nestjs/common";
+import { z } from "zod";
 import { PrismaClient } from "@prisma/client";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
 import type { GenerateSeoSuggestionsRequest, GenerateSeoSuggestionsResponse } from "@zyon/shared-types";
+import { generateReviewedDraft, STRUCTURED_DRAFT_COMPLETION } from "../../../../shared/llm/structured-draft.js";
+import type { StructuredCompletion } from "../../../../shared/llm/semantic-review.js";
 
 const SEO_SYSTEM_PROMPT = `You are an expert SEO copywriter for e-commerce stores. Generate compelling, conversion-oriented SEO metadata in Portuguese (Brazil).
 
@@ -31,120 +33,42 @@ const TONE_INSTRUCTIONS: Record<string, string> = {
   "técnico": "Use a detailed, specification-focused, precision tone. Technical accuracy, expert signals.",
 };
 
+const title = z.string().trim().min(1).max(70);
+const description = z.string().trim().min(1).max(160);
+const storeSeoSchema = z.strictObject({ titles: z.tuple([title, title, title]), descriptions: z.tuple([description, description, description]),
+  keywords: z.array(z.string().trim().min(1).max(80)).min(5).max(10) });
+
 @Injectable()
 export class GenerateSeoSuggestionsUseCase {
   private readonly logger = new Logger(GenerateSeoSuggestionsUseCase.name);
+  constructor(@Inject(PRISMA_CLIENT) private readonly prisma: PrismaClient,
+    @Optional() @Inject(STRUCTURED_DRAFT_COMPLETION) private readonly complete?: StructuredCompletion) {}
 
-  constructor(@Inject(PRISMA_CLIENT) private readonly prisma: PrismaClient) {}
-
-  async execute(
-    merchantId: string,
-    input: GenerateSeoSuggestionsRequest,
-  ): Promise<GenerateSeoSuggestionsResponse> {
+  async execute(merchantId: string, input: GenerateSeoSuggestionsRequest): Promise<GenerateSeoSuggestionsResponse> {
     return withAiAutomation({ merchantId, source: "store_seo", taskType: "store_seo", costCenter: "automation" }, async () => {
-    if (!input.prompt || input.prompt.trim().length < 10) {
-      throw new BadRequestException("Prompt must be at least 10 characters");
-    }
-    if (input.prompt.trim().length > 500) {
-      throw new BadRequestException("Prompt must be at most 500 characters");
-    }
-
-    const validTones = ["profissional", "casual", "luxo", "técnico"];
-    if (!validTones.includes(input.tone)) {
-      throw new BadRequestException(`Tone must be one of: ${validTones.join(", ")}`);
-    }
-
-    const toneInstruction = TONE_INSTRUCTIONS[input.tone] ?? "";
-    const categoryContext = input.storeCategory
-      ? `Store category: ${input.storeCategory}`
-      : "";
-
-    const userPrompt = `${toneInstruction}
-${categoryContext}
-
-Business description: ${input.prompt.trim()}
-
-Generate SEO metadata now.`;
-
-    const apiKey = process.env.DEEPSEEK_API_KEY || process.env.OPENAI_API_KEY;
-    const baseUrl = process.env.DEEPSEEK_BASE_URL || process.env.OPENAI_BASE_URL || "https://api.deepseek.com/v1";
-    const model = process.env.DEEPSEEK_MODEL || process.env.OPENAI_MODEL || "deepseek-chat";
-
-    if (!apiKey) {
-      this.logger.warn("No AI API key configured — returning fallback suggestions");
-      return this.buildFallback(input.prompt.trim());
-    }
-
-    try {
-      const response = await meteredAiFetch("store_seo")(`${baseUrl}/chat/completions`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model,
-          messages: [
-            { role: "system", content: SEO_SYSTEM_PROMPT },
-            { role: "user", content: userPrompt },
-          ],
-          temperature: 0.7,
-          max_tokens: 800,
-        }),
+      if (!input.prompt || input.prompt.trim().length < 10) throw new BadRequestException("Prompt must be at least 10 characters");
+      if (input.prompt.trim().length > 500) throw new BadRequestException("Prompt must be at most 500 characters");
+      if (!Object.hasOwn(TONE_INSTRUCTIONS, input.tone)) throw new BadRequestException("Invalid SEO tone");
+      const merchant = await this.prisma.merchant.findUnique({ where: { id: merchantId }, select: { id: true, name: true } });
+      if (!merchant || merchant.id !== merchantId) throw new NotFoundException("merchant_not_found");
+      const draft = await generateReviewedDraft({ merchantId, source: "store_seo", complete: this.complete,
+        prompt: SEO_SYSTEM_PROMPT + "\n" + TONE_INSTRUCTIONS[input.tone], schema: storeSeoSchema,
+        userRequest: JSON.stringify({ brief: input.prompt.trim(), tone: input.tone, storeCategory: input.storeCategory ?? null }),
+        facts: [{ id: "current-store", source: "canonical_store_profile", entity: {}, value: { name: merchant.name } }],
       });
-
-      if (!response.ok) {
-        const errorBody = await response.text().catch(() => "");
-        this.logger.error(`AI API error: ${response.status} — ${errorBody.slice(0, 200)}`);
-        throw new Error(`AI API returned ${response.status}`);
-      }
-
-      const data = (await response.json()) as { choices?: Array<{ message?: { content?: string } }> };
-      const content = data.choices?.[0]?.message?.content?.trim();
-
-      if (!content) {
-        throw new Error("AI API returned empty content");
-      }
-
-      const parsed = JSON.parse(content) as GenerateSeoSuggestionsResponse;
-      return this.validateAndNormalize(parsed);
-    } catch (error) {
-      this.logger.error(`SEO generation failed for merchant ${merchantId}: ${(error as Error).message}`);
-      return this.buildFallback(input.prompt.trim());
-    }
-
+      if (draft) return draft;
+      this.logger.warn("store_seo_draft_unavailable");
+      return this.buildFallback(merchant.name);
     });
   }
 
-  private validateAndNormalize(raw: GenerateSeoSuggestionsResponse): GenerateSeoSuggestionsResponse {
-    const titles = (raw.titles ?? []).slice(0, 3).map((t) => t.slice(0, 70));
-    const descriptions = (raw.descriptions ?? []).slice(0, 3).map((d) => d.slice(0, 160));
-    const keywords = (raw.keywords ?? []).slice(0, 10);
-
-    while (titles.length < 3) titles.push("");
-    while (descriptions.length < 3) descriptions.push("");
-
-    return {
-      titles: titles as [string, string, string],
-      descriptions: descriptions as [string, string, string],
-      keywords,
-    };
-  }
-
-  private buildFallback(prompt: string): GenerateSeoSuggestionsResponse {
-    const shortPrompt = prompt.slice(0, 50);
-    return {
-      titles: [
-        `${shortPrompt} | Loja Online`.slice(0, 70),
-        `Compre ${shortPrompt} com Segurança`.slice(0, 70),
-        `${shortPrompt} - Entrega Rápida`.slice(0, 70),
-      ],
-      descriptions: [
-        `Encontre os melhores produtos em ${shortPrompt}. Compre online com segurança e entrega para todo o Brasil.`.slice(0, 160),
-        `${shortPrompt} com os melhores preços e condições. Conheça nossa loja e aproveite.`.slice(0, 160),
-        `Loja especializada em ${shortPrompt}. Qualidade garantida e atendimento personalizado.`.slice(0, 160),
-      ],
-      keywords: ["loja online", "comprar", "entrega rápida", "melhor preço", "seguro"],
-    };
+  private buildFallback(storeName: string): GenerateSeoSuggestionsResponse {
+    const name = storeName.trim().slice(0, 40) || "Loja";
+    return storeSeoSchema.parse({
+      titles: [`${name} | Loja online`, `${name} | Catálogo`, `${name} | Conheça a loja`],
+      descriptions: ["Conheça as opções e as informações publicadas pela loja.",
+        "Consulte os detalhes das opções no catálogo da loja.", "Veja as condições atuais do seu pedido antes de concluir."],
+      keywords: ["loja online", "catálogo", "informações", "atendimento", "opções"],
+    });
   }
 }
