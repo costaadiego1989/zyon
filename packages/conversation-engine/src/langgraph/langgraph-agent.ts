@@ -21,7 +21,8 @@ import type { ToolDefinition, ToolHandlers } from "./chat-tools.js";
 import { buildExecutableTools, buildChatTools } from "./chat-tools.js";
 import { ContextManager, type ContextMessage, DEFAULT_CONTEXT_WINDOW } from "./context-manager.js";
 import { CostTracker } from "./cost-tracker.js";
-import { classifyObjection, type Objection } from "../index.js";
+import type { Objection } from "../index.js";
+import { buyerObjectionSchema } from "@zyon/contracts";
 import { injectConfigDocument } from "../config-context/context-injection.js";
 
 export type AgentState =
@@ -40,7 +41,7 @@ export interface ChatAgentCallbacks {
 }
 
 export interface SafetyValidator {
-  isSafe: (text: string) => { safe: boolean; reason?: string } | Promise<{ safe: boolean; reason?: string }>;
+  isSafe: (text: string) => { safe: boolean; reason?: string; buyerObjection?: Objection } | Promise<{ safe: boolean; reason?: string; buyerObjection?: Objection }>;
 }
 
 export interface ChatAgentDeps {
@@ -119,7 +120,7 @@ export class LangGraphChatAgent {
       throw new Error("agent_budget_exhausted");
     }
 
-    const objection = classifyObjection(input.userMessage);
+    let objection: Objection = "unknown";
     let currentState: AgentState = inferState(objection, false);
     const toolsUsed: string[] = [];
     let totalPromptTokens = 0;
@@ -214,7 +215,10 @@ export class LangGraphChatAgent {
     // A review failure must not repeat tools that may already have committed.
     try {
       const safetyResult = await this.safety.isSafe(finalContent);
-      if (safetyResult.safe !== true) finalContent = FALLBACK_MESSAGE;
+      if (safetyResult.safe === true && finalContent.trim()) {
+        const assessment = buyerObjectionSchema.safeParse(safetyResult.buyerObjection);
+        objection = assessment.success ? assessment.data : "unknown";
+      } else finalContent = FALLBACK_MESSAGE;
     } catch {
       finalContent = FALLBACK_MESSAGE;
     }

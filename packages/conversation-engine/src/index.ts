@@ -1,11 +1,11 @@
 import type { AgentContext, AuthorizedOffer, Cart, ChatStage, ChatTurn, MerchantRules, ShippingQuote } from "@zyon/shared-types";
-import { generatedTextSchema, generatedTextJsonSchema, semanticReviewInputSchema, type SemanticReviewInput } from "@zyon/contracts";
-import { prepareGeneratedTextReview, isReviewedGeneratedText, matchesGeneratedTextReview,
+import { generatedTextSchema, generatedTextJsonSchema, semanticReviewInputSchema, type SemanticReviewInput, type BuyerObjection } from "@zyon/contracts";
+import { prepareGeneratedTextReview, isReviewedGeneratedText, matchesGeneratedTextReview, getReviewedBuyerObjection,
   type GeneratedTextReviewBinding, type GeneratedTextReviewer } from "./generated-text-review.js";
-export { prepareGeneratedTextReview, isReviewedGeneratedText, matchesGeneratedTextReview };
+export { prepareGeneratedTextReview, isReviewedGeneratedText, matchesGeneratedTextReview, getReviewedBuyerObjection };
 export type { GeneratedTextReviewBinding, GeneratedTextReviewer };
 
-export type Objection = "shipping_cost" | "price" | "trust" | "payment" | "unknown";
+export type Objection = BuyerObjection;
 
 import { extractSuggestedSkus, stripSuggestMarker } from "./cross-sell-extraction.js";
 export { extractSuggestedSkus, stripSuggestMarker };
@@ -103,7 +103,7 @@ export function isDeterministicReply(result: ConversationOutput): boolean {
 }
 
 export function generateDeterministicReply(input: ConversationInput): ConversationOutput {
-  const objection = classifyObjection(input.userMessage);
+  const objection: Objection = "unknown";
   const result = fallbackReply(
     objection,
     input.authorizedOffer,
@@ -117,7 +117,7 @@ export function generateDeterministicReply(input: ConversationInput): Conversati
 }
 
 export async function generateSalesReply(input: ConversationInput): Promise<ConversationOutput> {
-  const objection = classifyObjection(input.userMessage);
+  const objection: Objection = "unknown";
   const apiKey = input.apiKey ?? input.openAiApiKey;
   const capturedOffer = JSON.stringify(input.authorizedOffer ?? null);
   const capturedIdentity = input.review ? { merchantId: input.review.context?.merchantId, sessionId: input.review.context?.sessionId } : undefined;
@@ -155,7 +155,7 @@ export async function generateSalesReply(input: ConversationInput): Promise<Conv
     if (!reviewed || !isSafeGeneratedMessage(message, input.authorizedOffer, reviewed)
       || current !== JSON.stringify(legacyReviewContext(input, input.review.context))) return fb();
     return {
-      objection,
+      objection: getReviewedBuyerObjection(reviewed),
       message,
       ...(suggested_skus.length > 0 ? { suggested_skus } : {})
     };
@@ -167,7 +167,7 @@ export async function generateSalesReply(input: ConversationInput): Promise<Conv
 
 function legacyReviewContext(input: ConversationInput, context: Omit<SemanticReviewInput, "candidate">) {
   return { ...context, userRequest: input.userMessage,
-    policy: { ...context.policy, authority: "backend_only", authorizedOffer: JSON.parse(JSON.stringify(input.authorizedOffer ?? null)),
+    policy: { ...context.policy, authority: "backend_only", assessBuyerObjection: true, authorizedOffer: JSON.parse(JSON.stringify(input.authorizedOffer ?? null)),
       generationContext: JSON.parse(JSON.stringify({ cart: input.cart, agentContext: input.agentContext, stage: input.stage,
         missingFields: input.missingFields, deliverySummary: input.deliverySummary, shippingOptions: input.shippingOptions,
         shippingPolicy: input.shippingPolicy, merchantRules: input.merchantRules, history: input.history,
@@ -465,12 +465,8 @@ function cartSummary(cart: Cart): string {
   return `${lines || "(empty)"}; total ${cart.total.toFixed(2)} ${cart.currency}`;
 }
 
-export function classifyObjection(message: string): Objection {
-  const normalized = message.toLowerCase();
-  if (/(frete|envio|shipping|entrega cara)/.test(normalized)) return "shipping_cost";
-  if (/(caro|desconto|cupom|preco|preço|valor)/.test(normalized)) return "price";
-  if (/(seguro|confiavel|confiável|garantia|golpe)/.test(normalized)) return "trust";
-  if (/(cartao|cartão|pix|boleto|pagamento|recusado)/.test(normalized)) return "payment";
+/** @deprecated Synchronous prose cannot establish a semantic objection. */
+export function classifyObjection(_message: string): Objection {
   return "unknown";
 }
 

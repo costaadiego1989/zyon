@@ -27,14 +27,14 @@ test("DeterministicConversationAdapter.reply never calls fetch even for off-scri
   }
 });
 
-test("DeterministicConversationAdapter.reply returns objection price for price message", async () => {
+test("DeterministicConversationAdapter.reply returns unknown for unreviewed price prose", async () => {
   const result = await adapter.reply({ userMessage: "esta muito caro", brandVoice: "consultative" });
-  assert.equal(result.objection, "price");
+  assert.equal(result.objection, "unknown");
 });
 
-test("DeterministicConversationAdapter.reply returns objection shipping_cost for shipping message", async () => {
+test("DeterministicConversationAdapter.reply returns unknown for unreviewed shipping prose", async () => {
   const result = await adapter.reply({ userMessage: "frete caro", brandVoice: "consultative" });
-  assert.equal(result.objection, "shipping_cost");
+  assert.equal(result.objection, "unknown");
 });
 
 test("DeterministicConversationAdapter.reply uses data_collection stage template", async () => {

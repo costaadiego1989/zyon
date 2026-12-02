@@ -1,8 +1,9 @@
-import { semanticReviewInputSchema, type SemanticReviewInput } from "@zyon/contracts";
+import { semanticReviewInputSchema, buyerObjectionSchema, type SemanticReviewInput, type BuyerObjection } from "@zyon/contracts";
 
-export type GeneratedTextReviewer = (input: SemanticReviewInput, signal: AbortSignal) => Promise<{ allowed: boolean; reviewId: string }>;
+export type GeneratedTextReviewer = (input: SemanticReviewInput, signal: AbortSignal) => Promise<{ allowed: boolean; reviewId: string; buyerObjection?: BuyerObjection }>;
 export interface GeneratedTextReviewBinding { input: SemanticReviewInput; receipt: object; }
 const receipts = new WeakMap<object, string>();
+const objections = new WeakMap<object, BuyerObjection>();
 const snapshot = (value: unknown) => JSON.stringify(value);
 
 /** The caller supplies a trusted server reviewer, never a model-owned JSON flag.
@@ -28,8 +29,19 @@ export async function prepareGeneratedTextReview(raw: unknown, review: Generated
     if (signal.aborted || decision?.allowed !== true || typeof decision.reviewId !== "string" || !decision.reviewId.trim()
       || decision.reviewId.length > 191 || snapshot(raw) !== original || snapshot(input) !== bound) return undefined;
     const receipt = Object.freeze({}); receipts.set(receipt, bound);
+    const assessment = buyerObjectionSchema.safeParse(decision.buyerObjection);
+    if (input.scope === "checkout" && input.kind === "reply" && input.policy.assessBuyerObjection === true && assessment.success)
+      objections.set(receipt, assessment.data);
     return { input, receipt };
   } catch { return undefined; }
+}
+
+/** Advisory metadata is owned by the exact review receipt, never caller JSON. */
+export function getReviewedBuyerObjection(binding: GeneratedTextReviewBinding | undefined): BuyerObjection {
+  try {
+    return binding && isReviewedGeneratedText(binding.input, binding.receipt)
+      ? objections.get(binding.receipt) ?? "unknown" : "unknown";
+  } catch { return "unknown"; }
 }
 
 /** Exact candidate AND full current tenant/session/policy/evidence binding. */

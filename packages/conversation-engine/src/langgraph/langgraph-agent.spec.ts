@@ -62,7 +62,7 @@ test("LangGraphChatAgent.run returns greeting message when LLM produces greeting
   assert.ok(result.message.length > 0);
 });
 
-test("LangGraphChatAgent.run transitions to objection_handling on price message", async () => {
+test("LangGraphChatAgent.run transitions to objection_handling on an explicitly reviewed price assessment", async () => {
   let captured: OpenRouterChatMessage[] = [];
   const provider: FakeProvider = {
     chat: async (input) => {
@@ -73,7 +73,8 @@ test("LangGraphChatAgent.run transitions to objection_handling on price message"
       };
     }
   };
-  const agent = new LangGraphChatAgent({ ...baseDeps, provider: provider as never });
+  const agent = new LangGraphChatAgent({ ...baseDeps, provider: provider as never,
+    safety: { isSafe: () => ({ safe: true, buyerObjection: "price" }) } });
   const result = await agent.run({
     sessionId: "chk_1",
     merchantId: "mrc_1",

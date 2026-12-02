@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generateDeterministicReply, generateSalesReply, isSafeGeneratedMessage, prepareGeneratedTextReview } from "./index.js";
+import { generateDeterministicReply, generateSalesReply, isSafeGeneratedMessage, prepareGeneratedTextReview, type Objection } from "./index.js";
 
-const reviewed = (allowed = true, merchantId = "m", sessionId = "s") => ({ context: { schemaVersion: 1 as const, scope: "checkout" as const, kind: "reply" as const,
+const reviewed = (allowed = true, merchantId = "m", sessionId = "s", buyerObjection: Objection = "unknown") => ({ context: { schemaVersion: 1 as const, scope: "checkout" as const, kind: "reply" as const,
   merchantId, sessionId, contextVersion: "labelled", userRequest: "", policy: {}, facts: [] },
-  complete: async () => ({ allowed, reviewId: "human-labelled-test-double" }) });
+  complete: async () => ({ allowed, reviewId: "human-labelled-test-double", buyerObjection }) });
 const wireMessage = (message: string) => ({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ schemaVersion: 1, message }) } }],
   usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 } });
 
@@ -17,7 +17,7 @@ test("generateDeterministicReply returns template without any network call", () 
   try {
     const result = generateDeterministicReply({ userMessage: "esta caro", brandVoice: "consultative" });
     assert.equal(called, false, "must not call fetch");
-    assert.equal(result.objection, "price");
+    assert.equal(result.objection, "unknown", "offline prose has no semantic assessment");
     assert.ok(result.message.length > 0);
   } finally {
     globalThis.fetch = originalFetch;
@@ -27,7 +27,7 @@ test("generateDeterministicReply returns template without any network call", () 
 test("generateDeterministicReply returns synchronously (no Promise returned)", () => {
   const result = generateDeterministicReply({ userMessage: "frete caro", brandVoice: "consultative" });
   assert.ok(!(result instanceof Promise), "must be synchronous");
-  assert.equal(result.objection, "shipping_cost");
+  assert.equal(result.objection, "unknown", "offline prose has no semantic assessment");
 });
 
 test("generateDeterministicReply uses stage templates for data_collection", () => {
@@ -141,7 +141,7 @@ test("generateSalesReply sends OpenAI-compatible chat completion payloads", asyn
 
   try {
     const reply = await generateSalesReply({
-      review: reviewed(),
+      review: reviewed(true, "m", "s", "price"),
       provider: "openai_chat",
       apiKey: "deepseek-key",
       baseUrl: "https://deepseek.test/v1",
@@ -177,7 +177,7 @@ test("generateSalesReply falls back when provider is unavailable unless strict m
       brandVoice: "consultative"
     });
 
-    assert.equal(fallback.objection, "shipping_cost");
+    assert.equal(fallback.objection, "unknown", "provider failure has no admitted assessment");
     const ascii = fallback.message
       .normalize("NFD")
       .replace(/\p{Diacritic}/gu, "");
