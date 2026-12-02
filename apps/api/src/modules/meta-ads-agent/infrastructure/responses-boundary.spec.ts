@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {createHash} from 'node:crypto';
 import {CreativeReviewAdapter} from './creative-review.adapter.js';
 import {RecommendationAdapter} from './recommendation.adapter.js';
 import {readBoundedResponseJson} from '../../../shared/llm/responses-json.js';
@@ -45,4 +46,18 @@ test('CLS-04 body consumption observes cancellation after headers instead of wai
  const pending=readBoundedResponseJson(response,controller.signal);
  controller.abort(new Error('fixture_deadline'));
  await assert.rejects(pending,{message:'fixture_deadline'});assert.equal(cancelled,true);
+});
+test('CLS-08 visual admission rejects product or image changed during review and binds exact original facts',async()=>{
+ for(const change of ['product','image','both']){
+  const current=structuredClone(product),image=Buffer.from('png'),original=Buffer.from(image),originalDigest=createHash('sha256').update(original).digest('hex');let sent:any;
+  const fetchFn:typeof fetch=async(_url,init)=>{
+   sent=JSON.parse(String(init?.body));
+   if(change!=='image'){current.commercialVersion='version-b';current.imageUrl='https://media.example.test/b.png';current.priceCents=20000;}
+   if(change!=='product')image[0]=120;
+   return new Response(JSON.stringify(envelope(verdict)));
+  };
+  const result=await new CreativeReviewAdapter({META_ADS_IMAGE_API_KEY:'fixture',META_ADS_IMAGE_SOURCE_HOSTS:'media.example.test'},fetchFn).review({product:current,image});
+  assert.equal(result.status,'unavailable',change);assert.equal(result.error,'creative_review_unavailable');assert.equal(result.productVersion,'version-a');assert.equal(result.imageSha256,originalDigest);
+  assert.deepEqual(JSON.parse(sent.input[1].content[0].text),{name:product.name,priceCents:10000,currency:'BRL'});assert.equal(sent.input[1].content[1].image_url,product.imageUrl);assert.equal(sent.input[1].content[2].image_url,`data:image/png;base64,${original.toString('base64')}`);
+ }
 });
