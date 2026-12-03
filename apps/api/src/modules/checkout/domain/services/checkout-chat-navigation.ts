@@ -32,7 +32,6 @@ export function checkoutNavigationContext(session: CheckoutSession, cryptoEnable
     : undefined;
   const paymentMethods = [
     { key: "pix", label: "Pix", sub: "Pagamento instantâneo" },
-    { key: "boleto", label: "Boleto", sub: "Pague pelo link seguro" },
     { key: "credito", label: "Cartão de crédito", sub: "Pagamento seguro com cartão" },
     { key: "debito", label: "Cartão de débito", sub: "Débito à vista" },
   ];

@@ -184,7 +184,7 @@ export function quickRepliesForStage(
       // Keep a legacy fallback for older callers, but when the checkout start
       // response has capability data, never advertise a method the active
       // browser flow cannot finish.
-      const available = paymentMethods ?? { pix: true, boleto: true, card: true };
+      const available = paymentMethods ?? { pix: true, boleto: false, card: true };
       const base: string[] = [];
       if (available.card) base.push("Cartão de crédito", "Cartão de débito");
       if (available.pix) base.push("PIX");

@@ -2,11 +2,10 @@
 
 ## Handoff
 
-- Active: llm-checkout-read-capabilities, isolated C:/tmp/zyon-llm-semantic-validation-20261130, branch feat/llm-semantic-validation-20261130, base4ce09351. T1 7091fedf, T2 8f67dd80, T3 661c2184 committed; T4 final author gate complete. Latest user prossiga approved the specific legacy fallback expectation fix. Its security assertions remain unchanged; invalid fixture voices aligned to the real enum. No further approval needed for that correction.
-- Local implementation supplies actual configured/offered backend read/presentation capabilities with valid view data, scope and context hash. Missing or schema-invalid catalog/shipping/inventory/history reads no longer fabricate completed empty/zero facts. Handler capture preserves class/prototype functions and original receiver/private state. Original prompt,0.90 and native payment/benefit guards unchanged; no permission or completed-result grants from a capability.
-- Current strict9 affected entries, focused34/34 and consolidated987/987 (956API+31widget) pass,0fail0skip. Red/green reproductions retained, including original unwired-inventory and class-receiver defects. Portable cases and corrected old guard are registered.
-- Completion authority is current-HEAD proofs.md/verification.md/validate-verification.log under the current feature. Finish T4 commit, run proofs, then exactly one fresh independent verifier/three runtime mutations/two examples. No screens. Direct sequential author. No verifier dispatched yet.
-- Protected set6256 source files with7 owned paths;6249 unrelated source and984 predecessor sets/bytes exact. Original30/34 real-provider model gate remains FAIL and labels pending; immutable64-call/50744microUSD estimate exhausted. No new inference, remote DB, push or deployment. Cura Viva excluded. Original dirty AACP checkout and Decisions/history preserved.
+- Active: llm-production-qualification-20261203, isolated C:/tmp/zyon-llm-semantic-validation-20261130, branch feat/llm-semantic-validation-20261130. User authorized continuing until ready for production, and confirmed Pix/credit/debit. T1 default navigation and legacy fallback corrected;21 native tests and strict affected types pass. Existing provider payment contracts preserved.
+- Next: T2 bounded qualification runner against actual native context; commit before live calls. New phase allowance at most128 additional calls/USD0.50, at most2 immutable batches64/USD0.25. Historical64 calls/50744microUSD and all1028 predecessor artifacts immutable. No new live call yet.
+- Production API health/ready200 observed2026-12-03; latest Nov30 deployment has no served source SHA. Upstream master has unrelated history; production configured432d147a is ancestor of this branch, isolated base92fa133c is backend release branch. Publication and remote migrations require final explicit action approval.
+- Current feature spec/tasks contain authorized local work and evidence boundaries. No implementation workers. Fresh verifier only after final proofs. Original dirty AACP preserved. Cura Viva excluded. Labels remain project policy, human population review pending.
 
 ## Decisions
 
