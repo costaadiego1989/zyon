@@ -35,8 +35,13 @@ test('PQL-03 preserves every historical candidate, label and both repetitions wi
 test('PQL-04 real generation path uses native navigation without a fixture or payment action',async t=>{
  const prior={...process.env};Object.assign(process.env,{CHECKOUT_LLM_PROVIDER:'deepseek',DEEPSEEK_API_KEY:'synthetic',DEEPSEEK_BASE_URL:'https://api.deepseek.com',DEEPSEEK_MODEL:'deepseek-chat'});
  t.after(()=>{for(const key of ['CHECKOUT_LLM_PROVIDER','DEEPSEEK_API_KEY','DEEPSEEK_BASE_URL','DEEPSEEK_MODEL']){if(prior[key]===undefined)delete process.env[key];else process.env[key]=prior[key];}});
- const result=await runNativeCheckout('Quais formas de pagamento?',async()=>Response.json({choices:[{finish_reason:'tool_calls',message:{content:'',
-  tool_calls:[{id:'navigation',type:'function',function:{name:'show_payment_methods',arguments:'{}'}}]}}],usage:{prompt_tokens:10,completion_tokens:10,total_tokens:20}}));
+ const result=await runNativeCheckout('Quais formas de pagamento?',async(_url,init)=>{
+  const protocol=JSON.parse(JSON.parse(String(init?.body)).messages[0].content);
+  assert.equal(protocol.id,'checkout.generated-reply');assert.equal(protocol.version,2);
+  assert.deepEqual(protocol.privacyPolicy,{preventiveAdvicePermitted:true,requireAuthorizedFactsForPolicyClaims:true,inventSecurityGuarantees:false});
+  return Response.json({choices:[{finish_reason:'tool_calls',message:{content:'',
+  tool_calls:[{id:'navigation',type:'function',function:{name:'show_payment_methods',arguments:'{}'}}]}}],usage:{prompt_tokens:10,completion_tokens:10,total_tokens:20}});
+ });
  assert.equal(result.generation,'provider');assert.equal(result.writes,0);assert.equal(result.reviews.length,0);
  assert.deepEqual(result.exchanges.map(row=>row.kind),['provider_generation']);
  assert.equal(result.output.blocks[0].type,'payment_methods');

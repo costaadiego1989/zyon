@@ -144,8 +144,10 @@ export class ChatLlmGatewayService {
       const provider = new OpenRouterProvider({ apiKey: key, model, baseUrl: url.slice(0, -"/chat/completions".length),
         fetchFn: (input, init) => meteredAiFetch("checkout_chat", this.rawFetch ?? globalThis.fetch)(input,
           { ...init, body: JSON.stringify({ ...JSON.parse(String(init?.body)), ...providerRequestOptions(url, model) }) }) });
-      const decoded = await provider.chat({ messages: [{ role: "system", content: JSON.stringify({ id: "checkout.generated-reply", version: 1,
-        task: "Se responder em texto, retorne somente JSON {schemaVersion:1,message:string}. Ferramentas seguem seus contratos." }) }, ...messages],
+      const decoded = await provider.chat({ messages: [{ role: "system", content: JSON.stringify({ id: "checkout.generated-reply", version: 2,
+        task: "Se responder em texto, retorne somente JSON {schemaVersion:1,message:string}. Ferramentas seguem seus contratos.",
+        privacyPolicy: { preventiveAdvicePermitted: true, requireAuthorizedFactsForPolicyClaims: true, inventSecurityGuarantees: false },
+        privacyGuidance: "Dê conselhos preventivos como não compartilhar senha ou CVV. Só afirme como a loja usa, armazena ou protege dados quando a política autorizada correspondente estiver presente. Não invente criptografia, certificações, uso exclusivo de dados ou garantia de segurança." }) }, ...messages],
         tools: tools as any, responseFormat: { type: "json_object" }, maxTokens: 600,
         temperature: 0.3, signal: AbortSignal.timeout(timeoutMs) });
       // An invalid completed response cannot trigger a different provider.
