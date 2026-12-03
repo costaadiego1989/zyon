@@ -5,6 +5,10 @@ import { spawnSync } from "node:child_process";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const apiFiles = [
+  "apps/api/tests/qualification-payment.spec.ts",
+  "apps/api/tests/qualification-regressions.spec.ts",
+  "apps/api/tests/llm-release-qualification.spec.ts",
+  "apps/api/tests/llm-production-profile-contract.spec.ts",
   "apps/api/src/modules/checkout/domain/services/checkout-review-capabilities.spec.ts",
   "apps/api/src/modules/checkout/infrastructure/adapters/read-capabilities.spec.ts",
   "apps/api/src/modules/checkout/__tests__/contextual-review.spec.ts",
