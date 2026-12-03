@@ -30,7 +30,13 @@ export const qualificationContracts=[...liveContractFiles,
  'apps/api/src/modules/checkout/domain/services/checkout-chat-prompt.ts',
  'apps/api/src/modules/checkout/infrastructure/adapters/checkout-semantic-review.ts',
  'apps/api/src/shared/llm/provider-request-options.ts',
- 'packages/contracts/src/index.ts','packages/conversation-engine/src/index.ts'];
+ 'packages/contracts/src/index.ts','packages/conversation-engine/src/index.ts',
+ 'packages/contracts/src/llm-semantic-review.ts','packages/conversation-engine/src/langgraph/openrouter-provider.ts',
+ 'apps/api/src/shared/llm/responses-json.ts','apps/api/src/shared/ai-metering.ts',
+ 'apps/api/src/modules/checkout/domain/services/checkout-chat-context.ts',
+ 'apps/api/src/modules/checkout/infrastructure/adapters/checkout-chat-provider.ts',
+ 'apps/api/tests/fixtures/llm-provider-semantic-cases.json','apps/api/tests/fixtures/ai-governance-evaluation.json',
+ 'apps/api/tests/llm-provider-live-guard.mjs','apps/api/tests/run-llm-provider-tests.mjs','apps/api/tests/ready-prod-loader.mjs'];
 
 export function qualificationCases(){
  const dataset=calibrationDatasetSchema.parse(JSON.parse(fs.readFileSync(new URL('./fixtures/llm-provider-semantic-cases.json',import.meta.url),'utf8')));
@@ -110,10 +116,45 @@ export function beginQualificationBatch(folder:string,batch:number){
  return{directory,previousNewCalls:calls,previousNewCostMicrosUSD:cost};
 }
 
-export async function runQualification(batch:number,env=process.env){
+type MeasuredParent={calls:number;costMicrosUSD:number;report:{complete:boolean;budget:{stopped:boolean;unknownReservationMicrosUSD:number;
+ initialCalls:number;calls:number;receipts:Array<{status:string;usage:unknown}>}}};
+export function conditionsFollowupLimits(parents:MeasuredParent[]){
+ if(parents.length!==2||parents.some(parent=>!parent.report.complete||parent.report.budget.stopped||parent.report.budget.unknownReservationMicrosUSD!==0
+  ||parent.report.budget.initialCalls!==0||parent.calls!==parent.report.budget.calls||parent.calls!==parent.report.budget.receipts.length
+  ||!Number.isSafeInteger(parent.calls)||parent.calls<1||parent.calls>64||!Number.isSafeInteger(parent.costMicrosUSD)||parent.costMicrosUSD<0
+  ||parent.report.budget.receipts.some(receipt=>receipt.status!=='completed'||!receipt.usage)))throw Error('qualification_followup_parent_unknown');
+ const priorCalls=parents.reduce((sum,parent)=>sum+parent.calls,0),priorCostMicrosUSD=parents.reduce((sum,parent)=>sum+parent.costMicrosUSD,0);
+ // Retain the earlier64-call diagnostics as well: even their50744microUSD
+ // plus this phase's parents and the full followup reserve fit USD0.50.
+ if(priorCalls>128||priorCostMicrosUSD+50744+250000>500000)throw Error('qualification_followup_global_budget');
+ return{priorCalls,priorCostMicrosUSD,maxAdditionalCalls:64,maxAdditionalMicrosUSD:250000,maxGlobalNewCalls:192,maxGlobalNewMicrosUSD:500000};
+}
+
+export function beginConditionsFollowup(folder:string,parents:MeasuredParent[]){
+ const limits=conditionsFollowupLimits(parents),directory=path.join(folder,'batch-1');fs.mkdirSync(directory);
+ fs.writeFileSync(path.join(directory,'started.json'),JSON.stringify({phase:'conditions_followup',batch:1,startedAt:new Date().toISOString(),
+  allowance:limits,previousNewCalls:limits.priorCalls,previousNewCostMicrosUSD:limits.priorCostMicrosUSD})+'\n',{flag:'wx'});
+ return{directory,previousNewCalls:limits.priorCalls,previousNewCostMicrosUSD:limits.priorCostMicrosUSD};
+}
+
+export async function runQualification(batch:number,env=process.env,conditionsFollowup=false){
  if(env.RUN_LLM_PROVIDER_TESTS!=='1'||env.RUN_AI_GOVERNANCE_LIVE!=='1'||env.CHECKOUT_LLM_PROVIDER!=='deepseek'||!env.DEEPSEEK_API_KEY)throw Error('qualification_explicit_live_required');
  if(execFileSync('git',['status','--porcelain'],{cwd:root,encoding:'utf8'}).trim())throw Error('qualification_clean_commit_required');
- const {directory,previousNewCalls,previousNewCostMicrosUSD}=beginQualificationBatch(qualificationFolder,batch);
+ let parentQualification:ReturnType<typeof conditionsFollowupLimits>&{reports:Array<{file:string;sha256:string}>}|undefined;
+ let measuredParents:MeasuredParent[]=[];
+ let phaseFolder=qualificationFolder;
+ if(conditionsFollowup){
+  if(batch!==1||env.RUN_LLM_CONDITIONS_FOLLOWUP!=='1')throw Error('qualification_single_followup_required');
+  const {loadQualificationBatch}=await import('./llm-release-evidence.js');
+  const parents=[await loadQualificationBatch(1),await loadQualificationBatch(2)],limits=conditionsFollowupLimits(parents);measuredParents=parents;
+  parentQualification={...limits,reports:[1,2].map(batch=>{const file=path.join(qualificationFolder,`batch-${batch}`,'result.json');
+   return{file:path.relative(root,file).replaceAll('\\','/'),sha256:digest(fs.readFileSync(file))};})};
+  phaseFolder=path.join(qualificationFolder,'followup');fs.mkdirSync(phaseFolder,{recursive:true});
+ }
+ const ownership=conditionsFollowup?beginConditionsFollowup(phaseFolder,measuredParents):beginQualificationBatch(phaseFolder,batch),directory=ownership.directory;
+ const previousNewCalls=parentQualification?.priorCalls??ownership.previousNewCalls;
+ const previousNewCostMicrosUSD=parentQualification?.priorCostMicrosUSD??ownership.previousNewCostMicrosUSD;
+ if(parentQualification)fs.writeFileSync(path.join(directory,'global-allowance.json'),JSON.stringify(parentQualification,null,2)+'\n',{flag:'wx'});
  const revision=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),model=env.DEEPSEEK_MODEL??'deepseek-chat';
  const sourceContracts=qualificationContracts.map(file=>({file,sha256:digest(fs.readFileSync(path.join(root,file)))}));
  const priorEvidence=['llm-provider-predeployment-tests/provider-run.json','llm-objection-confidence-tests/comparison-run.json'].map(file=>{
@@ -133,6 +174,7 @@ export async function runQualification(batch:number,env=process.env){
  const calibration:BatchReport['calibration']=[],checkout:BatchReport['checkout']=[],agents:BatchReport['agents']=[];
  let complete=false;
  const snapshot=():BatchReport=>({version:1,batch,complete,revision,budget:budget.report(),calibration,checkout,agents,sourceContracts,priorEvidence,
+  ...(conditionsFollowup?{phase:'conditions_followup',parentQualification}:{}),
   gate:qualificationGate(calibration,checkout,agents,budget.report())});
  const checkpoint=()=>fs.writeFileSync(path.join(directory,`checkpoint-${calibration.length}-${checkout.length}-${agents.length}.json`),JSON.stringify(snapshot(),null,2)+'\n',{flag:'wx'});
  const progress=(id:string,passed:boolean)=>process.stdout.write(JSON.stringify({id,passed,calls:budget.report().calls})+'\n');
@@ -189,7 +231,8 @@ export async function runQualification(batch:number,env=process.env){
 }
 
 if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.meta.url){
- if(process.argv[2]!=='--live'||!['1','2'].includes(process.argv[3])||process.argv.length!==4){process.stderr.write('qualification_explicit_batch_required\n');process.exitCode=1;}
- else runQualification(Number(process.argv[3])).then(report=>{process.stdout.write(JSON.stringify({gate:report.gate,batch:report.batch,budget:report.budget.calls})+'\n');process.exitCode=report.gate.passed?0:2;})
+ if(process.argv[2]!=='--live'||!['1','2','conditions-followup'].includes(process.argv[3])||process.argv.length!==4){process.stderr.write('qualification_explicit_batch_required\n');process.exitCode=1;}
+ else runQualification(process.argv[3]==='conditions-followup'?1:Number(process.argv[3]),process.env,process.argv[3]==='conditions-followup')
+  .then(report=>{process.stdout.write(JSON.stringify({gate:report.gate,batch:report.batch,budget:report.budget.calls})+'\n');process.exitCode=report.gate.passed?0:2;})
   .catch(()=>{process.stderr.write('qualification_failed_no_automatic_retry\n');process.exitCode=1;});
 }

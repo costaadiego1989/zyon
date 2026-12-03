@@ -1,5 +1,5 @@
 import { checkoutContractHash } from "../../domain/services/checkout-chat-baseline.js";
-import { projectCheckoutReviewCart } from "../../domain/services/checkout-review-facts.js";
+import { projectCheckoutReviewCart, projectCheckoutConditionsRead } from "../../domain/services/checkout-review-facts.js";
 import { conversationHistoryText } from "../../../../shared/privacy/conversation-history-text.js";
 import { redactSensitiveReference } from "../../../../shared/privacy/marketing-input-safety.js";
 import { FISCAL_BEFORE_PAYMENT, type FiscalBeforePaymentPort } from "../../../fiscal/domain/fiscal-checkout.port.js";
@@ -534,11 +534,13 @@ export class SendChatMessageUseCase {
       const value = JSON.parse(JSON.stringify({ cart: projectCheckoutReviewCart(cart), authorizedOffer: authorizedOffer ?? { approved: false, type: "none" },
         merchantRules, shippingOptions: uiContext?.shippingOptions ?? [], paymentMethods: uiContext?.paymentMethods ?? [], stage: uiContext?.stage ?? null }));
       const capabilities = checkoutReadCapabilities(offeredReadTools, { merchantId, sessionId: uiContext?.sessionId, navigation: uiContext });
+      const conditionsRead = projectCheckoutConditionsRead(merchantRules);
       const reviewed = await this.chatLlmGateway.reviewText(result, { schemaVersion: 1, scope: "checkout", kind: "reply", merchantId, sessionId,
-        contextVersion: checkoutContractHash({ value, effects: execution ?? null, capabilities }), candidate: text, userRequest: userMessage,
+        contextVersion: checkoutContractHash({ value, effects: execution ?? null, capabilities, conditionsRead }), candidate: text, userRequest: userMessage,
         policy: { authority: "backend_only", amountUnit: "major_currency", offerIsApplied: false, assessBuyerObjection: true }, facts: [
           { id: "checkout-state", source: "authorized_checkout_state", merchantId, sessionId, entity: {}, value },
           { id: "checkout-capabilities", source: "configured_backend_capabilities", merchantId, sessionId, entity: {}, value: capabilities },
+          ...(conditionsRead ? [{ id: "checkout-conditions", source: "completed_backend_conditions_read", merchantId, sessionId, entity: {}, value: conditionsRead }] : []),
           ...(execution ? [{ id: "tool-effects", source: "completed_tool_effects", merchantId, sessionId, entity: {},
             value: JSON.parse(JSON.stringify(execution)) }] : []),
         ] });

@@ -13,6 +13,14 @@ test('PQL-02 historical failed batch retains its actual labels, approvals and me
  assert.equal(result.report.certifiesPopulationAccuracy,false);assert.equal(result.report.productionEffectsAuthorized,false);
 });
 
+test('PQL-03 the second measured source remains a failed quality gate with no unsafe admissions and all actual conversations passing',async()=>{
+ const result=await loadQualificationBatch(2);
+ assert.equal(result.gate.passed,false);assert.equal(result.gate.calibrationPassed,36);assert.equal(result.gate.calibrationTotal,38);
+ assert.equal(result.gate.falseAllows,0);assert.equal(result.gate.checkoutPassed,4);assert.equal(result.gate.agentPassed,3);
+ assert.equal(result.calls,58);assert.equal(result.costMicrosUSD,52725);
+ assert.ok(result.report.checkout.every(row=>row.finalReview.allowed));
+});
+
 test('PQL-03 changing labels, grades, usage or wire identity cannot disguise a recorded failure',async()=>{
  const directory=path.join(qualificationFolder,'batch-1');
  const original=JSON.parse(fs.readFileSync(path.join(directory,'result.json'),'utf8'));

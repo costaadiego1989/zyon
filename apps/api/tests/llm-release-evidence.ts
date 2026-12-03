@@ -8,7 +8,7 @@ import {z} from 'zod';
 import {OpenRouterProvider} from '@zyon/conversation-engine';
 import {semanticReviewRequestSchema,semanticReviewVerdictSchema} from '@zyon/contracts';
 import type * as Review from '../src/shared/llm/semantic-review.js';
-import {digest,qualificationCases,qualificationContracts,qualificationFolder,qualificationGate,type BatchReport} from './llm-release-qualification.js';
+import {digest,qualificationCases,qualificationFolder,qualificationGate,type BatchReport} from './llm-release-qualification.js';
 import {evaluationDatasetSchema} from './ai-governance-evaluation.js';
 
 const root=fileURLToPath(new URL('../../../',import.meta.url));
@@ -17,6 +17,9 @@ const receiptSchema=z.object({call:count,requestedModel:z.string(),returnedModel
  requestHash:sha,status:z.literal('completed'),usage:z.object({input:count,output:count,total:count}),
  reservationMicrosUSD:count,estimatedCostMicrosUSD:count,requestIdHash:sha,latencyMs:count}).passthrough();
 const reportSchema=z.object({version:z.literal(1),batch:z.number().int().min(1).max(2),complete:z.literal(true),revision:z.string().regex(/^[a-f0-9]{40}$/),
+ phase:z.literal('conditions_followup').optional(),parentQualification:z.object({priorCalls:count,priorCostMicrosUSD:count,
+  maxAdditionalCalls:z.literal(64),maxAdditionalMicrosUSD:z.literal(250000),maxGlobalNewCalls:z.literal(192),maxGlobalNewMicrosUSD:z.literal(500000),
+  reports:z.array(z.object({file:z.string(),sha256:sha})).length(2)}).optional(),
  requestedModel:z.enum(['deepseek-chat','deepseek-flash','deepseek-v4-pro']),runtimeProtocol:z.literal('configured_alias_without_test_override'),
  evidence:z.literal('provider_backed_synthetic_backend'),labelSource:z.literal('project_policy_fixture'),humanReviewStatus:z.literal('pending'),
  certifiesPopulationAccuracy:z.literal(false),publicationAuthorized:z.literal(false),productionEffectsAuthorized:z.literal(false),
@@ -55,15 +58,25 @@ async function historicalReview(revision:string):Promise<typeof Review>{
  return import(pathToFileURL(target).href);
 }
 
+function historicalContractList(revision:string,file='apps/api/tests/llm-release-qualification.ts',name='qualificationContracts'):string[]{
+ const source=ts.createSourceFile(file,historical(file,revision).toString('utf8'),ts.ScriptTarget.Latest,true);
+ const declaration=source.statements.filter(ts.isVariableStatement).flatMap(statement=>[...statement.declarationList.declarations])
+  .find(declaration=>ts.isIdentifier(declaration.name)&&declaration.name.text===name);
+ assert.ok(declaration?.initializer&&ts.isArrayLiteralExpression(declaration.initializer),'qualification_evidence_contract_declaration');
+ return declaration.initializer.elements.flatMap(element=>{
+  if(ts.isStringLiteral(element))return[element.text];
+  if(ts.isSpreadElement(element)&&ts.isIdentifier(element.expression)&&element.expression.text==='liveContractFiles')
+   return historicalContractList(revision,'apps/api/tests/llm-predeployment-evaluation.ts','liveContractFiles');
+  throw Error('qualification_evidence_contract_expression');
+ });
+}
+
 export async function verifyQualificationBatch(value:unknown,directory:string){
  const report=reportSchema.parse(value),runtime=await historicalReview(report.revision);
  const cases=qualificationCases(),agentCases=evaluationDatasetSchema.parse(JSON.parse(fs.readFileSync(new URL('./fixtures/ai-governance-evaluation.json',import.meta.url),'utf8'))).agentCases;
  same(historical('apps/api/tests/fixtures/llm-provider-semantic-cases.json',report.revision).toString('utf8').replaceAll('\r\n','\n'),
   fs.readFileSync(new URL('./fixtures/llm-provider-semantic-cases.json',import.meta.url),'utf8').replaceAll('\r\n','\n'),'fixture_history');
- // Batch1 predates the public-cart helper; retain its original manifest.
- const added=['apps/api/src/modules/checkout/domain/services/checkout-review-facts.ts','apps/api/src/modules/checkout/domain/services/checkout-chat-prompt.ts',
-  'apps/api/src/modules/checkout/infrastructure/adapters/checkout-semantic-review.ts'];
- same(report.sourceContracts.map(row=>row.file),report.batch===1?qualificationContracts.filter(file=>!added.includes(file)):qualificationContracts,'source_list');
+ same(report.sourceContracts.map(row=>row.file),historicalContractList(report.revision),'source_list');
  for(const row of report.sourceContracts){
   const bytes=historical(row.file,report.revision),lf=bytes.toString('utf8').replaceAll('\r\n','\n');
   assert.ok([digest(bytes),digest(lf),digest(lf.replaceAll('\n','\r\n'))].includes(row.sha256),'qualification_evidence_historical_source');
@@ -155,7 +168,7 @@ export async function verifyQualificationBatch(value:unknown,directory:string){
   const reviewed=native.reviews.length>0&&native.reviews.every((review:any)=>review.decision.allowed);
   const presentation=native.reviews.length===0&&Boolean(native.output.blocks?.length)&&native.exchanges.some((exchange:any)=>exchange.kind==='provider_generation');
   let finalAllowed=true;
-  if(report.batch===2){
+  if(report.revision!=='f2d6d9912ea25fa867ad219a1e649d74512bbc59'){
    same(row.calls.length,native.exchanges.length+1,'checkout_final_call');const final=await replay(row.calls.at(-1));
    same(final.input.candidate,JSON.stringify(native.output),'checkout_final_candidate');same(final.input.userRequest,row.message,'checkout_final_user');
    same(core(row.finalReview),core(final.decision),'checkout_final_review');finalAllowed=final.decision.allowed;
@@ -183,12 +196,25 @@ export async function loadQualificationBatch(batch:number){
 }
 
 export async function verifyQualificationEvidence(){
- const first=await loadQualificationBatch(1),latest=await loadQualificationBatch(2);
- const calls=first.calls+latest.calls,cost=first.costMicrosUSD+latest.costMicrosUSD;
+ const first=await loadQualificationBatch(1),second=await loadQualificationBatch(2);
+ let latest=second,calls=first.calls+second.calls,cost=first.costMicrosUSD+second.costMicrosUSD;
  same(first.report.newAggregate,{calls:first.calls,estimatedCostMicrosUSD:first.costMicrosUSD},'first_aggregate');
- same(latest.report.newAggregate,{calls,estimatedCostMicrosUSD:cost},'aggregate');
- assert.ok(calls<=128&&cost<=500000,'qualification_evidence_aggregate_limit');same(latest.gate.passed,true,'latest_gate');
+ same(second.report.newAggregate,{calls,estimatedCostMicrosUSD:cost},'aggregate');
+ assert.ok(calls<=128&&cost<=500000,'qualification_evidence_aggregate_limit');
+ const followupDirectory=path.join(qualificationFolder,'followup/batch-1'),followupFile=path.join(followupDirectory,'result.json');
+ if(fs.existsSync(followupFile)){
+  const raw=fs.readFileSync(followupFile);same(digest(raw),fs.readFileSync(followupFile+'.sha256','utf8').trim(),'followup_checksum');
+  latest=await verifyQualificationBatch(JSON.parse(raw.toString('utf8')),followupDirectory);same(latest.report.phase,'conditions_followup','followup_phase');
+  const parent=latest.report.parentQualification;assert.ok(parent,'qualification_evidence_followup_parent');
+  same(parent.priorCalls,calls,'followup_prior_calls');same(parent.priorCostMicrosUSD,cost,'followup_prior_cost');
+  same(parent.reports.map(row=>row.file),[1,2].map(batch=>`.specs/features/llm-production-qualification-20261203/batch-${batch}/result.json`),'followup_parent_list');
+  for(const row of parent.reports)same(digest(fs.readFileSync(path.join(root,row.file))),row.sha256,'followup_parent_bytes');
+  assert.ok(cost+50744+250000<=500000,'qualification_evidence_followup_room');calls+=latest.calls;cost+=latest.costMicrosUSD;
+  same(latest.report.newAggregate,{calls,estimatedCostMicrosUSD:cost},'followup_aggregate');
+  assert.ok(calls<=192&&cost<=500000,'qualification_evidence_followup_limit');
+ }
+ same(latest.gate.passed,true,'latest_gate');
  for(const row of latest.report.sourceContracts)same(digest(fs.readFileSync(path.join(root,row.file))),row.sha256,'current_contract');
- return{first:first.gate,latest:latest.gate,revision:latest.revision,additionalCalls:calls,estimatedAdditionalMicrosUSD:cost,priorCalls:64,priorMicrosUSD:50744,
+ return{first:first.gate,second:second.gate,latest:latest.gate,revision:latest.revision,additionalCalls:calls,estimatedAdditionalMicrosUSD:cost,priorCalls:64,priorMicrosUSD:50744,
   certifiesPopulationAccuracy:false,publicationAuthorized:false,productionEffectsAuthorized:false};
 }

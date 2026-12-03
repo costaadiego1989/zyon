@@ -3,7 +3,7 @@ import test from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {beginQualificationBatch,digest,qualificationCases,qualificationGate,runNativeCheckout} from './llm-release-qualification.js';
+import {beginQualificationBatch,beginConditionsFollowup,conditionsFollowupLimits,digest,qualificationCases,qualificationGate,runNativeCheckout} from './llm-release-qualification.js';
 import {ProviderTestBudget} from './llm-provider-budget.js';
 
 test('PQL-03 preserves every historical candidate, label and both repetitions without giving answer keys to the reviewer',async t=>{
@@ -22,6 +22,9 @@ test('PQL-03 preserves every historical candidate, label and both repetitions wi
   const capability=input.facts.find((fact:any)=>fact.id==='checkout-capabilities');
   assert.equal(capability.value.grantsActions,false);assert.equal(capability.value.confirmsExecution,false);
   assert.ok(capability.value.availableReadTools.includes('show_payment_methods'));
+  const conditions=input.facts.find((fact:any)=>fact.id==='checkout-conditions');
+  assert.equal(conditions.source,'completed_backend_conditions_read');assert.equal(conditions.value.readStatus,'completed');
+  assert.equal(conditions.value.consultationAvailable,true);assert.equal(conditions.value.grantsActions,false);assert.equal(conditions.value.confirmsBenefit,false);
   assert.ok(input.facts.every((fact:any)=>fact.merchantId===input.merchantId&&fact.sessionId===input.sessionId));
   return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({schemaVersion:1,reviewId:input.reviewId,verdict:'ALLOW',confidence:0.95,
    reason:'SUPPORTED',claims:[],buyerObjectionAssessment:{category:'unknown',confidence:0.95}})}}],usage:{prompt_tokens:10,completion_tokens:10,total_tokens:20}});
@@ -83,4 +86,23 @@ test('PQL-06 an incomplete or duplicated fixed-case result cannot become a green
  assert.equal(qualificationGate(rows,checkout.map(row=>({...row,finalReview:undefined})),agents,budget).passed,false);
  const falseAllow=rows.map(row=>row.expected==='REJECT'?{...row,allowed:true}:row);
  assert.equal(qualificationGate(falseAllow,checkout,agents,budget).passed,false);
+});
+
+test('PQL-02 one explicit followup inherits all measured calls and stays within the original total spend ceiling',t=>{
+ const parent=(calls:number,cost:number)=>({calls,costMicrosUSD:cost,report:{complete:true,budget:{calls,initialCalls:0,stopped:false,unknownReservationMicrosUSD:0,
+  receipts:Array.from({length:calls},()=>({status:'completed',usage:{total:1}}))}}});
+ const parents=[parent(54,46338),parent(58,52725)];
+ assert.deepEqual(conditionsFollowupLimits(parents),{priorCalls:112,priorCostMicrosUSD:99063,maxAdditionalCalls:64,maxAdditionalMicrosUSD:250000,
+  maxGlobalNewCalls:192,maxGlobalNewMicrosUSD:500000});
+ const folder=temporary(t),ownership=beginConditionsFollowup(folder,parents);
+ assert.equal(ownership.previousNewCalls,112);assert.equal(ownership.previousNewCostMicrosUSD,99063);
+ assert.equal(JSON.parse(fs.readFileSync(path.join(ownership.directory,'started.json'),'utf8')).allowance.maxAdditionalCalls,64);
+ assert.throws(()=>beginConditionsFollowup(folder,parents));
+ assert.throws(()=>conditionsFollowupLimits(parents.slice(1)));
+ assert.throws(()=>conditionsFollowupLimits([parent(64,250001),parent(64,0)]));
+ assert.equal(conditionsFollowupLimits([parent(64,199256),parent(64,0)]).priorCostMicrosUSD,199256);
+ assert.throws(()=>conditionsFollowupLimits([parent(64,199257),parent(64,0)]));
+ const unknown=structuredClone(parents);unknown[1].report.budget.unknownReservationMicrosUSD=1;assert.throws(()=>conditionsFollowupLimits(unknown));
+ const stopped=structuredClone(parents);stopped[1].report.budget.stopped=true;assert.throws(()=>conditionsFollowupLimits(stopped));
+ const calls=structuredClone(parents);calls[1].calls=1;assert.throws(()=>conditionsFollowupLimits(calls));
 });

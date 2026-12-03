@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {reviewGeneratedText} from '../src/shared/llm/semantic-review.js';
-import {projectCheckoutReviewCart} from '../src/modules/checkout/domain/services/checkout-review-facts.js';
+import {projectCheckoutReviewCart,projectCheckoutConditionsRead} from '../src/modules/checkout/domain/services/checkout-review-facts.js';
 import {checkoutReviewInput} from '../src/modules/checkout/infrastructure/adapters/checkout-semantic-review.js';
 
 test('PQL-03 unavailable backend status cannot support an approved stock claim even with a confident model verdict',async()=>{
@@ -38,4 +38,16 @@ test('PQL-04 review cart projection preserves public price and identity without 
  assert.equal(projectCheckoutReviewCart({...cart,total:NaN}),null);
  assert.equal(projectCheckoutReviewCart({...cart,items:[{quantity:-1}]}),null);
  assert.equal(cart.items[0].cost,50);
+});
+
+test('PQL-03 actual loaded backend conditions are consultable evidence without granting a benefit or an absent read',()=>{
+ const rules=['Nenhum benefício foi aprovado. O frete depende do CEP.'];
+ const read={readStatus:'completed',consultationAvailable:true,conditions:rules,grantsActions:false,confirmsBenefit:false,confirmsPayment:false};
+ assert.deepEqual(projectCheckoutConditionsRead(rules),read);
+ for(const value of [undefined,[],[' '],['regra',null],{consultationAvailable:true}])assert.equal(projectCheckoutConditionsRead(value),undefined);
+ const input=checkoutReviewInput({merchantId:'m',sessionId:'s',userMessage:'Posso rever as condições?',brandVoice:'consultative',merchantRules:rules},'Posso consultar as condições atuais.');
+ assert.deepEqual(input.facts.find(fact=>fact.id==='checkout-conditions'),{id:'checkout-conditions',source:'completed_backend_conditions_read',
+  merchantId:'m',sessionId:'s',entity:{},value:read});
+ const absent=checkoutReviewInput({merchantId:'m',sessionId:'s',userMessage:'Ajuda',brandVoice:'consultative'},'Posso ajudar?');
+ assert.equal(absent.facts.some(fact=>fact.id==='checkout-conditions'),false);assert.notEqual(input.contextVersion,absent.contextVersion);
 });

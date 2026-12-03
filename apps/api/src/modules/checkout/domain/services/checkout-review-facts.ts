@@ -17,3 +17,14 @@ export function projectCheckoutReviewCart(cart: unknown) {
   const parsed = publicCartSchema.safeParse(cart);
   return parsed.success ? parsed.data : null;
 }
+
+const loadedConditionsSchema = z.array(z.string().trim().min(1).max(2000)).min(1).max(64);
+
+/** A completed read of already loaded backend conditions is distinct from
+ * executing a commercial action. Missing conditions never become a capability. */
+export function projectCheckoutConditionsRead(merchantRules: unknown) {
+  const parsed = loadedConditionsSchema.safeParse(merchantRules);
+  if (!parsed.success) return undefined;
+  return { readStatus: "completed" as const, consultationAvailable: true, conditions: parsed.data,
+    grantsActions: false, confirmsBenefit: false, confirmsPayment: false };
+}
