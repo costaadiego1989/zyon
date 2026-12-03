@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {dockerEnvironment,assertLocalDockerEndpoint} from './local-disposable-postgres.mjs';
-import {assertSyntheticRedisIdentity} from './local-disposable-redis.mjs';
+import {assertSyntheticRedisIdentity,createDisposableRedis} from './local-disposable-redis.mjs';
 
 export function assertOwnedServiceRedis(info,id,runId){
   assert.match(id,/^[a-f0-9]{64}$/);assert.match(runId,/^[a-f0-9-]{36}$/);
@@ -15,9 +15,11 @@ export function assertOwnedServiceRedis(info,id,runId){
   const binding=info.HostConfig.PortBindings['6379/tcp'];assert.equal(binding.length,1);assert.equal(binding[0].HostIp,'127.0.0.1');
 }
 
-/** Test-only port publishing avoids docker-exec startup on every connection.
- * The legacy network-none helper and all production timeouts remain unchanged. */
+/** Docker Desktop's published host-loopback ports are not the Linux worker's
+ * loopback. Use the existing owner-checked exec bridge on Linux. Windows keeps
+ * its direct published transport; neither profile changes production Redis. */
 export async function createServiceTestRedis(){
+  if(process.platform==='linux')return createDisposableRedis();
   const execute=promisify(execFile),env=dockerEnvironment(process.env);
   const raw=async args=>(await execute('docker',args,{env,windowsHide:true,timeout:30_000,maxBuffer:1_000_000})).stdout.trim();
   const context=await raw(['context','show']);assert.match(context,/^[A-Za-z0-9_.-]+$/);

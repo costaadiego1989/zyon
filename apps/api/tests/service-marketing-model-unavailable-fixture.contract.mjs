@@ -12,12 +12,19 @@ const [{MarketingInterestClassifier},{redactSensitiveReference},{PrismaMarketing
   compiled('modules/marketing/infrastructure/prisma-marketing.repository.js'),compiled('modules/ai-usage/public-api.js'),
   compiled('modules/marketing/infrastructure/marketing-events.handler.js')]);
 const source=fs.readFileSync(path.join(api,'src/modules/marketing/infrastructure/marketing-interest-classifier.ts'),'utf8');
-const system=source.match(/content:\s*\n\s*'([^'\n]+)'/)[1];
+// Capture the actual compiled request only to construct adversarial wire cases.
+// The fixture independently freezes the exact versioned JSON envelope; the real
+// classifier tests below must still reach the explicit unavailable outcome.
+let system;
+const capture={getModel:()=> 'synthetic-only',getBaseUrl:()=> 'http://127.0.0.1:19643/v1',async chat(request){system=request.messages[0].content;throw Error('contract_capture_only');}};
+await assert.rejects(new MarketingInterestClassifier({begin:async()=>undefined,execute:async()=>assert.fail('capture is unavailable')},capture)
+  .classify({merchantId:'synthetic-store',conversationId:'synthetic-conversation',messageId:'capture',text:'Quero agendar'}),/contract_capture_only/);
+assert.equal(typeof system,'string');
 const scope={localDisposableRuntime:true,databaseRunId:'11111111-1111-4111-8111-111111111111',redisRunId:'22222222-2222-4222-8222-222222222222'};
 const baseUrl='http://127.0.0.1:19643/v1';
 const fixture=()=>createOwnedMarketingModelUnavailableFixture(scope,{redactSensitiveReference,baseUrl});
 const input=text=>({merchantId:'synthetic-store',conversationId:'synthetic-conversation',messageId:'synthetic-message',text});
-const request=text=>({signal:AbortSignal.timeout(5000),maxTokens:180,temperature:0,messages:[{role:'system',content:system},{role:'user',content:JSON.stringify({untrustedCustomerText:text})}]});
+const request=text=>({signal:AbortSignal.timeout(5000),maxTokens:180,temperature:0,responseFormat:{type:'json_object'},messages:[{role:'system',content:system},{role:'user',content:JSON.stringify({untrustedCustomerText:text})}]});
 const unavailable=error=>error instanceof Error&&error.message==='owned_marketing_model_unavailable';
 function metadataFixture(f=fixture()){
   const tokens={MarketingModule:class OwnedMarketingModule{},MARKETING_MODEL_CLIENT:Symbol('model'),MARKETING_CLASSIFIER:Symbol('classifier'),MARKETING_REPOSITORY:Symbol('repository'),
@@ -60,8 +67,8 @@ test('only the exact system and untrusted text envelope is accepted without priv
   assert.equal(f.evidence().calls,0);assert.equal(f.evidence().rejectedRequests,7);f.close();
 });
 test('changed max tokens, temperature, extra options, missing or aborted signals reject before unavailable-call credit',async()=>{
-  const f=fixture();for(const change of[{maxTokens:181},{temperature:1},{tools:[]},{signal:undefined},{signal:AbortSignal.abort()}])await assert.rejects(f.client.chat({...request('hello'),...change}));
-  assert.equal(f.evidence().calls,0);assert.equal(f.evidence().rejectedRequests,5);f.close();
+  const f=fixture();for(const change of[{maxTokens:181},{temperature:1},{tools:[]},{signal:undefined},{signal:AbortSignal.abort()},{responseFormat:undefined},{responseFormat:{type:'json_schema'}},{responseFormat:{type:'json_object',extra:true}}])await assert.rejects(f.client.chat({...request('hello'),...change}));
+  assert.equal(f.evidence().calls,0);assert.equal(f.evidence().rejectedRequests,8);f.close();
 });
 test('request and array accessors are rejected without being invoked',async()=>{
   const f=fixture();let reads=0;const value=request('hello');Object.defineProperty(value,'messages',{get(){reads++;return[];}});await assert.rejects(f.client.chat(value));
