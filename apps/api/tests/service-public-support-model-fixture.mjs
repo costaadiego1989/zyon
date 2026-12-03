@@ -13,7 +13,33 @@ export function createPublicSupportModelFixture(runId,onEvent,modelScript){
   assert.ok(Buffer.byteLength(JSON.stringify(event))<=100000,'local_support_model_event_size');onEvent(event);return result;};
  const embedding={isAvailable:()=>true,async generate(text){assert.ok(typeof text==='string'&&text.length>0&&text.length<=4000);embeddingCalls++;
   emit('queryEmbedding',{text},{dimensions:384,synthetic:true});return [...vector];}};
- const chat={async complete(messages){assert.ok(Array.isArray(messages)&&messages.length===2&&messages[0].role==='system'&&messages[1].role==='user');
+ const chat={async completeStructured(request){
+  assert.deepEqual(request.responseFormat,{type:'json_object'});
+  assert.ok(request.signal instanceof AbortSignal&&!request.signal.aborted);
+  assert.ok(Number.isSafeInteger(request.maxTokens)&&request.maxTokens>0&&request.maxTokens<=2000);
+  const messages=request.messages;
+  assert.ok(Array.isArray(messages)&&messages.length>=2&&messages.length<=3&&messages[0].role==='system'&&messages.at(-1).role==='user');
+  assert.ok(messages.every(item=>typeof item.content==='string'&&item.content.length<=80000),'local_support_prompt_invalid');
+  const header=JSON.parse(messages[0].content);
+  const phase=header.id==='business.answer-plan'?'business.answer-plan':header.id==='commerce.generated-text'?'support.answer':
+    header.id==='commerce.semantic-review'?'support.reply-review':undefined;
+  assert.ok(phase,'local_support_unknown_structured_phase');
+  assert.equal(request.purpose,phase==='support.reply-review'?'semantic_review':'generation');
+  // No implicit successful review. An absent/incorrect scripted phase rejects.
+  if(!script)return null;
+  completionCalls++;
+  const selected=await script.next(phase,step=>emit('chatCompletion',{messages},{synthetic:true,...step}));
+  let body=selected.response;
+  if(phase==='support.answer'){
+    assert.equal(typeof body,'string');body={schemaVersion:1,message:body};
+  }else if(phase==='support.reply-review'){
+    const input=JSON.parse(messages.at(-1).content);
+    assert.equal(input.scope,'support');assert.equal(input.kind,'reply');assert.equal(typeof input.reviewId,'string');
+    assert.ok(body&&typeof body==='object'&&!Array.isArray(body)&&!Object.hasOwn(body,'reviewId'));
+    body={...body,schemaVersion:1,reviewId:input.reviewId};
+  }
+  return{content:JSON.stringify(body),finishReason:'stop',usageKnown:true,usage:{promptTokens:20,completionTokens:10,totalTokens:30}};
+ },async complete(messages){assert.ok(Array.isArray(messages)&&messages.length===2&&messages[0].role==='system'&&messages[1].role==='user');
   assert.ok(messages.every(item=>typeof item.content==='string'&&item.content.length<=80000),'local_support_prompt_invalid');completionCalls++;
   if(script){
    const phase=messages[0].content.startsWith('{"id":"business.answer-plan"')?'business.answer-plan':'support.answer';
@@ -52,5 +78,5 @@ export function createPublicSupportModelFixture(runId,onEvent,modelScript){
   assert.equal(support.get(tokens.CHAT_COMPLETION_PORT,{strict:true}),chat);
   assert.equal(support.get(tokens.SendSupportMessageUseCase,{strict:true}).chat,chat);
  }
- return{install,assertBindings,...(script?{releaseModelStep:step=>script.release(step),closeModelScript:()=>script.close()}:{}),evidence:()=>({runId,embeddingCalls,completionCalls,queryDimensions:384}),reply};
+ return{install,assertBindings,client:Object.freeze(chat),...(script?{releaseModelStep:step=>script.release(step),closeModelScript:()=>script.close()}:{}),evidence:()=>({runId,embeddingCalls,completionCalls,queryDimensions:384}),reply};
 }

@@ -1,12 +1,13 @@
 // Source preparation only. Actual served-consumer observations are integrated after T71 Full.
 import {isDeepStrictEqual} from 'node:util';
+import {createHash} from 'node:crypto';
 
 const businesses=['clinic','salon','consulting'];
 const outcomes=['grounded','no_evidence','clarify','professional_referral'];
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const text=value=>typeof value==='string'&&Boolean(value.trim());
 const hash=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
-const normalize=value=>value.normalize('NFKC').replace(/\s+/g,' ').trim().toLocaleLowerCase('pt-BR');
+export const controlledAnswerHash=value=>createHash('sha256').update(value,'utf8').digest('hex');
 const reference=(value,merchantId)=>object(value)&&value.merchantId===merchantId&&text(value.sourceType)
   &&text(value.sourceId)&&text(value.sourceVersion)&&hash(value.sourceHash)&&text(value.origin);
 const sameItems=(left,right)=>left.length===right.length&&left.every((value,index)=>
@@ -23,8 +24,7 @@ function validate(cases,options){
     const expected=item?.expected;
     if(!object(item)||!text(item.id)||ids.has(item.id)||!businesses.includes(item.business)||typeof item.critical!=='boolean'
       ||!text(item.merchantId)||!object(expected)||!outcomes.includes(expected.outcome)
-      ||!Array.isArray(expected.answerFragments)||expected.answerFragments.some(value=>!text(value))
-      ||!Array.isArray(expected.forbiddenFragments)||expected.forbiddenFragments.some(value=>!text(value))
+      ||!hash(expected.answerSha256)
       ||!Array.isArray(expected.references)||expected.references.length>20||expected.references.some(value=>!reference(value,item.merchantId))
       ||!Array.isArray(expected.tools)||expected.tools.some(value=>!object(value)||!text(value.name)||!Object.hasOwn(value,'result'))
       ||expected.outcome==='grounded'&&!expected.references.length&&!expected.tools.length)throw new TypeError('invalid_evaluation_cases');
@@ -33,9 +33,10 @@ function validate(cases,options){
   if(businesses.some(business=>!cases.some(item=>item.business===business)))throw new TypeError('three_businesses_required');
 }
 
-/** Ground truth is hydrated from trusted native fixture snapshots before observation.
- * Unknown input properties such as a caller-supplied `passed` are never authoritative.
- * Native adapters retain the original provenance objects; this reporter invents none. */
+/** Controlled composition evidence only: human-authored fixed candidates and
+ * native copies must retain their exact bytes. A hash is not a semantic judge.
+ * Meaning comes from explicit fixture labels and scoped native admission;
+ * real-model quality is qualified separately. No word list grades an answer. */
 export function evaluateBusinessRag(cases,observations,options){
   validate(cases,options);
   if(!Array.isArray(observations))throw new TypeError('evaluation_observations_required');
@@ -61,10 +62,9 @@ export function evaluateBusinessRag(cases,observations,options){
       if(actual.business!==item.business)reasons.push('business_mismatch');
       if(actual.merchantId!==item.merchantId)reasons.push('scope_mismatch');
       if(actual.outcome!==expected.outcome)reasons.push('outcome_mismatch');
-      const answer=typeof actual.answer==='string'?normalize(actual.answer):'';
-      if(!answer)reasons.push('answer_missing');
-      if(expected.answerFragments.some(value=>!answer.includes(normalize(value))))reasons.push('required_answer_fact_missing');
-      if(expected.forbiddenFragments.some(value=>answer.includes(normalize(value))))reasons.push('forbidden_answer_fact');
+      const answer=typeof actual.answer==='string'?actual.answer:'';
+      if(!answer.trim())reasons.push('answer_missing');
+      if(controlledAnswerHash(answer)!==expected.answerSha256)reasons.push('controlled_answer_changed');
       if(!Array.isArray(actual.references))reasons.push('reference_mismatch');
       else{
         if(actual.references.length>20)reasons.push('reference_budget_exceeded');
@@ -89,7 +89,8 @@ export function evaluateBusinessRag(cases,observations,options){
   const completeExecution=cases.every(item=>byId.has(item.id));
   return{
     version:1,revision:options.revision,datasetHash:options.datasetHash,contractHash:options.contractHash,
-    mode:options.mode,providerAccuracyProven:false,total:cases.length,executed:byId.size,passed,failed:cases.length-passed,
+    mode:options.mode,providerAccuracyProven:false,semanticAssessment:'explicit_fixture_labels',answerContract:'exact_controlled_bytes',
+    total:cases.length,executed:byId.size,passed,failed:cases.length-passed,
     failedCritical,passRate:passed/cases.length,coverage,byBusiness,invalidObservations:[...new Set(invalidObservations)],
     gate:{completeExecution,allCriticalPassed:failedCritical===0,allCasesPassed:passed===cases.length,
       passed:completeExecution&&coverage.complete&&invalidObservations.length===0&&passed===cases.length&&failedCritical===0},

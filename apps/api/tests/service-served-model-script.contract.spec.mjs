@@ -5,7 +5,7 @@ import {validateServedModelScript,createServedModelScript} from './service-serve
 test('local served model control accepts only the explicit bounded transport phases and one result shape',()=>{
   const valid={phase:'support.answer',response:'Synthetic reply'};
   assert.deepEqual(validateServedModelScript([valid]),[valid]);
-  for(const bad of [[],Array(17).fill(valid),[{...valid,merchantId:'foreign'}],
+  for(const bad of [[],Array(25).fill(valid),[{...valid,merchantId:'foreign'}],
     [{...valid,phase:'charge_customer'}],[{...valid,toolCall:{variantId:'anything'}}],
     [{phase:'business.answer-plan',toolCall:{productId:'anything'}}],
     [{...valid,response:'x'.repeat(6501)}]])assert.throws(()=>validateServedModelScript(bad));

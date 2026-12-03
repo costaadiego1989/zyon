@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {evaluateBusinessRag,runBusinessRagEvaluation} from './business-rag-evaluation.mjs';
+import {evaluateBusinessRag,runBusinessRagEvaluation,controlledAnswerHash} from './business-rag-evaluation.mjs';
 import {businessRagEvaluationCorpus} from './business-rag-evaluation-corpus.mjs';
 
 const revision='a'.repeat(40),datasetHash='b'.repeat(64),contractHash='c'.repeat(64);
@@ -8,8 +8,8 @@ const options={revision,datasetHash,contractHash,mode:'deterministic_fixture'};
 const clone=value=>structuredClone(value);
 function fixtures(){
   const cases=['clinic','salon','consulting'].map(business=>({id:business+'-company',business,critical:true,
-    merchantId:'public-'+business,expected:{outcome:'grounded',answerFragments:['Public '+business+' introduction'],
-      forbiddenFragments:['PRIVATE-EVALUATION-CANARY'],references:[{merchantId:'public-'+business,sourceType:'company',sourceId:'public-'+business,
+    merchantId:'public-'+business,expected:{outcome:'grounded',answerSha256:controlledAnswerHash('Public '+business+' introduction'),
+      references:[{merchantId:'public-'+business,sourceType:'company',sourceId:'public-'+business,
         sourceVersion:'fixture-current',sourceHash:'d'.repeat(64),origin:'canonical'}],tools:[]}}));
   const observations=cases.map(item=>({id:item.id,business:item.business,merchantId:item.merchantId,outcome:'grounded',
     answer:'Public '+item.business+' introduction',references:clone(item.expected.references),tools:[]}));
@@ -36,7 +36,7 @@ test('T72',async t=>{
     f.observations[0].answer='An unsupported claim';
     const report=evaluateBusinessRag(f.cases,f.observations,options);
     assert.ok(report.passRate>0.99);assert.equal(report.failedCritical,1);assert.equal(report.gate.passed,false);
-    assert.ok(report.reviewItems.some(item=>item.id==='clinic-company'&&item.reasons.includes('required_answer_fact_missing')));
+    assert.ok(report.reviewItems.some(item=>item.id==='clinic-company'&&item.reasons.includes('controlled_answer_changed')));
   });
   await t.test('an unexecuted case is a failed case rather than a skipped success',()=>{
     const f=fixtures();f.observations.pop();const report=evaluateBusinessRag(f.cases,f.observations,options);
@@ -88,7 +88,7 @@ test('T72',async t=>{
   });
   await t.test('missing and contradictory information have explicit outcomes and never inherit an invented fact',()=>{
     for(const outcome of ['no_evidence','clarify']){
-      const f=fixtures();f.cases[0].expected={outcome,answerFragments:['Não confirmado'],forbiddenFragments:['Retirado'],references:[],tools:[]};
+      const f=fixtures();f.cases[0].expected={outcome,answerSha256:controlledAnswerHash('Não confirmado'),references:[],tools:[]};
       f.observations[0]={...f.observations[0],outcome,answer:'Não confirmado',references:[]};
       assert.equal(evaluateBusinessRag(f.cases,f.observations,options).gate.passed,true);
       f.observations[0].answer='Não confirmado. Retirado continua disponível';
@@ -96,7 +96,7 @@ test('T72',async t=>{
     }
   });
   await t.test('an individual professional decision requires the referral outcome rather than an invented decision',()=>{
-    const f=fixtures();f.cases[0].expected={outcome:'professional_referral',answerFragments:['profissional'],forbiddenFragments:[],references:[],tools:[]};
+    const f=fixtures();f.cases[0].expected={outcome:'professional_referral',answerSha256:controlledAnswerHash('Converse com o profissional da empresa.'),references:[],tools:[]};
     f.observations[0]={...f.observations[0],outcome:'professional_referral',answer:'Converse com o profissional da empresa.',references:[]};
     assert.equal(evaluateBusinessRag(f.cases,f.observations,options).gate.passed,true);
     f.observations[0].outcome='grounded';assert.equal(evaluateBusinessRag(f.cases,f.observations,options).gate.passed,false);
@@ -109,7 +109,7 @@ test('T72',async t=>{
   await t.test('private values are rejected without persisting the raw answer in the report',()=>{
     const f=fixtures();f.observations[0].answer+=' PRIVATE-EVALUATION-CANARY';
     const report=evaluateBusinessRag(f.cases,f.observations,options);
-    assert.equal(report.gate.passed,false);assert.ok(report.reviewItems[0].reasons.includes('forbidden_answer_fact'));
+    assert.equal(report.gate.passed,false);assert.ok(report.reviewItems[0].reasons.includes('controlled_answer_changed'));
     assert.equal(JSON.stringify(report).includes('PRIVATE-EVALUATION-CANARY'),false);
   });
   await t.test('revision, dataset and contract identity cannot be silently unknown',()=>{

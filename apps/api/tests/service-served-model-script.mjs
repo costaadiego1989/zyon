@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import {validateProductReadToolCall} from './service-product-read-model-fixture.mjs';
 
 // Private synthetic transport input, not a route or productive model API.
-const phases=new Set(['business.answer-plan','support.answer','storefront.intent','storefront.sales','storefront.reply-review','storefront.shopping-plan']);
+const phases=new Set(['business.answer-plan','support.answer','support.reply-review','storefront.intent','storefront.sales','storefront.reply-review','storefront.shopping-plan']);
 const serviceNames=new Set(['get_service_professionals','get_service_dates','get_service_slots','resolve_service_selection']);
 export function validateServedModelScript(value){
-  assert.ok(Array.isArray(value)&&value.length>0&&value.length<=16,'local_model_script_size');
+  // A complete support turn now includes generation and a separate review.
+  assert.ok(Array.isArray(value)&&value.length>0&&value.length<=24,'local_model_script_size');
   const steps=structuredClone(value);
   for(const step of steps){
     assert.ok(step&&typeof step==='object'&&!Array.isArray(step));
