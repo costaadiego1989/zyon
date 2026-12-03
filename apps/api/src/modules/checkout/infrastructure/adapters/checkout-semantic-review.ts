@@ -3,6 +3,7 @@ import type { ConversationReplyInput } from "../../domain/ports/conversation.por
 import type { SemanticReviewInput } from "@zyon/contracts";
 import type { CheckoutReadCapabilities } from "../../domain/services/checkout-review-capabilities.js";
 import { z } from "zod";
+import { projectCheckoutReviewCart } from "../../domain/services/checkout-review-facts.js";
 
 const product = z.object({ id: z.string().max(191).optional(), sku: z.string().max(191).optional(), name: z.string().max(1000), price: z.number().nonnegative(),
   currency: z.string().max(10).optional(), inStock: z.boolean().optional() });
@@ -22,7 +23,7 @@ export function projectCheckoutToolEffect(name: string, result: unknown): { tool
 
 export function checkoutReviewInput(input: ConversationReplyInput, candidate: string, effects: unknown[] = [], capabilities?: CheckoutReadCapabilities): SemanticReviewInput {
   const merchantId = input.merchantId ?? "", sessionId = input.sessionId ?? "";
-  const value = JSON.parse(JSON.stringify({ cart: input.cart ?? null, authorizedOffer: input.authorizedOffer ?? { approved: false, type: "none" },
+  const value = JSON.parse(JSON.stringify({ cart: projectCheckoutReviewCart(input.cart), authorizedOffer: input.authorizedOffer ?? { approved: false, type: "none" },
     shippingOptions: input.shippingOptions ?? [], stage: input.stage ?? null, merchantRules: input.merchantRules ?? [] }));
   return { schemaVersion: 1, scope: "checkout", kind: "reply", merchantId, sessionId,
     contextVersion: checkoutContractHash({ value, effects, capabilities }), candidate, userRequest: input.userMessage,

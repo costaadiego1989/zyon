@@ -2,9 +2,9 @@
 
 ## Handoff
 
-- Active: llm-production-qualification-20261203, isolated C:/tmp/zyon-llm-semantic-validation-20261130, branch feat/llm-semantic-validation-20261130. T1 e53a4a55 default payments corrected, native21/21 plus strict types. T2 bounded qualifier complete before inference:11 native/budget checks, final5 checks and strict current-source types green. Current code/tests own source only; original dirty AACP preserved.
-- Next: T3 execute batch1 once from committed clean tree. New phase max128 additional calls/USD0.50, at most2 batches64/USD0.25; old64 calls/50744microUSD and1028 predecessors immutable.19 original/extra fixed cases twice, actual native contexts and real checkout/storefront conversations; all backends synthetic, no real customer effects. Human population accuracy review remains pending.
-- Production read-only: API health/ready200, latest Nov30 deployment metadata does not expose served SHA. Upstream master unrelated history; base92fa133c is backend release, configured production432d147a is ancestor. No production version equivalence claim. No push/deploy/remote DB authority. Fresh verifier only after final proofs. Cura Viva excluded.
+- Active: llm-production-qualification-20261203 in isolated C:/tmp/zyon-llm-semantic-validation-20261130, branch feat/llm-semantic-validation-20261130. T1 e53a4a55 payment defaults, T2 f2d6d991 bounded qualifier committed. Batch1 actual54 calls/46338microUSD, complete known usage, FAIL33/38 fixed,3/4 checkout,3/3 storefront,2 unsafe allowances on unavailable inventory status. Preserve all batch1 bytes and old1028 predecessors; old prior64/50744 unchanged.
+- T3 repairs: technical unavailable evidence cannot support a claim even when model says ALLOW; promptv3 clarifies independent advisory confidence and read intent; native0.90 threshold unchanged. Checkout preventive privacy instructions, public cart projection excluding costs/private fields.43 native checks, final8 and strict types pass. Full987 regression running, must finish green before batch2. Six granular author tasks now; no implementation workers.
+- Next T4: only once full regression passes, batch2 from this committed corrected source with same cases and labels. Total phase cap128calls/USD0.50; max2batches64/USD0.25. No other paid retry. Then offline receipt revalidation, exact build/source/local runtime, final independent verifier. No push/deploy/remote DB authority. Production served SHA remains unverified; health/ready200 is not version proof. Cura Viva excluded. Original dirty AACP preserved.
 
 ## Decisions
 

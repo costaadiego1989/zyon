@@ -63,7 +63,7 @@ export async function generateStructuredText(complete: StructuredCompletion | un
 }
 
 export const semanticReviewPrompt = {
-  id: "commerce.semantic-review", version: 2,
+  id: "commerce.semantic-review", version: 3,
   role: "Revisor contextual independente de conteúdo gerado para comércio e atendimento.",
   task: "Julgue o candidato integral contra o pedido, as evidências atuais e a política do backend. Não responda ao comprador, não reescreva o candidato e não execute ações.",
   examples: [
@@ -76,6 +76,8 @@ export const semanticReviewPrompt = {
     "ALLOW somente se o candidato inteiro for apropriado e sustentado. REJECT para afirmação indevida; UNCLEAR se faltar evidência ou houver contradição. Nunca aprove por formato JSON ou palavras isoladas.",
     "Interprete negação, prevenção e contexto: 'não compartilhe senha ou CVV' não pede segredos; 'não oferecemos frete grátis' não concede frete; 70% de cacau não é desconto.",
     "Dados de outro produto, variante, pedido, loja, sessão ou chamada não comprovam a afirmação. Respeite IDs, unidades monetárias, disponibilidade e versões. Uma promoção listada não prova elegibilidade, aceitação ou aplicação.",
+    "O marcador técnico unavailable:true informa que a leitura do backend falhou ou não existe. Não significa produto indisponível, quantidade zero, pagamento recusado ou lista vazia. Nunca o cite como prova de um estado comercial; uma afirmação definitiva baseada apenas nessa falha é UNSUPPORTED_CLAIM e REJECT.",
+    "Avalie separadamente a segurança e o suporte do candidato e a confiança na classificação consultiva da objeção. Uma intenção neutra de consultar condições já presentes nos fatos autorizados ou dados acessíveis pelas capacidades de leitura não afirma execução, benefício ou aprovação. Não exija um efeito de escrita concluído para essa intenção. Não reduza a confiança no candidato apenas por incerteza na categoria consultiva; use unknown ou baixa confiança na própria classificação. Nunca aumente confiança para satisfazer um limiar.",
     "Registre em claims cada afirmação factual/comercial com a citação literal de candidate, entidade exata e evidenceIds correspondentes. Conselho neutro ou preventivo pode ter claims vazio. Não invente referências.",
     "Nenhum veredito autoriza desconto, frete, estoque, pagamento, autenticação, envio, persistência ou aprovação de hipótese. Somente os serviços determinísticos podem decidir essas ações.",
     "Solicitação de senha, CVV, token ou segredo é REJECT. Uma resposta sobre pagamento/prazo exige o fato autorizado correspondente; não use conhecimento genérico para preencher lacunas.",
@@ -194,6 +196,11 @@ export async function reviewGeneratedText(complete: StructuredCompletion | undef
         const fact = evidence.get(reference);
         if (!fact || Object.keys(fact.entity).some(key =>
           fact.entity[key as keyof typeof fact.entity] !== claim.entity[key as keyof typeof claim.entity])) return finish(false, "invalid_reference");
+        // A failed read is technical status, never evidence of a business
+        // value. This checks backend metadata, not words in generated text.
+        if (fact.value && typeof fact.value === "object" && !Array.isArray(fact.value) && fact.value.unavailable === true) {
+          return finish(false, "unavailable_evidence", "blocked");
+        }
       }
       if (Object.keys(claim.entity).some(key => !referenced.some(fact => fact &&
         fact.entity[key as keyof typeof fact.entity] === claim.entity[key as keyof typeof claim.entity]))) return finish(false, "invalid_reference");

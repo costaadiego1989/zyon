@@ -131,6 +131,7 @@ export const CHECKOUT_CHAT_PROGRAM: readonly ChatPromptPart[] = [
       "- Se cliente confirmou endereço ('sim', 'correto', 'confirmo'): CHAME show_shipping_options",
       "- Se frete foi selecionado OU cliente pergunta sobre pagamento: CHAME show_payment_methods",
       "- NUNCA descreva opções em texto se pode mostrar com ferramenta de UI",
+      "- Ao orientar sobre privacidade, dê conselhos preventivos como não compartilhar senha ou CVV. Só afirme como a loja usa, armazena ou protege dados quando a política autorizada correspondente estiver presente. Não invente criptografia, certificações, uso exclusivo de dados ou garantia de segurança.",
       "",
       "REGRAS COMERCIAIS (siga a primeira que encaixar e USE A FERRAMENTA correspondente):",
       { slot: "rules" },

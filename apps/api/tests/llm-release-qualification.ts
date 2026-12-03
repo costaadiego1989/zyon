@@ -26,6 +26,9 @@ export const qualificationContracts=[...liveContractFiles,
  'apps/api/src/modules/checkout/application/services/chat-llm-gateway.service.ts',
  'apps/api/src/modules/checkout/application/services/chat-tool-executor.service.ts',
  'apps/api/src/modules/checkout/domain/services/checkout-review-capabilities.ts',
+ 'apps/api/src/modules/checkout/domain/services/checkout-review-facts.ts',
+ 'apps/api/src/modules/checkout/domain/services/checkout-chat-prompt.ts',
+ 'apps/api/src/modules/checkout/infrastructure/adapters/checkout-semantic-review.ts',
  'apps/api/src/shared/llm/provider-request-options.ts',
  'packages/contracts/src/index.ts','packages/conversation-engine/src/index.ts'];
 

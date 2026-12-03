@@ -1,4 +1,5 @@
 import { checkoutContractHash } from "../../domain/services/checkout-chat-baseline.js";
+import { projectCheckoutReviewCart } from "../../domain/services/checkout-review-facts.js";
 import { conversationHistoryText } from "../../../../shared/privacy/conversation-history-text.js";
 import { redactSensitiveReference } from "../../../../shared/privacy/marketing-input-safety.js";
 import { FISCAL_BEFORE_PAYMENT, type FiscalBeforePaymentPort } from "../../../fiscal/domain/fiscal-checkout.port.js";
@@ -530,7 +531,7 @@ export class SendChatMessageUseCase {
     let objection: import("@zyon/conversation-engine").Objection = "unknown";
     if (text && merchantId && typeof this.chatLlmGateway.reviewText === "function") {
       const sessionId = uiContext?.sessionId ?? "checkout-chat";
-      const value = JSON.parse(JSON.stringify({ cart, authorizedOffer: authorizedOffer ?? { approved: false, type: "none" },
+      const value = JSON.parse(JSON.stringify({ cart: projectCheckoutReviewCart(cart), authorizedOffer: authorizedOffer ?? { approved: false, type: "none" },
         merchantRules, shippingOptions: uiContext?.shippingOptions ?? [], paymentMethods: uiContext?.paymentMethods ?? [], stage: uiContext?.stage ?? null }));
       const capabilities = checkoutReadCapabilities(offeredReadTools, { merchantId, sessionId: uiContext?.sessionId, navigation: uiContext });
       const reviewed = await this.chatLlmGateway.reviewText(result, { schemaVersion: 1, scope: "checkout", kind: "reply", merchantId, sessionId,
