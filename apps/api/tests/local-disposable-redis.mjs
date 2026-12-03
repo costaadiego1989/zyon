@@ -6,7 +6,12 @@ import { randomUUID } from "node:crypto";
 import { dockerEnvironment, assertLocalDockerEndpoint } from "./local-disposable-postgres.mjs";
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
-export function assertOwnedRedisContainer(info, id, runId) {
+export function localRedisPidsLimit(value = 64) {
+  assert.ok(value === 64 || value === 256, "owned_redis_pids_limit_unsupported");
+  return value;
+}
+
+export function assertOwnedRedisContainer(info, id, runId, requestedPidsLimit) {
   assert.match(runId, uuid); assert.match(id, /^[a-f0-9]{64}$/);
   assert.equal(info.Id, id); assert.equal(info.Name, `/aacp-auth-redis-${runId}`);
   assert.equal(info.Config.Labels["com.zyon.auth-redis-test"], runId);
@@ -14,6 +19,7 @@ export function assertOwnedRedisContainer(info, id, runId) {
   assert.equal(info.HostConfig.ReadonlyRootfs, true);
   assert.equal(Object.keys(info.HostConfig.PortBindings ?? {}).length, 0);
   assert.ok(info.Mounts.every(mount => mount.Type === "tmpfs"));
+  if (requestedPidsLimit !== undefined) assert.equal(info.HostConfig.PidsLimit, localRedisPidsLimit(requestedPidsLimit), "owned_redis_pids_limit_mismatch");
 }
 
 export function assertSyntheticRedisIdentity(raw, runId, marker) {
@@ -27,7 +33,9 @@ export function assertSyntheticRedisIdentity(raw, runId, marker) {
 }
 
 /** Explicit test-only Redis; no remote config, published port, volume or pull. */
-export async function createDisposableRedis() {
+export async function createDisposableRedis(options = {}) {
+  assert.ok(Object.keys(options).every(key => key === "pidsLimit"), "unknown_disposable_redis_option");
+  const pidsLimit = localRedisPidsLimit(options.pidsLimit);
   const env = dockerEnvironment(process.env), execute = promisify(execFile);
   const raw = async args => (await execute("docker", args, {
     env, windowsHide: true, timeout: 30_000, maxBuffer: 1_000_000,
@@ -64,11 +72,11 @@ export async function createDisposableRedis() {
     } catch (error) { errors.push(error); }
     try {
       if (!id && attempted) {
-        try { const info = await inspect(name); assertOwnedRedisContainer(info, info.Id, runId); id = info.Id; }
+        try { const info = await inspect(name); assertOwnedRedisContainer(info, info.Id, runId, pidsLimit); id = info.Id; }
         catch (error) { if (!/No such (?:object|container)/i.test(String(error.stderr ?? ""))) throw error; }
       }
       if (id) {
-        assertOwnedRedisContainer(await inspect(id), id, runId);
+        assertOwnedRedisContainer(await inspect(id), id, runId, pidsLimit);
         await docker(["rm", "--force", id]);
         assert.equal(await docker(["ps", "--all", "--quiet", "--no-trunc", "--filter", `id=${id}`]), "");
         id = undefined;
@@ -79,10 +87,10 @@ export async function createDisposableRedis() {
   try {
     attempted = true;
     id = await docker(["create", "--pull=never", "--name", name, "--label", `com.zyon.auth-redis-test=${runId}`,
-      "--network", "none", "--read-only", "--user", "999:999", "--memory", "128m", "--cpus", "1", "--pids-limit", "64",
+      "--network", "none", "--read-only", "--user", "999:999", "--memory", "128m", "--cpus", "1", "--pids-limit", String(pidsLimit),
       "--cap-drop=ALL", "--security-opt", "no-new-privileges", "--tmpfs", "/data:rw,size=32m,uid=999,gid=999,mode=0700",
       image, "redis-server", "--bind", "127.0.0.1", "--protected-mode", "yes", "--port", "6379", "--save", "", "--appendonly", "no"]);
-    assertOwnedRedisContainer(await inspect(id), id, runId);
+    assertOwnedRedisContainer(await inspect(id), id, runId, pidsLimit);
     await docker(["start", id]);
     let ready = false;
     const deadline = Date.now() + 20_000;
@@ -93,7 +101,7 @@ export async function createDisposableRedis() {
     assert.ok(ready, "owned_redis_not_ready");
     assert.equal(await docker(["exec", id, "redis-cli", "SET", "aacp:synthetic:run", runId]), "OK");
     assert.equal(await docker(["exec", id, "redis-cli", "GET", "aacp:synthetic:run"]), runId);
-    assertOwnedRedisContainer(await inspect(id), id, runId);
+    assertOwnedRedisContainer(await inspect(id), id, runId, pidsLimit);
     server = createServer(socket => {
       if (closing) { socket.destroy(); return; }
       sockets.add(socket);

@@ -19,7 +19,9 @@ export function assertOwnedServiceRedis(info,id,runId){
  * loopback. Use the existing owner-checked exec bridge on Linux. Windows keeps
  * its direct published transport; neither profile changes production Redis. */
 export async function createServiceTestRedis(){
-  if(process.platform==='linux')return createDisposableRedis();
+  // Concurrent docker exec startup briefly consumes extra OCI processes in
+  // the target cgroup. Keep a fixed test ceiling without changing SDK deadlines.
+  if(process.platform==='linux')return createDisposableRedis({pidsLimit:256});
   const execute=promisify(execFile),env=dockerEnvironment(process.env);
   const raw=async args=>(await execute('docker',args,{env,windowsHide:true,timeout:30_000,maxBuffer:1_000_000})).stdout.trim();
   const context=await raw(['context','show']);assert.match(context,/^[A-Za-z0-9_.-]+$/);
