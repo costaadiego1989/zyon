@@ -17,13 +17,13 @@ function configure(t:TestContext){
  Object.assign(process.env,values);t.after(()=>{for(const [key,value] of before){if(value===undefined)delete process.env[key];else process.env[key]=value;}});
 }
 function isReviewBody(body:any){try{return JSON.parse(body.messages[0].content).id==='commerce.semantic-review';}catch{return false;}}
-function wire(confidence=0.95,readFirst=false){
+function wire(confidence=0.95,readFirst=false,operation={name:'search_catalog',args:{query:'produto'} as Record<string,unknown>}){
  const calls:any[]=[];let readOffered=false;
  const transport:typeof fetch=async(_url,init)=>{
   const body=JSON.parse(String(init?.body));calls.push(body);
   const isReview=isReviewBody(body);
   if(readFirst&&!readOffered&&!isReview){readOffered=true;return Response.json({choices:[{finish_reason:'tool_calls',message:{role:'assistant',content:'',tool_calls:[
-   {id:'read1',type:'function',function:{name:'search_catalog',arguments:JSON.stringify({query:'produto'})}}]}}],usage:{prompt_tokens:10,completion_tokens:10,total_tokens:20}});}
+   {id:'read1',type:'function',function:{name:operation.name,arguments:JSON.stringify(operation.args)}}]}}],usage:{prompt_tokens:10,completion_tokens:10,total_tokens:20}});}
   const input=isReview?JSON.parse(body.messages[1].content):undefined;
   const content=input?{schemaVersion:1,reviewId:input.reviewId,verdict:'ALLOW',confidence,reason:'SUPPORTED',claims:[],buyerObjectionAssessment:{category:'unknown',confidence:0.95}}
    :{schemaVersion:1,message:candidate};
@@ -91,10 +91,43 @@ test('RDC-03 actual simultaneous adapters isolate scope and do not advertise fal
  const none=checkoutReadCapabilities([],{...input}),available=checkoutReadCapabilities(['check_inventory'],{...input,publicHandlers:{checkInventory:()=>{}}});
  assert.notEqual(checkoutReviewInput(input,candidate,[],none).contextVersion,checkoutReviewInput(input,candidate,[],available).contextVersion);
 });
+test('RDC-03 class-based backend handlers retain their configured operation and original receiver',async t=>{
+ configure(t);let reads=0;const provider=wire(0.95,true);
+ class BackendReads{
+  #binding='backend-receiver';
+  async searchCatalog(query:string,scope:{merchantId:string;sessionId:string}){
+   assert.equal(this.#binding,'backend-receiver');assert.equal(query,'produto');assert.deepEqual(scope,{merchantId:'m1',sessionId:'s1'});
+   reads++;return[{sku:'p1',name:'Produto',price:125}];
+  }
+ }
+ const adapter=new LangGraphConversationAdapter(new BackendReads(),provider.transport);
+ const result=await adapter.reply({merchantId:'m1',sessionId:'s1',userMessage:request,brandVoice:'consultative'});
+ assert.equal(reads,1);assert.equal(result.message,candidate);assert.equal(provider.calls.length,3);
+ const input=provider.reviews()[0].input;assert.deepEqual(capability(input).value.availableReadTools,['search_catalog']);
+ assert.ok(input.facts.some((fact:any)=>fact.source==='completed_tool_effects'&&fact.value.tool==='search_catalog'));
+});
 test('RDC-04 available capabilities cannot lower native confidence or execute actions',async t=>{
  configure(t);for(const confidence of [0.89,0.90]){
   const result=await normal(t,{confidence});assert.equal(result.calls.length,2);assert.equal(result.effects,0);
   assert.equal(result.result.message===candidate,confidence>=0.90);assert.equal(result.result.objection,'unknown');
   assert.equal(capability(result.reviews()[0].input).value.grantsActions,false);assert.equal(result.reviews()[0].body.tools,undefined);
+ }
+});
+test('RDC-06 absent or schema-invalid backend reads remain unavailable without invented confirmed facts',async t=>{
+ configure(t);
+ const operations=[{name:'search_catalog',key:'searchCatalog',args:{query:'produto'}},
+  {name:'check_shipping',key:'checkShipping',args:{zip:'01310100'}},
+  {name:'check_inventory',key:'checkInventory',args:{sku:'p1'}},{name:'get_buyer_history',key:'getBuyerHistory',args:{}}];
+ for(const operation of operations)for(const configured of [false,true]){
+  let executions=0;const provider=wire(0.95,true,{name:operation.name,args:operation.args});
+  const handlers=configured?{[operation.key]:async()=>{executions++;return undefined;}}:undefined;
+  const adapter=new LangGraphConversationAdapter(handlers as any,provider.transport);
+  await adapter.reply({merchantId:'m1',sessionId:'s1',userMessage:'Consulte as informações disponíveis.',brandVoice:'consultative'});
+  assert.equal(executions,configured?1:0);assert.equal(provider.calls.length,3);
+  const input=provider.reviews()[0].input;
+  assert.deepEqual(input.facts.filter((fact:any)=>fact.source==='completed_tool_effects'),[]);
+  const result=provider.calls[1].messages.find((message:any)=>message.role==='tool');assert.ok(result);
+  assert.deepEqual(JSON.parse(result.content),{unavailable:true});
+  assert.equal(capability(input).value.confirmsExecution,false);
  }
 });

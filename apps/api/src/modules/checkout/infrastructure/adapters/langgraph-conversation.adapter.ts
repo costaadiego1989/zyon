@@ -52,7 +52,14 @@ export class LangGraphConversationAdapter implements ConversationPort {
     },
     @Optional() private readonly rawFetch?: typeof fetch,
   ) {
-    toolHandlers = toolHandlers ? { ...toolHandlers } : undefined;
+    const configured = toolHandlers;
+    toolHandlers = configured ? {
+      searchCatalog: typeof configured.searchCatalog === "function" ? configured.searchCatalog.bind(configured) : undefined,
+      checkShipping: typeof configured.checkShipping === "function" ? configured.checkShipping.bind(configured) : undefined,
+      checkInventory: typeof configured.checkInventory === "function" ? configured.checkInventory.bind(configured) : undefined,
+      getBuyerHistory: typeof configured.getBuyerHistory === "function" ? configured.getBuyerHistory.bind(configured) : undefined,
+      applyDiscount: typeof configured.applyDiscount === "function" ? configured.applyDiscount.bind(configured) : undefined,
+    } : undefined;
     this.readHandlers = { searchCatalog: toolHandlers?.searchCatalog, checkShipping: toolHandlers?.checkShipping,
       checkInventory: toolHandlers?.checkInventory };
     if (!process.env.OPENROUTER_API_KEY) {
@@ -69,16 +76,16 @@ export class LangGraphConversationAdapter implements ConversationPort {
 
       const handlers: ToolHandlers = {
         searchCatalog: async ({ query }: { query: string }, context) => {
-          return toolHandlers?.searchCatalog?.(query, context) ?? [];
+          return typeof toolHandlers?.searchCatalog === "function" ? toolHandlers.searchCatalog(query, context) : { unavailable: true };
         },
         checkShipping: async ({ zip }: { zip: string }, context) => {
-          return toolHandlers?.checkShipping?.(zip, context) ?? { zip, options: [] };
+          return typeof toolHandlers?.checkShipping === "function" ? toolHandlers.checkShipping(zip, context) : { unavailable: true };
         },
         checkInventory: async ({ sku }: { sku: string }, context) => {
-          return toolHandlers?.checkInventory?.(sku, context) ?? { sku, inStock: false, qty: 0 };
+          return typeof toolHandlers?.checkInventory === "function" ? toolHandlers.checkInventory(sku, context) : { unavailable: true };
         },
         getBuyerHistory: async (_args, context) => {
-          return toolHandlers?.getBuyerHistory?.(context) ?? { purchases: 0, lifetimeValue: 0 };
+          return typeof toolHandlers?.getBuyerHistory === "function" ? toolHandlers.getBuyerHistory(context) : { unavailable: true };
         },
         applyDiscount: async ({ discount_percent }: { discount_percent: number }, context) => {
           return (
