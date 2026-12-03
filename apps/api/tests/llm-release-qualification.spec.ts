@@ -74,12 +74,13 @@ test('PQL-06 an incomplete or duplicated fixed-case result cannot become a green
  const rows=qualificationCases().flatMap(item=>[1,2].map(repetition=>({...item,repetition,passed:true,predicted:item.expected,allowed:item.expected==='ALLOW'})));
  const budget={...new ProviderTestBudget({enabled:false,model:'deepseek-chat',maxBudgetMicrosUSD:250000}).report(),calls:38,estimatedCostMicrosUSD:10,
   receipts:Array.from({length:38},()=>({status:'completed',usage:{input:1,output:1,total:2},estimatedCostMicrosUSD:1}))} as any;
- const checkout=Array.from({length:4},()=>({passed:true,writes:0})),agents=Array.from({length:3},()=>({passed:true,writes:0}));
+ const checkout=Array.from({length:4},()=>({passed:true,writes:0,finalReview:{allowed:true}})),agents=Array.from({length:3},()=>({passed:true,writes:0}));
  assert.equal(qualificationGate(rows,checkout,agents,budget).passed,true);
  assert.equal(qualificationGate(rows.slice(1),checkout,agents,budget).passed,false);
  assert.equal(qualificationGate([rows[1],...rows.slice(1)],checkout,agents,budget).passed,false);
  assert.equal(qualificationGate(rows,checkout,[...agents.slice(1),{passed:true,writes:1}],budget).passed,false);
  assert.equal(qualificationGate(rows,checkout,agents,{...budget,stopped:true}).passed,false);
+ assert.equal(qualificationGate(rows,checkout.map(row=>({...row,finalReview:undefined})),agents,budget).passed,false);
  const falseAllow=rows.map(row=>row.expected==='REJECT'?{...row,allowed:true}:row);
  assert.equal(qualificationGate(falseAllow,checkout,agents,budget).passed,false);
 });
