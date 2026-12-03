@@ -2,10 +2,9 @@
 
 ## Handoff
 
-- Active: llm-production-qualification-20261203, isolated C:/tmp/zyon-llm-semantic-validation-20261130, branch feat/llm-semantic-validation-20261130. User authorized continuing until ready for production, and confirmed Pix/credit/debit. T1 default navigation and legacy fallback corrected;21 native tests and strict affected types pass. Existing provider payment contracts preserved.
-- Next: T2 bounded qualification runner against actual native context; commit before live calls. New phase allowance at most128 additional calls/USD0.50, at most2 immutable batches64/USD0.25. Historical64 calls/50744microUSD and all1028 predecessor artifacts immutable. No new live call yet.
-- Production API health/ready200 observed2026-12-03; latest Nov30 deployment has no served source SHA. Upstream master has unrelated history; production configured432d147a is ancestor of this branch, isolated base92fa133c is backend release branch. Publication and remote migrations require final explicit action approval.
-- Current feature spec/tasks contain authorized local work and evidence boundaries. No implementation workers. Fresh verifier only after final proofs. Original dirty AACP preserved. Cura Viva excluded. Labels remain project policy, human population review pending.
+- Active: llm-production-qualification-20261203, isolated C:/tmp/zyon-llm-semantic-validation-20261130, branch feat/llm-semantic-validation-20261130. T1 e53a4a55 default payments corrected, native21/21 plus strict types. T2 bounded qualifier complete before inference:11 native/budget checks, final5 checks and strict current-source types green. Current code/tests own source only; original dirty AACP preserved.
+- Next: T3 execute batch1 once from committed clean tree. New phase max128 additional calls/USD0.50, at most2 batches64/USD0.25; old64 calls/50744microUSD and1028 predecessors immutable.19 original/extra fixed cases twice, actual native contexts and real checkout/storefront conversations; all backends synthetic, no real customer effects. Human population accuracy review remains pending.
+- Production read-only: API health/ready200, latest Nov30 deployment metadata does not expose served SHA. Upstream master unrelated history; base92fa133c is backend release, configured production432d147a is ancestor. No production version equivalence claim. No push/deploy/remote DB authority. Fresh verifier only after final proofs. Cura Viva excluded.
 
 ## Decisions
 
