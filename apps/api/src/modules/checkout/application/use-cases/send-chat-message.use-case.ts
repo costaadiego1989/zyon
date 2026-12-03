@@ -48,6 +48,7 @@ import { StrategyCheckoutChatService } from "../services/strategy-checkout-chat.
 import { strategyExecutionEnabled } from "../../../revenue-manager/domain/strategy-execution.js";
 import { chatPaymentSelection } from "../../domain/services/chat-payment-selection.js";
 import { checkoutNavigationContext, CHECKOUT_CHAT_NAVIGATION_MESSAGE } from "../../domain/services/checkout-chat-navigation.js";
+import { checkoutReadCapabilities } from "../../domain/services/checkout-review-capabilities.js";
 import { checkoutEditIntent } from "@zyon/shared-types";
 import { FISCAL_RECIPIENT_COLLECTION, type FiscalRecipientCollectionPort } from "../../../fiscal/domain/fiscal-recipient-collection.port.js";
 
@@ -490,6 +491,7 @@ export class SendChatMessageUseCase {
     const cartInfo = checkoutCartPrompt(cart);
     if (cartInfo === undefined) return { message: "Como posso ajudar com o seu pedido?", objection: "unknown" as any };
     const tools = this.chatLlmGateway.getTools();
+    const offeredReadTools = tools.map(tool => tool.function.name);
     const generatedSystemPrompt = this.chatLlmGateway.buildSystemPrompt({
         merchantName,
         merchantRules,
@@ -530,10 +532,12 @@ export class SendChatMessageUseCase {
       const sessionId = uiContext?.sessionId ?? "checkout-chat";
       const value = JSON.parse(JSON.stringify({ cart, authorizedOffer: authorizedOffer ?? { approved: false, type: "none" },
         merchantRules, shippingOptions: uiContext?.shippingOptions ?? [], paymentMethods: uiContext?.paymentMethods ?? [], stage: uiContext?.stage ?? null }));
+      const capabilities = checkoutReadCapabilities(offeredReadTools, { merchantId, sessionId: uiContext?.sessionId, navigation: uiContext });
       const reviewed = await this.chatLlmGateway.reviewText(result, { schemaVersion: 1, scope: "checkout", kind: "reply", merchantId, sessionId,
-        contextVersion: checkoutContractHash({ value, effects: execution ?? null }), candidate: text, userRequest: userMessage,
+        contextVersion: checkoutContractHash({ value, effects: execution ?? null, capabilities }), candidate: text, userRequest: userMessage,
         policy: { authority: "backend_only", amountUnit: "major_currency", offerIsApplied: false, assessBuyerObjection: true }, facts: [
           { id: "checkout-state", source: "authorized_checkout_state", merchantId, sessionId, entity: {}, value },
+          { id: "checkout-capabilities", source: "configured_backend_capabilities", merchantId, sessionId, entity: {}, value: capabilities },
           ...(execution ? [{ id: "tool-effects", source: "completed_tool_effects", merchantId, sessionId, entity: {},
             value: JSON.parse(JSON.stringify(execution)) }] : []),
         ] });

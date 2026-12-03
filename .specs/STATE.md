@@ -2,11 +2,10 @@
 
 ## Handoff
 
-- Active: llm-checkout-read-capabilities, isolated C:/tmp/zyon-llm-semantic-validation-20261130, branch feat/llm-semantic-validation-20261130, base4ce09351. Latest user prossiga continues the concrete proposed local backend-capability correction within original coding authorization; the prior tests-only diagnostic phase is complete. No push/deployment, remote DB, new paid inference or human-label approval inferred. Cura Viva excluded.
-- T1 pure capability projector and four native cases pass; strict2 entries pass. Only exact offered navigation with valid backend view or actual configured public search/shipping/inventory handlers can appear. No private history, writes, completed-result or authorization assertions. Initial6253 app-source/984 predecessor files captured and verified before existing runtime edits.
-- Next T2: integrate normal callLocalLlm and configured LangGraph read handlers; capability fact shares merchant/session and context hash. No model prompt or0.90 threshold change. Then full native regression, immutable evidence checks and one fresh independent verifier per skill. Direct sequential author.
-- Previous comparison phase at4ce09351 complete: final6 proof/build rows pass,3 mutations killed, own2 examples pass, final validator0. Original30/34 real-model gate FAIL and pending human labels remain unchanged; synthetic-capability4/4 was exploratory. No new model-quality claim. Existing64 calls/50744 microUSD cumulative estimate are immutable; allowance exhausted.
-- Original dirty AACP workspace and Decisions/history preserved. Only owned local files staged per task.
+- Active: llm-checkout-read-capabilities in C:/tmp/zyon-llm-semantic-validation-20261130, branch feat/llm-semantic-validation-20261130, base4ce09351. T1 commit7091fedf. Latest user prossiga explicitly approves the proposed legacy fallback-text assertion correction, preserving writes0/requests1. No repeated approval needed. Two invalid friendly brandVoice fixtures were aligned to the existing consultative enum, without assertion changes.
+- T2 integration gate now passes29/29 and strict7 entries. Actual normal checkout and LangGraph receive only offered/configured backend read/presentation capabilities, scoped to merchant/session and included in context hash. No private-history/write/result/authorization grants. Prompt and0.90 unchanged. Existing cart/customer/payment guards pass.
+- T1 projector4/4 and strict2 entries passed. Initial6253 source and984 predecessor files captured. Only declared runtime paths plus owned tests and the approved existing test correction may change. T2 now ready for atomic commit; next T3 scope/registry/build then fresh independent verifier. Direct sequential author, no verifier dispatched yet.
+- Original30/34 real-provider gate remains FAIL, labels pending; previous64 calls/50744microUSD estimate immutable and allowance exhausted. No additional paid inference, remote DB, push or deployment authorized/performed. Cura Viva excluded. Original dirty AACP checkout and Decisions/history preserved.
 
 ## Decisions
 

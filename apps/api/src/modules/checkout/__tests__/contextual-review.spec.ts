@@ -79,8 +79,8 @@ test("contextual checkout LangGraph rejects a mixed invalid argument batch befor
         { id: "valid", type: "function", function: { name: "apply_discount", arguments: '{"discount_percent":10}' } },
         { id: "invalid", type: "function", function: { name: "apply_discount", arguments: '{"discount_percent":"90"}' } },
       ] } }], usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 } }); }) as typeof fetch);
-    const result = await adapter.reply({ merchantId: "m", sessionId: "s", userMessage: "Ajuda", brandVoice: "friendly" });
-    assert.equal(writes, 0); assert.equal(requests, 1); assert.equal(result.message, "Como posso ajudar com o seu pedido?");
+    const result = await adapter.reply({ merchantId: "m", sessionId: "s", userMessage: "Ajuda", brandVoice: "consultative" });
+    assert.equal(writes, 0); assert.equal(requests, 1); assert.equal(result.message, "Vou verificar a melhor condição permitida para este pedido. Se nenhuma oferta for liberada, te mostro a alternativa mais segura para continuar.");
   } finally { if (previous === undefined) delete process.env.OPENROUTER_API_KEY; else process.env.OPENROUTER_API_KEY = previous; }
 });
 
@@ -97,7 +97,7 @@ for (const Adapter of [OpenAiConversationAdapter, LangGraphConversationAdapter])
         : { schemaVersion: 1, message: candidate };
       return Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(content) } }], usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 } });
     }) as typeof fetch);
-    const inputs = ["a", "b"].map(merchantId => ({ merchantId, sessionId: "s-" + merchantId, userMessage: "Ajuda com a compra", brandVoice: "friendly" as const,
+    const inputs = ["a", "b"].map(merchantId => ({ merchantId, sessionId: "s-" + merchantId, userMessage: "Ajuda com a compra", brandVoice: "consultative" as const,
       cart: { currency: "BRL", total: merchantId === "a" ? 20 : 90, items: [] } as any }));
     const [first, second] = await Promise.all(inputs.map(input => adapter.reply(input)));
     assert.equal(first.message, candidate); assert.notEqual(second.message, candidate); assert.equal(calls.length, 4);

@@ -2,6 +2,7 @@ import { generatedTextSchema } from "@zyon/contracts";
 import { CostTracker, type OpenRouterChatRequest } from "@zyon/conversation-engine";
 import { parseStructuredCompletion, reviewGeneratedText } from "../../../../shared/llm/semantic-review.js";
 import { checkoutReviewInput, projectCheckoutToolEffect } from "./checkout-semantic-review.js";
+import { checkoutReadCapabilities } from "../../domain/services/checkout-review-capabilities.js";
 import { validCheckoutAgentBatch } from "../../domain/services/checkout-chat-tool-arguments.js";
 import { meteredAiFetch } from "../../../../shared/ai-metering.js";
 import { withAiMetering } from "../../../../shared/ai-metering.js";
@@ -37,6 +38,7 @@ const AI_BUDGET_CENTS = parseInt(process.env.AI_BUDGET_CENTS || "500", 10);
 export class LangGraphConversationAdapter implements ConversationPort {
   private readonly logger = new Logger(LangGraphConversationAdapter.name);
   private deps?: ChatAgentDeps;
+  private readHandlers: { searchCatalog?: unknown; checkShipping?: unknown; checkInventory?: unknown } = {};
   private fallback = (input: ConversationReplyInput) => Promise.resolve(generateDeterministicReply(input));
 
   constructor(
@@ -50,6 +52,9 @@ export class LangGraphConversationAdapter implements ConversationPort {
     },
     @Optional() private readonly rawFetch?: typeof fetch,
   ) {
+    toolHandlers = toolHandlers ? { ...toolHandlers } : undefined;
+    this.readHandlers = { searchCatalog: toolHandlers?.searchCatalog, checkShipping: toolHandlers?.checkShipping,
+      checkInventory: toolHandlers?.checkInventory };
     if (!process.env.OPENROUTER_API_KEY) {
       // LLM provider not configured → use fallback always.
       return;
@@ -125,6 +130,9 @@ export class LangGraphConversationAdapter implements ConversationPort {
       }));
 
       const effects: unknown[] = [], baseProvider = this.deps.provider;
+      const capabilities = checkoutReadCapabilities((this.deps.tools ?? []).map(tool => tool.name), {
+        merchantId: input.merchantId, sessionId: input.sessionId, publicHandlers: this.readHandlers,
+      });
       let reviewedCandidate: string | undefined;
       const tracker = new CostTracker({ budgetCents: AI_BUDGET_CENTS, model: OPENROUTER_MODEL });
       const generationProvider = { chat: async (request: OpenRouterChatRequest) => {
@@ -135,7 +143,7 @@ export class LangGraphConversationAdapter implements ConversationPort {
         return wire.toolCalls?.length ? wire : { ...wire, content: parseStructuredCompletion(wire, generatedTextSchema)?.message ?? "" };
       } } as OpenRouterProvider;
       const agent = new LangGraphChatAgent({ ...this.deps, provider: generationProvider, safety: { isSafe: async candidate => {
-        const decision = await reviewGeneratedText(request => baseProvider.chat(request), checkoutReviewInput(input, candidate, effects),
+        const decision = await reviewGeneratedText(request => baseProvider.chat(request), checkoutReviewInput(input, candidate, effects, capabilities),
           { budget: { tracker, reservedCents: 0 } });
         reviewedCandidate = decision.allowed ? decision.candidate : undefined;
         return { safe: decision.allowed, reason: decision.reason, buyerObjection: decision.buyerObjection };
