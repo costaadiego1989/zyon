@@ -1,0 +1,2787 @@
+{
+  "version": 1,
+  "kind": "identified_schema_plus_actual_sql_guards_not_historical_replay",
+  "parser": "pglast==8.9",
+  "sources": [
+    {
+      "migration": "20260501103000_checkout_module",
+      "sha256": "414de335621df3fb44c5e57d82826bdd08ec2624afe627cae76be82737a0438f"
+    },
+    {
+      "migration": "20260501112000_auth_merchant_module",
+      "sha256": "383cbcf118975904d2b6528443c2042a080593d2f757d230a4b7e58342b7ab3e"
+    },
+    {
+      "migration": "20260501123000_agent_rules_module",
+      "sha256": "d16d27726af4e5d69c2e7cea0820cfa58b12760cf65fe84e925ca1d6f44dbd6e"
+    },
+    {
+      "migration": "20260501133000_checkout_settings_module",
+      "sha256": "906a4225dcf0eb669de0346cdcc1a545ecca9caa8fa816bad9d6a91df1420cb9"
+    },
+    {
+      "migration": "20260502120000_buyer_purchase_history",
+      "sha256": "e5f4609c68518bec94725e9fddd4c343f7be847cf8fec67c80b8d79435315d52"
+    },
+    {
+      "migration": "20260503140000_negotiation_persistence",
+      "sha256": "8d60f8b1db9dd496638ce00ac28e50acef3044a6a9319119aa585a0ef5eac7e3"
+    },
+    {
+      "migration": "20260503220000_checkout_intervention_ledger",
+      "sha256": "01889fff174f20c95f19c880447de413164f814837c561eb611dcd003dc5d72d"
+    },
+    {
+      "migration": "20260503230100_payment_asaas_models",
+      "sha256": "040b062c5971dcaefd660cec43877389052d8d051824ae55b0cd5e230ebcd2eb"
+    },
+    {
+      "migration": "20260504120000_chat_and_theme",
+      "sha256": "8036069f4c39562679d97e05cd88a1c3f304b4777c1925ebeb80ed147a032ef8"
+    },
+    {
+      "migration": "20260508120000_checkout_shipping_whatsapp_payment_history",
+      "sha256": "695bd135225b40d863a1d2afb168c557335bc2c6154c81f3f076b7ee069aef0d"
+    },
+    {
+      "migration": "20260512144458_merchant_shipping_profile",
+      "sha256": "38f9aa5483aee377aced12d05edc9b9b9664e921bc256ab7c0f310ae21c1cf57"
+    },
+    {
+      "migration": "20260513044737_add_origin_zip_to_merchant_rules",
+      "sha256": "9698306891ab6db1360460a8f1fd5f1d8b790533844fbb79489c5e7fdbd8794f"
+    },
+    {
+      "migration": "20260521120000_add_commerce_order_id_to_payment_intents",
+      "sha256": "aa0878e43611c6adceeefa0fc7379d66077bd75045f7ddb8c02f5cdaf0c02c65"
+    },
+    {
+      "migration": "20260521143000_add_support_tickets",
+      "sha256": "d9f945217036633fa3a88346feac3e61054f2edf2d004139d2b0f7d7b6c948d6"
+    },
+    {
+      "migration": "20260521170000_tenant_integrations_mvp",
+      "sha256": "84cf65f004b40de6f84fc7515bbb4284891025b23cbec29169428a56f00f6552"
+    },
+    {
+      "migration": "20260522143000_buyer_account_address",
+      "sha256": "e7f0184111c491c9c5456cc0aa554260d158d4f7a0c6d3e08e1d4ab191cd8366"
+    },
+    {
+      "migration": "20260522144500_buyer_account_cpf",
+      "sha256": "2f9fdf484a9f669a0182397515b8b1f06887196aef6be6eb7d9d4d669cd0bb2b"
+    },
+    {
+      "migration": "20260613120000_outbox_durability_dlq",
+      "sha256": "37a78651d4984c9741c5804bdf3714e5254af8024acfd54697ce4177574634a9"
+    },
+    {
+      "migration": "20260613130000_commerce_sync_hardening",
+      "sha256": "2da0a5f3ec8ab1dc0147664c24aff7b28bc6cde68c230a2440547d418c1399e1"
+    },
+    {
+      "migration": "20260613130000_payment_provider_event_scope",
+      "sha256": "1b1a8e1ecf04278bd3b84eef56abf0cffd542350c69e56cf38387f03ee6bef10"
+    },
+    {
+      "migration": "20260613140000_merchant_crypto_payments",
+      "sha256": "e9c1341bb457e9436a1d61b01d3f990cce47757f8109ed7edb481ebf7533d199"
+    },
+    {
+      "migration": "20260613150000_merchant_stripe_connect",
+      "sha256": "d21d1ff6fccb5d1ed09e8363303f20cef37d0e98c5dea15c65501fc3e39771d3"
+    },
+    {
+      "migration": "20260614010000_api_key_principal_scopes",
+      "sha256": "9b2fe980219481dacb14f924c6889a8fa45357fb4b8c86a381b45d84ce64e0f2"
+    },
+    {
+      "migration": "20260614020000_http_contract_guarantees",
+      "sha256": "b5213bb81890203167c89dd533f5f7bd40162b2cd2b7130515e4c845e0abccad"
+    },
+    {
+      "migration": "20260614030000_commerce_connections_v1",
+      "sha256": "0a6d28383f74924f7b7fac09fd540ce559a7670540e1cd1fbf1c2e02b66aa3ac"
+    },
+    {
+      "migration": "20260614040000_payment_platform_and_billing",
+      "sha256": "e18ce63274c52ed53fae5053c1af86c4889b4f8384ea3bc0217baf696679eee3"
+    },
+    {
+      "migration": "20260615010000_onboarding_state",
+      "sha256": "89f3372e334204ddd2ed78420f3ad053700165742bf6c737390d56b7f2918e8c"
+    },
+    {
+      "migration": "20260615020000_merchant_installations",
+      "sha256": "f9d4e073615941c975cbdbedea722300ede43e744b28db387fe8bd62267b37a8"
+    },
+    {
+      "migration": "20260615030000_merchant_audit_events",
+      "sha256": "2cc6cac0194abba54b011474d8d8fae6ca416828fe7f7265347c201d31d388cf"
+    },
+    {
+      "migration": "20260615040000_order_cancellation",
+      "sha256": "c5b68015c05b4ff700ce8010e9091d22c08f2f02c2e6663fac45b4d144db2b0b"
+    },
+    {
+      "migration": "20260618120000_foundations_phase",
+      "sha256": "3ead53c2252f3230af0d1c8200360119f08d67c8f210895f0a3373d0c3cfb1f3"
+    },
+    {
+      "migration": "20260619161050_add_shipping_quotes_table",
+      "sha256": "cd9817f311eaee7cc12290f9bf8cbe75f3d77e40c59f43d601c2477c119ea273"
+    },
+    {
+      "migration": "20260701000000_add_crypto_payments_enabled",
+      "sha256": "6fa163e7fce2047423c8a6be0006af5b4011ef0dbce8fb49578872b8aeada178"
+    },
+    {
+      "migration": "20260714120000_payment_negotiation_refactors",
+      "sha256": "7eec509e4206376b69e8d15ac6445d01802ac95b0374a13aa2a028200f811d02"
+    },
+    {
+      "migration": "20260716100000_backfill_semantic_ledger_columns",
+      "sha256": "72f6dfe1a68e8ba2b2bd8f619e202f87664f58acf443cfab99f92686dd91b144"
+    },
+    {
+      "migration": "20260805000000_add_missing_fk_indexes",
+      "sha256": "f1a1bdbea63c880a01e5e98b5c03f331be97cf26e7066e9afd5ca9f51f60a9e0"
+    },
+    {
+      "migration": "20260809000000_float_to_decimal_monetary",
+      "sha256": "7732d4251c0f2276a97a64f43a9ed572c3554e560871d130856b8dae63171e18"
+    },
+    {
+      "migration": "20260815000000_storefront_cart_persistence",
+      "sha256": "aea21a2409b0eba5dc851a044d872c80e0b5f983c9575c7f7da4b209e2304f13"
+    },
+    {
+      "migration": "20260815010000_product_promotions_and_coupon_shipping",
+      "sha256": "4774fecb8ae38e322fa685195bb9d610428d37053fdd483b2e4fdaaafaf9a2b8"
+    },
+    {
+      "migration": "20260815184702_add_category_description_image_active_order",
+      "sha256": "c0c2ec6617a62968c08b02b336f883440a714cb32f410aa20e6ebf091bdecbd7"
+    },
+    {
+      "migration": "20260817000000_audit_enrich_fields",
+      "sha256": "819c823c409c6033e1f0f7d4118e816bf59b4d07b06877a112719d3acb6d96a1"
+    },
+    {
+      "migration": "20260817010000_support_ticket_messages",
+      "sha256": "e686b04123ef766fccd34a466e46c85e7a5aebf1b4216ad762d38b6fcd082e8c"
+    },
+    {
+      "migration": "20260817_add_product_seo_fields",
+      "sha256": "1952f97411973c7cbed43bcf3c5d07c495a69a180ddadd3594b67821a174af95"
+    },
+    {
+      "migration": "20260818000000_add_ab_testing_prompts",
+      "sha256": "0a5e55ec2bce612a88527917004b228efd1852fc5560f6d57e85502ac1bfa141"
+    },
+    {
+      "migration": "20260818000000_add_marketplace_tables",
+      "sha256": "c8f6a96cc368558c2717d93c8c99ae786f017f290c01b1ce1bdd92ebc34ca485"
+    },
+    {
+      "migration": "20260818000001_add_funnel_tracking_to_experiment_results",
+      "sha256": "697dff57dbdc6acab067981cb14debcfcdc90d559bec4591412879305e6ae119"
+    },
+    {
+      "migration": "20260820000002_add_7_autonomous_feature_tables",
+      "sha256": "9a0f5865b6d35232d297cbdbd3ee7e6865a542d7a25c4a0c208abd8ae6029f4c"
+    },
+    {
+      "migration": "20260824000000_add_marketplace_connections",
+      "sha256": "eb5104a03c3c4593e86b42e9399b3bdd12ad4affa859b1ced42ed14bab5f5d46"
+    },
+    {
+      "migration": "20260824010000_add_crm_connections",
+      "sha256": "75f09e8f9c4c482017c3f227ddcb752b235f1cf31333e6bfae8e61fe5c834db8"
+    },
+    {
+      "migration": "20260824200000_add_cart_recovery_config_column",
+      "sha256": "a9fe197ff441816c3a9e19116546b85ac3ebb7931a6740fdc8647b86a8a61a69"
+    },
+    {
+      "migration": "20260825000000_add_inventory_tables",
+      "sha256": "bd0624d55a8666ea879eed043b8094a514bdf0e1e178d03138951cc97d11f0e4"
+    },
+    {
+      "migration": "20260825130000_add_post_sale_tables",
+      "sha256": "2c5926719d0db44a78e57222f26ba69bc8a060f6e090f0dfb7deb4ed69d5e3ab"
+    },
+    {
+      "migration": "20260825180000_add_post_sale_templates_and_context",
+      "sha256": "dfe2989196e973c8e48a401a4e30ea9f3e4109ad2d26a2e33e1dbb1bd1fa51ee"
+    },
+    {
+      "migration": "20260825200000_add_knowledge_base_tables",
+      "sha256": "c290fa4513351e3a0759d83122f845fbf5218e47c97a59b2f20c3fae61d3263c"
+    },
+    {
+      "migration": "20260826010000_add_merchant_notifications",
+      "sha256": "72517b0e6a8fb90e6ffe2059f542990f1e4bd214a0efebdaa64ec88978060c4a"
+    },
+    {
+      "migration": "20260830120000_support_message_metadata_and_transfer",
+      "sha256": "ce528a45da9ae7a7f27a68fc3cc76db95b8b12c044a7956bdc47f99c46c170f3"
+    },
+    {
+      "migration": "20260831000000_fix_autonomous_engine_enabled",
+      "sha256": "9e21d87759a72bd42d41e774b2fc9cf152cb61fa7e78319754103487405b28b3"
+    },
+    {
+      "migration": "20260901000000_add_asaas_billing_columns",
+      "sha256": "b1f3457d90ec63498207a1e28de42acf97099100f98e9ee5a4815c622922cf77"
+    },
+    {
+      "migration": "20260902000000_add_checkout_event_metadata",
+      "sha256": "e3d5c3ddc4926c05144d523064fc452ac09ec059f3c027696a137b639c151c07"
+    },
+    {
+      "migration": "20260903000000_add_storefront_cart_free_shipping",
+      "sha256": "383ea30cb963ac804d681f31b2f439e955a21e0b94da5f6ae4ce53d6c8d728f1"
+    },
+    {
+      "migration": "20260903000100_add_merchant_domains",
+      "sha256": "64392ff67c9c6df19e2bfb0df6c5e9acb172ba0d628cfba9a5148b861e2152a7"
+    },
+    {
+      "migration": "20260903000200_product_promotion_product_coupon",
+      "sha256": "cac4544f2bd3a3722bfd776e4714c034f5ad0fa58d403c6bed2a1447cdc0e3aa"
+    },
+    {
+      "migration": "20260903000300_add_crm_sync_log",
+      "sha256": "b7683ee39804f7b03bf03f7031df1894dbdcf16e84b427eeb1b10f8e8835c696"
+    },
+    {
+      "migration": "20260903000400_import_jobs",
+      "sha256": "def43302a18ea2773d06eecfd665d43761d704f58d5bca4bb00bb3400970ce16"
+    },
+    {
+      "migration": "20260903000500_add_nav_badge_views",
+      "sha256": "c0b933beb0d2ed8ff62090ca81edd698ba59cba445548282ecafb7bfaf92d7f5"
+    },
+    {
+      "migration": "20260903000600_knowledge_vec_384",
+      "sha256": "438f704f2aeea7142c60c0da2fb6c68dc7216913d6d660c379bfd87645c9457e"
+    },
+    {
+      "migration": "20260905120000_recovery_template_lifecycle",
+      "sha256": "f6fa1257b2f9cc264607990ee3ebabdffa585c50c38d9395208039fac8cbca62"
+    },
+    {
+      "migration": "20260905150000_bind_stock_reservations",
+      "sha256": "ca2129aee33f05b76df9dfb98e33d7587d87f19e8b8e1d2b26d34cf94bb44e69"
+    },
+    {
+      "migration": "20260905180000_durable_merchant_auth",
+      "sha256": "0518f0f828f169eafd900e3a0441f386a7ab8d8d8060cf71ce732d20eda04188"
+    },
+    {
+      "migration": "20260905230000_whatsapp_webhook_inbox",
+      "sha256": "15ef7c5b2721f7f5177537dd15f22e500470803e59b02ba0eb643b1336aa5dff"
+    },
+    {
+      "migration": "20260906010000_payment_recovery_cas",
+      "sha256": "81102db0f686937b76dd8b20db273460741f88de26c05b5dbf944a37a1616a4d"
+    },
+    {
+      "migration": "20260906011000_outbox_leases",
+      "sha256": "7d2afa0ac4be19ce4cd67f26160572934e14e7180531ca0a0f25a0473aadc6b6"
+    },
+    {
+      "migration": "20260906012000_inventory_sale_receipts",
+      "sha256": "709fabd8ca479621ee987f856c7318efbce60955d2a6bb11691d18f49b0a4ea4"
+    },
+    {
+      "migration": "20260906130000_recovery_attempt_claims",
+      "sha256": "3f731692c1554f4dd5aa6a0d4a25284037709ea8ecffe4fab09483866aca7b8e"
+    },
+    {
+      "migration": "20260906140000_intent_memory_consent_fk",
+      "sha256": "ebc54d37c213edff69462d2ae0386bf84f8d13fce852c2936d95a526e6d991db"
+    },
+    {
+      "migration": "20260909120000_return_refund_reconciliation",
+      "sha256": "754c91e87695b47b3401406b096fa7708d86f98078354f90abcc0b067b348951"
+    },
+    {
+      "migration": "20260909160000_checkout_dashboard_event_funnel_index",
+      "sha256": "5f497512b60c9480ce8d3a1f57b88e010fb9b3dc2a022f0867bd1c0ed1bb44e2"
+    },
+    {
+      "migration": "20260910170000_payment_settlement_ledger",
+      "sha256": "026132797f85ce4f1ac7870290528c8c9cf9f38a724558d0253f9951c903bcfc"
+    },
+    {
+      "migration": "20260911110000_scheduled_billing_cancellation",
+      "sha256": "4359ebd53a15d1795b9578d442d6799e93c5e9c10a8276c61b6efba19bf73880"
+    },
+    {
+      "migration": "20260913120000_order_quota_commercial_guard",
+      "sha256": "e66a73ed1b904774554600a360a996a4e8f8f042d628c5054c6247260f512122"
+    },
+    {
+      "migration": "20260913130000_billing_webhook_authority",
+      "sha256": "cae95eedfbfa040ce5f689ac3b4cc167fc19b98282325d925c7b6fdc493eeb3c"
+    },
+    {
+      "migration": "20260913150000_erp_durable_sync",
+      "sha256": "05c2adf6f88ef79dcc149f27655a731c96bc30c8a0913dc98bff15023f4acb1d"
+    },
+    {
+      "migration": "20260913170000_sales_template_versions",
+      "sha256": "d3ce04aaa658cc795268e7d1e7b19a9f76b5777f0db2c4111eaab77ceb29a91e"
+    },
+    {
+      "migration": "20260913180000_campaign_contact_consent",
+      "sha256": "a0af10d5c10645e7cce226d8d4461230ab190f653f0c11b3da2294a8a08c2f86"
+    },
+    {
+      "migration": "20260913210000_bling_webhook_routing",
+      "sha256": "ea387a40178029bffc818abcfc8ee8b7f2b5109691887594e4285207140f8047"
+    },
+    {
+      "migration": "20260914110000_merchant_stock_plan_alerts",
+      "sha256": "876a9999f99bd798dfd20de67e215d1f05b610adeed2663c45d4ebe848808430"
+    },
+    {
+      "migration": "20260914120000_annual_billing",
+      "sha256": "7990078fc4531b7a9c9663336fae0cadedc5bd8ccc2d212397771c063708ef6c"
+    },
+    {
+      "migration": "20260914120000_negotiation_offer_replay",
+      "sha256": "ab4a585e1c1536c53f7b2b9a380ea0790f0786ac1971c720e676b4bfa9017dc2"
+    },
+    {
+      "migration": "20260915010000_domain_ownership_verification",
+      "sha256": "54d7be4e0d8a38c8b8889e7c9e934765cfae23499291e9585bb78ac03aa44c1c"
+    },
+    {
+      "migration": "20260915011000_whatsapp_delivery_journal",
+      "sha256": "d206ca7906f08b53a1ac59e0a18f7c4b4908605ab9bf757fe5ae544c22a75ac9"
+    },
+    {
+      "migration": "20260915012000_channel_reconciliation_constraints",
+      "sha256": "2072113ebb2490961b090167b60ee4a9b9e039a5b1b174e439427e7690ae87c2"
+    },
+    {
+      "migration": "20260915150000_default_onebuy_shipping_cheapest",
+      "sha256": "c3f90134b86e95febae288bbb9318ba9c52c81b0d4c3166eb4183365c06be462"
+    },
+    {
+      "migration": "20260924180000_revenue_weekly_foundation",
+      "sha256": "8c174518c9adc7e9de77393da3ec88f3d81c606180dcb5539fd84d95d92208a9"
+    },
+    {
+      "migration": "20260924190000_experiment_measurement_plans",
+      "sha256": "3e8c85ead4d9686b8fd7ad613931457f61dfaf98225d5776960ca01757a21e0f"
+    },
+    {
+      "migration": "20260924200000_revenue_strategy_versions",
+      "sha256": "81ba1776f099ac9a0eb96cea53ac6c8832b51f5a3ecd87c48c4de4fdba02a41a"
+    },
+    {
+      "migration": "20260924210000_strategy_measurement_context",
+      "sha256": "6e14a7af9bbee16c87c8f95dfc161a163b86ea5df30d9cdbf043bc31a8715901"
+    },
+    {
+      "migration": "20260924220000_strategy_execution_ledger",
+      "sha256": "9bd60e3a304f1845bcfafddfdf94b1a93db3a8b6de5d276e8297514da0eac9db"
+    },
+    {
+      "migration": "20260924230000_strategy_turn_completions",
+      "sha256": "7a7d9a37a639ac89a3794a4e699479f1fe47751432375a25e2399feadf27948a"
+    },
+    {
+      "migration": "20260924233000_checkout_chat_requests",
+      "sha256": "a2452c321ac4ef603d1b119ece9e335a913ad868b28e4d29760ffdaf8bf8423a"
+    },
+    {
+      "migration": "20260924234000_checkout_chat_exchanges",
+      "sha256": "fbd1f9a581d32ab48ce5122e17aaef78190641703fd211cecca6cb477db98158"
+    },
+    {
+      "migration": "20260924235000_strategy_chat_publications",
+      "sha256": "e98a9fc0d9ac4a1e5ce7f1cc3dda2acd065c6c43622fc60c082a13bdec819f1a"
+    },
+    {
+      "migration": "20260924235900_checkout_chat_reconciliation",
+      "sha256": "ce8453e80b9ab59de5b4f03c69905f974107df0f5cc957e4f8a36d2262f4edac"
+    },
+    {
+      "migration": "20260925010000_checkout_payment_selection",
+      "sha256": "68d409740c59d754f1144d27ec1d634b8f6e09397b5df873408b564dc2dd751b"
+    },
+    {
+      "migration": "20260925013000_merchant_billing_account_multistore",
+      "sha256": "ff4aba8e0cafc277e29198989034771f673be43d957d1078529fff1a603a60b3"
+    },
+    {
+      "migration": "20260925020000_checkout_chat_payment_recovery",
+      "sha256": "732121c7817331f51794c0b557c1f12446ec79b519bb7a41db27de80357d160a"
+    },
+    {
+      "migration": "20260925030000_strategy_message_display",
+      "sha256": "dbd7bb57ba52026accc0b8f8e2183797c4064d1e2d9cc6ce6013427f3543e292"
+    },
+    {
+      "migration": "20260925040000_strategy_order_catalog_cost",
+      "sha256": "4c5cd0f1f0b25701099ec0375b486a2b62056b6928d3032b8018ac92c78e90ff"
+    },
+    {
+      "migration": "20260925050000_strategy_ai_budget",
+      "sha256": "e83470be1dedd3e74dacde49666ce5d197914f1fbe3c84ae6577806772b9657e"
+    },
+    {
+      "migration": "20260928230000_strategy_chat_navigation",
+      "sha256": "42e3ab805dbd2a4ecdbc16dc33e6ba9a6f1b56b8aa0ec5750ac628803f22df4f"
+    },
+    {
+      "migration": "20260929010000_checkout_chat_suppression_recovery",
+      "sha256": "55a8ed54aabb91a7ffd3a30c6beaa54b192e2c0cb5284ee1d9b0ac52fdace160"
+    },
+    {
+      "migration": "20260929020000_checkout_session_write_version",
+      "sha256": "dfa87b34579799984b7aa9a10770de37bcb68ccf68b552cf0d8102263432b267"
+    },
+    {
+      "migration": "20260929030000_weekly_discount_study",
+      "sha256": "d8156244b4e114956e074eb07cc386344aa563a857d5a1ff7dcfeffd452e04f5"
+    },
+    {
+      "migration": "20260929040000_strategy_incentive_budget",
+      "sha256": "5ccaf002e855befb7f830dd45c4ee1a3475b253a898f4caeaeefd5cdb153bdc6"
+    },
+    {
+      "migration": "20260929050000_merchant_incentive_policy",
+      "sha256": "4f3e8c80162d93c15bb81b3f85d83896ba53a5b35dcf135f2420c807689064d6"
+    },
+    {
+      "migration": "20260929060000_weekly_incentive_recommendation",
+      "sha256": "7f30f98ffd18681a482a0fcfab04849a3f3d5a4405e619a3504ddf5f020e1b6a"
+    },
+    {
+      "migration": "20260929070000_incentive_recommended_funding",
+      "sha256": "7adcfae580511a35a55c819646f0bcbe763f97485e972163d0b02ba7efd8327c"
+    },
+    {
+      "migration": "20260929080000_incentive_specific_review",
+      "sha256": "972b8f1feeb791986bc9e82dda229be04d7f3deb1bd63f9111e54be340d48576"
+    },
+    {
+      "migration": "20260929100000_incentive_execution",
+      "sha256": "4da8bcd7afb54c9bf40f487a192500eb501cd0c0b626e620dc49f4e3dd16b9e3"
+    },
+    {
+      "migration": "20260929110000_incentive_alternatives",
+      "sha256": "9676857f71738d650e9a8ff80b6ba5af4bcfd4eb7ff6b6aa39d807e1f6ce46e6"
+    },
+    {
+      "migration": "20260929120000_validated_shared_learning",
+      "sha256": "e418db3d78bed721d2f8111d95df36812e4943a15a78e2aeb15a2649452d0db9"
+    },
+    {
+      "migration": "20261003090000_quick_purchase_preferences_configured",
+      "sha256": "f8437e3ae9ebe9d7d8bdf471a860f0feb8325870229c8aa56a46998f0222f0eb"
+    },
+    {
+      "migration": "20261005220000_buyer_address_labels",
+      "sha256": "d52f7d72eb6c559f37cf72b60acd20a1d94ce924fd03327991df4e5a2da41dc2"
+    },
+    {
+      "migration": "20261014000000_merchant_split_fulfillment_window",
+      "sha256": "b34b49562c7d19aeb47ee8a499774a33a4f480063cbdb1dd3db65a1532e71a6b"
+    },
+    {
+      "migration": "20261014000100_merchant_split_provider_fee_constraint",
+      "sha256": "b312dbf8cbbf10220df51cf1fba328648f053540d96a58ce466ed0565b066472"
+    },
+    {
+      "migration": "20261016010000_billing_promotion_auto_apply",
+      "sha256": "39f5d9d123413f9d55553785fb7b620a39748984be8e28f413722b5da3aef7d8"
+    },
+    {
+      "migration": "20261018160000_platform_technical_support",
+      "sha256": "2fc51344854f6db67fd161a0971216292782c8a8566e9b588ce12e76e6feb306"
+    },
+    {
+      "migration": "20261018190000_ai_cost_metering",
+      "sha256": "b767ed9bae0740b6d7e439a9aa3aae252ae824966bc6991644d683ec899733fe"
+    },
+    {
+      "migration": "20261019100000_incentive_optional_cost",
+      "sha256": "16ab798cf80bb4cc79ebf7fb077beabc3301e52e85416246f2295da1b692ae05"
+    },
+    {
+      "migration": "20261028010000_ai_governance",
+      "sha256": "b7e6e00c7b6d387ba82aa410856ba40193ae9e07ce706ee26173595f074f7665"
+    },
+    {
+      "migration": "20261028011000_voice_actor_scope",
+      "sha256": "01d34b0b654f708377dcc92b8cdb1b2685260a7c35575847126ec5a34613bf66"
+    },
+    {
+      "migration": "20261114000000_service_business_capability",
+      "sha256": "2d3c2cf5db72f237ee2534984a794696fe1ff43fc006e0e6ed6373bcd2f094f4"
+    },
+    {
+      "migration": "20261114091000_buyer_verified_phones",
+      "sha256": "05c68f7462ee254bcdb8dee90be5bc869baa31ea822d1b90834ec2a663370304"
+    },
+    {
+      "migration": "20261114120000_cashback",
+      "sha256": "a9dfe14774f75e1b404686e2af95a1df492f02757c88dbbe0af57981926fffa0"
+    },
+    {
+      "migration": "20261114130000_cashback_notifications",
+      "sha256": "c04b66cb9b31b331afe36d4f59d31156b42b98561bc53f2361bb137f498ef448"
+    },
+    {
+      "migration": "20261114150000_cashback_combination",
+      "sha256": "e12aa03491e8c2af97c78e9971bb55bbdb1a7135cf554391e654648abd9124ff"
+    },
+    {
+      "migration": "20261114180000_meta_ads_agent",
+      "sha256": "ecb83b1cfa48f1e83c0bd46f5513768c159e8764e59da249658dd851aaed14c0"
+    },
+    {
+      "migration": "20261116000000_support_notification_settings",
+      "sha256": "b164a485b6e9ebeca8dccd1be1ce5fc9ccd474abbe90c3e49080430a0e4077f3"
+    },
+    {
+      "migration": "20261116103000_merchant_assistant",
+      "sha256": "2a7a6135fe2b0edda20227b3e8c2febdf8b6a0014b4943db7c07242cf545aa0a"
+    },
+    {
+      "migration": "20261116120000_platform_support_plan_limits",
+      "sha256": "1caf039294fc815d17c167c19df889b9a939c8a9d040b34c099d9bbe006c6056"
+    },
+    {
+      "migration": "20261117010000_campaign_approval",
+      "sha256": "511c180adfabd1772bce57737404b441dc81cdec0cec4c2549ec05a02fe6caf7"
+    },
+    {
+      "migration": "20261117053000_recovery_origin_evidence",
+      "sha256": "202fc63a31980099fb59b41ef71986f4403f4598dfbcce9eae8b5100a59457c8"
+    },
+    {
+      "migration": "20261117190000_platform_prospecting",
+      "sha256": "d547f85ef0f51f7c4e3c19b28e1f1a631ce444ca6dda3e165457675e9e26de1a"
+    },
+    {
+      "migration": "20261117213000_product_content_flags",
+      "sha256": "244803722f80b6c94c8699cc2cb601be55b79ff556a1dac3f55ce19b56d3ca8d"
+    },
+    {
+      "migration": "20261118000000_service_appointment_original_lease",
+      "sha256": "2b66e1f369973b52af8a54b52402814d9077696310445752e54f190c7d9e99c7"
+    },
+    {
+      "migration": "20261118010000_service_reschedule_receipt",
+      "sha256": "9c7a6197f5d40d898d20123343ca6c0f5eee67bc670a1a1d5e613b36dbad5fb0"
+    },
+    {
+      "migration": "20261118020000_service_order_authority",
+      "sha256": "0da39a39288e501fe1b9a92fce5583f088d4b418a710270176f5b2357148eaa9"
+    },
+    {
+      "migration": "20261121120000_prospect_contact_identity",
+      "sha256": "37d85bbd81d15c10ff461336e9d1e36fc2c5e616d0c8b47d7d67a957964f759c"
+    },
+    {
+      "migration": "20261121130000_prospect_privacy",
+      "sha256": "173707c9c53a4cf73155b980985aedac58bd70ce221073ac73d662eed635515a"
+    },
+    {
+      "migration": "20261121140000_prospect_audience",
+      "sha256": "d3aed1d9df0a6a19fafbbdd34e46c64ff2f85e6b4324dafd08567ef8af0f9ce3"
+    },
+    {
+      "migration": "20261121150000_prospect_reservation_day",
+      "sha256": "8196c1facb1f3b35f5a3788521ef38d47b30fa795e61f329e7f3de547b2df3dc"
+    },
+    {
+      "migration": "20261121160000_prospect_inbox_time",
+      "sha256": "4f605399e2a925cc6b1468054bfb3359d46994f59cb6a8956d5b08711f4ca313"
+    },
+    {
+      "migration": "20261121170000_prospect_conversation_dispatch",
+      "sha256": "8d44667bab3beeff873ecbf4501ef7e06521a423936f377c45ee66cea16d465c"
+    },
+    {
+      "migration": "20261121180000_prospect_endpoint_alias",
+      "sha256": "abeaac238e8dcc6e4aafe9620f57ab7824a27caa2a6fb16a2567347cd0d71815"
+    },
+    {
+      "migration": "20261121190000_prospect_model_usage",
+      "sha256": "e64ec015c43de95d1d4620047d89ccaaa9efaf8070cba8f96bca54fe72e9d1be"
+    },
+    {
+      "migration": "20261121200000_prospect_billing_attribution",
+      "sha256": "22409d553c4bf1f15eb1f4f8ad49571a75912a17b262bfbafbe557e2a26c463f"
+    },
+    {
+      "migration": "20261122120000_ads_attribution_touches",
+      "sha256": "d5a19863c47c7e6e64fa1807ec3526da4e895a6ec3faa47dd505e621e8f344bd"
+    },
+    {
+      "migration": "20261123010000_prospect_retention_hold",
+      "sha256": "ac00c6a879cfa7dd1d0e175fb993ab0d3646c56ada3d7b89f21042ee833a3e43"
+    },
+    {
+      "migration": "20261123153000_cart_recovery_follow_ups",
+      "sha256": "381ffba2cc899cdc2f5e796df2e1cd1b2f5db379edb23c078ffcfa30a1467ea9"
+    },
+    {
+      "migration": "20261123230000_prospect_campaign_setup",
+      "sha256": "e9af18c80a534ea638c8c0a41e7958ac7fda265ee2603160709c9dcf052738cf"
+    },
+    {
+      "migration": "20261124170000_prospect_max_price",
+      "sha256": "e3c787504da0ae20b03a56cb348c4546874bbb3efe020a40c5d704a11ce7a62a"
+    },
+    {
+      "migration": "20261124171000_prospect_campaign_template_ref",
+      "sha256": "e1e0e5a94ba4e06f6ebc68c301d9fba5d364a7ff4510ef0dc1d961db16f02e36"
+    },
+    {
+      "migration": "20261124172000_prospect_delivery_cost",
+      "sha256": "4dea17cfe8f240be09cf50c5dce6d73d9e0f6e5fffbe24294b8697e435df19dc"
+    }
+  ],
+  "objects": [
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "prevent_payment_settlement_ledger_mutation"
+        ],
+        []
+      ],
+      "migration": "20260910170000_payment_settlement_ledger",
+      "start": 4969,
+      "end": 5157,
+      "sourceSha256": "026132797f85ce4f1ac7870290528c8c9cf9f38a724558d0253f9951c903bcfc",
+      "sqlSha256": "32c404fa1eb09d42365059f26893426c1475f10e61981cc29bd48ce787970b35"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "payment_settlements"
+        ],
+        "payment_settlements_append_only"
+      ],
+      "migration": "20260910170000_payment_settlement_ledger",
+      "start": 5160,
+      "end": 5334,
+      "sourceSha256": "026132797f85ce4f1ac7870290528c8c9cf9f38a724558d0253f9951c903bcfc",
+      "sqlSha256": "3b2535bd70d0c99edccbf9374baa58f34e8352670440aff7d9d58696b618e800",
+      "function": [
+        "public",
+        "prevent_payment_settlement_ledger_mutation"
+      ]
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "payment_settlement_entries"
+        ],
+        "payment_settlement_entries_append_only"
+      ],
+      "migration": "20260910170000_payment_settlement_ledger",
+      "start": 5337,
+      "end": 5525,
+      "sourceSha256": "026132797f85ce4f1ac7870290528c8c9cf9f38a724558d0253f9951c903bcfc",
+      "sqlSha256": "218ef4afd141d881001cfd601f267415bf7497083cdee3d30095e6e9e17c63ea",
+      "function": [
+        "public",
+        "prevent_payment_settlement_ledger_mutation"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "reject_experiment_measurement_update"
+        ],
+        []
+      ],
+      "migration": "20260924190000_experiment_measurement_plans",
+      "start": 1794,
+      "end": 1955,
+      "sourceSha256": "3e8c85ead4d9686b8fd7ad613931457f61dfaf98225d5776960ca01757a21e0f",
+      "sqlSha256": "4d2a503c450fa42359d3ea74d4f51fefec83d9ccaf45daeeb0097cafc7bd03d3"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "experiment_measurement_plans"
+        ],
+        "experiment_measurement_plan_immutable"
+      ],
+      "migration": "20260924190000_experiment_measurement_plans",
+      "start": 1957,
+      "end": 2136,
+      "sourceSha256": "3e8c85ead4d9686b8fd7ad613931457f61dfaf98225d5776960ca01757a21e0f",
+      "sqlSha256": "1546642a12ba4fdadd3b4b5798c5bd9042ac0688b9258efe4e6fc101eb082649",
+      "function": [
+        "public",
+        "reject_experiment_measurement_update"
+      ]
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "experiment_measurement_reviews"
+        ],
+        "experiment_measurement_review_immutable"
+      ],
+      "migration": "20260924190000_experiment_measurement_plans",
+      "start": 2138,
+      "end": 2321,
+      "sourceSha256": "3e8c85ead4d9686b8fd7ad613931457f61dfaf98225d5776960ca01757a21e0f",
+      "sqlSha256": "c90890826eb3dd5e06b5df92162409fd07c052048b6fbfa4c6bd0aa24fe45b08",
+      "function": [
+        "public",
+        "reject_experiment_measurement_update"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "reject_revenue_strategy_evidence_change"
+        ],
+        []
+      ],
+      "migration": "20260924200000_revenue_strategy_versions",
+      "start": 84,
+      "end": 251,
+      "sourceSha256": "81ba1776f099ac9a0eb96cea53ac6c8832b51f5a3ecd87c48c4de4fdba02a41a",
+      "sqlSha256": "efe2aff5457b68796ff651872c3177db977213c70ec6c182fe75536c4d607d95"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "revenue_strategy_versions"
+        ],
+        "revenue_strategy_versions_immutable"
+      ],
+      "migration": "20260924200000_revenue_strategy_versions",
+      "start": 4408,
+      "end": 4585,
+      "sourceSha256": "81ba1776f099ac9a0eb96cea53ac6c8832b51f5a3ecd87c48c4de4fdba02a41a",
+      "sqlSha256": "05580cef2c451f0da361f864eb822f25327825f7a89d4265c98fd33f4429860b",
+      "function": [
+        "public",
+        "reject_revenue_strategy_evidence_change"
+      ]
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "revenue_strategy_actions"
+        ],
+        "revenue_strategy_actions_immutable"
+      ],
+      "migration": "20260924200000_revenue_strategy_versions",
+      "start": 4587,
+      "end": 4762,
+      "sourceSha256": "81ba1776f099ac9a0eb96cea53ac6c8832b51f5a3ecd87c48c4de4fdba02a41a",
+      "sqlSha256": "7f1a8f5cbb73348b46c52763b03c980f16188af72d64c5284e3115885899e5ea",
+      "function": [
+        "public",
+        "reject_revenue_strategy_evidence_change"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "protect_revenue_measurement_context"
+        ],
+        []
+      ],
+      "migration": "20260924210000_strategy_measurement_context",
+      "start": 160,
+      "end": 902,
+      "sourceSha256": "6e14a7af9bbee16c87c8f95dfc161a163b86ea5df30d9cdbf043bc31a8715901",
+      "sqlSha256": "d6fc91e3e250660ca71b5a62639d7b053aa06d39295612ba4037010e8eaf5197"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "revenue_analysis_runs"
+        ],
+        "revenue_measurement_context_immutable"
+      ],
+      "migration": "20260924210000_strategy_measurement_context",
+      "start": 905,
+      "end": 1076,
+      "sourceSha256": "6e14a7af9bbee16c87c8f95dfc161a163b86ea5df30d9cdbf043bc31a8715901",
+      "sqlSha256": "750dd8e00ad9b8203062841ead5fc4fa8c7279a05107acd57fc38d02ede606d6",
+      "function": [
+        "public",
+        "protect_revenue_measurement_context"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_strategy_execution"
+        ],
+        []
+      ],
+      "migration": "20260924220000_strategy_execution_ledger",
+      "start": 7684,
+      "end": 10492,
+      "sourceSha256": "9bd60e3a304f1845bcfafddfdf94b1a93db3a8b6de5d276e8297514da0eac9db",
+      "sqlSha256": "1ae024a4bf0ff374b9e5cf52b0c67bca08c679ae22acb17c6a64f45eabd02d31"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_executions"
+        ],
+        "strategy_execution_guard"
+      ],
+      "migration": "20260924220000_strategy_execution_ledger",
+      "start": 10494,
+      "end": 10649,
+      "sourceSha256": "9bd60e3a304f1845bcfafddfdf94b1a93db3a8b6de5d276e8297514da0eac9db",
+      "sqlSha256": "03a146026e56f430cd1b2860f3d506d42b57f9ba0ba7af42613dab8aa95436aa",
+      "function": [
+        "public",
+        "guard_strategy_execution"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_strategy_assignment"
+        ],
+        []
+      ],
+      "migration": "20260924220000_strategy_execution_ledger",
+      "start": 10652,
+      "end": 11730,
+      "sourceSha256": "9bd60e3a304f1845bcfafddfdf94b1a93db3a8b6de5d276e8297514da0eac9db",
+      "sqlSha256": "1c906537a02f0fd85d702ba03d89b33d5062fc730cf5d86cf9609b06154c5e56"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_assignments"
+        ],
+        "strategy_assignment_guard"
+      ],
+      "migration": "20260924220000_strategy_execution_ledger",
+      "start": 11732,
+      "end": 11870,
+      "sourceSha256": "9bd60e3a304f1845bcfafddfdf94b1a93db3a8b6de5d276e8297514da0eac9db",
+      "sqlSha256": "2068c298906574e6c404b9d2c6e90c7bbfeee68ae79d0f5d4e933e4356df4d27",
+      "function": [
+        "public",
+        "guard_strategy_assignment"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_strategy_turn"
+        ],
+        []
+      ],
+      "migration": "20260924220000_strategy_execution_ledger",
+      "start": 11873,
+      "end": 12682,
+      "sourceSha256": "9bd60e3a304f1845bcfafddfdf94b1a93db3a8b6de5d276e8297514da0eac9db",
+      "sqlSha256": "c59ebff60a98c02f160c023381fdf73eefdd86dfa6211a90bf8b6f1461c5c8a3"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_turns"
+        ],
+        "strategy_turn_guard"
+      ],
+      "migration": "20260924220000_strategy_execution_ledger",
+      "start": 12684,
+      "end": 12804,
+      "sourceSha256": "9bd60e3a304f1845bcfafddfdf94b1a93db3a8b6de5d276e8297514da0eac9db",
+      "sqlSha256": "7cdab11a370857fe699cd3733d6d23dbd11b810f7e270a0874cbabdaad4760e1",
+      "function": [
+        "public",
+        "guard_strategy_turn"
+      ]
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_assignments"
+        ],
+        "strategy_assignments_immutable"
+      ],
+      "migration": "20260924220000_strategy_execution_ledger",
+      "start": 12807,
+      "end": 12974,
+      "sourceSha256": "9bd60e3a304f1845bcfafddfdf94b1a93db3a8b6de5d276e8297514da0eac9db",
+      "sqlSha256": "468ed6c87b75b45632d46e4f1350a62bba129693f42b3c2360c01e5a1121ea65",
+      "function": [
+        "public",
+        "reject_revenue_strategy_evidence_change"
+      ]
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_assignment_stops"
+        ],
+        "strategy_assignment_stops_immutable"
+      ],
+      "migration": "20260924220000_strategy_execution_ledger",
+      "start": 12976,
+      "end": 13153,
+      "sourceSha256": "9bd60e3a304f1845bcfafddfdf94b1a93db3a8b6de5d276e8297514da0eac9db",
+      "sqlSha256": "5decd85030d084ebad160b7f9e97a62b3424b2ae409e65898fee45c090006721",
+      "function": [
+        "public",
+        "reject_revenue_strategy_evidence_change"
+      ]
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_turns"
+        ],
+        "strategy_turns_immutable"
+      ],
+      "migration": "20260924220000_strategy_execution_ledger",
+      "start": 13155,
+      "end": 13310,
+      "sourceSha256": "9bd60e3a304f1845bcfafddfdf94b1a93db3a8b6de5d276e8297514da0eac9db",
+      "sqlSha256": "9e61fdc020d2164556293527a873d82fd6a8bec71670fac90a366de9b5e6b211",
+      "function": [
+        "public",
+        "reject_revenue_strategy_evidence_change"
+      ]
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_turn_outcomes"
+        ],
+        "strategy_turn_outcomes_immutable"
+      ],
+      "migration": "20260924220000_strategy_execution_ledger",
+      "start": 13312,
+      "end": 13483,
+      "sourceSha256": "9bd60e3a304f1845bcfafddfdf94b1a93db3a8b6de5d276e8297514da0eac9db",
+      "sqlSha256": "4119479b58ac9d64f3cc8859832055772e3e530cc1faf2ee25e8c581535b9835",
+      "function": [
+        "public",
+        "reject_revenue_strategy_evidence_change"
+      ]
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_execution_events"
+        ],
+        "strategy_execution_events_immutable"
+      ],
+      "migration": "20260924220000_strategy_execution_ledger",
+      "start": 13485,
+      "end": 13662,
+      "sourceSha256": "9bd60e3a304f1845bcfafddfdf94b1a93db3a8b6de5d276e8297514da0eac9db",
+      "sqlSha256": "4f9a4e432c25f555cdbb09504992001e338df3b3c6cff2581d474851b3011754",
+      "function": [
+        "public",
+        "reject_revenue_strategy_evidence_change"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_strategy_session_identity"
+        ],
+        []
+      ],
+      "migration": "20260924220000_strategy_execution_ledger",
+      "start": 13665,
+      "end": 14589,
+      "sourceSha256": "9bd60e3a304f1845bcfafddfdf94b1a93db3a8b6de5d276e8297514da0eac9db",
+      "sqlSha256": "2c466623055ed410df046d8d63f5762593dedc2fa59c525eea870aafb151ca65"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "checkout_sessions"
+        ],
+        "strategy_session_identity_guard"
+      ],
+      "migration": "20260924220000_strategy_execution_ledger",
+      "start": 14591,
+      "end": 14738,
+      "sourceSha256": "9bd60e3a304f1845bcfafddfdf94b1a93db3a8b6de5d276e8297514da0eac9db",
+      "sqlSha256": "2a292656f21f61ce829a68316e180c89d024b57d61a76dda00a49e65be47fd1e",
+      "function": [
+        "public",
+        "guard_strategy_session_identity"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_strategy_session_context_version"
+        ],
+        []
+      ],
+      "migration": "20260924230000_strategy_turn_completions",
+      "start": 295,
+      "end": 753,
+      "sourceSha256": "7a7d9a37a639ac89a3794a4e699479f1fe47751432375a25e2399feadf27948a",
+      "sqlSha256": "454f47fbeeef9812f45a1ec32d0ad8efd14d99160683298ca4ce988d13a383c3"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "checkout_sessions"
+        ],
+        "strategy_session_context_version_guard"
+      ],
+      "migration": "20260924230000_strategy_turn_completions",
+      "start": 755,
+      "end": 926,
+      "sourceSha256": "7a7d9a37a639ac89a3794a4e699479f1fe47751432375a25e2399feadf27948a",
+      "sqlSha256": "196bd9c560b481df7887cb5cddb0e9a2d3a263c4629997e419c828c9bcbb72ed",
+      "function": [
+        "public",
+        "guard_strategy_session_context_version"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_strategy_turn_completion"
+        ],
+        []
+      ],
+      "migration": "20260924230000_strategy_turn_completions",
+      "start": 2549,
+      "end": 4476,
+      "sourceSha256": "7a7d9a37a639ac89a3794a4e699479f1fe47751432375a25e2399feadf27948a",
+      "sqlSha256": "22ca32dbc072bac605ed309cefae959c08338cab22decae14925bd17548df076"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_turn_completions"
+        ],
+        "strategy_turn_completion_guard"
+      ],
+      "migration": "20260924230000_strategy_turn_completions",
+      "start": 4478,
+      "end": 4631,
+      "sourceSha256": "7a7d9a37a639ac89a3794a4e699479f1fe47751432375a25e2399feadf27948a",
+      "sqlSha256": "7a8d484991a55dd02cf7afed0951f3844cf976b4c9eac6cfa5d19a73a20d0c68",
+      "function": [
+        "public",
+        "guard_strategy_turn_completion"
+      ]
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_turn_completions"
+        ],
+        "strategy_turn_completions_immutable"
+      ],
+      "migration": "20260924230000_strategy_turn_completions",
+      "start": 4633,
+      "end": 4810,
+      "sourceSha256": "7a7d9a37a639ac89a3794a4e699479f1fe47751432375a25e2399feadf27948a",
+      "sqlSha256": "c75c15d487c32f39137b09c2b56d5033d212c516ec4e06b4d123df5d36b08ae1",
+      "function": [
+        "public",
+        "reject_revenue_strategy_evidence_change"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_checkout_chat_request"
+        ],
+        []
+      ],
+      "migration": "20260925020000_checkout_chat_payment_recovery",
+      "start": 5887,
+      "end": 8948,
+      "sourceSha256": "732121c7817331f51794c0b557c1f12446ec79b519bb7a41db27de80357d160a",
+      "sqlSha256": "6fe2bd2f3a5dde03d304cab95b0e862dddf9d3de1fbf622d12b52aa1a4d82869"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "checkout_chat_requests"
+        ],
+        "checkout_chat_request_guard"
+      ],
+      "migration": "20260924233000_checkout_chat_requests",
+      "start": 2868,
+      "end": 3036,
+      "sourceSha256": "a2452c321ac4ef603d1b119ece9e335a913ad868b28e4d29760ffdaf8bf8423a",
+      "sqlSha256": "4f615ffeee568660843475dff607cbdf565213dcbee24d968f3a11c5253e633e",
+      "function": [
+        "public",
+        "guard_checkout_chat_request"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_checkout_chat_exchange"
+        ],
+        []
+      ],
+      "migration": "20260924234000_checkout_chat_exchanges",
+      "start": 1457,
+      "end": 3514,
+      "sourceSha256": "fbd1f9a581d32ab48ce5122e17aaef78190641703fd211cecca6cb477db98158",
+      "sqlSha256": "cac65cc35c2fa72edc3fae81960861996ca70957da9e342bbe66e115bc9dfba5"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "checkout_chat_exchanges"
+        ],
+        "checkout_chat_exchange_guard"
+      ],
+      "migration": "20260924234000_checkout_chat_exchanges",
+      "start": 3516,
+      "end": 3683,
+      "sourceSha256": "fbd1f9a581d32ab48ce5122e17aaef78190641703fd211cecca6cb477db98158",
+      "sqlSha256": "701e71de4678ee0ee0110b858b828ab47f6b5fce382cd52d063cdb73d3770383",
+      "function": [
+        "public",
+        "guard_checkout_chat_exchange"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_checkout_owned_history"
+        ],
+        []
+      ],
+      "migration": "20260924234000_checkout_chat_exchanges",
+      "start": 5462,
+      "end": 6735,
+      "sourceSha256": "fbd1f9a581d32ab48ce5122e17aaef78190641703fd211cecca6cb477db98158",
+      "sqlSha256": "dc1a9fb8c16ae7fcda99e82d4cfdf901efc3c449ee678c74bfe05251c6e3058c"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "checkout_sessions"
+        ],
+        "checkout_owned_history_guard"
+      ],
+      "migration": "20260924234000_checkout_chat_exchanges",
+      "start": 6737,
+      "end": 6894,
+      "sourceSha256": "fbd1f9a581d32ab48ce5122e17aaef78190641703fd211cecca6cb477db98158",
+      "sqlSha256": "99c5879aed245934d88b820fd059be27d919a78a89b3840c32192139fbfb2a93",
+      "function": [
+        "public",
+        "guard_checkout_owned_history"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_strategy_chat_binding"
+        ],
+        []
+      ],
+      "migration": "20260924235000_strategy_chat_publications",
+      "start": 1019,
+      "end": 2091,
+      "sourceSha256": "e98a9fc0d9ac4a1e5ce7f1cc3dda2acd065c6c43622fc60c082a13bdec819f1a",
+      "sqlSha256": "37e65533d5215d24fabc80dc22fab4796cb1182dc339b482f98d769adc7fcb36"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_turns"
+        ],
+        "strategy_chat_binding_guard"
+      ],
+      "migration": "20260924235000_strategy_chat_publications",
+      "start": 2093,
+      "end": 2229,
+      "sourceSha256": "e98a9fc0d9ac4a1e5ce7f1cc3dda2acd065c6c43622fc60c082a13bdec819f1a",
+      "sqlSha256": "016412abd8e7f4675650fde93b863c8dd92e6f1b062abf4fd90b6990996b56d4",
+      "function": [
+        "public",
+        "guard_strategy_chat_binding"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_strategy_turn_publication"
+        ],
+        []
+      ],
+      "migration": "20260928230000_strategy_chat_navigation",
+      "start": 2936,
+      "end": 6547,
+      "sourceSha256": "42e3ab805dbd2a4ecdbc16dc33e6ba9a6f1b56b8aa0ec5750ac628803f22df4f",
+      "sqlSha256": "a427e2e724ee387a98c7caff3fac07f2237697e6dbbb35ce6c920290613cff4a"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_turn_publications"
+        ],
+        "strategy_turn_publication_guard"
+      ],
+      "migration": "20260924235000_strategy_chat_publications",
+      "start": 7385,
+      "end": 7541,
+      "sourceSha256": "e98a9fc0d9ac4a1e5ce7f1cc3dda2acd065c6c43622fc60c082a13bdec819f1a",
+      "sqlSha256": "5a92c96bc36397fcea6bacebbe467eab26794b34b651edb3da8dbcce64286777",
+      "function": [
+        "public",
+        "guard_strategy_turn_publication"
+      ]
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_turn_publications"
+        ],
+        "strategy_turn_publications_immutable"
+      ],
+      "migration": "20260924235000_strategy_chat_publications",
+      "start": 7543,
+      "end": 7722,
+      "sourceSha256": "e98a9fc0d9ac4a1e5ce7f1cc3dda2acd065c6c43622fc60c082a13bdec819f1a",
+      "sqlSha256": "361429690f14e6dc3327664fe040fc63ab7c08f4daef0c0beee62fd9b55a592d",
+      "function": [
+        "public",
+        "reject_revenue_strategy_evidence_change"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "require_bound_strategy_publication"
+        ],
+        []
+      ],
+      "migration": "20260924235000_strategy_chat_publications",
+      "start": 7883,
+      "end": 8417,
+      "sourceSha256": "e98a9fc0d9ac4a1e5ce7f1cc3dda2acd065c6c43622fc60c082a13bdec819f1a",
+      "sqlSha256": "81bd40ab4ae89083a13ec1fbe86a9cf02f9e60dec687794d264a61f37753c12c"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "checkout_chat_exchanges"
+        ],
+        "bound_strategy_publication_required"
+      ],
+      "migration": "20260924235000_strategy_chat_publications",
+      "start": 8419,
+      "end": 8619,
+      "sourceSha256": "e98a9fc0d9ac4a1e5ce7f1cc3dda2acd065c6c43622fc60c082a13bdec819f1a",
+      "sqlSha256": "a2b41caf225390f2f2c79b408f13f264c96552343d2c15373e3495ccfaa9df27",
+      "function": [
+        "public",
+        "require_bound_strategy_publication"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_checkout_chat_resolution"
+        ],
+        []
+      ],
+      "migration": "20260929010000_checkout_chat_suppression_recovery",
+      "start": 2604,
+      "end": 4847,
+      "sourceSha256": "55a8ed54aabb91a7ffd3a30c6beaa54b192e2c0cb5284ee1d9b0ac52fdace160",
+      "sqlSha256": "1e4d794a4e19f2c4e6fd13ef2aac43af51588d62e49398bc3c399dbee92b84bd"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "checkout_chat_resolutions"
+        ],
+        "checkout_chat_resolution_guard"
+      ],
+      "migration": "20260924235900_checkout_chat_reconciliation",
+      "start": 4054,
+      "end": 4227,
+      "sourceSha256": "ce8453e80b9ab59de5b4f03c69905f974107df0f5cc957e4f8a36d2262f4edac",
+      "sqlSha256": "0855106ca29d6a674d1c3a24b2da047f5cc03530a274af86a514cf1d45af9ee7",
+      "function": [
+        "public",
+        "guard_checkout_chat_resolution"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "require_reconciled_chat_request"
+        ],
+        []
+      ],
+      "migration": "20260924235900_checkout_chat_reconciliation",
+      "start": 6760,
+      "end": 7157,
+      "sourceSha256": "ce8453e80b9ab59de5b4f03c69905f974107df0f5cc957e4f8a36d2262f4edac",
+      "sqlSha256": "2353a7d20c7d4a32c7eefb5b9e5f8337c4d14918eb47e6ee9b63a055799beb9c"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "checkout_chat_resolutions"
+        ],
+        "reconciled_chat_request_required"
+      ],
+      "migration": "20260924235900_checkout_chat_reconciliation",
+      "start": 7159,
+      "end": 7355,
+      "sourceSha256": "ce8453e80b9ab59de5b4f03c69905f974107df0f5cc957e4f8a36d2262f4edac",
+      "sqlSha256": "f33bdc4bdd31cf848016af46cba411faacaab0bf7e37acc8e791864bd9598907",
+      "function": [
+        "public",
+        "require_reconciled_chat_request"
+      ]
+    },
+    {
+      "kind": "check",
+      "identity": [
+        "check",
+        [
+          "public",
+          "checkout_sessions"
+        ],
+        "checkout_session_payment_method_check"
+      ],
+      "migration": "20260925010000_checkout_payment_selection",
+      "start": 207,
+      "end": 386,
+      "sourceSha256": "68d409740c59d754f1144d27ec1d634b8f6e09397b5df873408b564dc2dd751b",
+      "sqlSha256": "9ee97ae9a135b8a406dd7871d08784fa71b87444f700eab289aaa1920fcb62ad"
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "checkout_chat_payment_context_hash"
+        ],
+        [
+          [
+            "checkout_sessions"
+          ]
+        ]
+      ],
+      "migration": "20260925020000_checkout_chat_payment_recovery",
+      "start": 677,
+      "end": 980,
+      "sourceSha256": "732121c7817331f51794c0b557c1f12446ec79b519bb7a41db27de80357d160a",
+      "sqlSha256": "9323d55eff2e61103fc21fed88b4c2b81e51289a98c7d120d0fd3711903d8dbe"
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_checkout_chat_payment_proof"
+        ],
+        []
+      ],
+      "migration": "20260925020000_checkout_chat_payment_recovery",
+      "start": 983,
+      "end": 1516,
+      "sourceSha256": "732121c7817331f51794c0b557c1f12446ec79b519bb7a41db27de80357d160a",
+      "sqlSha256": "0c579df9f87a82d23ec53ecb218b74e06296507b5a1ab81c045ad16dd10504ef"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "checkout_chat_exchanges"
+        ],
+        "checkout_chat_payment_proof_guard"
+      ],
+      "migration": "20260925020000_checkout_chat_payment_recovery",
+      "start": 1518,
+      "end": 1675,
+      "sourceSha256": "732121c7817331f51794c0b557c1f12446ec79b519bb7a41db27de80357d160a",
+      "sqlSha256": "47028bf175027dfd6b87b73df00e816d6665c15f991f9855ebe86a6002675697",
+      "function": [
+        "public",
+        "guard_checkout_chat_payment_proof"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "checkout_chat_recoverable_payment"
+        ],
+        [
+          [
+            "text"
+          ]
+        ]
+      ],
+      "migration": "20260925020000_checkout_chat_payment_recovery",
+      "start": 1760,
+      "end": 3159,
+      "sourceSha256": "732121c7817331f51794c0b557c1f12446ec79b519bb7a41db27de80357d160a",
+      "sqlSha256": "5ee563f38e2ba059f8d6265f6c018ee5ef28944d4323dc1727ee69e61803ac16"
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_checkout_chat_payment_resolution"
+        ],
+        []
+      ],
+      "migration": "20260925020000_checkout_chat_payment_recovery",
+      "start": 4226,
+      "end": 5476,
+      "sourceSha256": "732121c7817331f51794c0b557c1f12446ec79b519bb7a41db27de80357d160a",
+      "sqlSha256": "1be5d7967955f27b8895d15e45147e92928688fb59a6ce5f925c20516825e885"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "checkout_chat_payment_resolutions"
+        ],
+        "checkout_chat_payment_resolution_guard"
+      ],
+      "migration": "20260925020000_checkout_chat_payment_recovery",
+      "start": 5478,
+      "end": 5675,
+      "sourceSha256": "732121c7817331f51794c0b557c1f12446ec79b519bb7a41db27de80357d160a",
+      "sqlSha256": "a395cd40690ffb433a598169ae71288e95300a2e0c6cf7708c7b09b6e9533abc",
+      "function": [
+        "public",
+        "guard_checkout_chat_payment_resolution"
+      ]
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "checkout_chat_payment_resolutions"
+        ],
+        "reconciled_payment_request_required"
+      ],
+      "migration": "20260925020000_checkout_chat_payment_recovery",
+      "start": 5677,
+      "end": 5884,
+      "sourceSha256": "732121c7817331f51794c0b557c1f12446ec79b519bb7a41db27de80357d160a",
+      "sqlSha256": "15444d2360fe15ed6cacbfaa4fe54fddfa38f5f56a7ccb0c5fb343b63166b409",
+      "function": [
+        "public",
+        "require_reconciled_chat_request"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_strategy_message_display"
+        ],
+        []
+      ],
+      "migration": "20260925030000_strategy_message_display",
+      "start": 926,
+      "end": 2280,
+      "sourceSha256": "dbd7bb57ba52026accc0b8f8e2183797c4064d1e2d9cc6ce6013427f3543e292",
+      "sqlSha256": "f4fa7aa351b11555f506d4de0c4f9fe42fd80c8ff85fb091f0c6c94ed39a31ab"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_message_displays"
+        ],
+        "strategy_message_display_guard"
+      ],
+      "migration": "20260925030000_strategy_message_display",
+      "start": 2282,
+      "end": 2455,
+      "sourceSha256": "dbd7bb57ba52026accc0b8f8e2183797c4064d1e2d9cc6ce6013427f3543e292",
+      "sqlSha256": "b86e4f17b3610594bafa2b13e1f5ddd3be30a34969fa56541ffbdb7993eeb846",
+      "function": [
+        "public",
+        "guard_strategy_message_display"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "protect_strategy_order_cost_snapshot"
+        ],
+        []
+      ],
+      "migration": "20260925040000_strategy_order_catalog_cost",
+      "start": 1248,
+      "end": 1986,
+      "sourceSha256": "4c5cd0f1f0b25701099ec0375b486a2b62056b6928d3032b8018ac92c78e90ff",
+      "sqlSha256": "921e7fbbcc3b073108a05f94235a715344acb63c7729ba6f69e40eb34b6fa000"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_order_cost_snapshots"
+        ],
+        "strategy_order_cost_snapshot_guard"
+      ],
+      "migration": "20260925040000_strategy_order_catalog_cost",
+      "start": 1988,
+      "end": 2175,
+      "sourceSha256": "4c5cd0f1f0b25701099ec0375b486a2b62056b6928d3032b8018ac92c78e90ff",
+      "sqlSha256": "045350da9a1864939c385a253e227f954af46f840024b0927409a5299b2b1a64",
+      "function": [
+        "public",
+        "protect_strategy_order_cost_snapshot"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "capture_strategy_order_catalog_cost"
+        ],
+        []
+      ],
+      "migration": "20260925040000_strategy_order_catalog_cost",
+      "start": 2178,
+      "end": 5797,
+      "sourceSha256": "4c5cd0f1f0b25701099ec0375b486a2b62056b6928d3032b8018ac92c78e90ff",
+      "sqlSha256": "cde3e61336e6b32203cb7a0cea4a4280d174db15c9b594cd5f2e7ceb2e96681d"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "completed_orders"
+        ],
+        "capture_strategy_order_catalog_cost"
+      ],
+      "migration": "20260925040000_strategy_order_catalog_cost",
+      "start": 5799,
+      "end": 5952,
+      "sourceSha256": "4c5cd0f1f0b25701099ec0375b486a2b62056b6928d3032b8018ac92c78e90ff",
+      "sqlSha256": "5379a4b860f229ad65ea2d4359870b0bfd357bbd81f5b48f3cb5736d4a138fac",
+      "function": [
+        "public",
+        "capture_strategy_order_catalog_cost"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "protect_strategy_order_cost_context"
+        ],
+        []
+      ],
+      "migration": "20260925040000_strategy_order_catalog_cost",
+      "start": 5955,
+      "end": 6762,
+      "sourceSha256": "4c5cd0f1f0b25701099ec0375b486a2b62056b6928d3032b8018ac92c78e90ff",
+      "sqlSha256": "609d9c83cdfded110aba88c46417cb5d4b967d0f775dce21878c05de4505f2ee"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "completed_orders"
+        ],
+        "strategy_order_cost_context_guard"
+      ],
+      "migration": "20260925040000_strategy_order_catalog_cost",
+      "start": 6764,
+      "end": 6916,
+      "sourceSha256": "4c5cd0f1f0b25701099ec0375b486a2b62056b6928d3032b8018ac92c78e90ff",
+      "sqlSha256": "6c647773b220721663db5c212d7ef28e139000047eda1e100dce5d7391d5cc47",
+      "function": [
+        "public",
+        "protect_strategy_order_cost_context"
+      ]
+    },
+    {
+      "kind": "view",
+      "identity": [
+        "view",
+        [
+          "public",
+          "revenue_ai_budget_reservations"
+        ]
+      ],
+      "migration": "20260925050000_strategy_ai_budget",
+      "start": 1604,
+      "end": 2055,
+      "sourceSha256": "e83470be1dedd3e74dacde49666ce5d197914f1fbe3c84ae6577806772b9657e",
+      "sqlSha256": "2529475054a3ffb4a496d8c19379f2bba4c67a17c47405454964944caccfe90f"
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_strategy_ai_reservation"
+        ],
+        []
+      ],
+      "migration": "20260925050000_strategy_ai_budget",
+      "start": 2058,
+      "end": 5578,
+      "sourceSha256": "e83470be1dedd3e74dacde49666ce5d197914f1fbe3c84ae6577806772b9657e",
+      "sqlSha256": "5da2c4f2ed860a2066016b7021e06a474cea981387c2b93b3ed08b84e3ac0f42"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_ai_reservations"
+        ],
+        "strategy_ai_reservation_guard"
+      ],
+      "migration": "20260925050000_strategy_ai_budget",
+      "start": 5580,
+      "end": 5750,
+      "sourceSha256": "e83470be1dedd3e74dacde49666ce5d197914f1fbe3c84ae6577806772b9657e",
+      "sqlSha256": "d037d5685725588bcaac1f41af55ab69894cff73c19ea69eecdfe218ba97547d",
+      "function": [
+        "public",
+        "guard_strategy_ai_reservation"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "protect_strategy_ai_usage"
+        ],
+        []
+      ],
+      "migration": "20260925050000_strategy_ai_budget",
+      "start": 5753,
+      "end": 6592,
+      "sourceSha256": "e83470be1dedd3e74dacde49666ce5d197914f1fbe3c84ae6577806772b9657e",
+      "sqlSha256": "bfb98131b00e9b6551e64067de673411546693b2f857b1f49a38ea71058c10f1"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "ai_usage_events"
+        ],
+        "strategy_ai_usage_guard"
+      ],
+      "migration": "20260925050000_strategy_ai_budget",
+      "start": 6594,
+      "end": 6735,
+      "sourceSha256": "e83470be1dedd3e74dacde49666ce5d197914f1fbe3c84ae6577806772b9657e",
+      "sqlSha256": "465d2f9006a04666db41477cec56cbef3ee632059c9a382e9ff4a71be1a62259",
+      "function": [
+        "public",
+        "protect_strategy_ai_usage"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "checkout_chat_suppression_recoverable"
+        ],
+        [
+          [
+            "text"
+          ]
+        ]
+      ],
+      "migration": "20260929010000_checkout_chat_suppression_recovery",
+      "start": 224,
+      "end": 2601,
+      "sourceSha256": "55a8ed54aabb91a7ffd3a30c6beaa54b192e2c0cb5284ee1d9b0ac52fdace160",
+      "sqlSha256": "bfb22b7fa54be2d199f39bf72662f57ccc4ecfed922f1f4b9a5fb43072b0928b"
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_checkout_session_write_version"
+        ],
+        []
+      ],
+      "migration": "20260929020000_checkout_session_write_version",
+      "start": 157,
+      "end": 504,
+      "sourceSha256": "dfa87b34579799984b7aa9a10770de37bcb68ccf68b552cf0d8102263432b267",
+      "sqlSha256": "c901a4b9d6772156ace7e17adb15af99c2cf432fa1684257a2d439ddcfcfa20a"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "checkout_sessions"
+        ],
+        "checkout_session_write_version_guard"
+      ],
+      "migration": "20260929020000_checkout_session_write_version",
+      "start": 506,
+      "end": 673,
+      "sourceSha256": "dfa87b34579799984b7aa9a10770de37bcb68ccf68b552cf0d8102263432b267",
+      "sqlSha256": "2699c46e14630b6a1821940851de00279640f7c8686d876f5e9851c977cbbf75",
+      "function": [
+        "public",
+        "guard_checkout_session_write_version"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "protect_revenue_discount_study"
+        ],
+        []
+      ],
+      "migration": "20260929030000_weekly_discount_study",
+      "start": 239,
+      "end": 935,
+      "sourceSha256": "d8156244b4e114956e074eb07cc386344aa563a857d5a1ff7dcfeffd452e04f5",
+      "sqlSha256": "070956b98a4c390918ea59d0f241a7a554085f93238eac0a4ecbec3263feaf14"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "revenue_analysis_runs"
+        ],
+        "revenue_discount_study_immutable"
+      ],
+      "migration": "20260929030000_weekly_discount_study",
+      "start": 938,
+      "end": 1099,
+      "sourceSha256": "d8156244b4e114956e074eb07cc386344aa563a857d5a1ff7dcfeffd452e04f5",
+      "sqlSha256": "cdf1c3cdabc1eaab5d5704b751ba5bbb383f535ea07e983dc701081a5007fa3e",
+      "function": [
+        "public",
+        "protect_revenue_discount_study"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_strategy_incentive_budget"
+        ],
+        []
+      ],
+      "migration": "20260929050000_merchant_incentive_policy",
+      "start": 4866,
+      "end": 8321,
+      "sourceSha256": "4f3e8c80162d93c15bb81b3f85d83896ba53a5b35dcf135f2420c807689064d6",
+      "sqlSha256": "92442c5a317d89a7018190229a6402811581ef0c7e23b2493e6610d249857e32"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_incentive_budgets"
+        ],
+        "strategy_incentive_budget_guard"
+      ],
+      "migration": "20260929040000_strategy_incentive_budget",
+      "start": 7450,
+      "end": 7626,
+      "sourceSha256": "5ccaf002e855befb7f830dd45c4ee1a3475b253a898f4caeaeefd5cdb153bdc6",
+      "sqlSha256": "8099530021a006a25cf66834785d23c31fc4d266d0bc6c68f9207021eecf88f0",
+      "function": [
+        "public",
+        "guard_strategy_incentive_budget"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_strategy_incentive_reservation"
+        ],
+        []
+      ],
+      "migration": "20260929040000_strategy_incentive_budget",
+      "start": 7629,
+      "end": 10370,
+      "sourceSha256": "5ccaf002e855befb7f830dd45c4ee1a3475b253a898f4caeaeefd5cdb153bdc6",
+      "sqlSha256": "c42be11de83e84a7d72f8b68826f76ba17ed3c627f3276abb34ac3775ce3e45e"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_incentive_reservations"
+        ],
+        "strategy_incentive_reservation_guard"
+      ],
+      "migration": "20260929040000_strategy_incentive_budget",
+      "start": 10372,
+      "end": 10563,
+      "sourceSha256": "5ccaf002e855befb7f830dd45c4ee1a3475b253a898f4caeaeefd5cdb153bdc6",
+      "sqlSha256": "eac2f0bc5e6be8ac718a20854520a0b82d007716e9fcc30c2ffc89793e343682",
+      "function": [
+        "public",
+        "guard_strategy_incentive_reservation"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_merchant_incentive_policy_head"
+        ],
+        []
+      ],
+      "migration": "20260929050000_merchant_incentive_policy",
+      "start": 1486,
+      "end": 1730,
+      "sourceSha256": "4f3e8c80162d93c15bb81b3f85d83896ba53a5b35dcf135f2420c807689064d6",
+      "sqlSha256": "96fad8036aa816f9af03531efe4439ab5d75cced863e88903cdfb6c5d5ca1c24"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "merchant_incentive_policy_heads"
+        ],
+        "merchant_incentive_policy_head_guard"
+      ],
+      "migration": "20260929050000_merchant_incentive_policy",
+      "start": 1732,
+      "end": 1923,
+      "sourceSha256": "4f3e8c80162d93c15bb81b3f85d83896ba53a5b35dcf135f2420c807689064d6",
+      "sqlSha256": "c52153d032bf59770f504bb1d8ca8f2a4265a2fe09f572debd7355c9967a5ceb",
+      "function": [
+        "public",
+        "guard_merchant_incentive_policy_head"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_merchant_incentive_policy"
+        ],
+        []
+      ],
+      "migration": "20260929050000_merchant_incentive_policy",
+      "start": 1926,
+      "end": 2590,
+      "sourceSha256": "4f3e8c80162d93c15bb81b3f85d83896ba53a5b35dcf135f2420c807689064d6",
+      "sqlSha256": "a342788423f816cdf64209535bb6b4b78c9a9e2a95e5cf8d849e5ae3fe9a4d62"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "merchant_incentive_policies"
+        ],
+        "merchant_incentive_policy_guard"
+      ],
+      "migration": "20260929050000_merchant_incentive_policy",
+      "start": 2592,
+      "end": 2769,
+      "sourceSha256": "4f3e8c80162d93c15bb81b3f85d83896ba53a5b35dcf135f2420c807689064d6",
+      "sqlSha256": "572d4c901fa6efc8f858e9c9855a0c62462137ea1b9cfc6ae8255aea1128d7f3",
+      "function": [
+        "public",
+        "guard_merchant_incentive_policy"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_strategy_incentive_policy"
+        ],
+        []
+      ],
+      "migration": "20260929050000_merchant_incentive_policy",
+      "start": 3239,
+      "end": 4378,
+      "sourceSha256": "4f3e8c80162d93c15bb81b3f85d83896ba53a5b35dcf135f2420c807689064d6",
+      "sqlSha256": "45da6f3d6705011235ad46004d0889296fa9c132c004065cbe6127489f982f5d"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_incentive_budgets"
+        ],
+        "a_strategy_incentive_policy_guard"
+      ],
+      "migration": "20260929050000_merchant_incentive_policy",
+      "start": 4540,
+      "end": 4698,
+      "sourceSha256": "4f3e8c80162d93c15bb81b3f85d83896ba53a5b35dcf135f2420c807689064d6",
+      "sqlSha256": "c63c9d968e22c22330581c731b7b889af01ec9178eb2ea56985bd735f7df7059",
+      "function": [
+        "public",
+        "guard_strategy_incentive_policy"
+      ]
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_incentive_reservations"
+        ],
+        "a_strategy_incentive_policy_guard"
+      ],
+      "migration": "20260929050000_merchant_incentive_policy",
+      "start": 4700,
+      "end": 4863,
+      "sourceSha256": "4f3e8c80162d93c15bb81b3f85d83896ba53a5b35dcf135f2420c807689064d6",
+      "sqlSha256": "9aabad1f7dcece9305ec1d47ea9c2da50cd68af1c4d7f98b650c49522a1400c8",
+      "function": [
+        "public",
+        "guard_strategy_incentive_policy"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "protect_revenue_incentive_recommendation"
+        ],
+        []
+      ],
+      "migration": "20260929060000_weekly_incentive_recommendation",
+      "start": 321,
+      "end": 1151,
+      "sourceSha256": "7f30f98ffd18681a482a0fcfab04849a3f3d5a4405e619a3504ddf5f020e1b6a",
+      "sqlSha256": "8e8a624eb7c926c68c6ecda9e151007e67cae35dc0955fcf5a22499d5cf79b6b"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "revenue_analysis_runs"
+        ],
+        "revenue_incentive_recommendation_immutable"
+      ],
+      "migration": "20260929060000_weekly_incentive_recommendation",
+      "start": 1153,
+      "end": 1334,
+      "sourceSha256": "7f30f98ffd18681a482a0fcfab04849a3f3d5a4405e619a3504ddf5f020e1b6a",
+      "sqlSha256": "ecbf8509b4bca32a85cd839ba1bbd4ea06a9e6ad37f1f8abfe9a440f984227d4",
+      "function": [
+        "public",
+        "protect_revenue_incentive_recommendation"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_strategy_incentive_recommendation"
+        ],
+        []
+      ],
+      "migration": "20260929110000_incentive_alternatives",
+      "start": 6836,
+      "end": 11590,
+      "sourceSha256": "9676857f71738d650e9a8ff80b6ba5af4bcfd4eb7ff6b6aa39d807e1f6ce46e6",
+      "sqlSha256": "7922b0eaa82ee45ecff0992c6d5be4cb30318fa3a70c57084d03523279356aa6"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_incentive_budgets"
+        ],
+        "b_strategy_incentive_recommendation_guard"
+      ],
+      "migration": "20260929070000_incentive_recommended_funding",
+      "start": 4879,
+      "end": 5053,
+      "sourceSha256": "7adcfae580511a35a55c819646f0bcbe763f97485e972163d0b02ba7efd8327c",
+      "sqlSha256": "ed36512b19d901d1bb1b172b4691b947bd74d43608253c689e3ea8b0053d6d09",
+      "function": [
+        "public",
+        "guard_strategy_incentive_recommendation"
+      ]
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_incentive_reservations"
+        ],
+        "b_strategy_incentive_recommendation_guard"
+      ],
+      "migration": "20260929070000_incentive_recommended_funding",
+      "start": 5055,
+      "end": 5234,
+      "sourceSha256": "7adcfae580511a35a55c819646f0bcbe763f97485e972163d0b02ba7efd8327c",
+      "sqlSha256": "c293127a05b7af8540655d2a5060357ff80437419425be85691ad1fca8e31745",
+      "function": [
+        "public",
+        "guard_strategy_incentive_recommendation"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_strategy_incentive_review_head"
+        ],
+        []
+      ],
+      "migration": "20260929080000_incentive_specific_review",
+      "start": 1756,
+      "end": 1998,
+      "sourceSha256": "972b8f1feeb791986bc9e82dda229be04d7f3deb1bd63f9111e54be340d48576",
+      "sqlSha256": "d87aa0aead20aba187f4c4335f1b33863029e1c3f5eb14efedd6bbbb7a483d5e"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_incentive_review_heads"
+        ],
+        "strategy_incentive_review_head_guard"
+      ],
+      "migration": "20260929080000_incentive_specific_review",
+      "start": 2000,
+      "end": 2191,
+      "sourceSha256": "972b8f1feeb791986bc9e82dda229be04d7f3deb1bd63f9111e54be340d48576",
+      "sqlSha256": "1d28d6dc5de40c0dfc2a7feab278be28a3592b01324f1376b86da51b52179b47",
+      "function": [
+        "public",
+        "guard_strategy_incentive_review_head"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_strategy_incentive_review"
+        ],
+        []
+      ],
+      "migration": "20260929110000_incentive_alternatives",
+      "start": 2609,
+      "end": 6833,
+      "sourceSha256": "9676857f71738d650e9a8ff80b6ba5af4bcfd4eb7ff6b6aa39d807e1f6ce46e6",
+      "sqlSha256": "0d65bdcd1591969a9b11ac6ce6490adc1fc491bec0d399bc9af68cecce1b8d0f"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_incentive_reviews"
+        ],
+        "strategy_incentive_review_guard"
+      ],
+      "migration": "20260929080000_incentive_specific_review",
+      "start": 6380,
+      "end": 6556,
+      "sourceSha256": "972b8f1feeb791986bc9e82dda229be04d7f3deb1bd63f9111e54be340d48576",
+      "sqlSha256": "89f576f00d0aab09301551b05c3ecbfa0e1b3ff200440c5763515f444f6335c9",
+      "function": [
+        "public",
+        "guard_strategy_incentive_review"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_strategy_incentive_specific_approval"
+        ],
+        []
+      ],
+      "migration": "20260929080000_incentive_specific_review",
+      "start": 6845,
+      "end": 8401,
+      "sourceSha256": "972b8f1feeb791986bc9e82dda229be04d7f3deb1bd63f9111e54be340d48576",
+      "sqlSha256": "0b7deac57ca37a3c44ac40b0e187f103dee68cb21541f6f0aae8bdf07ee48382"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_incentive_budgets"
+        ],
+        "c_strategy_incentive_specific_approval_guard"
+      ],
+      "migration": "20260929080000_incentive_specific_review",
+      "start": 8403,
+      "end": 8583,
+      "sourceSha256": "972b8f1feeb791986bc9e82dda229be04d7f3deb1bd63f9111e54be340d48576",
+      "sqlSha256": "1cdf9703fe232f1777cd3cf8f86ba6a1bf5550218ce6ce2c0993dd32b34937ab",
+      "function": [
+        "public",
+        "guard_strategy_incentive_specific_approval"
+      ]
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_incentive_reservations"
+        ],
+        "c_strategy_incentive_specific_approval_guard"
+      ],
+      "migration": "20260929080000_incentive_specific_review",
+      "start": 8585,
+      "end": 8770,
+      "sourceSha256": "972b8f1feeb791986bc9e82dda229be04d7f3deb1bd63f9111e54be340d48576",
+      "sqlSha256": "8920375b117bb086d4b5d19d7cfd440e89662286fcb8554c151ad74de136e59e",
+      "function": [
+        "public",
+        "guard_strategy_incentive_specific_approval"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_incentive_execution"
+        ],
+        []
+      ],
+      "migration": "20260929100000_incentive_execution",
+      "start": 2947,
+      "end": 4874,
+      "sourceSha256": "4da8bcd7afb54c9bf40f487a192500eb501cd0c0b626e620dc49f4e3dd16b9e3",
+      "sqlSha256": "79640ecebc70c9d054b1a6b326d09dc1ff26c6e40a6953db86a78e15c9b30952"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_incentive_executions"
+        ],
+        "incentive_execution_guard"
+      ],
+      "migration": "20260929100000_incentive_execution",
+      "start": 4876,
+      "end": 5043,
+      "sourceSha256": "4da8bcd7afb54c9bf40f487a192500eb501cd0c0b626e620dc49f4e3dd16b9e3",
+      "sqlSha256": "f76ebdd794f5d8fa2e1dce12bab54f0c4df1eb3a94c736ef694742a948c0041c",
+      "function": [
+        "public",
+        "guard_incentive_execution"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_incentive_assignment"
+        ],
+        []
+      ],
+      "migration": "20260929100000_incentive_execution",
+      "start": 5046,
+      "end": 6993,
+      "sourceSha256": "4da8bcd7afb54c9bf40f487a192500eb501cd0c0b626e620dc49f4e3dd16b9e3",
+      "sqlSha256": "8d9b1504578cb644287f3bcb0bb3bc0e935c1a7124ad25752ef30652d074bbe3"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_incentive_assignments"
+        ],
+        "incentive_assignment_guard"
+      ],
+      "migration": "20260929100000_incentive_execution",
+      "start": 6995,
+      "end": 7165,
+      "sourceSha256": "4da8bcd7afb54c9bf40f487a192500eb501cd0c0b626e620dc49f4e3dd16b9e3",
+      "sqlSha256": "7d7830ef92cb0cbc7ca901dae0f21863afcbce3cc035d958f69f6abcf04c7cda",
+      "function": [
+        "public",
+        "guard_incentive_assignment"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "guard_incentive_payment_evidence"
+        ],
+        []
+      ],
+      "migration": "20260929100000_incentive_execution",
+      "start": 7168,
+      "end": 8119,
+      "sourceSha256": "4da8bcd7afb54c9bf40f487a192500eb501cd0c0b626e620dc49f4e3dd16b9e3",
+      "sqlSha256": "c720ce2b3af98ee92c2f4d23cb8789aa5389e54921d16ab2d5ced77a37e19447"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_incentive_payment_evidence"
+        ],
+        "incentive_payment_evidence_guard"
+      ],
+      "migration": "20260929100000_incentive_execution",
+      "start": 8121,
+      "end": 8308,
+      "sourceSha256": "4da8bcd7afb54c9bf40f487a192500eb501cd0c0b626e620dc49f4e3dd16b9e3",
+      "sqlSha256": "78ad6952d69782679ad26feca75f4ab9b3fdf813e8c33dc2b41654bbc60d8bf7",
+      "function": [
+        "public",
+        "guard_incentive_payment_evidence"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "prevent_communication_incentive_overlap"
+        ],
+        []
+      ],
+      "migration": "20260929100000_incentive_execution",
+      "start": 8383,
+      "end": 8937,
+      "sourceSha256": "4da8bcd7afb54c9bf40f487a192500eb501cd0c0b626e620dc49f4e3dd16b9e3",
+      "sqlSha256": "81910a176615856fc23638f4453859f8ba75f233c603e4b994e6e15de3bcd5da"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "strategy_executions"
+        ],
+        "incentive_overlap_guard"
+      ],
+      "migration": "20260929100000_incentive_execution",
+      "start": 8939,
+      "end": 9098,
+      "sourceSha256": "4da8bcd7afb54c9bf40f487a192500eb501cd0c0b626e620dc49f4e3dd16b9e3",
+      "sqlSha256": "cab59330696e73750ed9e79af936b665e4435a240c790989b82afddb083f77b5",
+      "function": [
+        "public",
+        "prevent_communication_incentive_overlap"
+      ]
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "prompt_experiments"
+        ],
+        "incentive_overlap_guard"
+      ],
+      "migration": "20260929100000_incentive_execution",
+      "start": 9100,
+      "end": 9258,
+      "sourceSha256": "4da8bcd7afb54c9bf40f487a192500eb501cd0c0b626e620dc49f4e3dd16b9e3",
+      "sqlSha256": "ea3ed71fb2e05a422b694c55bef33d29b602d3ee90f2d0ed61270df052bbf5d3",
+      "function": [
+        "public",
+        "prevent_communication_incentive_overlap"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "incentive_recommendation_matches_frozen"
+        ],
+        [
+          [
+            "jsonb"
+          ],
+          [
+            "jsonb"
+          ]
+        ]
+      ],
+      "migration": "20260929110000_incentive_alternatives",
+      "start": 241,
+      "end": 2606,
+      "sourceSha256": "9676857f71738d650e9a8ff80b6ba5af4bcfd4eb7ff6b6aa39d807e1f6ce46e6",
+      "sqlSha256": "e9356f79ed977ac2e03d6b310b76c9dc5d461faa910d8a552cc4a3a7fc46d446"
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "protect_revenue_shared_learning"
+        ],
+        []
+      ],
+      "migration": "20260929120000_validated_shared_learning",
+      "start": 385,
+      "end": 1087,
+      "sourceSha256": "e418db3d78bed721d2f8111d95df36812e4943a15a78e2aeb15a2649452d0db9",
+      "sqlSha256": "1a14b999d991fbee2acfc83cb9062f657f225b4792ae98fce533f020c05f6104"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "revenue_analysis_runs"
+        ],
+        "revenue_shared_learning_immutable"
+      ],
+      "migration": "20260929120000_validated_shared_learning",
+      "start": 1090,
+      "end": 1253,
+      "sourceSha256": "e418db3d78bed721d2f8111d95df36812e4943a15a78e2aeb15a2649452d0db9",
+      "sqlSha256": "a556b232185077a6001196a799863596aef6ae5ba9f79989219596c2802376da",
+      "function": [
+        "public",
+        "protect_revenue_shared_learning"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "prospecting_receipt_immutable"
+        ],
+        []
+      ],
+      "migration": "20261121130000_prospect_privacy",
+      "start": 549,
+      "end": 1321,
+      "sourceSha256": "173707c9c53a4cf73155b980985aedac58bd70ce221073ac73d662eed635515a",
+      "sqlSha256": "aa1516a2ca74d682080bc877ce36284e3c9f1acf34b230530e6ab7a0a6390197"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "contact_permission_receipts"
+        ],
+        "contact_permission_receipts_immutable"
+      ],
+      "migration": "20261117190000_platform_prospecting",
+      "start": 31256,
+      "end": 31425,
+      "sourceSha256": "d547f85ef0f51f7c4e3c19b28e1f1a631ce444ca6dda3e165457675e9e26de1a",
+      "sqlSha256": "6558feca14b5d81c58b78c00b5a62fbb0325209adbbf582f2bf9bf1a4c99cbb8",
+      "function": [
+        "public",
+        "prospecting_receipt_immutable"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "preserve_service_appointment_lease_receipt"
+        ],
+        []
+      ],
+      "migration": "20261118010000_service_reschedule_receipt",
+      "start": 157,
+      "end": 1701,
+      "sourceSha256": "9c7a6197f5d40d898d20123343ca6c0f5eee67bc670a1a1d5e613b36dbad5fb0",
+      "sqlSha256": "9ee28506c1e65f168cee74c248924e5c3fa85da700bba162bc2794742459e4c6"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "appointment_audits"
+        ],
+        "preserve_service_appointment_lease_receipt"
+      ],
+      "migration": "20261118000000_service_appointment_original_lease",
+      "start": 2904,
+      "end": 3078,
+      "sourceSha256": "2b66e1f369973b52af8a54b52402814d9077696310445752e54f190c7d9e99c7",
+      "sqlSha256": "f2fe79d38fecb857971cbca7a383c90eb14d7a19e55d1f35f90cb7473c76d599",
+      "function": [
+        "public",
+        "preserve_service_appointment_lease_receipt"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "preserve_service_checkout_origin"
+        ],
+        []
+      ],
+      "migration": "20261118020000_service_order_authority",
+      "start": 1300,
+      "end": 1927,
+      "sourceSha256": "0da39a39288e501fe1b9a92fce5583f088d4b418a710270176f5b2357148eaa9",
+      "sqlSha256": "a17476f06b37ee435eea46fc4144daa1811d8dea75828bbd659c7e32355784ca"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "checkout_sessions"
+        ],
+        "service_checkout_origin_immutable"
+      ],
+      "migration": "20261118020000_service_order_authority",
+      "start": 1929,
+      "end": 2087,
+      "sourceSha256": "0da39a39288e501fe1b9a92fce5583f088d4b418a710270176f5b2357148eaa9",
+      "sqlSha256": "8c1d294948748a466b5db32475fa92aa8e5d33415f5dd0987049b21b9e709787",
+      "function": [
+        "public",
+        "preserve_service_checkout_origin"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "preserve_service_manual_payment_receipt"
+        ],
+        []
+      ],
+      "migration": "20261118020000_service_order_authority",
+      "start": 3732,
+      "end": 4103,
+      "sourceSha256": "0da39a39288e501fe1b9a92fce5583f088d4b418a710270176f5b2357148eaa9",
+      "sqlSha256": "0a3c4a216dce0172bc7083cbb5a85f01d1696dae8009be760534db392950d952"
+    },
+    {
+      "kind": "trigger",
+      "identity": [
+        "trigger",
+        [
+          "public",
+          "appointment_audits"
+        ],
+        "service_manual_payment_receipt_immutable"
+      ],
+      "migration": "20261118020000_service_order_authority",
+      "start": 4105,
+      "end": 4268,
+      "sourceSha256": "0da39a39288e501fe1b9a92fce5583f088d4b418a710270176f5b2357148eaa9",
+      "sqlSha256": "e18e154f082b9b7ea7af723a5cece45952a8bb25cc0346e23638324bc8dae6af",
+      "function": [
+        "public",
+        "preserve_service_manual_payment_receipt"
+      ]
+    },
+    {
+      "kind": "function",
+      "identity": [
+        "function",
+        [
+          "public",
+          "prospect_retention_text_present"
+        ],
+        [
+          [
+            "text"
+          ]
+        ]
+      ],
+      "migration": "20261123010000_prospect_retention_hold",
+      "start": 8,
+      "end": 247,
+      "sourceSha256": "ac00c6a879cfa7dd1d0e175fb993ab0d3646c56ada3d7b89f21042ee833a3e43",
+      "sqlSha256": "562180db5db08d362047fa904651fed09d8d76c15014632cf995513510885562"
+    }
+  ],
+  "drops": [],
+  "unsupported": [],
+  "baselineRevision": "92fa133c68c07c5c9e7194bd99e0264fdc0fd6bc",
+  "baselineSchemaSha256": "9b9da222695cab7681d1a794c6f85a602be4ce2508e469f77c625eb3ddafd0f5"
+}

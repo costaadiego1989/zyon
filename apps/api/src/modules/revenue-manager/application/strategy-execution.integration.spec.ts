@@ -67,7 +67,9 @@ import { ProductVariantLookupAdapter } from "../../checkout/infrastructure/adapt
 
 // Only these disposable local databases can be truncated by this suite.
 const url = new URL(process.env.REVENUE_EXECUTION_TEST_DATABASE_URL ?? "postgresql://invalid/disabled");
-const enabled = (url.hostname === "127.0.0.1" && url.port === "5557"
+const qualifiedReleaseFixture = url.hostname === "127.0.0.1" && url.pathname === "/storefront_synthetic"
+  && url.port === process.env.LLM_RELEASE_SQL_PORT && !!process.env.LLM_EXECUTION_LOCAL_MARKER;
+const enabled = qualifiedReleaseFixture || (url.hostname === "127.0.0.1" && url.port === "5557"
   && ["/revenue_recovery_final_0924", "/revenue_release_0928"].includes(url.pathname))
   || (["localhost", "127.0.0.1"].includes(url.hostname) && url.port === "5432" && url.pathname === "/revenue_merged_0929")
   || (url.hostname === "127.0.0.1" && url.port === "15571" && url.pathname === "/zyon_llm_review_budget" && !!process.env.LLM_EXECUTION_LOCAL_MARKER);
@@ -81,9 +83,13 @@ const ledger = new StrategyExecutionLedger(prisma);
 const originalFetch = globalThis.fetch;
 before(async () => { if (enabled) {
   await prisma.$connect();
-  if (url.port === "15571") {
+  if (url.port === "15571" || qualifiedReleaseFixture) {
     const [owner] = await prisma.$queryRawUnsafe<Array<{ marker: string }>>("SELECT marker FROM llm_execution_owner");
     assert.equal(owner.marker, process.env.LLM_EXECUTION_LOCAL_MARKER, "owned disposable database marker required before truncation");
+    if (qualifiedReleaseFixture) {
+      const [native] = await prisma.$queryRawUnsafe<Array<{ run_id: string }>>("SELECT run_id FROM synthetic_native_marker");
+      assert.equal(native.run_id, process.env.LLM_EXECUTION_LOCAL_MARKER);
+    }
   }
 } });
 after(async () => { await prisma.$disconnect(); process.env = env; });
@@ -717,7 +723,9 @@ integration("chat commercial verified returning buyer changes identity without r
 });
 
 integration("chat commercial email correction revokes identity and coupon even when OTP delivery fails", async () => {
-  await activate(); await checkoutCoupon(); const { session: s } = await applyToSession(await couponCheckout());
+  await activate(); await checkoutCoupon(); const { session: s } = await applyToSession(await couponCheckout("one", {
+    customer: { ...primarySession("one").customer!, fiscalRecipientMode: "buyer" },
+  }));
   const service = new CheckoutCustomerService(repo, undefined, new OtpService(), undefined, undefined,
     { async send() { return { status: "skipped", messageId: "" }; } } as any);
   await assert.rejects(service.correctCustomerInput(s, "Corrigir email para changed@example.invalid"), /enviar o código/);
@@ -734,7 +742,7 @@ integration("chat commercial postal hydration and address rejection clear a bene
     ...primarySession("one").customer, address: { zip: "20000000" }, address_verified: false,
   } }));
   globalThis.fetch = (async () => Response.json({ logradouro: "Rua Fixture", localidade: "Rio", uf: "RJ" })) as typeof fetch;
-  const shipping = new CheckoutShippingService(repo, new CheckoutCustomerService(repo));
+  const shipping = new CheckoutShippingService(repo, new CheckoutCustomerService(repo), undefined, undefined, undefined, prisma);
   const hydrated = await shipping.processShippingState(s, "Confira meu endereço");
   assert.equal(hydrated.customer?.address?.state, "RJ"); assert.equal(hydrated.cart.currentDiscount, 0);
   assert.equal(hydrated.shipping, undefined); assert.equal((await prisma.couponRedemption.findFirstOrThrow()).status, "cancelled");
@@ -749,10 +757,16 @@ for (const field of ["number", "complement"] as const) integration(`chat commerc
   const customer = primarySession("one").customer!;
   delete customer.address![field];
   const { session: s } = await applyToSession(await couponCheckout("one", { customer }));
-  const shipping = new CheckoutShippingService(repo, new CheckoutCustomerService(repo));
+  const quote = { async execute(input: { destination_zip: string }) { return {
+    id: "canonical-fixture-quote", quote_key: "fixture-destination", destination_zip: input.destination_zip,
+    expires_at: new Date(Date.now() + 60_000).toISOString(),
+    results: [{ label: "Correios PAC", carrier_key: "pac", price: 1234, is_free: false, eta_days: 2 }],
+  }; } };
+  const shipping = new CheckoutShippingService(repo, new CheckoutCustomerService(repo), quote as never, undefined, undefined, prisma);
   const saved = await shipping.processShippingState(s, field === "number" ? "200, apto 12" : "Apto 12");
   assert.equal(saved.cart.currentDiscount, 0); assert.equal(saved.shipping, undefined);
-  assert.ok(saved.shippingOptions?.length); assert.ok(saved.customer?.address?.[field]);
+  assert.equal(saved.shippingOptions?.[0]?.quoteId, "canonical-fixture-quote");
+  assert.equal(saved.shippingOptions?.[0]?.customerPrice, 12.34); assert.ok(saved.customer?.address?.[field]);
   assert.equal((await prisma.couponRedemption.findFirstOrThrow()).status, "cancelled");
   assert.deepEqual(saved, await repo.getSession("store", "one"));
 });
@@ -764,7 +778,7 @@ integration("chat commercial name correction same address and confirmation prese
   const customer = new CheckoutCustomerService(repo);
   const named = (await customer.correctCustomerInput(s, "Corrigir meu nome para Maria Oliveira"))!.session;
   const sameAddress = (await customer.correctCustomerInput(named, "Corrigir o número do imóvel para 1"))!.session;
-  const saved = await new CheckoutShippingService(repo, customer).processShippingState(sameAddress, "Sim");
+  const saved = await new CheckoutShippingService(repo, customer, undefined, undefined, undefined, prisma).processShippingState(sameAddress, "Sim");
   assert.equal(saved.customer?.fullName, "Maria Oliveira"); assert.equal(saved.customer?.address_verified, true);
   assert.equal(saved.cart.currentDiscount, 5); assert.deepEqual(saved.shipping, s.shipping);
   assert.equal((await prisma.couponRedemption.findFirstOrThrow()).status, "applied");
@@ -774,7 +788,7 @@ integration("chat commercial selecting a server shipping option clears the coupo
   await activate(); await checkoutCoupon();
   const { session: s } = await applyToSession(await couponCheckout("one", { shipping: undefined,
     shippingOptions: [{ customerPrice: 20, realCost: 22, carrier: "Correios", method: "PAC" }] }));
-  const saved = await new CheckoutShippingService(repo, new CheckoutCustomerService(repo)).processShippingState(s, "Entrega · Correios PAC");
+  const saved = await new CheckoutShippingService(repo, new CheckoutCustomerService(repo), undefined, undefined, undefined, prisma).processShippingState(s, "Entrega · Correios PAC");
   assert.equal(saved.shipping?.customerPrice, 20); assert.equal(saved.cart.currentDiscount, 0);
   assert.equal((await prisma.couponRedemption.findFirstOrThrow()).status, "cancelled");
   assert.equal(await prisma.checkoutEvent.count({ where: { eventName: "shipping_option_selected" } }), 1);
@@ -789,7 +803,7 @@ for (const path of ["customer", "shipping", "refresh"] as const) integration(`ch
   const repository = new PrismaCheckoutRepository(failingCommercialClient("couponRedemption", "updateMany"));
   const customer = new CheckoutCustomerService(repository);
   const action = path === "customer" ? customer.correctCustomerInput(s, "Corrigir o número do imóvel para 200")
-    : path === "shipping" ? new CheckoutShippingService(repository, customer).processShippingState(s, "Entrega · Correios PAC")
+    : path === "shipping" ? new CheckoutShippingService(repository, customer, undefined, undefined, undefined, prisma).processShippingState(s, "Entrega · Correios PAC")
     : new CheckoutBootstrapService(repository, repository).bootstrap({ merchant_id: "store", session_id: "one",
       cart: { ...s.cart, total: 200, items: [{ ...s.cart.items[0], quantity: 2 }] } }, s.globalUserId, true, { refreshCart: true });
   await assert.rejects(action, /COMMERCIAL_WRITE_FAILED/);
@@ -810,7 +824,7 @@ integration("chat commercial concurrent address correction and shipping selectio
   const customer = new CheckoutCustomerService(repo);
   const results = await Promise.allSettled([
     customer.correctCustomerInput(s, "Corrigir o número do imóvel para 200"),
-    new CheckoutShippingService(repo, customer).processShippingState(s, "Entrega · Correios PAC"),
+    new CheckoutShippingService(repo, customer, undefined, undefined, undefined, prisma).processShippingState(s, "Entrega · Correios PAC"),
   ]);
   assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
   const saved = (await repo.getSession("store", "one"))!;
@@ -839,7 +853,7 @@ for (const provider of ["postal", "shipping"] as const) integration(`chat commer
   const quote = { async execute() { await changeCart(); return { results: [
     { label: "Correios PAC", carrier_key: "pac", price: 1234, is_free: false, eta_days: 2 },
   ] }; } };
-  await assert.rejects(new CheckoutShippingService(repository, new CheckoutCustomerService(repository), quote as any)
+  await assert.rejects(new CheckoutShippingService(repository, new CheckoutCustomerService(repository), quote as any, undefined, undefined, prisma)
     .processShippingState(s, "Confira o frete"), /CHECKOUT_SESSION_VERSION_CONFLICT/);
   assert.equal(commits, 1, "a rejected quote must not trigger estimate persistence");
   assert.deepEqual(await acpCommercialState(), afterEdit!);
@@ -848,7 +862,7 @@ for (const provider of ["postal", "shipping"] as const) integration(`chat commer
 integration("chat commercial a delayed OTP acknowledgement cannot overwrite a newer cart", async () => {
   await activate(); await checkoutCoupon();
   const { session: s } = await applyToSession(await couponCheckout("one", {
-    customer: { ...primarySession("one").customer, email: undefined, email_verified: false },
+    customer: { ...primarySession("one").customer, email: undefined, email_verified: false, fiscalRecipientMode: "buyer" },
   }));
   let afterEdit: Awaited<ReturnType<typeof acpCommercialState>>;
   let notices = 0;
@@ -1016,7 +1030,13 @@ integration("commercial mutation catalogue resolves active tenant price and keep
   await resolver.resolveAndApply("store", s, [{ id: "new-sku", quantity: 1 }]);
   const saved = (await repo.getSession("store", "one"))!;
   assert.equal(saved.cart.items[1].price, 50); assert.equal(saved.cart.items[1].cost, undefined);
-  await assert.rejects(applyToSession(saved), /COUPON_DISCOUNT_REJECTED/);
+  const reapplied = await applyToSession(saved);
+  assert.equal(reapplied.result.discount_applied, 7.5);
+  assert.equal(reapplied.session.cart.items[1].cost, undefined);
+  await checkoutCoupon({ code: "EXCESS", discountValue: 50 });
+  const other = await couponCheckout("over-ceiling", { cart: saved.cart });
+  const capped = await applyToSession(other, "EXCESS");
+  assert.equal(capped.result.discount_applied, 7.5); assert.equal(capped.session.cart.items[1].cost, undefined);
   await prisma.product.update({ where: { id: "local" }, data: { isActive: false } });
   assert.equal(await lookup.findBySku("store", "new-sku"), undefined);
   await prisma.product.update({ where: { id: "local" }, data: { isActive: true } });
@@ -1448,13 +1468,13 @@ integration("catalog cost is captured with the order and cannot be rewritten by 
     items: [{ sku: variant.sku, variantId: variant.id, name: "Fixture", quantity: 2, price: 50, cost: .01 }] } }));
   const input = { merchantId: "store", sessionId: "one", externalOrderId: "cost-one", orderTotal: 100, currency: "BRL" as const,
     status: "approved" as const, completedAt: new Date().toISOString(), lineItems: [costLine(variant)] };
-  assert.equal((await repo.transaction(tx => tx.saveCompletedOrder(input))).idempotent, false);
+  assert.equal((await repo.transaction(async tx => tx.saveCompletedOrder(input))).idempotent, false);
   const original = await prisma.strategyOrderCostSnapshot.findFirstOrThrow();
   assert.equal(original.productCostCents, 5000n); assert.deepEqual(original.issues, []);
   assert.equal((original.lineCosts as any)[0].priceId, variant.price!.id);
   assert.equal((original.lineCosts as any)[0].unitCostCents, 2500);
   await prisma.productPrice.update({ where: { variantId: variant.id }, data: { costInCents: 9000 } });
-  assert.equal((await repo.transaction(tx => tx.saveCompletedOrder(input))).idempotent, true);
+  assert.equal((await repo.transaction(async tx => tx.saveCompletedOrder(input))).idempotent, true);
   assert.deepEqual(await prisma.strategyOrderCostSnapshot.findFirstOrThrow(), original);
   await assert.rejects(prisma.completedOrder.update({ where: { id: original.orderId }, data: { lineItemsJson: [costLine(variant, 1)] } }), /CONTEXT_IMMUTABLE/);
   await assert.rejects(prisma.completedOrder.update({ where: { id: original.orderId }, data: { completedAt: new Date(Date.now() + 86_400_000) } }), /CONTEXT_IMMUTABLE/);
@@ -1462,7 +1482,7 @@ integration("catalog cost is captured with the order and cannot be rewritten by 
   assert.deepEqual(await prisma.strategyOrderCostSnapshot.findFirstOrThrow(), original);
   await assert.rejects(prisma.strategyOrderCostSnapshot.update({ where: { orderId: original.orderId }, data: { productCostCents: 1 } }), /IMMUTABLE/);
   await assert.rejects(prisma.strategyOrderCostSnapshot.delete({ where: { orderId: original.orderId } }), /IMMUTABLE/);
-  await assert.rejects(prisma.strategyOrderCostSnapshot.create({ data: { ...original, orderId: "forged", productCostCents: 1 } }), /IMMUTABLE/);
+  await assert.rejects(prisma.strategyOrderCostSnapshot.create({ data: { ...original, lineCosts: JSON.parse(JSON.stringify(original.lineCosts)), orderId: "forged", productCostCents: 1 } }), /IMMUTABLE/);
   const scoped = registerTenantMiddleware(prisma, { get: () => ({ merchantId: "other" }) } as any);
   assert.equal(await scoped.strategyOrderCostSnapshot.count({ where: { merchantId: "store" } }), 0);
 });
@@ -2216,7 +2236,7 @@ integration("deterministic, fallback, holdout and disabled dispatch never create
 const interruptions: Array<[string, (f: Awaited<ReturnType<typeof activate>>) => Promise<void>]> = [
   ["execution_stopped", async f => { await ledger.stop({ merchantId: "store", executionId: f.execution.id, actorId: "operator", requestKey: "pause", kind: "paused" }); }],
   ["assignment_stopped", async () => { await prisma.checkoutSession.update({ where: { merchantId_sessionId: { merchantId: "store", sessionId: "one" } }, data: { globalUserId: "corrected-buyer" } }); }],
-  ["session_changed", async () => { await prisma.checkoutSession.update({ where: { merchantId_sessionId: { merchantId: "store", sessionId: "one" } }, data: { cart: { ...session("one").cart, total: 200 } } }); }],
+  ["session_changed", async () => { await prisma.checkoutSession.update({ where: { merchantId_sessionId: { merchantId: "store", sessionId: "one" } }, data: { cart: JSON.parse(JSON.stringify({ ...session("one").cart, total: 200 })) } }); }],
   ["baseline_changed", async () => { await prisma.merchant.update({ where: { id: "store" }, data: { name: "Changed store" } }); }],
   ["experiment_stopped", async f => { await prisma.promptExperiment.update({ where: { id: f.execution.experimentId }, data: { status: "completed", completedAt: new Date() } }); }],
   ["execution_disabled", async () => { process.env.REVENUE_STRATEGY_EXECUTION_ENABLED = "false"; }],
@@ -2298,7 +2318,7 @@ integration("changing and restoring the cart cannot restore eligibility for an i
   if (admission.status !== "admitted") throw new Error("missing admission");
   const original = await prisma.checkoutSession.findFirstOrThrow();
   const where = { merchantId_sessionId: { merchantId: "store", sessionId: "one" } };
-  await prisma.checkoutSession.update({ where, data: { cart: { ...session("one").cart, total: 200 } } });
+  await prisma.checkoutSession.update({ where, data: { cart: JSON.parse(JSON.stringify({ ...session("one").cart, total: 200 })) } });
   await assert.rejects(prisma.checkoutSession.update({ where, data: { cart: original.cart!, updatedAt: original.updatedAt,
     strategyContextVersion: original.strategyContextVersion, version: original.version } }), /CHECKOUT_SESSION_VERSION_READ_ONLY/);
   await prisma.checkoutSession.update({ where, data: { cart: original.cart!, updatedAt: original.updatedAt,
@@ -2440,7 +2460,7 @@ integration("bound dispatch uses the current persisted cart and last-agent signa
   const f = await activate(); await repo.createSessionIfAbsent(primarySession("one"));
   const stored = (await repo.getSession("store", "one"))!;
   await repo.saveSession({ ...stored, cart: { ...stored.cart, total: 199.99 } });
-  await repo.appendChatTurn("store", "one", { role: "agent", text: "Pagamento falhou. Escolha outra forma.", occurredAt: new Date().toISOString() });
+  await repo.appendChatTurn("store", "one", { role: "agent", text: "Pagamento falhou. Escolha outra forma.", occurredAt: new Date().toISOString(), checkoutPaymentOutcome: "failed" });
   const request = await claimFixture();
   let prompt = "";
   const worker = new StrategyChatDispatcher(ledger, { async callPinned(_merchant, _baseline, messages) {
@@ -2461,7 +2481,7 @@ integration("bound requests cannot dispatch from a persisted deterministic stage
   const worker = new StrategyChatDispatcher(ledger, { async callPinned() { calls++; return completed; } });
   for (const [id, overrides] of [
     ["no-customer", { customer: undefined }],
-    ["unverified", { customer: { ...primarySession("x").customer!, email_verified: false } }],
+    ["unverified", { customer: { ...primarySession("x").customer!, email_verified: false, fiscalRecipientMode: "buyer" } }],
     ["no-shipping", { shipping: undefined }],
   ] as const) {
     await repo.createSessionIfAbsent(primarySession(id, overrides));
@@ -2694,11 +2714,11 @@ function mainChatFixture(options: {
   // Explicit verdicts for historical lifecycle fixtures, with actual provider
   // review exercised by the contextual main-chat test below.
   if (options.reviewMode !== "actual") {
-    const decision = () => ({ allowed: options.reviewAllowed !== false, reviewId: "controlled-main-review",
+    const decision = (candidate: string) => ({ candidate, allowed: options.reviewAllowed !== false, reviewId: "controlled-main-review",
       verdict: options.reviewAllowed === false ? "blocked" as const : "allowed" as const, reason: "labelled_fixture",
       usage: { promptTokens: 20, completionTokens: 10, totalTokens: 30 } });
-    gateway.reviewText = async () => decision();
-    gateway.reviewPinnedText = async () => ({ decision: decision(), evidence: { outcome: "provider_unknown",
+    gateway.reviewText = async (_result, input) => decision(input.candidate);
+    gateway.reviewPinnedText = async (_merchant, _baseline, input) => ({ decision: decision(input.candidate), evidence: { outcome: "provider_unknown",
       usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 } } });
   }
   gateway.call = async () => { calls.legacy++; return options.legacy ? options.legacy() : { content: "Resposta habitual.", toolCalls: [] }; };
@@ -2760,7 +2780,7 @@ for (const arm of ["control", "treatment"] as const) for (const name of navigati
       options: [{ key: "chat-shipping-0", label: "Correios PAC", cost: 1234, tag: "5 dias úteis", sub: "5 dias úteis" }], selection_mode: "chat",
     });
     if (name === "show_payment_methods") {
-      assert.ok((response.blocks[0]!.data?.methods as any[]).some(method => method.key === "boleto"));
+      assert.deepEqual((response.blocks[0]!.data?.methods as Array<{ key: string }>).map(method => method.key), ["pix", "credito", "debito"]);
       assert.doesNotMatch(JSON.stringify(response.blocks), /sem taxas|12x/);
     }
     assert.equal(response.message, "Confira as opções no checkout.");
@@ -2835,7 +2855,7 @@ integration("main navigation recovers a committed tool response without repeatin
   const f = await claimFixture(); let providerCalls = 0;
   const result = { content: null, toolCalls: [{ function: { name: "show_payment_methods", arguments: "{}" } }] };
   const candidate = await new StrategyChatDispatcher(ledger, { async callPinned() { providerCalls++; return { outcome: "provider_completed", result }; } })
-    .dispatch({ ...boundTurn("one", f.claim, f.input.user_message), mainChat: true, expectedSession: (await repo.getSession("store", "one"))! });
+    .dispatch({ ...boundTurn("one", f.claim, f.input.user_message), mainChat: true as const, expectedSession: (await repo.getSession("store", "one"))! });
   if (candidate.status !== "candidate") assert.fail("candidate expected");
   const published = await labelledPublisher(prisma).publish({ merchantId: "store", sessionId: "one", claim: f.claim,
     turnId: candidate.turnId, userMessage: f.input.user_message, result, mainChat: true });
@@ -2861,11 +2881,11 @@ for (const scenario of ["exact", "stale", "ambiguous"] as const) integration(`na
   if (scenario === "ambiguous") options.push({ ...options[1]!, customerPrice: 50 });
   await repo.createSessionIfAbsent(primarySession("one", { shipping: undefined, shippingOptions: options }));
   const before = (await repo.getSession("store", "one"))!;
-  const shipping = new CheckoutShippingService(repo, new CheckoutCustomerService(repo));
+  const shipping = new CheckoutShippingService(repo, new CheckoutCustomerService(repo), undefined, undefined, undefined, prisma);
   const selected = await shipping.processShippingState(before, scenario === "stale" ? "Entrega · Transportadora Loja 3" : "Entrega · Transportadora Loja 2");
   assert.deepEqual(selected.shipping, scenario === "exact" ? options[1] : undefined);
   assert.deepEqual((await repo.getSession("store", "one"))!.shipping, selected.shipping);
-  assert.deepEqual(selected.cart, before.cart);
+  assert.deepEqual(selected.cart, scenario === "exact" ? { ...before.cart, currentDiscount: 0 } : before.cart);
   assert.equal(await prisma.paymentIntent.count(), 0);
 });
 
@@ -2918,12 +2938,26 @@ function checkoutJourneyFixture(beforePayment?: () => Promise<void>) {
       return { providerPaymentId: `fixture-payment-${input.intentId}`, status: "requires_action",
         buyerFacingPayload: { qrCodeCopyPaste: "fixture-only-not-payable" } };
     },
-  });
+  }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, prisma);
+  // Human-labelled safe reply double for this lifecycle; real protocol tests use reviewMode actual.
+  const decision = (candidate: string) => ({ candidate, allowed: true, reviewId: "journey-human-labelled-safe",
+    verdict: "allowed" as const, reason: "labelled_fixture", usage: { promptTokens: 20, completionTokens: 10, totalTokens: 30 } });
+  gateway.reviewText = async (_result, input) => decision(input.candidate);
+  gateway.reviewPinnedText = async (_merchant, _baseline, input) => ({ decision: decision(input.candidate),
+    evidence: { outcome: "provider_unknown", usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 } } });
+  const quote = { async execute(input: { destination_zip: string }) { return {
+    id: "journey-owned-quote", quote_key: "journey-owned-destination", destination_zip: input.destination_zip,
+    expires_at: new Date(Date.now() + 60_000).toISOString(), results: [
+      { label: "Correios PAC", carrier_key: "pac", price: 1234, is_free: false, eta_days: 5 },
+      { label: "Correios SEDEX", carrier_key: "sedex", price: 2234, is_free: false, eta_days: 2 },
+      { label: "Transportadora Entrega", carrier_key: "transportadora", price: 3234, is_free: false, eta_days: 1 },
+    ],
+  }; } };
   const useCase = createSendChatUseCase(repo, {
     merchantRepository: merchants,
-    chatRequests: new CheckoutChatRequestService(prisma), strategyChat: new StrategyCheckoutChatService(prisma, gateway),
+    chatRequests: new CheckoutChatRequestService(prisma), strategyChat: new StrategyCheckoutChatService(prisma, gateway, undefined, { budget: new StrategyAiBudget(prisma), buildInput: checkoutReviewInput }),
     chatLlmGateway: gateway, chatToolExecutor: new ChatToolExecutorService(), createPaymentIntent: payment,
-    customerService: customer, shippingService: new CheckoutShippingService(repo, customer), offerService: new CheckoutOfferService(repo),
+    customerService: customer, shippingService: new CheckoutShippingService(repo, customer, quote as never, undefined, undefined, prisma), offerService: new CheckoutOfferService(repo),
     conversation: { async reply() { return { message: "Confira os dados do pedido.", objection: "unknown" }; } },
   });
   const orders = new CompleteOrderUseCase(repo, repo, repo, repo, undefined, undefined, undefined, repo,
@@ -2934,9 +2968,10 @@ function checkoutJourneyFixture(beforePayment?: () => Promise<void>) {
 for (const arm of ["control", "treatment"] as const) integration(`checkout journey ${arm} persists registration through a measured order after closing the strategy`, async () => {
   const f = await activate("store", { maxDiscountPercent: 0, allowFreeShipping: false });
   const variant = await costCatalog();
+  await prisma.productStock.create({ data: { variantId: variant.id, quantity: 2, reserved: 0 } });
   const globalUserId = Array.from({ length: 100 }, (_, i) => `journey-buyer-${i}`)
     .find(buyer => strategyArm(f.execution.contract as any, buyer) === arm)!;
-  await repo.createSessionIfAbsent(session("one", { globalUserId, cart: { ...session("one").cart,
+  await repo.createSessionIfAbsent(session("one", { globalUserId, customer: { fiscalRecipientMode: "buyer" }, cart: { ...session("one").cart,
     items: [{ sku: variant.sku, variantId: variant.id, name: "Fixture", quantity: 2, price: 50, cost: 25 }] } }));
   const assignment = await prisma.strategyAssignment.findFirstOrThrow();
   const fixture = checkoutJourneyFixture();
@@ -2995,7 +3030,7 @@ integration("checkout journey recognizes a verified returning buyer and continue
   // A previous nonparticipant session supplies the authenticated buyer profile.
   await repo.saveSession(primarySession("previous", { globalUserId: "recognized-buyer" }));
   await repo.createSessionIfAbsent(primarySession("one", { customer: {
-    fullName: "Fixture Buyer", email: "fixture@example.invalid", phone: "11987654321", email_verified: false,
+    fullName: "Fixture Buyer", email: "fixture@example.invalid", phone: "11987654321", email_verified: false, fiscalRecipientMode: "buyer",
   } }));
   const assignment = await prisma.strategyAssignment.findFirstOrThrow();
   const fixture = checkoutJourneyFixture();
@@ -3302,7 +3337,7 @@ for (const arm of ["control", "treatment"] as const) for (const scenario of ["of
     const assignment = await prisma.strategyAssignment.findFirstOrThrow();
     const offer = ["offer", "coupon"].includes(scenario) ? SafeAuthorizedOffer.fromRulesEngine({
       ...SafeAuthorizedOffer.noOffer("store", "one").toAuthorizedOffer(), ...(scenario === "offer"
-        ? { approved: true, type: "discount" as const, value: 1 }
+        ? { approved: true, type: "discount_percent" as const, value: 1 }
         : { reason: "advanced_coupon_available", discountCode: "FIXTURE5" }),
     }) : undefined;
     let experimentLookups = 0;
@@ -3418,7 +3453,7 @@ for (const scenario of ["hash", "message", "conversation", "snapshot", "admitted
     if (scenario === "conversation") input.request = { ...claimed.input, conversation_id: "other-conversation" };
     if (scenario === "snapshot") await repo.saveSession({ ...saved, cart: { ...saved.cart, total: 250 } });
     if (scenario === "admitted") await ledger.admitTurn({ ...boundTurn("one", claimed.claim, claimed.input.user_message),
-      inputHash: digest(claimed.input.user_message), mainChat: true, expectedSession: saved });
+      inputHash: digest(claimed.input.user_message), mainChat: true as const, expectedSession: saved });
     if (scenario === "disabled") process.env.REVENUE_STRATEGY_MAIN_CHAT_ENABLED = "false";
     await assert.rejects(service.tryReply(input));
     assert.equal(await prisma.strategyAssignmentStop.count(), 0);
@@ -3436,7 +3471,7 @@ integration("context exit and turn admission cannot both own the same durable me
       stage: "payment", previousStage: "payment", offer: SafeAuthorizedOffer.noOffer("store", "one"),
       hasBuyerIntent: true, hasPreSearchedProducts: false }),
     ledger.admitTurn({ ...boundTurn("one", claimed.claim, claimed.input.user_message), inputHash: digest(claimed.input.user_message),
-      mainChat: true, expectedSession: saved }),
+      mainChat: true as const, expectedSession: saved }),
   ]);
   assert.equal(admission.status, "fulfilled");
   if (exit.status === "fulfilled") {
@@ -3476,7 +3511,7 @@ for (const [text, selected] of [
   const response = await useCase.execute(request);
   assert.equal(response.stage, "payment"); assert.equal(response.experience?.stage, "payment");
   assert.equal(response.experience?.payment_intent, undefined);
-  assert.match(response.message, /continue com o pagamento no checkout/);
+  assert.deepEqual((response.blocks?.find(block => block.type === "payment_methods")?.data?.methods as Array<{ key: string }>).map(method => method.key), ["pix", "credito", "debito"]);
   assert.equal(response.chat_request?.status, "completed");
   await assert.rejects(useCase.execute(request), httpStatus(409));
   const saved = (await new PrismaCheckoutRepository(prisma).getSession("store", "one"))!;
@@ -3864,7 +3899,7 @@ integration("missing, uncertain and suppressed publications cannot release an un
       const result = { content: "Vou aplicar um desconto de 10%.", toolCalls: [] };
       const candidate = await new StrategyChatDispatcher(ledger, { async callPinned() {
         return scenario === "unknown" ? { outcome: "provider_unknown" as const } : { outcome: "provider_completed" as const, result };
-      } }).dispatch({ ...boundTurn(scenario, f.claim, f.input.user_message), mainChat: true,
+      } }).dispatch({ ...boundTurn(scenario, f.claim, f.input.user_message), mainChat: true as const,
         expectedSession: (await repo.getSession("store", scenario))! });
       if (scenario === "unknown") {
         assert.equal(candidate.status, "suppressed");
@@ -3994,10 +4029,10 @@ async function suppressionFixture(arm: "control" | "treatment" = "control", stat
     return { outcome: "provider_completed" as const, result, providerEventId: `suppression-${claim.requestId}`,
       ...(cost === "unknown" ? {} : { usage: { prompt_tokens: 100, completion_tokens: cost === "overrun" ? 2000 : 10,
         total_tokens: cost === "overrun" ? 2100 : 110 } }) };
-  } }).dispatch({ ...boundTurn("one", claim, input.user_message), mainChat: true,
+  } }).dispatch({ ...boundTurn("one", claim, input.user_message), mainChat: true as const,
     expectedSession: (await repo.getSession("store", "one"))! });
   if (candidate.status !== "candidate") throw new Error("missing suppression candidate");
-  const publication = await labelledPublisher(prisma).publish({ merchantId: "store", sessionId: "one",
+  const publication = await labelledPublisher(prisma, undefined, false).publish({ merchantId: "store", sessionId: "one",
     turnId: candidate.turnId, claim, userMessage: input.user_message, result, mainChat: true });
   assert.equal(publication.status, "suppressed");
   if (status === "unknown") {

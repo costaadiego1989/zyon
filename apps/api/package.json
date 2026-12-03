@@ -8,6 +8,7 @@
     "dev": "nest start --watch",
     "test:llm-expanded": "node tests/run-llm-expanded-tests.mjs",
     "test:llm-expanded:sql": "node tests/run-llm-expanded-tests.mjs --sql",
+    "test:llm-strategy-sql": "node tests/run-llm-strategy-sql.mjs --owned-local",
     "eval:ai-governance": "node tests/run-ai-governance-evals.mjs",
     "eval:ai-governance:live": "node tests/run-ai-governance-evals.mjs --live",
     "test:ai-governance": "node --loader ./tests/ready-prod-loader.mjs --test ./src/modules/ai-governance/__tests__/ai-governance.integration.spec.ts ./src/modules/ai-metering/usage.spec.ts ./src/modules/support/infrastructure/openai-chat.adapter.spec.ts",
