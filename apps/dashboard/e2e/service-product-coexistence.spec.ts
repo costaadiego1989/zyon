@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';
+import {test,expect,type Response} from '@playwright/test';
 import {mkdir} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {createBuyerBrowserJourney} from '../../api/tests/service-buyer-browser.fixture.mjs';
@@ -135,16 +135,24 @@ servedTest('T93 measured Linux/Windows frontend artifacts are actually served an
   try{
     const page=await context.newPage();
     const navigation=page.waitForResponse(response=>response.request().isNavigationRequest()&&new URL(response.url()).pathname==='/store/'+journey.slug);
-    const message=page.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/messages')&&response.request().method()==='POST');
-    const issued=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/checkout-token'&&response.request().method()==='POST');
-    for(const pending of [navigation,message,issued])void pending.catch(()=>{});
+    // openGuest includes navigation and consent gestures before the requests.
+    // Record their actual responses without starting a request deadline before
+    // the triggering gesture. The unchanged test deadline bounds the journey.
+    const messages:Response[]=[],issued:Response[]=[];
+    page.on('response',response=>{
+      if(response.request().method()!=='POST')return;
+      const path=new URL(response.url()).pathname;
+      if(path.endsWith('/messages'))messages.push(response);
+      if(path==='/api/checkout-token')issued.push(response);
+    });
+    void navigation.catch(()=>{});
     const panel=await openGuest(page,journey);await expect(panel.getByRole('button',{name:'Profissional Ana',exact:true})).toBeVisible();
     const nextResponse=await navigation;await attachServedArtifact(testInfo,'storefront',nextResponse,before);
     await page.screenshot({path:testInfo.outputPath('served-storefront.running.png'),fullPage:false});
-    const messageResponse=await message;expect(messageResponse.status()).toBe(201);
+    expect(messages).toHaveLength(1);const messageResponse=messages[0];expect(messageResponse.status()).toBe(201);
     const data=(await messageResponse.json()).blocks.find((block:any)=>block.type==='service_booking'&&block.data.kind==='professionals')?.data;
     expect(data?.context).toMatchObject(journey.offer);
-    const issuedResponse=await issued;expect(issuedResponse.ok()).toBe(true);const embedToken=(await issuedResponse.json()).embed_session_token;
+    expect(issued).toHaveLength(1);const issuedResponse=issued[0];expect(issuedResponse.ok()).toBe(true);const embedToken=(await issuedResponse.json()).embed_session_token;
     expect(typeof embedToken).toBe('string');expect(embedToken.length).toBeGreaterThan(1);
     const snapshot=await journey.snapshot();
     const owner=await journey.prepareServedOwnerDashboard();
