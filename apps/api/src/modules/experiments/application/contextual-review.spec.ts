@@ -44,6 +44,16 @@ test("contextual prompts reject a context change after review without saving a d
 import { PromptPreparationReviewService } from "./prompt-preparation-review.service.js";
 import { ExperimentActivationService } from "./experiment-activation.service.js";
 
+test("contextual prompts without an injected structured provider cannot prepare a receipt or make a provider call", async t => {
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => { calls++; return Response.json({}); });
+  const prisma = { merchantRule: { findUnique: async () => ({ merchantId: "m" }) },
+    checkoutSetting: { findUnique: async () => ({ merchantId: "m", mode: "conversational" }) } };
+  const reviewer = new PromptPreparationReviewService(prisma as never);
+  await assert.rejects(reviewer.prepare("m", "experiment", input), { message: "EXPERIMENT_SEMANTIC_REVIEW_REQUIRED" });
+  assert.equal(calls, 0);
+});
+
 function policyFixture(verdict: "ALLOW" | "REJECT" = "ALLOW") {
   const envelopes: any[] = []; const rules = { merchantId: "m", maxDiscountPercent: 8, allowFreeShipping: false };
   const prisma = { merchantRule: { findUnique: async () => rules }, checkoutSetting: { findUnique: async () => ({ merchantId: "m", mode: "conversational" }) } };

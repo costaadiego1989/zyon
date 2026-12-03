@@ -5,6 +5,14 @@ import { ProductNarrationReviewService } from "../../application/services/produc
 
 const row = { id: "product", merchantId: "store", name: "Chocolate 70% cacau", description: "Não compartilhe senha ou CVV.", isActive: true, deletedAt: null };
 const request = { headers: { authorization: "Bearer synthetic", origin: "https://store.example" } };
+test("residual narration without an injected structured provider blocks delivery and makes no provider call", async t => {
+  let calls = 0; const delivered: any[] = [];
+  t.mock.method(globalThis, "fetch", async () => { calls++; return Response.json({}); });
+  const reviewer = new ProductNarrationReviewService();
+  const controller = fixture(async () => row, reviewer, delivered);
+  await assert.rejects(controller.createProductNarration(request, "conversation", { productId: "product", sdp: "v=0" }));
+  assert.equal(calls, 0); assert.equal(delivered.length, 0);
+});
 // Human-labelled protocol doubles exercise enforcement, not model accuracy.
 for (const label of ["ALLOW", "REJECT", "UNCLEAR", "MISSING"] as const) test(`residual narration contextual ${label} before provider`, async () => {
   const reviewed: any[] = [], delivered: any[] = [];

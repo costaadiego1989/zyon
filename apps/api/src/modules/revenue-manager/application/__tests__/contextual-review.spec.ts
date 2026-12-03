@@ -62,7 +62,7 @@ test("contextual revenue publisher awaits review outside the transaction and can
       reviews++; assert.equal(inTransaction, false); assert.equal(value.envelope.merchantId, "m");
       assert.equal(value.envelope.sessionId, "s"); assert.equal(value.envelope.candidate, input.result.content);
       return { allowed: true, reviewId: "labelled-fixture" };
-    });
+    }, checkoutReviewInput);
     const result = await publisher.publish(input);
     assert.equal(reviews, 1); assert.equal(appended, 0); assert.equal(result.status, "suppressed");
     assert.equal(publications[0].decision, "suppressed"); assert.equal(publications[0].reason, "completion_suppressed");

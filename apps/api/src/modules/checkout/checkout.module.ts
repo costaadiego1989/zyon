@@ -1,3 +1,5 @@
+import { StrategyAiBudget } from "../revenue-manager/infrastructure/strategy-ai-budget.js";
+import { checkoutReviewInput } from "./infrastructure/adapters/checkout-semantic-review.js";
 import { FISCAL_ORDER_COMMIT_FACTORY, type FiscalOrderCommitFactory } from "../fiscal/fiscal-runtime.ports.js";
 import { TenantContextService } from "../../shared/tenant/tenant-context.service.js";
 import { forwardRef, Module } from "@nestjs/common";
@@ -174,7 +176,8 @@ import { WhatsAppTemplatesModule } from "../whatsapp-templates/whatsapp-template
     ChatContextService,
     {
       provide: StrategyCheckoutChatService,
-      useFactory: (prisma: PrismaClient, gateway: ChatLlmGatewayService) => new StrategyCheckoutChatService(prisma, gateway),
+      useFactory: (prisma: PrismaClient, gateway: ChatLlmGatewayService) => new StrategyCheckoutChatService(prisma, gateway, undefined,
+        { budget: new StrategyAiBudget(prisma), buildInput: checkoutReviewInput }),
       inject: [PRISMA_CLIENT, ChatLlmGatewayService]
     },
     ChatResponseBuilder,

@@ -17,21 +17,30 @@ import { digest } from "../../../experiments/domain/services/measurement-plan.js
 import { toCheckoutSession } from "../../infrastructure/prisma/checkout-session.mapper.js";
 import type { StrategyExecutionContract } from "../../../revenue-manager/domain/strategy-execution.js";
 import { lockCheckoutSessionAnchor } from "../../../../shared/persistence/checkout-session-lock.js";
-import { StrategyAiBudget } from "../../../revenue-manager/infrastructure/strategy-ai-budget.js";
+import type { PinnedChatResult } from "./chat-llm-gateway.service.js";
+import type { ConversationReplyInput } from "../../domain/ports/conversation.port.js";
+import type { SemanticReviewInput } from "@zyon/contracts";
 import { semanticReviewInputBytes } from "../../../../shared/llm/semantic-review.js";
 
 /** Narrow, disabled-by-default connection to the real chat. Once an assignment
  * owns a primary turn, no legacy provider/tool/payment fallback is allowed.
  * Deterministic checkout routes remain the caller's responsibility. */
+export interface StrategyReviewDependencies {
+  budget: {
+    reserveReview(merchantId: string, turnId: string, input: { inputBytes: number; inputHash: string; responseHash: string; contextHash: string; maxOutputTokens: number }): Promise<unknown>;
+    settleReview(merchantId: string, turnId: string, provider: PinnedChatResult, reviewId?: string): Promise<unknown>;
+  };
+  buildInput(input: ConversationReplyInput, candidate: string): SemanticReviewInput;
+}
 export class StrategyCheckoutChatService {
   private readonly dispatcher: StrategyChatDispatcher;
   private readonly publisher: StrategyChatPublisher;
 
   constructor(private readonly prisma: PrismaClient, gateway: Pick<ChatLlmGatewayService, "callPinned"> & Partial<Pick<ChatLlmGatewayService, "reviewPinnedText">>,
-    private readonly clock = executionClock) {
+    private readonly clock = executionClock, reviewDependencies?: StrategyReviewDependencies) {
     this.dispatcher = new StrategyChatDispatcher(new StrategyExecutionLedger(prisma), gateway);
-    const budget = new StrategyAiBudget(prisma);
-    this.publisher = new StrategyChatPublisher(prisma, undefined, gateway.reviewPinnedText ? async value => {
+    const budget = reviewDependencies?.budget;
+    this.publisher = new StrategyChatPublisher(prisma, undefined, gateway.reviewPinnedText && budget ? async value => {
       await budget.reserveReview(value.merchantId, value.turnId, { inputBytes: semanticReviewInputBytes(value.envelope) + 256,
         inputHash: digest(value.envelope), responseHash: value.responseHash, contextHash: value.contextHash, maxOutputTokens: 600 });
       let settled = false;
@@ -42,7 +51,7 @@ export class StrategyCheckoutChatService {
       } finally {
         if (!settled) { settled = true; await budget.settleReview(value.merchantId, value.turnId, { outcome: "provider_unknown" }); }
       }
-    } : undefined);
+    } : undefined, reviewDependencies?.buildInput);
   }
 
   /** Only a fresh, durable request may leave a terminal/expired experiment or

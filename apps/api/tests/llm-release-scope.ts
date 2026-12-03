@@ -12,8 +12,21 @@ export const qualificationOwnedSource=[
  'apps/api/src/modules/checkout/application/services/chat-llm-gateway.service.ts',
  'apps/api/src/modules/checkout/application/use-cases/send-chat-message.use-case.ts',
  'apps/api/src/modules/checkout/infrastructure/adapters/checkout-semantic-review.ts',
+ 'apps/api/src/modules/checkout/application/services/strategy-checkout-chat.service.ts',
+ 'apps/api/src/modules/checkout/checkout.module.ts',
+ 'apps/api/src/modules/experiments/application/prompt-preparation-review.service.ts',
+ 'apps/api/src/modules/experiments/experiments.module.ts',
+ 'apps/api/src/modules/revenue-manager/application/__tests__/contextual-review.spec.ts',
+ 'apps/api/src/modules/revenue-manager/application/strategy-execution.integration.spec.ts',
+ 'apps/api/src/modules/revenue-manager/infrastructure/strategy-chat-publisher.ts',
+ 'apps/api/src/modules/revenue-manager/infrastructure/strategy-narrative.fixture.ts',
+ 'apps/api/src/modules/storefront/application/services/product-narration-review.service.ts',
+ 'apps/api/src/modules/storefront/storefront.module.ts',
+ 'apps/api/src/modules/experiments/application/contextual-review.spec.ts',
+ 'apps/api/src/modules/storefront/presentation/http/residual-output-review.spec.ts',
 ];
-export const qualificationNewSource=['apps/api/src/modules/checkout/domain/services/checkout-review-facts.ts'];
+export const qualificationNewSource=['apps/api/src/modules/checkout/domain/services/checkout-review-facts.ts',
+ 'apps/api/src/modules/revenue-manager/infrastructure/__tests__/strategy-narrative.fixture.ts'];
 type Snapshot={sourceHead:string;source:Record<string,string>;artifacts:Record<string,string>};
 type Inventory={source:string[];artifacts:string[];hash:(file:string)=>string};
 const sameSet=(a:string[],b:string[])=>{

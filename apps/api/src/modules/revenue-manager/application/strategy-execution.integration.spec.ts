@@ -1,3 +1,4 @@
+import { checkoutReviewInput } from "../../checkout/infrastructure/adapters/checkout-semantic-review.js";
 import test, { before, beforeEach, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -2703,7 +2704,7 @@ function mainChatFixture(options: {
   gateway.call = async () => { calls.legacy++; return options.legacy ? options.legacy() : { content: "Resposta habitual.", toolCalls: [] }; };
   const useCase = createSendChatUseCase(repo, {
     chatRequests: new CheckoutChatRequestService(options.requestPrisma ?? prisma),
-    strategyChat: new StrategyCheckoutChatService(prisma, gateway, options.clock),
+    strategyChat: new StrategyCheckoutChatService(prisma, gateway, options.clock, { budget: new StrategyAiBudget(prisma), buildInput: checkoutReviewInput }),
     promptExperiment: options.promptExperiment,
     buyerContext: options.buyerIntent ? { async load() { return { buyerIntent: options.buyerIntent }; } } as any : undefined,
     productSearch: options.products ? { async execute() { return options.products; } } as any : undefined,
@@ -4187,7 +4188,7 @@ integration("loopback recovery returns a bounded receipt and a repeated send pre
 // Explicit human-labelled verdicts keep the old durable-state tests independent
 // of model accuracy. Contextual provider/budget wiring is exercised separately.
 function labelledPublisher(client: PrismaClient, clock?: ConstructorParameters<typeof StrategyChatPublisher>[1], allowed = true) {
-  return new StrategyChatPublisher(client, clock, async () => ({ allowed, reviewId: "controlled-legacy-label" }));
+  return new StrategyChatPublisher(client, clock, async () => ({ allowed, reviewId: "controlled-legacy-label" }), checkoutReviewInput);
 }
 for (const outcome of ["accepted", "rejected", "changed", "unavailable"] as const) {
   integration(`contextual revenue publication ${outcome} binds the review to current durable state`, async () => {
@@ -4202,7 +4203,7 @@ for (const outcome of ["accepted", "rejected", "changed", "unavailable"] as cons
       assert.equal(JSON.stringify(value.envelope).includes("fixture@example"), false);
       if (outcome === "changed") await repo.saveSession({ ...before, cart: { ...before.cart, total: 200 } });
       return { allowed: outcome !== "rejected", reviewId: "explicit-human-labelled-fixture" };
-    });
+    }, checkoutReviewInput);
     const result = await publisher.publish(candidate);
     assert.equal(result.status, outcome === "accepted" ? "persisted" : "suppressed");
     assert.equal(await prisma.checkoutChatExchange.count(), outcome === "accepted" ? 1 : 0);

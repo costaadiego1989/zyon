@@ -4,7 +4,7 @@ import type { LlmCallResult } from "../../checkout/domain/services/checkout-chat
 import { chatMessageTextHash } from "../../checkout/application/services/chat-message-identity.js";
 import type { SemanticReviewInput } from "@zyon/contracts";
 import type { CheckoutChatBaseline } from "../../checkout/domain/services/checkout-chat-baseline.js";
-import { checkoutReviewInput } from "../../checkout/infrastructure/adapters/checkout-semantic-review.js";
+import type { ConversationReplyInput } from "../../checkout/domain/ports/conversation.port.js";
 import { PrismaCheckoutRepository } from "../../checkout/infrastructure/prisma/prisma-checkout.repository.js";
 import { digest } from "../../experiments/domain/services/measurement-plan.js";
 import { lockCheckoutBaselineRows } from "./checkout-baseline.reader.js";
@@ -21,7 +21,8 @@ export type StrategyPublicationReviewer = (input: StrategyPublicationReview) => 
 
 export class StrategyChatPublisher {
   constructor(private readonly prisma: PrismaClient, private readonly clock = executionClock,
-    private readonly review?: StrategyPublicationReviewer) {}
+    private readonly review?: StrategyPublicationReviewer,
+    private readonly buildReviewInput?: (input: ConversationReplyInput, candidate: string) => SemanticReviewInput) {}
 
   async publish(input: { merchantId: string; sessionId: string; turnId: string; claim: ChatExchangeClaim;
     userMessage: string; result: LlmCallResult; mainChat?: true }) {
@@ -31,7 +32,7 @@ export class StrategyChatPublisher {
     let reviewedContext: string | undefined;
     // Read, review, then lock and revalidate. A provider never holds a database
     // transaction open. No candidate is trusted just because recording accepted it.
-    if (this.review && text.trim()) {
+    if (this.review && this.buildReviewInput && text.trim()) {
       const turn = await this.prisma.strategyTurn.findFirst({ where: { id: input.turnId, merchantId: input.merchantId },
         include: { completion: { include: { publication: true } }, assignment: { include: { execution: true } } } });
       const request = await this.prisma.checkoutChatRequest.findFirst({ where: { id: input.claim.requestId,
@@ -42,7 +43,7 @@ export class StrategyChatPublisher {
         const snapshot = await new PrismaCheckoutRepository(this.prisma).getSession(input.merchantId, input.sessionId);
         if (snapshot) {
           const contextHash = digest(snapshot);
-          const envelope = checkoutReviewInput({ merchantId: input.merchantId, sessionId: input.sessionId,
+          const envelope = this.buildReviewInput({ merchantId: input.merchantId, sessionId: input.sessionId,
             userMessage: input.userMessage, brandVoice: "consultative", cart: snapshot.cart, stage: deriveChatStage(snapshot),
             shippingOptions: snapshot.shippingOptions }, text);
           envelope.contextVersion = contextHash;

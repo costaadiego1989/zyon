@@ -1,3 +1,5 @@
+import { CHAT_COMPLETION_PORT } from "../support/domain/ports/chat-completion.port.js";
+import { OpenAIChatAdapter } from "../support/infrastructure/openai-chat.adapter.js";
 import { Module } from "@nestjs/common";
 import { ExperimentMeasurementService } from "./application/experiment-measurement.service.js";
 import { ExperimentMeasurementController } from "./presentation/http/experiment-measurement.controller.js";
@@ -38,6 +40,7 @@ import { BillingPlanMeteringService, PlanLimitGuard } from "../payment/domain/bi
     ExperimentMeasurementService,
     ExperimentActivationService,
     PromptPreparationReviewService,
+    { provide: CHAT_COMPLETION_PORT, useClass: OpenAIChatAdapter },
     SignificanceCalculator,
     ExperimentRouterService,
     BillingPlanMeteringService,

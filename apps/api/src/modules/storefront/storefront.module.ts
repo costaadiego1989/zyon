@@ -1,3 +1,5 @@
+import { CHAT_COMPLETION_PORT } from "../support/domain/ports/chat-completion.port.js";
+import { OpenAIChatAdapter } from "../support/infrastructure/openai-chat.adapter.js";
 import { meteredAiFetch } from "../../shared/ai-metering.js";
 import { Module } from "@nestjs/common";
 import { ProductAnalyticsGuard } from "../checkout/application/service-overview-routing.js";
@@ -143,6 +145,7 @@ import { StorefrontServiceBookingBridge } from "./application/services/storefron
     { provide: RealtimeCapabilityService, useFactory: () => new RealtimeCapabilityService() },
     OpenAIRealtimeVoiceService,
     ProductNarrationReviewService,
+    { provide: CHAT_COMPLETION_PORT, useClass: OpenAIChatAdapter },
     StorefrontConversationAdapter,
     { provide: STOREFRONT_CONVERSATION_SCOPE, useExisting: StorefrontConversationAdapter },
     StorefrontConversationGateway,
