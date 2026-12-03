@@ -4545,7 +4545,7 @@ model StrategyAiReviewReservation {
   turn StrategyTurn @relation(fields: [turnId, merchantId], references: [id, merchantId], onDelete: Restrict, onUpdate: Restrict)
   @@unique([turnId, merchantId])
   @@index([currency, createdAt])
-  @@index([provider, model, state, createdAt])
+  @@index([provider, model, state, createdAt], map: "strategy_ai_review_reservations_provider_model_state_created_at")
   @@map("strategy_ai_review_reservations")
 }
 
