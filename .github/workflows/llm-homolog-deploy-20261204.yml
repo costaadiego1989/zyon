@@ -1,0 +1,49 @@
+name: Deploy qualified LLM sandbox packet
+"on":
+  workflow_dispatch:
+    inputs:
+      deploy_api:
+        description: Publish API as well as dashboard and storefront; widget already verified
+        required: true
+        type: boolean
+        default: true
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: llm-qualified-sandbox-deploy-20261204
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.23.5'
+      - name: Install exact official Railway CLI without deployment credential
+        run: npm install --global @railway/cli@5.45.10
+      - name: Admit successful source run and prepare original opaque contexts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/deploy-qualified-llm-sandbox.py prepare
+      - name: Publish remaining sandbox services in sequence
+        env:
+          RAILWAY_TOKEN: ${{ secrets.ZYON_LLM_HOMOLOG_EPHEMERAL_20261204 }}
+          DEPLOY_API: ${{ inputs.deploy_api }}
+        run: python3 .github/scripts/deploy-qualified-llm-sandbox.py deploy
+      - name: Preserve actual upload and deployment records
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: llm-sandbox-deployment-20261204-${{ github.run_id }}
+          path: |
+            .cache/llm-sandbox-deployment-20261204/*.json
+            .cache/llm-sandbox-deployment-20261204/*.log
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 30
