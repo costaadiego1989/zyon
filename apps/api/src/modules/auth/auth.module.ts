@@ -4,6 +4,7 @@ import type { Redis } from "ioredis";
 import { PRISMA_CROSS_MERCHANT_CLIENT } from "../../shared/persistence/persistence.module.js";
 import { REDIS_CLIENT_TOKEN } from "../../shared/cache/redis.module.js";
 import { MessagingChannelsModule } from "../notifications/messaging-channels.module.js";
+import { AccountWelcomeModule } from "../account-welcome/account-welcome.module.js";
 import { WhatsAppTemplatesModule } from "../whatsapp-templates/whatsapp-templates.module.js";
 import { LoginUseCase } from "./application/login.use-case.js";
 import { LoginWithRateLimitUseCase } from "./application/login-with-rate-limit.use-case.js";
@@ -45,7 +46,7 @@ import { TenantRoleGuard } from "./presentation/tenant-role.guard.js";
  */
 @Global()
 @Module({
-  imports: [MessagingChannelsModule, WhatsAppTemplatesModule],
+  imports: [MessagingChannelsModule, WhatsAppTemplatesModule, AccountWelcomeModule],
   controllers: [AuthController],
   providers: [
     // Use-cases

@@ -108,6 +108,7 @@ export class BuyerAccountController {
         address: body.address,
         dateOfBirth: parseDateOfBirth(body.dateOfBirth),
         gender: normalizeGender(body.gender),
+        merchantId: body.merchantId,
       },
       ip || "unknown"
     );

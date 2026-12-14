@@ -7,8 +7,7 @@ import { EmailProviderRejection } from "../../domain/ports/email-provider-reject
 import { SendWhatsAppMessageUseCase } from "../../../whatsapp-templates/application/use-cases/send-whatsapp-message.use-case.js";
 import { DigitalDownloadLinkService } from "../../domain/services/digital-download-link.service.js";
 import { projectDigitalFulfillment } from "../../../../shared/persistence/order-fulfillment.js";
-
-const escapeHtml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+import { renderDigitalDeliveryEmail } from "../../infrastructure/templates/digital-delivery.template.js";
 
 @Injectable()
 export class DigitalFulfillmentService {
@@ -53,8 +52,8 @@ export class DigitalFulfillmentService {
     let state: { status: string; reason?: string; providerId?: string };
     try {
       if (delivery.channel === "email") {
-        const result = await this.email.send({ to: delivery.destination, subject: `Seu produto digital: ${grant.productName}`.replace(/[\r\n]/g, " "),
-          html: `<p>Olá${delivery.buyerName ? `, ${escapeHtml(delivery.buyerName)}` : ""}!</p><p>Seu pagamento foi confirmado. Acesse <strong>${escapeHtml(grant.productName)}</strong>:</p><p><a href="${escapeHtml(link)}">Baixar produto digital</a></p><p>O acesso fica disponível até ${grant.expiresAt.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })} (horário de Brasília). Guarde este link e não o compartilhe.</p>`,
+        const content = renderDigitalDeliveryEmail({ buyerName: delivery.buyerName, productName: grant.productName, orderId: grant.order.externalOrderId, link, expiresAt: grant.expiresAt });
+        const result = await this.email.send({ to: delivery.destination, merchantId, ...content,
           requireDelivery: true, idempotencyKey: `digital-delivery-${delivery.id}` });
         state = result.messageId?.trim() && ["sent", "queued"].includes(result.status)
           ? { status: "sent", providerId: result.messageId }

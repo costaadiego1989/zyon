@@ -12,6 +12,7 @@ import { toAuthResponse } from "./auth-response.js";
 import { CorrelationIdStorage } from "../../../shared/logger/correlation-id.storage.js";
 import { generateUniqueSlug } from "../../../shared/utils/slugify.js";
 import { parseBusinessMode, ServiceBusinessPolicyError } from "../../merchant/domain/service-business-policy.js";
+import { AccountWelcomeQueue } from "../../account-welcome/account-welcome.queue.js";
 
 export interface RegisterMerchantRequest {
   merchant_name: string;
@@ -37,6 +38,7 @@ export class RegisterMerchantUseCase {
     private readonly jwt: JwtService,
     @Inject(MERCHANT_ID_GENERATOR) private readonly idGenerator: MerchantIdGenerator,
     @Optional() @Inject(RECOVERY_TEMPLATE_INITIALIZER) private readonly recoveryTemplates?: RecoveryTemplateInitializer,
+    @Optional() private readonly welcome?: AccountWelcomeQueue,
   ) {}
 
   async execute(input: RegisterMerchantRequest): Promise<AuthResponse> {
@@ -76,6 +78,7 @@ export class RegisterMerchantUseCase {
         }
       }
       if (!created) throw new InternalServerErrorException("merchant_creation_failed");
+      await this.welcome?.enqueue({ audience: "merchant", accountId: created.user.id, merchantId }).catch(() => this.logger.warn("account_welcome_enqueue_failed"));
 
       await this.recoveryTemplates?.ensure(merchantId).catch(() => {
         this.logger.warn("Recovery template initialization deferred to monitor");

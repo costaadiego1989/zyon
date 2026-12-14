@@ -10,6 +10,7 @@ import type { AuthResponse } from "../domain/auth.types.js";
 import { toAuthResponse } from "./auth-response.js";
 import { CorrelationIdStorage } from "../../../shared/logger/correlation-id.storage.js";
 import { generateUniqueSlug } from "../../../shared/utils/slugify.js";
+import { AccountWelcomeQueue } from "../../account-welcome/account-welcome.queue.js";
 import { MerchantSlugAlreadyTakenError } from "../domain/errors.js";
 
 export interface OAuthCallbackRequest {
@@ -34,6 +35,7 @@ export class OAuthCallbackUseCase {
     @Inject(MERCHANT_ID_GENERATOR) private readonly idGenerator: MerchantIdGenerator,
     private readonly jwt: JwtService,
     @Optional() @Inject(RECOVERY_TEMPLATE_INITIALIZER) private readonly recoveryTemplates?: RecoveryTemplateInitializer,
+    @Optional() private readonly welcome?: AccountWelcomeQueue,
   ) {}
 
   async execute(input: OAuthCallbackRequest): Promise<OAuthAuthResponse> {
@@ -99,6 +101,7 @@ export class OAuthCallbackUseCase {
       }
     }
     if (!created) throw new BadRequestException("merchant_creation_failed");
+    await this.welcome?.enqueue({ audience: "merchant", accountId: created.user.id, merchantId }).catch(() => this.logger.warn("account_welcome_enqueue_failed"));
 
     await this.recoveryTemplates?.ensure(merchantId).catch(() => {
       this.logger.warn("Recovery template initialization deferred to monitor");

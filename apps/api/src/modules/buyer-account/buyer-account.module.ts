@@ -1,5 +1,6 @@
 import { RedisWebAuthnChallengePersistence } from "./infrastructure/redis-webauthn-challenge.persistence.js";
 import { Module, forwardRef, Logger } from "@nestjs/common";
+import { AccountWelcomeModule } from "../account-welcome/account-welcome.module.js";
 import type { PrismaClient } from "@prisma/client";
 import type { Redis } from "ioredis";
 import { AuthModule } from "../auth/auth.module.js";
@@ -83,7 +84,7 @@ import { BuyerChannelIdentityModule } from "./buyer-channel-identity.module.js";
 import { BuyerInboundWhatsAppLinkUseCase } from "./application/use-cases/buyer-inbound-whatsapp-link.use-case.js";
 
 @Module({
-  imports: [WhatsAppTemplatesModule, AuthModule, BuyerAccountRepositoryModule, BuyerPurchaseHistoryModule, forwardRef(() => CheckoutModule), IntegrationsModule, SelfCheckoutModule, MerchantModule, BuyerChannelIdentityModule],
+  imports: [AccountWelcomeModule, WhatsAppTemplatesModule, AuthModule, BuyerAccountRepositoryModule, BuyerPurchaseHistoryModule, forwardRef(() => CheckoutModule), IntegrationsModule, SelfCheckoutModule, MerchantModule, BuyerChannelIdentityModule],
   controllers: [BuyerAccountController, BuyerAgentController, BuyerHubController, BuyerWebAuthnController, BuyerPreferencesController, BuyerIntentController, BuyerPrivacyController, BuyerReviewsController, BuyerAddressesController, BuyerWhatsAppLinkController],
   providers: [
     BuyerInboundWhatsAppLinkUseCase,

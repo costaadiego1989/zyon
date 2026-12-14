@@ -6,6 +6,7 @@ import { BUYER_ACCOUNT_REPOSITORY, type BuyerAccountRepository } from "../../dom
 import { BUYER_ADDRESS_REPOSITORY, type BuyerAddressRepository } from "../../domain/ports/buyer-address.port.js";
 import { BuyerJwtService } from "../../domain/services/buyer-jwt.service.js";
 import { PasswordHasher } from "../../../auth/domain/services/password-hasher.service.js";
+import { AccountWelcomeQueue } from "../../../account-welcome/account-welcome.queue.js";
 
 export interface RegisterBuyerRequest {
   email: string;
@@ -16,6 +17,7 @@ export interface RegisterBuyerRequest {
   gender?: string;
   cpf?: string;
   address?: CustomerAddress;
+  merchantId?: string;
 }
 
 export interface BuyerAuthResponse {
@@ -37,6 +39,7 @@ export class RegisterBuyerUseCase {
     private readonly hasher: PasswordHasher,
     private readonly jwt: BuyerJwtService,
     @Optional() @Inject(BUYER_ADDRESS_REPOSITORY) private readonly addresses?: BuyerAddressRepository,
+    @Optional() private readonly welcome?: AccountWelcomeQueue,
   ) {}
 
   async execute(input: RegisterBuyerRequest): Promise<BuyerAuthResponse> {
@@ -75,6 +78,7 @@ export class RegisterBuyerUseCase {
       await this.addresses.save(savedAddress);
     }
 
+    await this.welcome?.enqueue({ audience: "buyer", accountId: account.globalUserId, merchantId: input.merchantId }).catch(() => this.logger.warn("account_welcome_enqueue_failed"));
     return toBuyerAuthResponse(account, this.jwt);
   }
 }
