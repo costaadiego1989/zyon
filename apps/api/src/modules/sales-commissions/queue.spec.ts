@@ -1,5 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 const db = new PrismaClient({ datasourceUrl:"postgresql://postgres:saleslocal@127.0.0.1:15642/sales_local" });
+import { SendTicketMessageUseCase } from "../support/application/send-ticket-message.use-case.js";
+import { CloseWhatsAppConversationUseCase } from "../support/application/close-whatsapp-conversation.use-case.js";
 import { ClaimWhatsAppConversationUseCase } from "../support/application/claim-whatsapp-conversation.use-case.js";
 import { ReadWhatsAppConversationsUseCase } from "../support/application/read-whatsapp-conversations.use-case.js";
 import { PrismaWhatsAppHandoffRepository } from "../whatsapp-channel/infrastructure/repositories/prisma-whatsapp-handoff.repository.js";
@@ -17,7 +19,8 @@ test("SALES-05 Fila de conversas", async () => {
     await db.whatsAppHandoffBinding.create({data:{merchantId,configId,whatsappSessionId,ticketId,mode:"waiting_human",epoch:1}});
     const claim=new ClaimWhatsAppConversationUseCase(db,new PrismaWhatsAppHandoffRepository(db));
     const read=new ReadWhatsAppConversationsUseCase(db);
-    const sellers=["a","b"].map(userId=>({userId,role:"seller",tenantId:merchantId,kind:"human",email:"s@example.invalid"} as const));
+    const sellers=[crypto.randomUUID(),crypto.randomUUID()].map(userId=>({userId,role:"seller",tenantId:merchantId,kind:"human",email:"s@example.invalid"} as const));
+    await db.merchantUser.createMany({data:sellers.map(s=>({merchantId,id:s.userId,email:s.userId+"@example.invalid",role:"seller"}))});
     assert.equal((await read.list(sellers[0],{})).data[0].buyerMessage,"Aguardando atendimento");
     const attempts=await Promise.allSettled(sellers.map(s=>claim.execute(s,ticketId,{expectedEpoch:1})));
     assert.equal(attempts.filter(x=>x.status==="fulfilled").length,1,JSON.stringify(attempts));
@@ -25,12 +28,29 @@ test("SALES-05 Fila de conversas", async () => {
     const other=sellers.find(s=>s.userId!==owner.assignedTo)!;
     assert.deepEqual((await read.list(other,{})).data,[]);
     await assert.rejects(read.detail(other,ticketId,{}),/whatsapp_case_not_found/);
+    const current=sellers.find(s=>s.userId===owner.assignedTo)!;
+    const repository=new PrismaWhatsAppHandoffRepository(db);
+    const send=new SendTicketMessageUseCase(db,repository);
+    const close=new CloseWhatsAppConversationUseCase(db,repository);
+    const reply=(principal:typeof current,content="teste")=>send.execute({merchantId,ticketId,content,senderType:"merchant",clientMessageId:"local-msg-1"},{principal,requiredSource:"whatsapp"});
+    const {epoch}=await db.whatsAppHandoffBinding.findFirstOrThrow({where:{merchantId}});
+    await assert.rejects(reply(other));
+    await assert.rejects(close.execute(other,ticketId,{expectedEpoch:epoch}));
+    await assert.rejects(reply(current,"x".repeat(4001)),/invalid_message/);
+    await assert.rejects(reply(current),/whatsapp_channel_identity_unavailable/);
+    await db.whatsAppSession.update({where:{id:whatsappSessionId},data:{buyerPhone:"+5511999990000"}});
+    assert.equal((await reply(current)).content,"teste");
+    assert.equal((await close.execute(current,ticketId,{expectedEpoch:epoch})).mode,"ai");
+    await assert.rejects(reply(current));
+    assert.equal(await db.supportTicketMessage.count({where:{ticketId,senderType:"merchant"}}),1);
   } finally {
+    await db.whatsAppDelivery.deleteMany({where:{merchantId}});
     await db.whatsAppHandoffBinding.deleteMany({where:{merchantId}});
     await db.whatsAppSession.deleteMany({where:{merchantId}});
     await db.supportTicket.deleteMany({where:{merchantId}});
     await db.whatsAppChannelConfig.deleteMany({where:{merchantId}});
     await db.outboxMessage.deleteMany({where:{merchantId}});
+    await db.merchantUser.deleteMany({where:{merchantId}});
     await db.merchant.delete({where:{id:merchantId}});
     await db.$disconnect();
   }
