@@ -63,7 +63,7 @@ export function CommissionReport({base,merchantId,from,to,personal,refresh}:Prop
       <StatCard label="Ajustes" value={sum("adjustments")} icon={<Undo2 size={16}/>}/>
       <StatCard label="Saldo do período" value={sum("balance")} icon={<Wallet size={16}/>}/>
     </StatCardGroup>
-    <DataPanel title={personal?"Meu desempenho":"Desempenho por vendedor"} isEmpty={!rows.length} empty={{icon:ReceiptText,title:"Sem comissões neste período",description:"Escolha outro intervalo de datas ou confira o rodízio em Equipe."}}>
+    <DataPanel title={personal?"Meu desempenho":"Desempenho por vendedor"} isEmpty={!rows.length} empty={{icon:ReceiptText,title:"Sem comissões neste período",description:personal?"Escolha outro intervalo de datas.":"Escolha outro intervalo de datas ou confira o rodízio em Equipe."}}>
       <div className="table-wrap"><table className="data-table"><thead><tr>{!personal&&<th>Vendedor</th>}<th>Rodízio</th><th>Assistidas</th><th>Conversão</th><th>Ticket médio</th><th>Base</th><th>Créditos</th><th>Ajustes</th><th>Saldo</th></tr></thead>
       <tbody>{rows.map(r=><tr key={r.sellerId}>{!personal&&<td><Button size="sm" variant="ghost" onClick={()=>{select(r.sellerId);setPage(1)}}>{r.label}</Button></td>}<td>{r.rotation}</td><td>{r.assisted}</td><td>{r.conversion==null?"—":r.conversion+"%"}</td><td>{money(r.average)}</td><td>{money(r.baseCents)}</td><td>{money(r.creditCents)}</td><td>{money(r.adjustments)}</td><td>{money(r.balance)}</td></tr>)}</tbody></table></div>
     </DataPanel>

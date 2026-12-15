@@ -13,7 +13,7 @@ export function SellerWorkspace({base,context,onLogout}:{base:string;context:Con
   const [tab,setTab]=useState("statement"),[ticket,open]=useState<string|null>(null);
   const [dates,setDates]=useState(()=>rangeFor("30d")),[preset,setPreset]=useState("30d");
   if(context.role!=="SELLER"||!context.user_id||!context.merchant_id)return <p role="alert">Acesso indisponível.</p>;
-  return <main className="dashboard-ui page-container whatsapp-seller whatsapp-staff-workspace">
+  return <main className="dashboard-ui page-container whatsapp-seller whatsapp-staff-workspace sales-workspace">
     <PageHeader title="Minhas vendas" description="Confira suas comissões e atenda os clientes da loja." actions={<Button variant="outline" onClick={onLogout}><LogOut size={16}/>Sair</Button>}/>
     <TabBar tabs={[{key:"statement",label:"Meu extrato",icon:<ReceiptText size={16}/>},{key:"conversations",label:"Conversas",icon:<MessageCircle size={16}/>}]} activeTab={tab} onTabChange={setTab}/>
     {tab==="conversations"?<WhatsAppConversationsTab apiBaseUrl={base} context={context} ticketId={ticket} onSelectTicket={open} onCloseTicket={()=>open(null)}/>:<>

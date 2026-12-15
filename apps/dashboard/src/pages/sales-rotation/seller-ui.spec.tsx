@@ -16,6 +16,9 @@ it("SALES-19 Painel do vendedor",async()=>{
     await page.getByRole("tab",{name:"Meu extrato"}).click();
     await page.getByRole("button",{name:"Hoje",exact:true}).click();
     await page.getByText(/Sua posição no rodízio/).waitFor();
+    await page.setViewportSize({width:390,height:900});
+    const logout=await page.getByRole("button",{name:"Sair"}).boundingBox();
+    expect(logout!.x+logout!.width).toBeLessThanOrEqual(390);
     expect(seen.length).toBeGreaterThanOrEqual(2);
     expect(seen.every(url=>url.includes("/local/sales/statement?")&&!url.includes("sellerId"))).toBe(true);
     expect(await page.getByText("Equipe",{exact:true}).count()).toBe(0);

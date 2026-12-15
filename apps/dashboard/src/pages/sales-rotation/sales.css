@@ -1,3 +1,4 @@
+@media(max-width:650px){.sales-workspace>.page-header{flex:none;flex-flow:column nowrap;align-items:flex-start;display:flex}.sales-workspace>.page-header .page-header__copy{min-width:0;max-width:100%}}
 .sales-settings{padding:0 20px 18px}.sales-settings fieldset{border:0;padding:0;margin:0;min-width:0}
 .sales-line{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin:12px 0;font-size:14px}
 .sales-line label{display:flex;gap:8px;align-items:center;flex-wrap:wrap}

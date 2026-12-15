@@ -15,6 +15,8 @@ it("SALES-17 Tela de conversas",async()=>{
     await page.getByText("Abrir conversa").first().click();
     await page.getByText("Assumir atendimento",{exact:true}).click();
     await page.getByText(/Comissão estimada/).waitFor();
+    await page.getByText("Atendimento humano com você",{exact:true}).waitFor();
+    await page.getByText(/Responsável comercial · Você/).waitFor();
     expect(owned).toBe(true);
     expect(await page.getByText(/Comissão estimada/).innerText()).toContain("10,00");
   });
