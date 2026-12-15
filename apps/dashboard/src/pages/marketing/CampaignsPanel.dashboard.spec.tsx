@@ -54,7 +54,7 @@ it("MKT-02 distinguishes Meta delivery costs", () =>
   ));
 it("MKT-03 directs billing and pricing to separate destinations", () => {
   expect(
-    [...document.querySelectorAll<HTMLAnchorElement>("aside a")].map(
+    Array.from(document.querySelectorAll<HTMLAnchorElement>("aside a")).map(
       (a) => a.href
     )
   ).toEqual([WHATSAPP_META_BILLING_URL, WHATSAPP_META_PRICING_URL]);
