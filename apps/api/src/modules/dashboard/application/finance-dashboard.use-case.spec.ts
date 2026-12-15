@@ -199,3 +199,20 @@ const paymentHolds = [
     holdUntil: new Date("2026-09-15T12:00:00.000Z"), payoutAttemptedAt: null, payoutConfirmedAt: null, payoutProviderTransferId: null, failureCode: null,
   },
 ];
+
+it("FIN-02 FIN-04 FIN-05 compares equal civil periods and keeps zero denominator unavailable", async () => {
+  const finance = new FinanceDashboardUseCase(new FinancePrismaStub() as unknown as PrismaClient);
+  const {comparison} = await finance.summary("merchant_a", {from:"2026-09-01",to:"2026-09-10"});
+  assert.equal(comparison.current.net_brl,43.91);
+  assert.equal(comparison.previous.period.from,"2026-08-22");
+  assert.equal(comparison.previous.period.to,"2026-08-31");
+  assert.equal(comparison.current.series.length,10);
+  assert.equal(comparison.previous.series.length,10);
+  assert.equal(comparison.previous.net_brl,80);
+  assert.equal(comparison.change_percent,-45.1125);
+  const empty = await finance.summary("merchant_a", {from:"2026-08-25",to:"2026-08-25"});
+  assert.equal(empty.comparison.change_percent,null);
+  const next = await finance.summary("merchant_a", {from:"2026-09-11",to:"2026-09-20"});
+  assert.equal(next.comparison.change_percent,-100);
+  assert.equal(next.comparison.change_brl,-43.91);
+});

@@ -39,6 +39,7 @@ export interface FinanceTransaction {
 }
 
 export interface FinanceSummary {
+  comparison: ReturnType<typeof compareSales>;
   period: FinancePeriod;
   generated_at: string;
   currency: "BRL";
@@ -109,7 +110,11 @@ export class FinanceDashboardUseCase {
 
   async summary(merchantId: string, input: FinancePeriodInput): Promise<FinanceSummary> {
     const period = normalizePeriod(input);
-    const movements = await this.loadMovements(merchantId, period);
+    const days = 1 + (Date.parse(period.to) - Date.parse(period.from)) / 86400000;
+    const previous = normalizePeriod({ from: subtractCalendarDays(period.from, days), to: subtractCalendarDays(period.from, 1) });
+    const [movements, prior] = await Promise.all([
+      this.loadMovements(merchantId, period), this.loadMovements(merchantId, previous),
+    ]);
     const completedOrders = movements.filter((movement) => movement.kind === "sale");
     const refunds = movements.filter((movement) => movement.kind === "refund");
 
@@ -142,6 +147,7 @@ export class FinanceDashboardUseCase {
       period: publicPeriod(period),
       generated_at: new Date().toISOString(),
       currency: "BRL",
+      comparison: compareSales(period, previous, movements, prior),
       metrics: {
         completed_orders_gross_brl: completedOrdersGross,
         completed_orders: completedOrders.length,
@@ -588,4 +594,30 @@ function escapeCsvCell(value: unknown, protectFormula = true): string {
   let text = String(value ?? "");
   if (protectFormula && /^[=+\-@]/.test(text)) text = `'${text}`;
   return /[;"\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function compareSales(period: PeriodBounds, previous: PeriodBounds, current: Movement[], prior: Movement[]) {
+  const aggregate = (range: PeriodBounds, items: Movement[]) => {
+    const cents = new Map<string, number>();
+    for (const movement of items) {
+      const date = formatSaoPauloDate(new Date(movement.occurred_at));
+      const amount = Math.round(Math.abs(movement.amount_brl) * 100);
+      cents.set(date, (cents.get(date) ?? 0) + (movement.kind === "sale" ? amount : -amount));
+    }
+    const series = [];
+    let total = 0;
+    for (let date = range.from; date <= range.to; date = addCalendarDays(date, 1)) {
+      const value = cents.get(date) ?? 0;
+      series.push({date, net_brl: value / 100});
+      total += value;
+    }
+    return { period: publicPeriod(range), net_brl: total / 100, series };
+  };
+  const actual = aggregate(period, current);
+  const baseline = aggregate(previous, prior);
+  const difference = preciseBrl(actual.net_brl - baseline.net_brl);
+  return {
+    current: actual, previous: baseline, change_brl: difference,
+    change_percent: baseline.net_brl === 0 ? null : preciseBrl(100 * difference / Math.abs(baseline.net_brl)),
+  };
 }
