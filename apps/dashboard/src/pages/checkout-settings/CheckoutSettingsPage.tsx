@@ -14,6 +14,7 @@ import { SettingRow } from "./components/SettingRow.js";
 import { ToggleSwitch } from "./components/ToggleSwitch.js";
 import { NumberField } from "./components/NumberField.js";
 import { TriggerCard } from "./components/TriggerCard.js";
+import { CheckoutRecoveryDialog } from "./CheckoutRecoveryDialog.js";
 import { TriggerEditor } from "./components/TriggerEditor.js";
 import { RulesList } from "./components/RulesList.js";
 import { RuleEditor } from "./components/RuleEditor.js";
@@ -407,7 +408,9 @@ export function CheckoutSettingsPage(props: {
               </SectionErrorBoundary>
             )}
 
-            {editingTrigger && vm.draft && (
+            {editingTrigger === "checkout_abandoned" ? (
+              <CheckoutRecoveryDialog onClose={() => setEditingTrigger(null)} onRuleCreated={vm.includeRecoveryRule} />
+            ) : editingTrigger && vm.draft && (
               <TriggerEditor
                 trigger={editingTrigger}
                 idleSeconds={vm.draft.idleSeconds}

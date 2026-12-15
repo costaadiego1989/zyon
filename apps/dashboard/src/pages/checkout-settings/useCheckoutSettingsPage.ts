@@ -36,6 +36,7 @@ export interface CheckoutSettingsViewModel {
   load: () => void;
   restoreDefaults: () => void;
   discardChanges: () => void;
+  includeRecoveryRule: (rule: CheckoutSettings["advancedRules"][number]) => void;
   patchDraft: (partial: Partial<Draft>) => void;
   patchTrigger: (trigger: CheckoutTriggerName, partial: Partial<{ enabled: boolean; message: string; cooldownSeconds: number; couponCode: string }>) => void;
   setActiveTab: (tab: "triggers" | "discounts" | "rules") => void;
@@ -262,6 +263,15 @@ export function useCheckoutSettingsPage(props: {
     load: () => void load(),
     restoreDefaults,
     discardChanges,
+    includeRecoveryRule(rule) {
+      // Only the newly persisted rule is shared with the checkout draft.
+      const include = (prev: Draft | null) => !prev || prev.advancedRules.some(r => r.id === rule.id)
+        ? prev : { ...prev, advancedRules: [...prev.advancedRules, rule as AdvancedRule] };
+      setDraft(include);
+      setSavedDraft(include);
+      setSettings(prev => !prev || prev.advancedRules.some(r => r.id === rule.id)
+        ? prev : { ...prev, advancedRules: [...prev.advancedRules, rule] });
+    },
     patchDraft,
     patchTrigger,
     setActiveTab,

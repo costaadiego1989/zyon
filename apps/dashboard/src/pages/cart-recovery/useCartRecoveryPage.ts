@@ -19,7 +19,7 @@ function eligibleCoupons(couponData: CouponOption[]) {
         && (!c.maxUses || (c.usedCount ?? 0) < c.maxUses));
 }
 
-export function useCartRecoveryPage(strategyOnly = false) {
+export function useCartRecoveryPage(strategyOnly = false, onRuleCreated?: (rule: import("@zyon/shared-types").AdvancedRule) => void) {
   const api = useApi();
   const [metrics, setMetrics] = useState<CartRecoveryMetrics | null>(null);
   const [config, setConfig] = useState<CartRecoveryStrategyConfig>({ active_strategy: "offer_coupon" });
@@ -94,7 +94,11 @@ export function useCartRecoveryPage(strategyOnly = false) {
         const settings=await api.getCheckoutSettings();
         const options=settings.advancedRules.filter(item=>item.enabled).map(({id,name})=>({id,name}));
         setRules(options);
-        if(options.some(item=>item.id===id))return true;
+        const created=settings.advancedRules.find(rule=>rule.enabled&&rule.id===id);
+        if(created){
+          onRuleCreated?.(created);
+          return true;
+        }
       }
       setSaveError("O incentivo foi criado, mas ainda não está disponível para uso.");
     } catch(error) {
