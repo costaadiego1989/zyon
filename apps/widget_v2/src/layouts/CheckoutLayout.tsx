@@ -1,4 +1,5 @@
 import { merchantThemeTokens } from "@zyon/shared-types";
+import { DigitalDownloads } from "@/components/DigitalDownloads";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCheckoutStore } from "@/store/checkout-store";
@@ -310,6 +311,8 @@ export function CheckoutLayout({ forcedTheme, onClose }: CheckoutLayoutProps = {
               justifyContent: "center",
               gap: "20px",
               padding: "32px",
+              overflowY: "auto",
+              minHeight: 0,
               background: "var(--bg)",
               textAlign: "center",
             }}
@@ -325,6 +328,7 @@ export function CheckoutLayout({ forcedTheme, onClose }: CheckoutLayoutProps = {
                 Seu pedido foi confirmado com sucesso. Acompanhe os detalhes no seu histórico de compras.
               </p>
             </div>
+            <DigitalDownloads />
             <button data-neu="primary"
               type="button"
               onClick={() => {

@@ -7,6 +7,7 @@ import type { ValidBuyer } from "@/lib/buyer-auth";
 import type { BuyerFiscalNavigation } from "@/lib/fiscal-navigation";
 import { BuyerFiscalError, findOwnedFiscalPurchase } from "@/lib/services/buyer-fiscal.service";
 import { FiscalOrderDocuments } from "./FiscalOrderDocuments";
+import { DigitalOrderDownloads } from "./DigitalOrderDownloads";
 import styles from "./OrdersTab.module.css";
 
 export interface OrdersTabProps {
@@ -96,6 +97,7 @@ function Order({ purchase, buyer, fiscalNavigation }: {
       <div><dt>Forma de pagamento</dt><dd>{paymentLabel(purchase.payment_method)}</dd></div>
     </dl>
     {buyer && purchase.merchant_id && <>
+      <DigitalOrderDownloads key={`${buyer.token}:${purchase.merchant_id}:${purchase.order_id}`} merchantId={purchase.merchant_id} orderId={purchase.order_id} buyerToken={buyer.token} />
       <button className={styles.button} type="button" aria-expanded={fiscalOpen} onClick={() => setFiscalOpen(open => !open)}>
         {fiscalOpen ? "Ocultar nota fiscal" : "Ver nota fiscal"}
       </button>

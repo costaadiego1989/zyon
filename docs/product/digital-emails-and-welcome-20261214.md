@@ -1,5 +1,15 @@
 # Emails de entrega digital e boas-vindas
 
+## Complemento: download na interface
+
+O candidato foi reconciliado com a revisão efetivamente servida `2a783982c7147a84277fdae9ad4081abe788dfe6`, preservando as funcionalidades de serviços e documentos fiscais desse pacote. O `APP_VERSION` configurado no serviço estava desatualizado; não foi usado como base final.
+
+O produto digital informa que não requer frete, tanto no cartão quanto na página detalhada. O checkout consulta os acessos somente depois da confirmação e repete a consulta por até 18 segundos para aguardar a projeção do pedido. A área de pedidos do comprador mostra nome, prazo e botão de download, com tratamento de erro e nova tentativa.
+
+As duas rotas têm cache privado desabilitado. O acesso de comprador exige identidade vinculada à sessão do pedido, loja e pedido correspondentes; o acesso de checkout exige token embed vinculado à sessão, permissão de leitura de pagamento e pagamento daquela sessão/loja. Nenhuma rota devolve o endereço original do arquivo ou contatos do comprador. Ambas aplicam a mesma política usada no download: pagamento aprovado pelo valor integral, pedido válido, acesso ativo e não expirado, sem reembolso concluído. O endpoint de download revalida essas condições ao abrir o link.
+
+Os testes focados cobrem essas restrições, links assinados e fluxos de cadastro/email. A validação do pacote Linux e a compra completa na versão publicada continuam sendo gates de publicação/aceite; resultados locais não substituem essas provas.
+
 O email digital anterior era um fragmento HTML sem o layout transacional nem a identidade da loja. O novo template usa o mesmo vocabulário visual dos emails de acesso: cartão de conteúdo, espaçamento, botão, alternativa de link, versão em texto e rodapé. A entrega passa `merchantId` ao transporte para resolver logo, nome, CNPJ e links da loja com o mecanismo existente.
 
 O cadastro por senha e o cadastro social de lojistas, além do cadastro explícito de compradores, agendam `account.welcome.requested`. A fila usa identidade determinística por conta e público. Login repetido não agenda outra mensagem. O listener resolve o destinatário a partir da conta persistida e exige aceitação do provedor. A mensagem de comprador usa a identidade da loja quando o cadastro informa seu contexto; fora dele, usa Zyon. A mensagem do lojista usa Zyon e leva à configuração inicial.

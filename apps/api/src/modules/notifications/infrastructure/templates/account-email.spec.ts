@@ -64,9 +64,9 @@ test("merchant signup queues a welcome only after the account exists", async () 
   const repo = new InMemoryAuthRepository(); const queued: any[] = [];
   const welcome = { enqueue: async (request: any) => { assert.ok(await repo.findUserByEmail('owner@example.test')); queued.push(request); } };
   const signup = new RegisterMerchantUseCase(repo, { hash: async () => 'hash' } as never, new JwtService('test-welcome-secret', 3600, repo), { generate: () => 'merchant-welcome-test' }, undefined, welcome as never);
-  await signup.execute({ merchant_name: 'Loja Teste', email: 'owner@example.test', password: 'StrongPassword!123' });
+  await signup.execute({ merchant_name: 'Loja Teste', email: 'owner@example.test', password: 'StrongPassword!123', business_mode: 'products' });
   assert.equal(queued.length, 1); assert.equal(queued[0].audience, 'merchant'); assert.equal(queued[0].merchantId, 'merchant-welcome-test');
-  await assert.rejects(signup.execute({ merchant_name: 'Loja Teste', email: 'owner@example.test', password: 'StrongPassword!123' })); assert.equal(queued.length, 1);
+  await assert.rejects(signup.execute({ merchant_name: 'Loja Teste', email: 'owner@example.test', password: 'StrongPassword!123', business_mode: 'products' })); assert.equal(queued.length, 1);
 });
 test("social signup queues one welcome and later social logins do not resend", async () => {
   const repo = new InMemoryAuthRepository(); const queued: any[] = [];

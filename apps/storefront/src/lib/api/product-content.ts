@@ -64,6 +64,7 @@ export interface ProductVideoResponse {
 
 /** Minimal server-authoritative input required for a rich-content purchase CTA. */
 export interface ProductContentPurchaseResponse {
+  productType?: "physical" | "digital" | "service" | "food";
   seo?: {
     title?: string | null;
     description?: string | null;

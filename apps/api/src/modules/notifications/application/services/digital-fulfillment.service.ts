@@ -8,6 +8,7 @@ import { SendWhatsAppMessageUseCase } from "../../../whatsapp-templates/applicat
 import { DigitalDownloadLinkService } from "../../domain/services/digital-download-link.service.js";
 import { projectDigitalFulfillment } from "../../../../shared/persistence/order-fulfillment.js";
 import { renderDigitalDeliveryEmail } from "../../infrastructure/templates/digital-delivery.template.js";
+import { digitalGrantAvailable } from "../../../digital-access/digital-access.policy.js";
 
 @Injectable()
 export class DigitalFulfillmentService {
@@ -106,11 +107,6 @@ export class DigitalFulfillmentService {
   }
 
   private async isAvailable(grant: DigitalEntitlement & { order: { status: string; externalOrderId: string }; payment: { status: string; amountCents: number; approvedAmountCents: number | null } }): Promise<boolean> {
-    if (grant.status !== "active" || grant.expiresAt.getTime() <= Date.now() ||
-        !["approved", "paid", "processing", "shipped", "delivered"].includes(grant.order.status) ||
-        grant.payment.status !== "approved" || grant.payment.approvedAmountCents !== grant.payment.amountCents) return false;
-    const refunded = await this.prisma.return.findFirst({ where: { merchantId: grant.merchantId, orderId: grant.order.externalOrderId,
-      items: { some: { variantId: grant.variantId } }, refund: { is: { status: "COMPLETED" } } }, select: { id: true } });
-    return !refunded;
+    return digitalGrantAvailable(this.prisma, grant);
   }
 }

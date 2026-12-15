@@ -1,5 +1,6 @@
 import { UpdateMarketplaceCheckoutAddressService } from "./application/update-marketplace-checkout-address.service.js";
 import { Module } from "@nestjs/common";
+import { DigitalAccessModule } from "../digital-access/digital-access.module.js";
 import { RealtimeCapabilityService } from "../../shared/auth/realtime-capability.js";
 import { AuthorizeStorefrontCartService } from "./application/authorize-storefront-cart.service.js";
 import { ResolveEmbedBuyerService } from "./application/resolve-embed-buyer.service.js";
@@ -42,6 +43,7 @@ import { RenewStorefrontEmbedSessionService } from "./application/renew-storefro
 
 @Module({
   imports: [
+    DigitalAccessModule,
     AuthModule,
     CheckoutModule,
     MerchantModule,

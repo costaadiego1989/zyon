@@ -1,4 +1,5 @@
 import { CancelPaymentIntentUseCase } from "../../../payment/application/cancel-payment-intent.use-case.js";
+import { DigitalAccessReader } from "../../../digital-access/digital-access.reader.js";
 import { AiMeteringService } from "../../../ai-metering/ai-metering.service.js";
 import { withAiMetering } from "../../../../shared/ai-metering.js";
 import {
@@ -143,6 +144,7 @@ export class EmbedCheckoutController {
     @Optional() private readonly fiscalRecipients?: FiscalRecipientUpdateService,
     @Optional() private readonly confirmServiceAppointment?: ConfirmServiceAppointmentUseCase,
     @Inject(ServiceBookingService) private readonly serviceBooking?: ServiceBookingService,
+    @Inject(DigitalAccessReader) private readonly digitalAccess?: DigitalAccessReader,
   ) {}
 
   private readonly logger = new Logger(EmbedCheckoutController.name);
@@ -621,6 +623,18 @@ export class EmbedCheckoutController {
     if (!buyer) throw new UnauthorizedException("embed_buyer_token_invalid");
     if (!this.cancelPaymentIntent) throw new ServiceUnavailableException("payment_cancellation_unavailable");
     return this.cancelPaymentIntent.execute({ merchantId: embed.merchantId, sessionId: input.session_id, intentId, idempotencyKey: input.idempotency_key, buyer });
+  }
+
+  @Get("payment/intents/:intentId/digital-access")
+  @RequireEmbedScope("payment:intents:read")
+  @Header("Cache-Control", "private, no-store")
+  async digitalAccessFromEmbed(@Req() request: EmbedHttpRequest,
+    @Param("intentId") intentId: string, @Query("session_id") sessionId: string) {
+    if (typeof sessionId !== "string" || !sessionId.trim() || !intentId.trim()) throw new BadRequestException("digital_order_scope_required");
+    const embed = request.embedClaims!;
+    await this.embedGuards.assertSessionBelongsToEmbedMerchant(embed, sessionId.trim());
+    if (!this.digitalAccess) throw new ServiceUnavailableException("digital_access_unavailable");
+    return this.digitalAccess.forCheckout({ merchantId: embed.merchantId, sessionId: sessionId.trim(), paymentIntentId: intentId.trim() });
   }
 
   @Get("payment/intents/:intentId/status")

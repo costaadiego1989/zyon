@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { FiArrowRight, FiCheck, FiChevronLeft, FiChevronRight, FiPackage, FiShoppingBag, FiTruck } from "react-icons/fi";
+import { FiArrowRight, FiCheck, FiChevronLeft, FiChevronRight, FiDownload, FiPackage, FiShoppingBag, FiTruck } from "react-icons/fi";
 import RuleNotices from "./RuleNotices";
 import { ProductCardShare } from "./parts/ProductCardShare";
 import { useCart } from "@/lib/cart-store";
@@ -271,7 +271,11 @@ export default function RichProductContentRenderer({ blocks, faqs, testimonials,
             <RuleNotices notices={purchase.ruleNotices} />
             {!immersive ? purchaseActions : null}
             {crossSell?.products.length ? <ProductCrossSell data={crossSell} onAdd={onAddCrossSell} onOpen={onOpenCrossSell} /> : null}
-            <div className={styles.delivery}><FiTruck aria-hidden="true" /><div><strong>Entrega calculada para você</strong><p>Consulte o frete e o prazo com seu CEP no checkout.</p></div></div>
+            <div className={styles.delivery}>
+              {purchase.productType === "digital" ? <><FiDownload aria-hidden="true" /><div><strong>Produto digital, sem frete</strong><p>O acesso ao download será liberado após a confirmação do pagamento.</p></div></>
+                : purchase.productType === "service" ? <><FiCheck aria-hidden="true" /><div><strong>Serviço, sem frete</strong><p>Confira as informações de atendimento antes de concluir a compra.</p></div></>
+                : <><FiTruck aria-hidden="true" /><div><strong>Entrega calculada para você</strong><p>Consulte o frete e o prazo com seu CEP no checkout.</p></div></>}
+            </div>
           </div>
         </section>
       ) : null}

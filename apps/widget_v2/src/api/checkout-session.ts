@@ -903,6 +903,17 @@ export class CheckoutSession {
     };
   }
 
+  async getDigitalAccess(intentId: string, signal?: AbortSignal): Promise<{ products: Array<{ id: string; name: string; status: string; expiresAt: string; url?: string }> }> {
+    this.assertSession();
+    const response = await fetch(`${this.embedBaseUrl}/embed/payment/intents/${encodeURIComponent(intentId)}/digital-access?session_id=${encodeURIComponent(this.sessionId!)}`, {
+      headers: this.headers(), cache: "no-store", signal,
+    });
+    if (!response.ok) throw new Error("digital_access_failed");
+    const body = await response.json();
+    if (!Array.isArray(body.products)) throw new Error("digital_access_invalid");
+    return body;
+  }
+
   async getPaymentStatus(intentId: string): Promise<{ status: string; paid_at?: string }> {
     this.assertSession();
     const res = await fetch(

@@ -103,7 +103,7 @@ export default function ProductCardBlock({
   }, [selectedVariant, data.priceFormatted, data.price, optionModifierCents]);
 
   const quickReplies = [
-    `Calcular frete para ${data.name}`,
+    ...(data.productType === "digital" || data.productType === "service" ? [] : [`Calcular frete para ${data.name}`]),
     `Ver variações de ${data.name}`,
     `Comparar ${data.name} com similar`,
     `Adicionar ${data.name} à lista de desejos`,
@@ -318,7 +318,10 @@ export default function ProductCardBlock({
                 : "Esgotado"}
             </div>
 
-            {data.inStock && (
+            {data.inStock && (data.productType === "digital" || data.productType === "service") && <p style={{ fontSize: "12px", color: "var(--aacp-muted)" }}>
+              {data.productType === "digital" ? "Produto digital · Acesso após o pagamento · Sem frete" : "Serviço · Não requer frete"}
+            </p>}
+            {data.inStock && data.productType !== "digital" && data.productType !== "service" && (
               <div
                 style={{
                   display: "inline-flex",

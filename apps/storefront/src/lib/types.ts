@@ -5,6 +5,7 @@ export interface ProductCardBlock {
   data: {
     ruleNotices?: Array<{ ruleId?: string; message: string }>;
     id: string;
+    productType?: "physical" | "digital" | "service" | "food";
     name: string;
     price: number;
     priceFormatted: string;
