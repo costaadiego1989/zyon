@@ -1,3 +1,4 @@
+import { ImageQuantity } from "./ImageQuantity.js";
 import { useRef, useState } from 'react';
 import type { MetaAdsCampaign, MetaAdsGeneration, MetaAdsOverview, MetaAdsProposal } from '@zyon/shared-types';
 import type { MetaAdsAgentApi } from '../../api/endpoints/meta-ads-agent.js';
@@ -10,7 +11,7 @@ export interface CampaignChatArtifactProps {
 }
 const generations:Record<MetaAdsGeneration['status'],string>={reserved:'Geração na fila',running:'Gerando criativos',succeeded:'Criativos gerados',partial:'Geração parcial',failed:'Falha confirmada na geração',unknown:'Geração com resultado desconhecido. Consulte o histórico antes de solicitar novamente.'};
 export function CampaignChatArtifact({campaign,overview,api,busy,onUpdated,onRequest,onReview}:CampaignChatArtifactProps) {
-  const action=useAction(),keys=useRef(new Map<string,string>());const [count,setCount]=useState(1),[localJob,setLocalJob]=useState<MetaAdsGeneration|null>(null),[localProposal,setLocalProposal]=useState<MetaAdsProposal|null>(null);
+  const action=useAction(),keys=useRef(new Map<string,string>());const [count,setCount]=useState(3),[localJob,setLocalJob]=useState<MetaAdsGeneration|null>(null),[localProposal,setLocalProposal]=useState<MetaAdsProposal|null>(null);
   const key=(intent:string)=>{if(!keys.current.has(intent))keys.current.set(intent,crypto.randomUUID());return keys.current.get(intent)!;};
   const jobs=[...new Map([...(localJob?[localJob]:[]),...overview.generations.filter(g=>g.campaignId===campaign.id)].map(g=>[g.id,g])).values()];
   const pendingGeneration=jobs.some(g=>['reserved','running','unknown'].includes(g.status));
@@ -37,10 +38,10 @@ export function CampaignChatArtifact({campaign,overview,api,busy,onUpdated,onReq
     {!!media.length&&<ol className="mga-media-list">{media.map(image=><li key={image.id}><img src={image.url} alt={`Criativo de ${campaign.products.find(p=>p.variantId===image.variantId)?.name??'produto selecionado'}`} loading="lazy"/><small>{draft.mediaIds.includes(image.id)?'Selecionado para esta campanha':'Disponível para seleção na conversa'}</small></li>)}</ol>}
     {draft.mediaIds.length>1&&<p>Carrossel com {draft.mediaIds.length} imagens, na ordem revisada.</p>}
     {!owned?<p>Somente leitura. Esta campanha não pode ser alterada pelo agente.</p>:<>
-      <p>A geração usa seus créditos de imagens. Não compra extras. A verba dos anúncios é paga à Meta; preparar mantém os objetos pausados.</p>
-      <label>Quantidade de imagens<select aria-label="Quantidade de imagens" value={count} disabled={disabled} onChange={e=>setCount(Number(e.target.value))}>{Array.from({length:10},(_,i)=>i+1).map(n=><option key={n} value={n}>{n}</option>)}</select></label>
-      <small>{credits} crédito(s) disponível(is). Cada imagem nova usa um crédito.</small>
-      <div className="mga-actions"><button type="button" disabled={disabled||count>credits} onClick={()=>void action.run(generate,generationFeedback)}>Gerar criativos</button>
+      <p>A verba dos anúncios é paga à Meta. A preparação mantém os anúncios pausados.</p>
+      <ImageQuantity count={count} disabled={disabled} onChange={setCount}/>
+      <small>{credits} crédito(s) disponível(is). </small>
+      <div className="mga-actions"><button type="button" disabled={disabled||count*0.25>credits} onClick={()=>void action.run(generate,generationFeedback)}>Gerar criativos</button>
         <button type="button" className="mga-secondary" disabled={disabled||!draft.budget||!draft.mediaIds.length} onClick={()=>void action.run(propose,"Proposta criada. Revise os detalhes antes de aprovar.")}>{campaign.remoteCampaignId?'Solicitar publicação':'Solicitar preparo pausado'}</button>
         <button type="button" className="mga-secondary" disabled={disabled} onClick={()=>void action.run(()=>onRequest(`Quero revisar os dados e criativos da campanha ${draft.name} (${campaign.id}), preservando o planejamento.`))}>Revisar pela conversa</button></div>
       {!draft.mediaIds.length&&<p>Selecione os criativos pela conversa antes de preparar. Você pode pedir uma imagem simples ou um carrossel.</p>}

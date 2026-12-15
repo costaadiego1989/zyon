@@ -40,3 +40,19 @@ test("failed save preserves edited draft and insufficient quota never initiates 
   expect(screen.container.querySelector('[role="alert"]')?.textContent).toContain("Não foi possível");
   expect(screen.container.textContent).toContain("Saldo insuficiente"); expect(generate).not.toHaveBeenCalled();
 });
+
+test("ADS-01 ADS-03 default quantity and cost preview change before confirmation", async () => {
+  screen = ui();
+  const generate = vi.fn();
+  await screen.render(<CampaignComposer overview={overview()} campaign={campaign()} api={{products: vi.fn().mockResolvedValue([product]), generate} as unknown as MetaAdsAgentApi} onSaved={vi.fn()} onUpdated={vi.fn()}/>);
+  const field = screen.container.querySelector<HTMLSelectElement>('[aria-label="Quantidade de imagens"]')!;
+  expect(field.value).toBe("3");
+  expect(Array.from(field.options, option => option.value)).toEqual(["1","2","3"]);
+  expect(screen.container.textContent).toContain("até 0,75 crédito");
+  await screen.change("Quantidade de imagens", "2");
+  expect(screen.container.textContent).toContain("até 0,5 crédito");
+  expect(screen.container.textContent).toContain("mais 0,75");
+  await screen.click("Gerar criativos");
+  expect(screen.container.textContent).toContain("reserva 0,5 crédito");
+  expect(generate).not.toHaveBeenCalled();
+});
