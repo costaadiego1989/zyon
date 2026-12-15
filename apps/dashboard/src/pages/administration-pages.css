@@ -42,3 +42,6 @@
 }
 .dashboard-ui .administration-page .form-field textarea { min-height: 160px; }
 .administration-page [role=switch]:focus-visible { outline: 2px solid var(--color-primary) !important; outline-offset: 4px; }
+
+.team-page .filter-toolbar { padding-inline: 0; flex-wrap: wrap; }
+.team-page .filter-toolbar__controls { flex-wrap: wrap; }

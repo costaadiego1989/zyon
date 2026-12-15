@@ -63,24 +63,28 @@ export function useTeamPage(props: { me: MerchantProfile | null }) {
   const [inviteError, setInviteError] = useState<string | null>(null);
   const merchantId = props.me?.id;
 
+  const readVersion = useRef(0);
   const load = useCallback(async () => {
     if (!merchantId) return;
+    const version = ++readVersion.current;
     setLoading(true);
     setError(null);
     try {
       const data = await api.listTeam(merchantId);
+      if (version !== readVersion.current) return;
       setMembers(data.members ?? []);
       setInvites(data.invites ?? []);
     } catch (e) {
-      setError(readError(e));
+      if (version === readVersion.current) setError(readError(e));
     } finally {
-      setLoading(false);
+      if (version === readVersion.current) setLoading(false);
     }
   }, [api, merchantId]);
 
   useEffect(() => {
-    if (props.me) void load();
-  }, [props.me]); // eslint-disable-line react-hooks/exhaustive-deps
+    void load();
+    return () => { readVersion.current++; };
+  }, [load]);
 
   const invite = useCallback(async () => {
     if (!merchantId || working.current || !inviteEmail.trim() || !inviteName.trim()) return false;

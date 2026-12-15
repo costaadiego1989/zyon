@@ -22,6 +22,10 @@ export function formatTeamJoinedAt(value: string | null | undefined): string {
 }
 
 export function TeamPage(props: { apiBaseUrl: string; me: MerchantProfile | null }) {
+  return <TeamWorkspace key={props.me?.id} {...props} />;
+}
+
+function TeamWorkspace(props: { apiBaseUrl: string; me: MerchantProfile | null }) {
   const vm = useTeamPage({ me: props.me });
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -36,7 +40,7 @@ export function TeamPage(props: { apiBaseUrl: string; me: MerchantProfile | null
   const closeInvite = () => { if (vm.inviting) return; if (vm.inviteName || vm.inviteEmail || vm.invitePhone) setConfirmDiscard(true); else setShowInviteModal(false); };
   const openInvite = () => { vm.setInviteError(null); setConfirmDiscard(false); setShowInviteModal(true); };
   if (!props.me) return <PageHeader title="Equipe" description="Entre na sua conta para gerenciar a equipe." />;
-  return <div className="administration-page">
+  return <div className="administration-page team-page">
     <PageHeader title="Equipe" description="Gerencie os membros da equipe e o acesso de cada pessoa à loja." actions={<Button onClick={openInvite} disabled={vm.loading || !!vm.error || busy}><UserPlus size={16} /> Convidar membro</Button>} />
     {vm.message && !removal && <p className={`admin-feedback admin-feedback--${vm.message.kind}`} role={vm.message.kind === "error" ? "alert" : "status"}>{vm.message.text}</p>}
       {/* KPIs */}
@@ -87,7 +91,7 @@ export function TeamPage(props: { apiBaseUrl: string; me: MerchantProfile | null
       </form>
     </Modal>
     <Modal isOpen={!!removal} title="Remover acesso à loja?" subtitle={removal?.email} presentation="center" size="md" onClose={() => { if (!vm.removingId) setRemoval(null); }} footer={<><Button variant="outline" disabled={!!vm.removingId} onClick={() => setRemoval(null)}>Manter acesso</Button><Button variant="danger" loading={!!vm.removingId} onClick={async () => { if (removal && await vm.removeMember(removal.userId)) setRemoval(null); }}>Remover acesso</Button></>}>
-      <div className="administration-page"><p className="admin-help">Esta pessoa deixará de acessar a loja com sua função atual. Para voltar à equipe, ela precisará de um novo convite.</p>{vm.message?.kind === "error" && <p role="alert" className="admin-feedback admin-feedback--error">{vm.message.text}</p>}</div>
+      <div className="administration-page team-page"><p className="admin-help">Esta pessoa deixará de acessar a loja com sua função atual. Para voltar à equipe, ela precisará de um novo convite.</p>{vm.message?.kind === "error" && <p role="alert" className="admin-feedback admin-feedback--error">{vm.message.text}</p>}</div>
     </Modal>
   </div>;
 }
