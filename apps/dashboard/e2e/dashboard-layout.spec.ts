@@ -14,9 +14,11 @@ test("UI-01 UI-03 UI-04 UI-05 dashboard widths and controls",async({page})=>{
     const rect=(el:Element)=>el.getBoundingClientRect();
     const bar=document.querySelector(".filter-toolbar")??document.querySelector(".period-filter");
     const search=bar?.querySelector("input[type=search]");
+    const controls=Array.from(document.querySelectorAll(".conversations-page .filter-toolbar :is(button,select,input)")).map(rect);
+    const unfinished=controls.some((r,i)=>!controls.slice(i+1).some(next=>Math.abs(next.top-r.top)<6) && bar && Math.abs(r.right-rect(bar).right)>2);
     const first=bar?.querySelector("button");
     const reference=rect(document.querySelector("[data-testid=baseline] button")!).height;
-    return {overflow:document.documentElement.scrollWidth-innerWidth,
+    return {unfinished,overflow:document.documentElement.scrollWidth-innerWidth,
      tabsClipped:Array.from(document.querySelectorAll(".filter-toolbar .tab-bar")).some(t=>t.scrollWidth>t.clientWidth+1),
      start:bar&&first?Math.abs(rect(bar).left-rect(first).left):0,
      offset:bar&&search?Math.abs(rect(bar).right-rect(search).right):0,
@@ -24,6 +26,7 @@ test("UI-01 UI-03 UI-04 UI-05 dashboard widths and controls",async({page})=>{
    });
    if(metrics.overflow>1)console.log(view,width,await page.evaluate(()=>Array.from(document.querySelectorAll("main *")).filter(el=>el.getBoundingClientRect().right>innerWidth).map(el=>el.className).slice(0,5)));
    const label=view+" "+width;
+   expect.soft(metrics.unfinished,label+" incomplete filter row").toBe(false);
    expect.soft(metrics.tabsClipped,label+" filter tabs").toBe(false);
    expect.soft(metrics.overflow,label+" overflow").toBeLessThanOrEqual(1);
    expect.soft(errors).toEqual([]);

@@ -270,7 +270,7 @@ export function ConversationsPage({
     conversation?.channel === "whatsapp" &&
     Date.now() - Date.parse(conversation.lastInboundAt) >= 86400000;
   return (
-    <div className="page-container marketing-page">
+    <div className="page-container marketing-page conversations-page">
       <PageHeader
         title="Conversas"
         description="Atenda pelo site e WhatsApp e acompanhe o trabalho da IA."
@@ -285,10 +285,12 @@ export function ConversationsPage({
         onTabChange={(value) => filter("channel", value)}
         search={filters.search}
         onSearchChange={(value) => filter("search", value)}
+        searchWidth="100%"
         searchPlaceholder="Nome ou telefone"
         extra={
           <>
             <FilterSelect
+              width="100%"
               value={filters.mode}
               onChange={(value) => filter("mode", value)}
               placeholder="IA e equipe"
@@ -298,6 +300,7 @@ export function ConversationsPage({
               ]}
             />
             <FilterSelect
+              width="100%"
               value={filters.assignment}
               onChange={(value) => filter("assignment", value)}
               placeholder="Todos os responsáveis"

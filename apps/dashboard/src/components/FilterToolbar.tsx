@@ -11,7 +11,7 @@ export interface FilterToolbarProps {
   search?: string;
   onSearchChange?: (value: string) => void;
   searchPlaceholder?: string;
-  searchWidth?: number;
+  searchWidth?: number | string;
   /** Extra element between tabs and search (e.g. a select dropdown) */
   extra?: React.ReactNode;
 }
