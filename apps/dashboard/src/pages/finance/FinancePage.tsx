@@ -1,3 +1,4 @@
+import {CommissionReport} from "../sales-rotation/CommissionReport.js";
 import { ArrowDownRight, ArrowLeftRight, ArrowUpRight, BarChart3, ChartNoAxesCombined, CheckCircle2, Download, FileSpreadsheet, Landmark, LayoutDashboard, ListFilter, LoaderCircle, ReceiptText, RefreshCw, RotateCcw, ShoppingBag, Undo2, WalletCards } from "lucide-react";
 import { paymentMethodLabel } from "./payment-method-label.js";
 import { PageHeader } from "../../components/PageHeader.js";
@@ -27,7 +28,7 @@ import { PeriodFilter } from "../../components/PeriodFilter.js";
 import { StatCard, StatCardGroup } from "../overview/components/StatCard.js";
 import "./finance-page.css";
 
-type FinanceTab = "overview" | "transactions" | "reports";
+type FinanceTab = "commissions" | "overview" | "transactions" | "reports";
 type RangePreset = "today" | "7d" | "15d" | "30d" | "custom";
 type TransactionFilter = "all" | FinanceTransactionKind;
 
@@ -35,6 +36,7 @@ const PAGE_SIZE = 25;
 const MAIN_TABS = [
   { key: "overview", label: "Visão geral", icon: <LayoutDashboard size={16} /> },
   { key: "transactions", label: "Transações", icon: <ArrowLeftRight size={16} /> },
+  { key: "commissions", label: "Comissões", icon: <WalletCards size={16} /> },
   { key: "reports", label: "Relatórios", icon: <ChartNoAxesCombined size={16} /> },
 ];
 const PERIOD_TABS = [
@@ -48,6 +50,7 @@ const PERIOD_TABS = [
 export function FinancePage({ apiBaseUrl, me }: { apiBaseUrl: string; me: MerchantProfile | null }) {
   const api = useMemo(() => createDashboardApi({ baseUrl: apiBaseUrl }), [apiBaseUrl]);
   const initialRange = useMemo(() => rangeFor("30d"), []);
+  const [refreshSales,setRefreshSales]=useState(0);
   const [tab, setTab] = useState<FinanceTab>("overview");
   const [preset, setPreset] = useState<RangePreset>("30d");
   const [from, setFrom] = useState(initialRange.from);
@@ -199,14 +202,14 @@ export function FinancePage({ apiBaseUrl, me }: { apiBaseUrl: string; me: Mercha
       from={from}
       to={to}
       onDate={editDate}
-      action={<Button variant="outline" size="sm" onClick={() => { void loadSummary(); void loadPayouts(); if (tab === "transactions") void loadTransactions(); }} disabled={summaryLoading || payoutsLoading || transactionsLoading}><RefreshCw size={14} /> Atualizar</Button>}
+      action={<Button variant="outline" size="sm" onClick={() => { if(tab==="commissions"){setRefreshSales(v=>v+1);return} void loadSummary(); void loadPayouts(); if (tab === "transactions") void loadTransactions(); }} disabled={summaryLoading || payoutsLoading || transactionsLoading}><RefreshCw size={14} /> Atualizar</Button>}
     />
   );
 
   if (!me) return null;
   return (
     <div className="page-container finance-page">
-      <PageHeader title="Financeiro" description="Acompanhe o valor bruto dos pedidos concluídos e os reembolsos confirmados. Saldo e repasses dependem da conciliação do provedor." actions={<>
+      <PageHeader title="Financeiro" description="Acompanhe o valor bruto dos pedidos concluídos e os reembolsos confirmados. Saldo e repasses dependem da conciliação do provedor." actions={tab==="commissions"?null:<>
 <Button variant="outline" size="sm" onClick={() => void downloadCsv()} disabled={exporting || !validPeriod}>
           {exporting ? <LoaderCircle size={14} /> : <Download size={14} />} Exportar CSV
         </Button>
@@ -218,8 +221,10 @@ export function FinancePage({ apiBaseUrl, me }: { apiBaseUrl: string; me: Mercha
       </div>
       {exportError && <div className="panel-error" role="alert">{exportError}</div>}
       {!validPeriod && <div className="panel-error" role="alert">Informe a data inicial e a data final. A data final deve ser igual ou posterior à inicial.</div>}
-      {summaryError ? <ErrorPanel message={summaryError} onRetry={loadSummary} /> : null}
-      {tab !== "overview" || !validPeriod || summaryError ? periodFilter : null}
+      {tab==="commissions"&&periodFilter}
+      {tab==="commissions" && validPeriod && <CommissionReport key={JSON.stringify([me.id,from,to])} base={apiBaseUrl} merchantId={me.id} from={from} to={to} refresh={refreshSales}/>}
+      {tab!=="commissions" && summaryError ? <ErrorPanel message={summaryError} onRetry={loadSummary} /> : null}
+      {tab!=="commissions"&&(tab !== "overview" || !validPeriod || summaryError) ? periodFilter : null}
       {tab === "overview" && validPeriod && !summaryError && (summaryLoading ? <PageLoader /> : summary ? <Overview summary={summary} payouts={payouts} payoutsLoading={payoutsLoading} payoutsError={payoutsError} onTransactions={() => setTab("transactions")} onRetryPayouts={loadPayouts} periodFilter={periodFilter} /> : null)}
       {tab === "transactions" && validPeriod && <Transactions summary={summary} loading={transactionsLoading} error={transactionsError} result={transactions} type={transactionFilter} onType={(value) => { setTransactionFilter(value); setPage(1); }} method={method} onMethod={(value) => { setMethod(value); setPage(1); }} methods={availableMethods} search={search} onSearch={(value) => { setSearch(value); setPage(1); }} onPage={setPage} onRetry={loadTransactions} onSelect={setSelected} onClear={() => { setSearch(""); setMethod(""); setTransactionFilter("all"); setPage(1); }} />}
       {tab === "reports" && <Reports period={validPeriod ? { from, to, time_zone: summary?.period.time_zone ?? "America/Sao_Paulo" } : undefined} exporting={exporting || !validPeriod} onExport={downloadCsv} />}

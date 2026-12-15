@@ -9,3 +9,4 @@
 .administration-page:has(.sales-settings) .filter-toolbar__controls{min-width:0;max-width:100%;overflow-x:auto}
 .administration-page:has(.sales-settings) .filter-toolbar .tab-bar{flex-wrap:wrap}
 .administration-page:has(.sales-settings) .table-wrap{position:relative}
+.sales-report{display:grid;gap:16px;min-width:0;grid-template-columns:minmax(0,1fr)}.sales-report .table-wrap{overflow:auto;position:relative}.sales-report .data-table{white-space:nowrap}.sales-report .sales-line{justify-content:space-between}.finance-page:has(.sales-report) .finance-page__tabs .tab-bar{flex-wrap:wrap;max-width:100%}
