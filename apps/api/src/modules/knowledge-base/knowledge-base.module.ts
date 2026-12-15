@@ -1,3 +1,6 @@
+import { TestKnowledgeUseCase } from "./application/use-cases/test-knowledge.use-case.js";
+import { PrismaTestQuotaRepository } from "./infrastructure/prisma-test-quota.repository.js";
+import { TestAnswerAdapter } from "./infrastructure/test-answer.adapter.js";
 import { Module } from "@nestjs/common";
 import { GraphRagModule, GraphRagRuntime } from "../graph-rag/graph-rag.module.js";
 import { GRAPH_RETRIEVAL, type GraphRetrievalPort } from "../graph-rag/domain/graph-rag.port.js";
@@ -71,6 +74,12 @@ import { ServiceBusinessAnswerFactory } from "./application/services/service-bus
     GetPolicyUseCase,
     UpdatePolicyUseCase,
     QueryKnowledgeUseCase,
+    {
+      provide: TestKnowledgeUseCase,
+      inject: [PRISMA_CLIENT, QueryKnowledgeUseCase],
+      useFactory: (prisma: PrismaClient, query: QueryKnowledgeUseCase) =>
+        new TestKnowledgeUseCase(new PrismaTestQuotaRepository(prisma), query, new TestAnswerAdapter()),
+    },
     BuyerOrderContextService,
     OnProductUpsertedHandler,
     OnFaqUpdatedHandler,

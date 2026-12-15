@@ -1,4 +1,8 @@
+import { TestKnowledgeUseCase } from "../../application/use-cases/test-knowledge.use-case.js";
+import type { TenantPrincipalRequest } from "../../../../shared/auth/tenant-principal.js";
 import {
+  Body,
+  ForbiddenException,
   Controller,
   Get,
   Inject,
@@ -38,7 +42,17 @@ export class KnowledgeAdminController {
     private readonly indexProduct: IndexProductUseCase,
     private readonly indexFaq: IndexFaqUseCase,
     private readonly indexPolicy: IndexPolicyUseCase,
+    @Inject(TestKnowledgeUseCase) private readonly tests: TestKnowledgeUseCase,
   ) {}
+
+  @UseGuards(TenantCredentialGuard, TenantAccessGuard)
+  @RequireTenantAccess({ humanOnly: true, humanRoles: ["owner", "admin"] })
+  @Post("test")
+  testQuestion(@Req() request: TenantPrincipalRequest, @Body() body: {question: string; requestId: string}) {
+    const actor = currentTenantPrincipal(request);
+    if (actor.kind !== "human" || !["owner", "admin"].includes(actor.role)) throw new ForbiddenException();
+    return this.tests.execute(actor.tenantId, body);
+  }
 
   @ApiBearerAuth("service_api_key")
   @ApiCookieAuth("console_session")
@@ -54,7 +68,23 @@ export class KnowledgeAdminController {
     const merchantId = tenantId(request);
     const counts = await this.knowledgeRepo.countBySource(merchantId);
     const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+    const actor = currentTenantPrincipal(request as TenantPrincipalRequest);
+    const canTest = actor.kind === "human" && ["owner", "admin"].includes(actor.role);
+    const [latest, work, quota] = await Promise.all([
+      this.prisma.knowledgeChunk.aggregate({ where: { merchantId }, _max: { updatedAt: true } }),
+      this.prisma.$queryRaw<Array<{ failed: number; pending: number; indexed: Date | null }>>`
+        SELECT count(*) FILTER (WHERE status='failed')::int AS failed,
+               count(*) FILTER (WHERE status IN ('pending','processing'))::int AS pending,
+               max(indexed_at) AS indexed
+        FROM (SELECT DISTINCT ON (source_type, source_id) status, indexed_at
+              FROM public_source_work WHERE merchant_id=${merchantId}
+              ORDER BY source_type, source_id, created_at DESC, id DESC) recent`,
+      canTest ? this.tests.status(merchantId) : null,
+    ]);
+    const timestamps = [latest._max.updatedAt, work[0]?.indexed].filter((t): t is Date => t instanceof Date);
     return {
+      quota, failed: work[0]?.failed ?? 0, pending: work[0]?.pending ?? 0,
+      lastIndexedAt: timestamps.length ? new Date(Math.max(...timestamps.map(t => t.getTime()))).toISOString() : null,
       total,
       products: counts["product"] ?? 0,
       policies: counts["policy"] ?? 0,
