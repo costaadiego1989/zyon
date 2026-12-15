@@ -33,6 +33,7 @@ export class CampaignPreparationService{
     const campaign=await this.deps.campaigns.owned(merchantId,campaignId),digest=campaignPreparationDigest(campaign);
     if(digest!==input.campaignDigest)throw new MetaAdsError('preparation_version_changed',409);
     if(campaign.remoteCampaignId)throw new MetaAdsError('campaign_already_prepared',409);
+    if(!Number.isSafeInteger(input.imageCount)||input.imageCount<1||input.imageCount>3)throw new MetaAdsError("image_count_invalid");
     const intentDigest=campaignPreparationIntent(merchantId,campaign,input.imageCount),products=await this.deps.commerce.products(merchantId,{variantIds:campaign.draft.variantIds});
     const content=campaignPreparationContent(campaign,products,Object.values(state.media));
     const missing=content.missing.filter(code=>!['campaign_media_required','creative_terms_unverified','campaign_media_unavailable'].includes(code));
@@ -45,7 +46,7 @@ export class CampaignPreparationService{
     if(!state.campaigns[campaignId]||campaignPreparationDigest(state.campaigns[campaignId])!==digest)throw new MetaAdsError('preparation_version_changed',409);
     let job=await this.deps.preparations.admit({merchantId,campaignId,intentDigest,campaignDigest:digest,requestedBy:actorId,requestedImages:input.imageCount});
     const wallet=creditWallet(state,this.clock()),needed=Math.max(0,input.imageCount-content.reusableMediaIds.length);
-    if(!job.generationId&&needed>wallet.monthlyAvailable+wallet.extraAvailable&&!this.deps.catalogFallbackAvailable?.())missing.push('image_credits_insufficient');
+    if(!job.generationId&&needed*0.25>wallet.monthlyAvailable+wallet.extraAvailable&&!this.deps.catalogFallbackAvailable?.())missing.push('image_credits_insufficient');
     const oldProposal=job.proposalId?state.proposals[job.proposalId]:null;
     const forceReview=job.status==='review_ready'&&(!oldProposal||oldProposal.connectionEpoch!==state.connection.epoch||['stale','rejected'].includes(oldProposal.status))||job.status==='blocked'&&missing.length===0;
     if(job.campaignDigest!==digest||job.requestedBy!==actorId||forceReview)job=await this.deps.preparations.revise(merchantId,job.id,job.campaignDigest,{campaignDigest:digest,requestedBy:actorId,forceReview});

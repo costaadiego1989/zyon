@@ -150,7 +150,7 @@ export function createMetaAdsRuntime(input: { prisma: PrismaClient; catalog: Pro
       // Polling has no image-count intent. Wait for the explicit caller to admit
       // its job instead of racing that caller with an invented one-image job.
       if(imageCount===undefined)return status.preparations[0]??null;
-      return preparation.request(merchantId,actorId,campaignId,{campaignDigest:status.campaignDigest,imageCount:imageCount??1});
+      return preparation.request(merchantId,actorId,campaignId,{campaignDigest:status.campaignDigest,imageCount:imageCount??3});
     } });
   const conversions = new ConversionsApiAdapter(env, request, { get: async merchantId => {
     const config = await input.whatsapp.findByMerchantId(merchantId); const credentials = connectedMetaCloudCredentials(config, merchantId);

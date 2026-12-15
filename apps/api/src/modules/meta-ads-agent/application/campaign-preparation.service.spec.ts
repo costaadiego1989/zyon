@@ -61,3 +61,16 @@ test('ACAP-06 reading preparation status never admits old drafts and preserves u
     const repeated=await f.preparation.request('store-a','owner-a',f.campaignId,await f.input());assert.equal(repeated.id,job.id);assert.equal(repeated.status,'unknown');assert.equal(repeated.generationId,'uncertain-image');assert.equal(await f.preparations.claim('store-a',job.id),null);
   }finally{await f.close();}
 });
+
+test("ADS-02 preparation validates quantity and checks only the generation share", async t => {
+  const f = await fixture();
+  t.after(f.close);
+  await f.noMedia();
+  const input = await f.input();
+  const request = (imageCount: number) => f.preparation.request("store-a","owner-a",f.campaignId,{...input,imageCount});
+  for(const count of [0,1.2,4]) await assert.rejects(request(count), {code:"image_count_invalid"});
+  assert.equal((await f.preparations.list("store-a",f.campaignId)).length,0);
+  await f.repo.mutate("store-a",[],state=>{state.credits.monthlyAvailable=0.75;return{result:null}});
+  assert.equal((await request(3)).status,"queued");
+  assert.equal((await f.repo.read("store-a")).credits.monthlyAvailable,0.75);
+});

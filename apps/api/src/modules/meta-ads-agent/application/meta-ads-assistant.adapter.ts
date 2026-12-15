@@ -40,7 +40,7 @@ const string = { type: 'string' };
 const enumOf = (...values: string[]) => ({ type: 'string', enum: values });
 const strings = { type: 'array', items: string, maxItems: 10, uniqueItems: true };
 const budgetSchema = { type: 'object', additionalProperties: false, required: ['amountCents', 'currency', 'cadence', 'startsAt', 'endsAt'], properties: { amountCents: { type: 'integer', minimum: 1 }, currency: { const: 'BRL' }, cadence: enumOf('daily', 'lifetime'), startsAt: string, endsAt: { type: ['string', 'null'] } } };
-const imageCountSchema={type:'integer',minimum:1,maximum:10};
+const imageCountSchema={type:'integer',minimum:1,maximum:3};
 const briefingSchema={type:'object',additionalProperties:false,properties:{selectionKind:enumOf('product','category','catalog'),selectionQuery:string,categoryId:string,budget:{type:'object',additionalProperties:false,properties:{amountCents:{type:'integer',minimum:1},cadence:enumOf('daily','lifetime'),startText:string,endText:string,startsAt:string,endsAt:{type:['string','null']}}}}};
 const automationBriefingSchema={type:'object',additionalProperties:false,properties:{scope:{type:'object',additionalProperties:false,properties:{variantIds:strings,campaignIds:strings,allowNewCampaigns:{type:'boolean'},destination:enumOf('store','whatsapp'),priority:enumOf('paid_sales','cost_per_purchase','roas','contribution'),country:string,actions:{type:'array',maxItems:5,uniqueItems:true,items:enumOf('prepare','publish','pause','budget','creative')}}},limits:{type:'object',additionalProperties:false,properties:{currency:{const:'BRL'},cadence:enumOf('daily','lifetime'),campaignCeilingCents:{type:'integer',minimum:1},storeCeilingCents:{type:'integer',minimum:1},startsAt:string,endsAt:string}},selection:{type:'object',additionalProperties:false,properties:{selectionKind:enumOf('product','category','catalog'),selectionQuery:string,categoryId:string}},startText:string,endText:string}};
 const draftFields = { planningKind:enumOf('campaign','automation'),name: string, variantIds: strings, destination: enumOf('store', 'whatsapp'), priority: enumOf('paid_sales', 'cost_per_purchase', 'roas', 'contribution'), country: string, budget: budgetSchema, headline: string, primaryText: string, mediaIds: strings, approvalPreference: enumOf('manual', 'automatic'),imageCount:imageCountSchema,briefing:briefingSchema,automationBriefing:automationBriefingSchema };
@@ -207,7 +207,7 @@ export class MetaAdsAssistantAdapter implements AssistantContextPort {
       tool('merchant_ads_save_draft', 'Salvar novas escolhas esclarecidas antes da próxima pergunta. Campanha: briefing guarda orçamento parcial; budget exige todos os subcampos. Política automática: use SOMENTE automationBriefing com scope/limits/selection parciais; quando completa gera revisão para aceite, nunca aceita. Não invente dados nem repita campos já salvos no checklist. Campanha completa solicita preparo interno; nunca aprova publicação. imageCount preserva a quantidade pedida, sem comprar extras.', draftFields),
       tool('merchant_ads_select_campaign', 'Retomar uma campanha criada e gerenciada pelo agente.', { campaignId: string }, ['campaignId']),
       tool('merchant_ads_new_campaign', 'Iniciar outro planejamento somente quando o lojista pedir explicitamente uma nova campanha. Nunca usar ao responder dúvidas ou correções.'),
-      tool('merchant_ads_generate', 'Solicitar imagens pela franquia existente. Nunca compra extras. O retorno pode estar na fila.', { imageCount: { type: 'integer', minimum: 1, maximum: 10 } }, ['imageCount']),
+      tool('merchant_ads_generate', 'Solicitar imagens pela franquia existente. Nunca compra extras. O retorno pode estar na fila.', { imageCount: imageCountSchema }, ['imageCount']),
       tool('merchant_ads_propose', 'Preparar uma proposta revisável. Não aprova nem publica. Prepare mantém objetos pausados após aprovação.', { kind: enumOf('prepare', 'publish', 'pause', 'budget', 'audience', 'creative'), reasoning: string, after: { type: 'object', properties: { budget: budgetSchema, country: string }, additionalProperties: false } }, ['kind', 'reasoning']),
       tool('merchant_ads_execute', 'Executar somente proposta coberta por aprovação individual ou política automática válida. O texto do chat não concede autorização.', { proposalId: string }, ['proposalId']),
       tool('merchant_ads_status', 'Ler configuração atual na Meta, com conta e horário. ACTIVE não prova entrega ou vendas.'),
@@ -287,14 +287,14 @@ export class MetaAdsAssistantAdapter implements AssistantContextPort {
   }
   private key(input: AssistantToolInput): string { return `assistant-${stableDigest({ thread: input.threadId, turn: input.turnId, name: input.name, args: input.args })}`; }
   private count(value:unknown):number{
-    if(!Number.isSafeInteger(value)||(value as number)<1||(value as number)>10)throw new AssistantError('assistant_tool_arguments_invalid');return value as number;
+    if(!Number.isSafeInteger(value)||(value as number)<1||(value as number)>3)throw new AssistantError('assistant_tool_arguments_invalid');return value as number;
   }
   private async prepare(input:AssistantToolInput,progress:AssistantCampaignProgress,imageCount?:number,alreadyAuthorized=false){
     if(!this.deps.preparation)throw new AssistantError('assistant_tool_unavailable',403);
     if(!progress.campaignId||progress.awaitingFields.length)throw new AssistantError('assistant_campaign_incomplete',409);
     if(!alreadyAuthorized){try{await this.deps.authorizeTool(input.scope,'merchant_ads_prepare');}catch{throw new MetaAdsError('campaign_preparation_forbidden',403);}}
     const status=await this.deps.preparation.read(input.scope.merchantId,input.scope.actorId,progress.campaignId);
-    const count=this.count(imageCount??progress.requestedImages??status.preparations[0]?.requestedImages??1);
+    const count=this.count(imageCount??progress.requestedImages??status.preparations[0]?.requestedImages??3);
     await this.thread(input);
     return this.deps.preparation.request(input.scope.merchantId,input.scope.actorId,progress.campaignId,{campaignDigest:status.campaignDigest,imageCount:count});
   }
@@ -531,7 +531,7 @@ export class MetaAdsAssistantAdapter implements AssistantContextPort {
     if (!campaignId) throw new AssistantError('assistant_campaign_required', 409);
     const campaign = await service.campaigns.owned(merchantId, campaignId);
     if (input.name === 'merchant_ads_generate') {
-      if (!Number.isSafeInteger(args.imageCount) || (args.imageCount as number) < 1 || (args.imageCount as number) > 10) throw new AssistantError('assistant_tool_arguments_invalid');
+      if (!Number.isSafeInteger(args.imageCount) || (args.imageCount as number) < 1 || (args.imageCount as number) > 3) throw new AssistantError('assistant_tool_arguments_invalid');
       const generation = await service.generations.request(merchantId, campaignId, { imageCount: args.imageCount as number, idempotencyKey: this.key(input) });
       return result({ generation }, { type: 'generation', generation });
     }

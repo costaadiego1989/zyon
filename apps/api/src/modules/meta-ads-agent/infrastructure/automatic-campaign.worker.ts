@@ -43,7 +43,7 @@ export class AutomaticCampaignWorker {
   async createCampaign(merchantId: string, input: { draft: MetaAdsCampaignDraft; imageCount: number; idempotencyKey: string }): Promise<MetaAdsCampaign> {
     requireIdentifier(input.idempotencyKey);
     if(this.deps.preparationEnabled&&!this.deps.preparationEnabled())throw new MetaAdsError('campaign_preparation_unavailable',409);
-    if (!Number.isSafeInteger(input.imageCount) || input.imageCount < 1 || input.imageCount > 10) throw new MetaAdsError('image_count_invalid');
+    if (!Number.isSafeInteger(input.imageCount) || input.imageCount < 1 || input.imageCount > 3) throw new MetaAdsError('image_count_invalid');
     const policy = await this.current(merchantId); if (!policy) throw new MetaAdsError('automatic_authority_unavailable', 409);
     const draft = this.draft(policy, input.draft), key = stableDigest({ merchantId, key: input.idempotencyKey });
     const campaign = await this.deps.campaigns.create(merchantId, draft, `auto-new-${key}`);
