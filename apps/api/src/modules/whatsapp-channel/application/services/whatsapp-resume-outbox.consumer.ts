@@ -187,7 +187,7 @@ export class WhatsAppResumeOutboxConsumer implements OnModuleInit {
   }
   private denied(command: StoredResumeCommand, locked: LockedWhatsAppConversation, facts: Facts) {
     if (!currentResumeCase(command.authority, locked.binding, command.ticket, locked.session)) return "conversation_changed";
-    if (!facts.member || facts.member.disabledAt !== null || !["owner", "admin", "staff"].includes(facts.member.role.toLowerCase())) return "operator_unavailable";
+    if (!facts.member || facts.member.disabledAt !== null || !["owner", "admin", "staff", "seller"].includes(facts.member.role.toLowerCase())) return "operator_unavailable";
     return facts.connection.kind === "unavailable" ? facts.connection.code : undefined;
   }
   private latestInbound(tx: Prisma.TransactionClient, authority: ReadyAuthority) {

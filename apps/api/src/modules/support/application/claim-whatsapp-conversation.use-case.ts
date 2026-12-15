@@ -12,7 +12,7 @@ export class ClaimWhatsAppConversationUseCase {
     private readonly handoffs: PrismaWhatsAppHandoffRepository) {}
 
   async execute(principal: TenantPrincipal, ticketId: string, input: unknown) {
-    if (principal.kind !== "human" || !["owner", "admin", "staff"].includes(principal.role))
+    if (principal.kind !== "human" || !["owner", "admin", "staff", "seller"].includes(principal.role))
       throw new ForbiddenException("human_session_required");
     if (typeof ticketId !== "string" || !ticketId.trim() || ticketId.length > 191
       || !input || typeof input !== "object" || Array.isArray(input)

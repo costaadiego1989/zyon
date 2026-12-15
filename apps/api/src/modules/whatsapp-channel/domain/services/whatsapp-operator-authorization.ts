@@ -9,7 +9,7 @@ export interface WhatsAppOperatorAuthority extends HandoffScope {bindingId:strin
  * support locks; no payload, alias or buyer-wide fallback grants this proof. */
 export function authorizeWhatsAppOperator(scope:HandoffScope,binding:Readonly<HandoffState>|null,ticket:WhatsAppOperatorTicket,
  principal:TenantPrincipal|undefined):Readonly<WhatsAppOperatorAuthority>{
- if(!principal||principal.kind!=="human"||!["owner","admin","staff"].includes(principal.role))throw new WhatsAppOperatorAuthorizationError("forbidden","human_operator_required");
+ if(!principal||principal.kind!=="human"||!["owner","admin","staff","seller"].includes(principal.role))throw new WhatsAppOperatorAuthorizationError("forbidden","human_operator_required");
  if(principal.tenantId!==scope.merchantId)throw new WhatsAppOperatorAuthorizationError("forbidden","operator_scope_forbidden");
  if(!binding||binding.merchantId!==scope.merchantId||binding.configId!==scope.configId||binding.whatsappSessionId!==scope.whatsappSessionId
   ||binding.ticketId!==ticket.id||ticket.merchantId!==scope.merchantId||ticket.sessionId!==scope.whatsappSessionId||ticket.source!=="whatsapp"||ticket.mergedIntoId!==null)
