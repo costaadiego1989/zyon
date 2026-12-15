@@ -156,6 +156,11 @@ export function useWhatsAppConversations({ context, api, socket }: { context: Co
     const token = stamp();
     return socket.onConnected?.(() => { if (live(token) && scope) void refresh(token, true); });
   }, [scope, socket.connected, socket.onConnected, refresh]);
+  useEffect(()=>{
+    if(context?.role!=="SELLER")return;
+    const timer=window.setInterval(()=>{if(!working.current&&!document.hidden)void refresh(stamp(),true)},6000);
+    return ()=>window.clearInterval(timer);
+  },[context?.role,scope,refresh]);
   const wasConnected = useRef(socket.connected);
   useEffect(() => {
     const restored = socket.connected && !wasConnected.current; wasConnected.current = socket.connected;
@@ -182,9 +187,10 @@ export function useWhatsAppConversations({ context, api, socket }: { context: Co
       if (live(token) && selected.current === ticketId && request === selection.current) setState(old => ({ ...old, detailError: "Não foi possível carregar mais mensagens. O histórico atual foi preservado." }));
     }
   }
+  const connected=context?.role==="SELLER"?!current.error&&!current.detailError:socket.connected;
   async function command(kind: "claim" | "close" | "send", content?: string) {
     if (working.current || !context || !current.detail?.binding || current.detailLoading || current.detailError) throw Error("conversation_command_unavailable");
-    if (!conversationActions(context, current.detail, socket.connected)[kind]) throw Error("conversation_command_unavailable");
+    if (!conversationActions(context, current.detail, connected)[kind]) throw Error("conversation_command_unavailable");
     const token = stamp(), ticketId = current.detail.ticket.id, expectedEpoch = current.detail.binding.epoch;
     working.current = true; setState(old => ({ ...old, busy: true, actionError: null }));
     let submitted: ConversationMessage | undefined;
@@ -216,7 +222,7 @@ export function useWhatsAppConversations({ context, api, socket }: { context: Co
       throw error;
     } finally { if (live(token)) { working.current = false; setState(old => ({ ...old, busy: false })); } }
   }
-  return { ...current, connected: socket.connected, reload, open, loadMore: () => current.cursor ? reload(current.cursor) : Promise.resolve(), loadMoreMessages,
+  return { ...current, connected, reload, open, loadMore: () => current.cursor ? reload(current.cursor) : Promise.resolve(), loadMoreMessages,
     closeDrawer: () => { selected.current = null; selection.current++; stream.current = { ticketId: null, rows: [] }; setState(old => ({ ...old, detail: null, detailLoading: false, detailError: null, actionError: null })); },
     claim: () => command("claim"), closeCase: () => command("close"), send: (content: string) => command("send", content) };
 }

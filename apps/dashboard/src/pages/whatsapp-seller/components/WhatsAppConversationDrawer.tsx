@@ -35,6 +35,9 @@ export function WhatsAppConversationDrawer({ context, api, vm, ticketId, onClose
   if (actions.close) statusOptions.push({ value: "closed", label: "Encerrar e retomar IA" });
   const modeLabel = detail.binding?.mode === "human" ? actions.close ? "Atendimento humano com você" : "Atendimento humano com outro operador"
     : detail.binding?.mode === "waiting_human" ? "Aguardando atendimento humano" : detail.binding?.mode === "ai" ? "Atendimento humano encerrado · IA ativa" : "Vínculo indisponível";
+  const sale=detail.sales;
+  const salesLabel=sale? (sale.owner==="rotation"?"Comissão por rodízio":sale.owner==="self"?"Responsável comercial · Você":sale.owner==="other"?"Outro vendedor responsável":"Sem responsável comercial")+
+    (sale.estimatedCents==null?"":" · Comissão estimada "+(sale.estimatedCents/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"})):undefined;
   const sendHint = !actions.close ? "Assuma este atendimento antes de responder."
     : !detail.channel?.enabled || detail.channel.status !== "ACTIVE" ? "O canal está indisponível para responder. Você ainda pode encerrar o atendimento e retomar a IA."
     : !vm.connected ? "Reconectando. Seu rascunho está preservado." : "Revise a resposta antes de enviar. O estado do envio aparece no histórico.";
@@ -45,6 +48,6 @@ export function WhatsAppConversationDrawer({ context, api, vm, ticketId, onClose
     onSend={noop} onJoin={noop} onLeave={noop} onNewMessage={noMessages}
     whatsapp={{ registerNavigationGuard, messages: detail.messages.map(message => ({ ...message, deliveryLabel: message.delivery ? conversationDeliveryLabel(message.delivery.status) : undefined })),
       loading: vm.detailLoading, error: vm.detailError, canSend: actions.send, onSend: vm.send,
-      reload: () => void vm.open(detail.ticket.id), hasMore: detail.has_more, loadMore: vm.loadMoreMessages, modeLabel, sendHint,
+      reload: () => void vm.open(detail.ticket.id), hasMore: detail.has_more, loadMore: vm.loadMoreMessages, modeLabel, salesLabel, sendHint,
       staffAlertLabel: detail.staffAlert ? staffAlertLabels[detail.staffAlert.status] : undefined }} />;
 }

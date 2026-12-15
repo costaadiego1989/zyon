@@ -1,3 +1,4 @@
+import { conversationSale } from "../../sales-commissions/conversation.js";
 import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import type { TenantPrincipal } from "../../../shared/auth/tenant-principal.js";
@@ -69,6 +70,7 @@ export class ReadWhatsAppConversationsUseCase {
     const visible = rows.slice(0, limit), last = visible.at(-1);
     const staffAlert = binding ? await staffAlertProjectionWithin(tx, merchantId, ticketId) : undefined;
     return { ticket: { id: ticket.id, status: ticket.status, buyerMessage: ticket.buyerMessage, createdAt: ticket.createdAt.toISOString(), updatedAt: ticket.updatedAt.toISOString() },
+      ...(binding && principal.kind==="human" && principal.role==="seller"?{sales:await conversationSale(tx,merchantId,binding.whatsappSessionId,principal.userId)}:{}),
       binding, channel, ...(staffAlert ? { staffAlert } : {}), messages: visible.map(message => publicConversationMessage(message, ticketId)),
       has_more: rows.length > limit, next_cursor: rows.length > limit && last ? encodeSupportTicketCursor(last.createdAt.toISOString(), last.id) : null };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });

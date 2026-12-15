@@ -98,7 +98,7 @@ function hasPermissionProfile(profile: SupportPermissionProfile | null | undefin
 /** Conversation access follows the existing authenticated support policy.
  * It never grants connection credentials, templates or configuration. */
 export function canUseWhatsAppConversations(role: unknown): boolean {
-  return knownSupportRole(role) && canAccessTab(role, "support");
+  return role==="SELLER" || (knownSupportRole(role) && canAccessTab(role, "support"));
 }
 export function canConfigureWhatsApp(role: unknown): boolean {
   return knownSupportRole(role) && canAccessTab(role, "whatsapp-seller");
