@@ -6980,3 +6980,17 @@ model MarketingCommercialDispatch {
   @@index([merchantId, contactKey, reservedAt], map: "marketing_commercial_dispatches_contact")
   @@map("marketing_commercial_dispatches")
 }
+
+model KnowledgeTestQuestion {
+  merchantId String   @map("merchant_id")
+  cycle      DateTime @db.Date
+  requestId  String   @map("request_id") @db.Uuid
+  slot       Int      @db.SmallInt
+  status     String
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@id([merchantId, cycle, requestId])
+  @@unique([merchantId, cycle, slot])
+  @@map("knowledge_test_questions")
+}
