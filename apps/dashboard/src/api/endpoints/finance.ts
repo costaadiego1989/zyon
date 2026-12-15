@@ -7,7 +7,40 @@ export interface FinanceFilters {
   to: string;
 }
 
+interface FinanceSeries {
+  period: FinanceFilters & { time_zone: string };
+  net_brl: number;
+  series: Array<{date: string; net_brl: number}>;
+}
+interface FinanceEstimate extends FinanceFilters {
+  days: number;
+  realized_brl: number;
+  estimated_brl: number;
+}
+
 export interface FinanceSummary {
+  comparison?: {
+    current: FinanceSeries;
+    previous: FinanceSeries;
+    change_brl: number;
+    change_percent: number | null;
+  };
+  cash?: {
+    received_brl: number | null;
+    pending_brl: number | null;
+    platform_fee_brl: number | null;
+    provider_fee_brl: number | null;
+    items: Array<{
+      provider: string; date: string; amount_brl: number;
+      kind: "pending" | "received" | "platform_fee" | "provider_fee";
+    }>;
+  } | null;
+  projections?: {
+    reference: string;
+    method: "daily_mean_complete_days";
+    month: (FinanceEstimate & {closing_brl: number}) | null;
+    next30: FinanceEstimate | null;
+  } | null;
   period: { from: string; to: string; time_zone: string };
   generated_at: string;
   currency: "BRL";
@@ -55,7 +88,7 @@ export interface FinanceMerchantPayouts {
     provider: string;
     status: string;
     amount_brl: number;
-    eligible_at: string;
+    eligible_at: string | null;
     submitted_at: string | null;
     confirmed_at: string | null;
     provider_transfer_id: string | null;
