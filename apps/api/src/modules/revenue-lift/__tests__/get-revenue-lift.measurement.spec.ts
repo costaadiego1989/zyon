@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GetRevenueLiftUseCase } from "../application/use-cases/get-revenue-lift.use-case.js";
+import { GetRevenueLiftUseCase, GetRevenueLiftTrendUseCase } from "../application/use-cases/get-revenue-lift.use-case.js";
 import { RevenueLiftCalculatorService } from "../domain/services/revenue-lift-calculator.service.js";
 
 function createRepository(holdoutSessions: number, treatmentSessions: number, holdoutRevenueCents: number) {
@@ -50,4 +50,15 @@ test("GetRevenueLiftUseCase exposes lift only from the session and approved-orde
   assert.equal(result.contribution.status, "unavailable");
   assert.equal(result.contribution.contributionCents, null);
   assert.ok(result.contribution.missingComponents.includes("productCostCents"));
+});
+
+test("MEM-01 MEM-04 daily uplift uses comparable session volumes and protects weak samples", async () => {
+  const row={date:"2026-11-01",holdoutSessions:30,treatmentSessions:60,holdoutRevenueCents:3000,treatmentRevenueCents:9000};
+  const service=new GetRevenueLiftTrendUseCase({getDailyTrend:async(shop:string)=>{
+    assert.equal(shop,"store");
+    return [row,{...row,holdoutSessions:29},{...row,holdoutRevenueCents:0}];
+  }} as never,new RevenueLiftCalculatorService());
+  const {trend}=await service.execute("store",30);
+  assert.deepEqual(trend.map(d=>d.estimatedDifferenceCents),[3000,null,null]);
+  assert.deepEqual(trend.map(d=>d.liftPercent),[50,null,null]);
 });

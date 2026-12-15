@@ -27,7 +27,7 @@ export interface RevenueLiftSummary {
 
 export interface RevenueLiftTrend {
   periodDays: number;
-  trend: Array<DailyTrendPoint & { liftPercent: number | null }>;
+  trend: Array<DailyTrendPoint & { liftPercent: number | null; estimatedDifferenceCents: number | null }>;
 }
 
 @Injectable()
@@ -134,7 +134,9 @@ export class GetRevenueLiftTrendUseCase {
         const treatmentAvg = d.treatmentSessions > 0 ? d.treatmentRevenueCents / d.treatmentSessions : 0;
         liftPercent = holdoutAvg > 0 ? ((treatmentAvg - holdoutAvg) / holdoutAvg) * 100 : null;
       }
-      return { ...d, liftPercent };
+      const estimatedDifferenceCents = liftPercent == null ? null :
+        d.treatmentRevenueCents - Math.round(d.holdoutRevenueCents * d.treatmentSessions / d.holdoutSessions);
+      return { ...d, liftPercent, estimatedDifferenceCents };
     });
 
     return { periodDays: days, trend };

@@ -132,7 +132,7 @@ export class RevenueLiftRepository {
   async getDailyTrend(merchantId: string, from: Date, to: Date): Promise<DailyTrendPoint[]> {
     const rows = await this.prisma.$queryRaw<DailyTrendRow[]>`
       SELECT
-        DATE(sessions.created_at)::text AS date,
+        DATE(sessions.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'America/Sao_Paulo')::text AS date,
         COALESCE(SUM(CASE WHEN sessions.cohort = 'holdout' THEN ROUND(orders.order_total * 100) ELSE 0 END), 0)::int AS holdout_revenue_cents,
         COALESCE(SUM(CASE WHEN sessions.cohort = 'treatment' THEN ROUND(orders.order_total * 100) ELSE 0 END), 0)::int AS treatment_revenue_cents,
         COUNT(DISTINCT CASE WHEN sessions.cohort = 'holdout' THEN sessions.session_id END)::int AS holdout_sessions,
@@ -146,7 +146,7 @@ export class RevenueLiftRepository {
         AND sessions.created_at >= ${from}
         AND sessions.created_at <= ${to}
         AND sessions.cohort IN ('holdout', 'treatment')
-      GROUP BY DATE(sessions.created_at)
+      GROUP BY DATE(sessions.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'America/Sao_Paulo')
       ORDER BY date ASC
     `;
 
