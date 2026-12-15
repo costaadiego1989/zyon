@@ -42,6 +42,8 @@ export function errorMessage(error: unknown): string {
     proposal_stale: "A campanha mudou. Crie uma nova proposta e revise novamente.",
     proposal_version_changed: "Esta proposta mudou. Atualize os dados e revise novamente.",
     creative_terms_mismatch: "O criativo diverge das condições do catálogo. Revise o conteúdo.",
+    image_credits_insufficient: "Saldo insuficiente. Sua imagem continua disponível para aprovação.",
+    media_approval_required: "Aprove as imagens escolhidas antes de confirmar a campanha.",
     insufficient_image_credits: "Saldo de imagens insuficiente. Revise o consumo ou compre extras.",
     meta_connection_changed: "A conexão mudou. Conecte e revise os ativos novamente.",
     meta_permission_missing: "Falta uma permissão na Meta. Revise sua conexão.",

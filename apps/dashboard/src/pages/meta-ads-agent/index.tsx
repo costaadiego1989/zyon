@@ -1,3 +1,4 @@
+import { PendingImages } from "./PendingImages.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./meta-ads-agent.css";
 import type { MetaAdsActionKind, MetaAdsCampaign, MetaAdsMetrics, MetaAdsOverview, MetaAdsRecommendation, MetaAdsWorkspaceQuery, MetaAdsCampaignWorkspacePage, MetaAdsCampaignWorkspaceRow } from "@zyon/shared-types";
@@ -75,6 +76,7 @@ function MetaAdsAgentView({api,merchantId,apiBaseUrl,assistantClient,reviewTarge
   const settings=<ConnectionPanel connection={data.connection} entitled={data.entitled} api={api} onUpdated={load}/>;
   const billingSettings=<OfferPanel overview={data} api={api} onUpdated={load}/>;
   return <div className="meta-ads-agent dashboard-ui"><div className="mga-page-heading"><PageHeader title="Anúncios com IA" description="Crie campanhas e acompanhe os resultados com ajuda da IA." actions={<button type="button" className="mga-secondary" disabled={loading} onClick={()=>{void load(true);if(selectedId)setDetailVersion(n=>n+1);}}><RefreshCw size={15} aria-hidden="true"/>Atualizar dados</button>}/></div>
+    <PendingImages overview={data} approve={api.approveImage} onUpdated={load} />
     <MetaAdsAssistant merchantId={merchantId} apiBaseUrl={apiBaseUrl} overview={data} api={api} client={assistantClient} pollMs={15000} onUpdated={load} onModeChanged={setMode} startRequest={startRequest} settings={settings} billingSettings={billingSettings} selectedCampaignId={selectedId} reviewTarget={reviewTarget} setupRequest={setupRequest} onOpenCampaign={target=>openWorkspace(target.campaignId,target.proposalId)} workspaceActions={selectedId?<button type="button" className="mga-secondary ads-detail__back" aria-label="Voltar às campanhas" onClick={()=>{back();void loadWorkspace();}}><ArrowLeft size={16} aria-hidden="true"/><span className="ads-detail__back-label">Voltar às campanhas</span></button>:null}>
     {notice&&<p role="status" className="mga-notice" data-workspace-feedback>{notice}</p>}
     {loading && <p role="status">Atualizando dados…</p>}{loadError && <div className="mga-notice" role="alert"><p>{loadError}</p><button type="button" disabled={loading} onClick={() => void load(true)}>Tentar atualizar novamente</button></div>}

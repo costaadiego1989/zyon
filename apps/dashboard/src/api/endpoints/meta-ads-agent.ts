@@ -34,6 +34,7 @@ export function metaAdsAgentEndpoints(base: string, f: typeof fetch = globalThis
     saveCampaign: (campaignId: string, draft: MetaAdsCampaignDraft) => dashboardJson<MetaAdsCampaign>(base, `${prefix}/campaigns/${id(campaignId)}`, {method: "PUT", jsonBody: draft}, f),
     readiness: (campaignId: string) => get<MetaAdsCampaignReadiness>(`/campaigns/${id(campaignId)}/readiness`),
     stopManaging: (campaignId: string) => post<MetaAdsCampaign>(`/campaigns/${id(campaignId)}/stop`),
+    approveImage: (mediaId: string) => post<MetaAdsOverview["wallet"]>(`/media/${id(mediaId)}/approve`),
     generate: (campaignId: string, imageCount: number, idempotencyKey: string) => post<MetaAdsGeneration>(`/campaigns/${id(campaignId)}/generations`, {imageCount, idempotencyKey}),
     propose: (campaignId: string, input: MetaAdsProposalInput) => post<MetaAdsProposal>(`/campaigns/${id(campaignId)}/proposals`, input),
     approve: (proposalId: string, digest: string) => post<MetaAdsProposal>(`/proposals/${id(proposalId)}/approve`, {digest}),
