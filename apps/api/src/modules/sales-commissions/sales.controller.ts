@@ -38,8 +38,10 @@ export class SalesController {
     return {...policy,lastSellerId:state?.lastSellerId??null};
   }
   @Put("policy")
-  update(@Req() req:TenantPrincipalRequest,@Body() input:Policy){
+  async update(@Req() req:TenantPrincipalRequest,@Body() input:Policy){
     const {tenantId,userId}=actor(req);
-    return savePolicy(this.db,tenantId,userId,input);
+    const policy=await savePolicy(this.db,tenantId,userId,input);
+    const state=await this.db.salesRotationState.findUnique({where:{merchantId:tenantId}});
+    return {...policy,lastSellerId:state?.lastSellerId??null};
   }
 }

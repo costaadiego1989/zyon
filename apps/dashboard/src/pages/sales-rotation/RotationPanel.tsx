@@ -23,15 +23,15 @@ export function RotationPanel({merchantId,base,team}:{merchantId:string;base:str
   const update=(patch:Partial<Policy>)=>{set({...draft,...patch});note("")};
   const edit=(index:number,patch:Partial<Entry>)=>update({members:members.map((m,i)=>index===i?{...m,...patch}:m)});
   const move=(i:number,j:number)=>{const list=members.slice();[list[i],list[j]]=[list[j],list[i]];update({members:list})};
-  const start=members.findIndex(m=>m.id===draft.lastSellerId)+1;
-  const next=[...members.slice(start),...members.slice(0,start)].find(m=>!m.paused);
+  const start=draft.members.findIndex(m=>m.id===draft.lastSellerId)+1;
+  const next=[...draft.members.slice(start),...draft.members.slice(0,start)].find(m=>!m.paused&&sellers.has(m.id));
   return <DataPanel title="Rodízio de vendas" trailing={<span className="badge">{draft.enabled?"Ativo":"Desativado"}</span>}>
     <form className="sales-settings" onSubmit={async ev=>{
       ev.preventDefault();if(busy)return;setBusy(true);
       try{
         const {version,rateBps,enabled,mode}=draft;
         const saved=await dashboardJson<Policy>(base,path,{method:"PUT",jsonBody:{version,rateBps,enabled,mode,members}});
-        set({...saved,lastSellerId:draft.lastSellerId});note("Rodízio salvo.");
+        set(saved);note("Rodízio salvo.");
       }catch{note("Não foi possível salvar. Recarregue e confira os dados da equipe.")}finally{setBusy(false)}
     }}>
       <fieldset disabled={busy}>
