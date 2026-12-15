@@ -58,6 +58,8 @@ export function WhatsAppTemplatesTab(props: { me: MerchantProfile | null }) {
         <ul className="whatsapp-template-list" aria-label="Modelos de mensagem do WhatsApp">
           {rows.map(t => {
             const stored = tpl.get(t.type, "whatsapp");
+            const editable = ["approved", "rejected", "draft", "disabled"].includes(stored?.metaStatus ?? "");
+            const action = stored?.metaStatus === "rejected" ? "Revisar texto" : "Ver e editar";
             return <li key={t.type} className="whatsapp-template-row">
               <div className="whatsapp-template-row__copy">
                 <div className="whatsapp-template-row__heading"><h3>{t.label}</h3><span className="whatsapp-template-row__category">{t.category}</span></div>
@@ -66,7 +68,9 @@ export function WhatsAppTemplatesTab(props: { me: MerchantProfile | null }) {
               </div>
               <div className="whatsapp-template-row__action">
                 <span className="whatsapp-template-row__status" data-status={stored?.metaStatus ?? "missing"}>{stored ? messageStatusLabel(stored.metaStatus) : "Aguardando sincronização"}</span>
-                <Button variant="outline" size="sm" onClick={() => setEditing(t)} aria-label={`Ver ou editar ${t.label}`}><Pencil size={15} aria-hidden="true" /> Ver e editar</Button>
+                {editable
+                  ? <Button variant="outline" size="sm" onClick={() => setEditing(t)} aria-label={action + " · " + t.label}><Pencil size={15} aria-hidden="true" /> {action}</Button>
+                  : <Button variant="outline" size="sm" onClick={() => void tpl.reload()} aria-label={"Atualizar estado · " + t.label}>Atualizar estado</Button>}
               </div>
             </li>;
           })}
