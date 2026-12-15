@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { InMemoryMerchantRepository } from "../../merchant/infrastructure/in-memory-merchant.repository.js";
-import { EvmCryptoPaymentAdapter } from "./evm-crypto-payment.adapter.js";
+import {
+  buildCryptoQuote,
+  EvmCryptoPaymentAdapter,
+} from "./evm-crypto-payment.adapter.js";
 import type { CryptoQuoteService } from "./crypto-quote.service.js";
 
 const MERCHANT_TREASURY = "0x1111111111111111111111111111111111111111";
@@ -78,19 +81,47 @@ test("EvmCryptoPaymentAdapter refuses fee-bearing crypto when Zyon treasury is m
     const adapter = new EvmCryptoPaymentAdapter(merchants, stubQuote);
 
     await assert.rejects(
-      () => adapter.createPayment({
-        merchantId: "mrc_crypto",
-        sessionId: "chk_crypto",
-        intentId: "pi_crypto_split",
-        amountCents: 10_000,
-        platformFeeCents: 199,
-        currency: "BRL",
-        method: "crypto",
-      }),
-      /zyon_crypto_treasury_required/,
+      () =>
+        adapter.createPayment({
+          merchantId: "mrc_crypto",
+          sessionId: "chk_crypto",
+          intentId: "pi_crypto_split",
+          amountCents: 10_000,
+          platformFeeCents: 199,
+          currency: "BRL",
+          method: "crypto",
+        }),
+      /zyon_crypto_treasury_required/
     );
   } finally {
     if (previous === undefined) delete process.env.ZYON_CRYPTO_TREASURY_ADDRESS;
     else process.env.ZYON_CRYPTO_TREASURY_ADDRESS = previous;
   }
 });
+
+for (const [chain, network, chainId, address] of [
+  ["polygon", "mainnet", 137, "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359"],
+  ["polygon", "testnet", 80002, "0x41E94Eb019C0762f9Bfcf9Fb1E58725BfB0e7582"],
+  ["base", "mainnet", 8453, "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"],
+  ["base", "testnet", 84532, "0x036CbD53842c5426634e7929541eC2318f3dCF7e"],
+] as const)
+  test(`PAY-01 ${chain} ${network} matches dashboard USDC configuration`, () => {
+    const before = Date.now();
+    const quote = buildCryptoQuote(500, {
+      enabled: true,
+      chain,
+      network,
+      treasuryAddress: MERCHANT_TREASURY,
+      token: "USDC",
+      brlPerUsdc: 5,
+      quoteTtlSeconds: 900,
+    });
+    assert.equal(quote.chainId, chainId);
+    assert.equal(quote.tokenAddress.toLowerCase(), address.toLowerCase());
+    assert.equal(quote.destinationAddress, MERCHANT_TREASURY);
+    assert.equal(quote.tokenSymbol, "USDC");
+    assert.equal(quote.amountAtomic, "1000000");
+    assert.equal(quote.transfers?.[0].amountAtomic, quote.amountAtomic);
+    const expiry = Date.parse(quote.quoteExpiresAt);
+    assert.ok(expiry >= before + 900000 && expiry <= Date.now() + 900000);
+  });
