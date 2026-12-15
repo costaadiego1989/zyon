@@ -41,6 +41,7 @@ export function useWhatsAppSellerPage({ me }: { me: MerchantProfile | null }) {
   const [sdkReady, setSdkReady] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
   const [connectErrorCode, setConnectErrorCode] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [justConnected, setJustConnected] = useState(false);
   const operation = useRef(false);
   const scope = useRef(0);
@@ -65,6 +66,7 @@ export function useWhatsAppSellerPage({ me }: { me: MerchantProfile | null }) {
   useEffect(() => {
     scope.current++;
     setConfig(null);
+    setSubmitting(false);
     setSettings(null);
     setSaving(false);
     setJustConnected(false);
@@ -117,18 +119,27 @@ export function useWhatsAppSellerPage({ me }: { me: MerchantProfile | null }) {
     const generation = scope.current;
     const controller = new AbortController();
     signup.current = controller;
+    setJustConnected(false);
     setSaving(true);
     setConnectError(null);
     setConnectErrorCode(null);
     // The call stays synchronous with the click, so browsers can open the popup.
     void launchEmbeddedSignup(settings, controller.signal).then(async result => {
       if (controller.signal.aborted || scope.current !== generation) return;
+      signup.current = null;
+      setSubmitting(true);
       let response;
       try { response = await api.connectWhatsAppViaEmbeddedSignup(merchantId, result); }
       catch { throw new Error("Não foi possível concluir o cadastro. Atualize o estado para consultar a conexão antes de tentar novamente."); }
       if (scope.current !== generation) return;
-      accept(response);
-      if (response.status === "active" && !response.error) {
+      const confirmed = await api.getWhatsAppConfig(merchantId).catch(() => null);
+      if (scope.current !== generation) return;
+      if (!confirmed) {
+        setConnectError("Não foi possível confirmar a conexão. Atualize o estado para consultar novamente.");
+        return;
+      }
+      accept(confirmed);
+      if (confirmed.status === "active" && !confirmed.onboardingError && !response.error && response.status === "active") {
         setJustConnected(true);
         showToast("success", "Conexão oficial da Meta ativada.");
       }
@@ -139,7 +150,7 @@ export function useWhatsAppSellerPage({ me }: { me: MerchantProfile | null }) {
         setConnectErrorCode(error instanceof EmbeddedSignupProviderError ? error.code ?? null : null);
       }
     }).finally(() => {
-      if (scope.current === generation) { operation.current = false; setSaving(false); signup.current = null; }
+      if (scope.current === generation) { operation.current = false; setSaving(false); setSubmitting(false); signup.current = null; }
     });
   }, [merchantId, settings, sdkReady, api, accept]);
 
@@ -148,7 +159,7 @@ export function useWhatsAppSellerPage({ me }: { me: MerchantProfile | null }) {
     load, refresh, handleEmbeddedSignup,
     dismissConnectionSuccess: () => setJustConnected(false),
     cancelSignup: () => signup.current?.abort(),
-    awaitingAuthorization: Boolean(signup.current),
+    awaitingAuthorization: !submitting && Boolean(signup.current),
     handleDisconnect: () => run(() => api.disconnectWhatsApp(merchantId!)),
     handleToggleEnabled: (enabled: boolean) => run(() => api.toggleWhatsApp(merchantId!, enabled)),
   };

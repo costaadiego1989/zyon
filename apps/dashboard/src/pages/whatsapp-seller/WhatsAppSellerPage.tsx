@@ -1,3 +1,4 @@
+import { WhatsAppOrderLookup } from "./WhatsAppOrderLookup.js";
 import { CheckCircle, CircleCheck, CreditCard, ExternalLink, Files, Loader2, MessageCircle, PackageCheck, Plug, Receipt, RefreshCw, ShieldCheck, ShoppingBag, X } from "lucide-react";
 import { formatWhatsAppPhone } from "../../utils/masks.js";
 ﻿import { PageHeader } from "../../components/PageHeader.js";
@@ -86,6 +87,7 @@ function WhatsAppConfigurationPage(props: { apiBaseUrl: string; me: MerchantProf
         </section>}
 
         {tab === "orders" && <section id="whatsapp-orders" role="tabpanel" aria-labelledby="whatsapp-orders-tab" className="whatsapp-seller__content">
+          <WhatsAppOrderLookup key={props.me.id} apiBaseUrl={props.apiBaseUrl} />
           <section className="panel whatsapp-seller__panel whatsapp-seller__orders">
             <span className="whatsapp-seller__eyebrow">Venda e atendimento no mesmo canal</span>
             <h2>Transforme conversas em compras assistidas</h2>
@@ -99,7 +101,7 @@ function WhatsAppConfigurationPage(props: { apiBaseUrl: string; me: MerchantProf
           </section>
           <section className="panel whatsapp-seller__guidance whatsapp-seller__orders-note">
             <ShieldCheck size={20} aria-hidden="true" />
-            <div><h2>O que sua loja recebe</h2><p>Mensagens recebidas por este número entram no fluxo de atendimento e compra da Zyon. A loja só deve confirmar o pedido depois do checkout e do pagamento autoritativo; uma conversa isolada não cria cobrança ou pedido.</p></div>
+            <div><h2>O que sua loja recebe</h2><p>Mensagens recebidas por este número entram no fluxo de atendimento e compra da Zyon. Confirme o pedido depois de verificar o pagamento no checkout.</p></div>
           </section>
         </section>}
         {tab === "connection" && <section id="whatsapp-connection" role="tabpanel" aria-labelledby="whatsapp-connection-tab" className="whatsapp-seller__content">
@@ -164,11 +166,6 @@ function WhatsAppConfigurationPage(props: { apiBaseUrl: string; me: MerchantProf
                 <h2>Conecte o WhatsApp da sua empresa</h2>
                 <p>A Meta abre uma janela segura para escolher a conta Business e o número que ficará ligado à sua loja.</p>
               </div>
-              <ol className="whatsapp-seller__steps">
-                <li><WhatsAppBrandIcon size={19} /><span><strong>Conta e número</strong><small>Escolha a conta Business e confirme o número da empresa.</small></span></li>
-                <li><CreditCard size={18} aria-hidden="true" /><span><strong>Cartão da empresa</strong><small>Adicione o método de pagamento da própria empresa na Meta.</small></span></li>
-                <li><ShoppingBag size={18} aria-hidden="true" /><span><strong>Vendas no WhatsApp</strong><small>Após a conexão, a loja pode atender e enviar comunicações autorizadas.</small></span></li>
-              </ol>
               <div className="whatsapp-seller__setup-action">
                 <Button variant="primary" onClick={vm.handleEmbeddedSignup} disabled={vm.saving || !vm.sdkReady}>
                   {vm.saving ? <Loader2 size={16} className="spin" /> : <ExternalLink size={16} />}
@@ -177,6 +174,14 @@ function WhatsAppConfigurationPage(props: { apiBaseUrl: string; me: MerchantProf
                 {vm.awaitingAuthorization && <Button variant="ghost" onClick={vm.cancelSignup}>Cancelar</Button>}
                 {!vm.sdkReady && !vm.connectError && <span role="status">Preparando a autorização da Meta…</span>}
               </div>
+              <details>
+                <summary>Como preparar a conta da empresa</summary>
+              <ol className="whatsapp-seller__steps">
+                <li><WhatsAppBrandIcon size={19} /><span><strong>Conta e número</strong><small>Escolha a conta Business e confirme o número da empresa.</small></span></li>
+                <li><CreditCard size={18} aria-hidden="true" /><span><strong>Cartão da empresa</strong><small>Adicione o método de pagamento da própria empresa na Meta.</small></span></li>
+                <li><ShoppingBag size={18} aria-hidden="true" /><span><strong>Vendas no WhatsApp</strong><small>Após a conexão, a loja pode atender e enviar comunicações autorizadas.</small></span></li>
+              </ol>
+              </details>
             </section>}
 
             <section className="panel whatsapp-seller__guidance">
