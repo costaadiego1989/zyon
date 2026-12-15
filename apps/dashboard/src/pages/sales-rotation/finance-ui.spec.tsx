@@ -29,7 +29,7 @@ it("SALES-18 Tela de comissões",async()=>{
     expect(file.suggestedFilename()).toBe("comissoes-2026-12-01-2026-12-15.csv");
     expect(await (await import("node:fs/promises")).readFile(await file.path(),"utf8")).toContain("pedido-42");
     state="empty";
-    await page.getByRole("button",{name:"Todos os vendedores"}).click();
+    await page.getByLabel("Filtrar por vendedor").selectOption("");
     await page.getByText("Sem comissões neste período").waitFor();
     state="error";
     await page.getByRole("button",{name:"Atualizar",exact:true}).click();

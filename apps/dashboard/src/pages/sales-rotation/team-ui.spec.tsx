@@ -63,7 +63,7 @@ it("SALES-16 Tela de equipe", async () => {
       await filter.selectOption("SELLER");
       const role = page.getByLabel("Função de ana@example.invalid");
       await role.waitFor();
-      expect(await page.locator(".filter-toolbar").evaluate(el => el.clientHeight)).toBeLessThan(140);
+      expect(await page.locator(".filter-toolbar").evaluate((el) => el.clientHeight)).toBeLessThan(140);
       await filter.selectOption("all");
       await page.setViewportSize({ width: 1280, height: 900 });
       await role.selectOption("STAFF");
@@ -82,7 +82,11 @@ it("SALES-16 Tela de equipe", async () => {
       expect(await page.getByRole("checkbox").count()).toBe(0);
       await page.getByRole("switch", { name: "Ativar rodízio" }).click();
       await page.getByLabel("Modelo de distribuição").selectOption("hybrid");
-      await page.getByText("Próxima venda automática · bia@example.invalid").waitFor();
+      await page
+        .locator(".rotation-name")
+        .filter({ hasText: "bia@example.invalid" })
+        .getByText("Próxima venda", { exact: true })
+        .waitFor();
       await page.getByRole("button", { name: "Retirar bia@example.invalid" }).click();
       await page.getByLabel("Adicionar vendedor").selectOption("bia");
       await page.getByLabel("Comissão de bia@example.invalid").fill("5.25");
@@ -95,7 +99,11 @@ it("SALES-16 Tela de equipe", async () => {
       expect(await page.getByLabel("Comissão de bia@example.invalid").inputValue()).toBe("5.25");
       await page.getByRole("button", { name: "Salvar rodízio" }).click();
       await page.getByText("Rodízio salvo.").waitFor();
-      await page.getByText("Próxima venda automática · bia@example.invalid").waitFor();
+      await page
+        .locator(".rotation-name")
+        .filter({ hasText: "bia@example.invalid" })
+        .getByText("Próxima venda", { exact: true })
+        .waitFor();
       await page.getByText("Em pausa", { exact: true }).waitFor();
       for (const width of [360, 390, 768, 1280]) {
         await page.setViewportSize({ width, height: 900 });

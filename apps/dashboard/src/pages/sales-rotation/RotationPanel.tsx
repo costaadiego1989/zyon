@@ -216,7 +216,7 @@ export function RotationPanel({
                         {m.paused ? (
                           <span className="rotation-paused">Em pausa</span>
                         ) : (
-                          draft.enabled && m.id === next?.id && <span className="badge ok">Próximo</span>
+                          draft.enabled && m.id === next?.id && <span className="badge ok">Próxima venda</span>
                         )}
                       </span>
                       <div className="rotation-rate">
@@ -282,13 +282,7 @@ export function RotationPanel({
       </fieldset>
       <div className="rotation-footer">
         <div aria-live="polite">
-          <strong>
-            {!draft.enabled
-              ? "Rodízio desligado"
-              : next
-              ? "Próxima venda automática · " + sellers.get(next.id)
-              : "Nenhum vendedor disponível para receber comissão"}
-          </strong>
+          {draft.enabled && !next && <strong>Nenhum vendedor disponível para receber comissão</strong>}
           {dirty && !message && <p>Alterações ainda não salvas</p>}
           {message && <p role={message.startsWith("Não") ? "alert" : "status"}>{message}</p>}
         </div>
