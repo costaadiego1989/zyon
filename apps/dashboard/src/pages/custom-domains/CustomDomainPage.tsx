@@ -31,6 +31,11 @@ export function CustomDomainPage({ slug }: { slug?: string | null }) {
     <PageHeader title="Domínio" description="Conecte o endereço da sua loja e confira o acesso seguro antes de divulgá-lo." />
     {state.loading ? <PageLoader /> : <>
       {state.error && <div className="ui-notice ui-notice--error" role="alert"><p>{state.error}</p><Button variant="outline" size="sm" onClick={vm.reload}>Tentar novamente</Button></div>}
+      <SetupGuide title="Passo a passo para conectar o domínio" defaultOpen={state.domains.length === 0} steps={[
+        { title: "Adicione o endereço", description: "Informe o domínio que você possui e deseja usar na loja." },
+        { title: "Configure o CNAME e o TXT", description: "Crie os dois registros no painel DNS do seu provedor usando os nomes e valores exibidos acima." },
+        { title: "Verifique e confira a loja", description: "Volte para verificar o apontamento. Depois, abra o endereço por HTTPS e confira a loja antes de divulgá-lo." },
+      ]} />
       <div className="configuration-layout">
         <div className="configuration-sections">
           <section className="configuration-section">
@@ -89,11 +94,6 @@ export function CustomDomainPage({ slug }: { slug?: string | null }) {
           <p>A verificação confirma o DNS. Confira também se a loja abre por HTTPS, com o conteúdo correto e sem aviso de certificado.</p>
         </aside>
       </div>
-      <SetupGuide title="Passo a passo para conectar o domínio" defaultOpen={state.domains.length === 0} steps={[
-        { title: "Adicione o endereço", description: "Informe o domínio que você possui e deseja usar na loja." },
-        { title: "Configure o CNAME e o TXT", description: "Crie os dois registros no painel DNS do seu provedor usando os nomes e valores exibidos acima." },
-        { title: "Verifique e confira a loja", description: "Volte para verificar o apontamento. Depois, abra o endereço por HTTPS e confira a loja antes de divulgá-lo." },
-      ]} />
     </>}
     <ConfirmDialog open={Boolean(pendingRemoval)} title="Remover domínio da loja?" description={pendingRemoval ? "O endereço " + pendingRemoval.domain + " deixará de estar associado à loja. Os registros no seu provedor DNS não serão removidos por esta ação." : ""} confirmLabel="Remover domínio" onCancel={() => setPendingRemoval(null)} onConfirm={() => { if (!pendingRemoval) return; const id = pendingRemoval.id; setPendingRemoval(null); setRemoving(id); void removeDomain(id).finally(() => setRemoving(null)); }} />
   </div>;

@@ -33,3 +33,11 @@ test("never offers a placeholder to copy when a legacy API sends it", () => {
     state.domains[0].cname_target = original;
   }
 });
+
+test("DOM-01 presents the DNS guide before the setup form and records",()=>{
+ const html=renderToStaticMarkup(<CustomDomainPage/>);
+ const guide=html.indexOf("Passo a passo para conectar o domínio");
+ expect(guide).toBeGreaterThan(-1);
+ expect(guide).toBeLessThan(html.indexOf("<form"));
+ expect(guide).toBeLessThan(html.indexOf("loja.example.com"));
+});
