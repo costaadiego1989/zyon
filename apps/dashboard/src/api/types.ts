@@ -32,7 +32,7 @@ export type DashboardRegisterPayload = {
   turnstile_token?: string;
 };
 
-export type MerchantRole = "OWNER" | "ADMIN" | "STAFF";
+export type MerchantRole = "OWNER" | "ADMIN" | "STAFF" | "SELLER";
 
 export type MerchantProfile = {
   businessMode?: "products" | "services";

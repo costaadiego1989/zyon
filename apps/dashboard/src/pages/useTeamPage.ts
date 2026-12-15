@@ -5,7 +5,7 @@ import { useApi } from "../hooks/useApi.js";
 import { showToast } from "../components/Toast.js";
 import type { MerchantProfile } from "../api-client.js";
 
-export type MemberRole = "OWNER" | "ADMIN" | "STAFF";
+export type MemberRole = "OWNER" | "ADMIN" | "STAFF" | "SELLER";
 
 export interface TeamMember {
   id: string;
@@ -39,6 +39,7 @@ export interface TeamPageState {
 const ROLE_LABELS: Record<MemberRole, string> = {
   OWNER: "Proprietário",
   ADMIN: "Administrador",
+  SELLER: "Vendedor",
   STAFF: "Agente",
 };
 
