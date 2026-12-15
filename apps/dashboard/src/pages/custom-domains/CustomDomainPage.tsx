@@ -17,7 +17,7 @@ function domainStatus(domain: import("../../api/endpoints/merchants.js").DomainE
   return "Aguardando verificação";
 }
 
-export function CustomDomainPage() {
+export function CustomDomainPage({ slug }: { slug?: string | null }) {
   const vm = useDomainsPage();
   const { state, setNewDomain, addDomain, verifyDomain, removeDomain } = vm;
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -53,7 +53,7 @@ export function CustomDomainPage() {
               </header>
               {domain.verified ? <div className="domain-entry__verified">
                 <p>{domain.verified_at ? "DNS verificado em " + new Date(domain.verified_at).toLocaleDateString("pt-BR") + ". " : "Apontamento confirmado. "}Abra o endereço e confira se a loja correta carrega com conexão segura.</p>
-                <a className="zyn-btn zyn-btn--outline zyn-btn--sm" href={"https://" + domain.domain} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} aria-hidden="true" /> Conferir loja</a>
+                <a className="zyn-btn zyn-btn--outline zyn-btn--sm" href={"https://" + domain.domain + (slug ? "/store/" + encodeURIComponent(slug) : "/")} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} aria-hidden="true" /> Conferir loja</a>
               </div> : <div className="domain-entry__setup">
                 {!domain.cname_target || domain.cname_target === "stores.zyon.com" || !domain.txt_name || !domain.txt_value ? (
                   <p role="alert">A Zyon ainda não disponibilizou todos os dados deste domínio. Aguarde antes de alterar o DNS ou fale com o suporte.</p>

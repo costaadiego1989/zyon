@@ -110,6 +110,11 @@ export class DomainCheckController {
       throw new NotFoundException("domain_plan_unavailable");
     }
 
-    return { ok: true, domain: record.domain, merchantId: record.merchantId };
+    const merchant = await this.prisma.merchant.findUnique({
+      where: { id: record.merchantId },
+      select: { storeSlug: true },
+    });
+    if (!merchant?.storeSlug) throw new NotFoundException("store_not_found");
+    return { ok: true, domain: record.domain, merchantId: record.merchantId, slug: merchant.storeSlug };
   }
 }

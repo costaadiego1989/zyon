@@ -61,7 +61,7 @@ function verifiedDomain(value: unknown): string | undefined {
 function getStorefrontUrl(slug: string | undefined, customDomain?: string): string | undefined {
   const publicSlug = slug?.trim();
   if (!publicSlug) return undefined;
-  if (customDomain) return `https://${customDomain}/`;
+  if (customDomain) return `https://${customDomain}/store/${encodeURIComponent(publicSlug)}`;
 
   const env = import.meta.env;
   const storefrontUrl = (env.VITE_STOREFRONT_URL as string | undefined)?.trim();
@@ -780,7 +780,7 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
             {tab === "custom-domain" ? (
               <RouteGuard me={me} require="custom-domain">
                 <PremiumFeatureGate feature="customDomain" requiredPlan="Growth" featureLabel="Domínio próprio" description="Use seu próprio domínio na loja a partir do plano Growth.">
-                  <CustomDomainPage />
+                  <CustomDomainPage slug={me.slug} />
                 </PremiumFeatureGate>
               </RouteGuard>
             ) : null}
