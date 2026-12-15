@@ -7,7 +7,7 @@ import { EmailProviderRejection } from "../../domain/ports/email-provider-reject
 import { SendWhatsAppMessageUseCase } from "../../../whatsapp-templates/application/use-cases/send-whatsapp-message.use-case.js";
 import { DigitalDownloadLinkService } from "../../domain/services/digital-download-link.service.js";
 import { projectDigitalFulfillment } from "../../../../shared/persistence/order-fulfillment.js";
-import { renderDigitalDeliveryEmail } from "../../infrastructure/templates/digital-delivery.template.js";
+import { renderDigitalDeliveryEmail } from "../../application/templates/digital-delivery.template.js";
 import { digitalGrantAvailable } from "../../../digital-access/digital-access.policy.js";
 
 @Injectable()
