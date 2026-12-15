@@ -1,3 +1,4 @@
+import { recordParticipation } from "../../../sales-commissions/participation.js";
 import { createHash } from "node:crypto";
 import type { Prisma, SupportTicket, SupportTicketMessage, WhatsAppDelivery } from "@prisma/client";
 import type { SupportMessageMetadata, WhatsAppSupportDelivery } from "@zyon/shared-types";
@@ -82,6 +83,7 @@ export async function saveOperatorDeliveryWithin(tx: Prisma.TransactionClient, c
       whatsappSessionId: command.authority.whatsappSessionId, epoch: command.authority.epoch, operatorId: command.authority.operatorId,
       clientMessageId: command.clientMessageId, delivery } satisfies Extract<SupportMessageMetadata, { kind: "whatsapp_outgoing" }>;
     await tx.supportTicketMessage.update({ where: { id: command.message.id, ticketId: command.ticket.id }, data: { metadata } });
+    await recordParticipation(tx,command.proof.merchantId,command.authority.whatsappSessionId,command.authority.operatorId,command.message.id,state.status);
     await appendSupportEvent(tx, command.proof.merchantId, command.ticket.id, "delivery", command.message.id);
   }
   return state;
