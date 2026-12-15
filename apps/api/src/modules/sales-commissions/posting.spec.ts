@@ -16,6 +16,17 @@ test("SALES-09 Lançamento transacional", async () => {
     await assert.rejects(db.$transaction(async tx=>{await postSale(tx,{merchantId,orderId:"rollback",sessionId:"s",paidAt,baseCents:100,assistantId:null},policy,new Set(["c"]),()=>4);throw new Error("rollback")}),/rollback/);
     assert.equal(await db.salesAttribution.count({where:{merchantId}}),2);
     assert.equal((await db.salesRotationState.findUniqueOrThrow({where:{merchantId}})).lastSellerId,"b");
+    const original=rows.find(r=>r.orderId==="first")!;
+    const replay=(orderId:string,active:Set<string>)=>db.$transaction(tx=>postSale(tx,
+      {merchantId,orderId,sessionId:orderId,paidAt,baseCents:10000,assistantId:"c"},
+      {...policy,version:2,mode:"hybrid",rateBps:800},active,()=>800));
+    assert.deepEqual(await replay("first",new Set(["c"])),original);
+    const unassigned=await replay("none",new Set());
+    assert.equal(unassigned?.sellerId,null);
+    assert.equal(unassigned?.origin,"unassigned");
+    assert.deepEqual(await replay("none",new Set(["c"])),unassigned);
+    assert.equal(await db.salesCommissionEntry.count({where:{merchantId}}),2);
+    assert.equal((await db.salesRotationState.findUniqueOrThrow({where:{merchantId}})).lastSellerId,"b");
   }finally{
     await db.salesCommissionEntry.deleteMany({where:{merchantId}});
     await db.salesAttribution.deleteMany({where:{merchantId}});
