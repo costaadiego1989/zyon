@@ -1,3 +1,4 @@
+import { readSettlementSummary } from "../payment/settlement-summary.public-api.js";
 import { Module } from "@nestjs/common";
 import type { PrismaClient } from "@prisma/client";
 import { PRISMA_CLIENT } from "../../shared/persistence/persistence.module.js";
@@ -30,7 +31,7 @@ import { GetPaymentAllocationHistoryUseCase } from "./application/get-payment-al
     },
     {
       provide: FinanceDashboardUseCase,
-      useFactory: (prisma: PrismaClient) => new FinanceDashboardUseCase(prisma),
+      useFactory: (prisma: PrismaClient) => new FinanceDashboardUseCase(prisma, readSettlementSummary),
       inject: [PRISMA_CLIENT],
     },
     {

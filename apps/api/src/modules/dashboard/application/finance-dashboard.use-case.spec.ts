@@ -216,3 +216,18 @@ it("FIN-02 FIN-04 FIN-05 compares equal civil periods and keeps zero denominator
   assert.equal(next.comparison.change_percent,-100);
   assert.equal(next.comparison.change_brl,-43.91);
 });
+
+it("FIN-01 FIN-03 FIN-06 FIN-07 sales and settlements share store and civil boundaries", async () => {
+  const db = Object.assign(new FinancePrismaStub(), {merchant:{findUnique:async()=>({createdAt:new Date("2026-07-01")})}});
+  const service = new FinanceDashboardUseCase(db as unknown as PrismaClient, async (_,shop,start,end) => {
+    assert.equal(shop,"merchant_a");
+    assert.equal(start.toISOString(),"2026-09-01T03:00:00.000Z");
+    assert.equal(end.toISOString(),"2026-09-11T03:00:00.000Z");
+    return {items:[],received_brl:80,platform_fee_brl:null,provider_fee_brl:null,pending_brl:null};
+  });
+  const result = await service.summary("merchant_a",{from:"2026-09-01",to:"2026-09-10"});
+  assert.equal(result.cash?.received_brl,80);
+  assert.equal(result.cash?.provider_fee_brl,null);
+  assert.equal(result.projections?.month?.realized_brl,149.9);
+  assert.equal(result.projections?.month?.closing_brl,449.7);
+});

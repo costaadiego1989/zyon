@@ -1,3 +1,5 @@
+import { projectSales, projectionWindow } from "./finance-projection.js";
+import type { readSettlementSummary } from "../../payment/settlement-summary.public-api.js";
 import { BadRequestException } from "@nestjs/common";
 import type { PrismaClient } from "@prisma/client";
 
@@ -39,6 +41,8 @@ export interface FinanceTransaction {
 }
 
 export interface FinanceSummary {
+  cash: Awaited<ReturnType<typeof readSettlementSummary>> | null;
+  projections: ReturnType<typeof projectSales> | null;
   comparison: ReturnType<typeof compareSales>;
   period: FinancePeriod;
   generated_at: string;
@@ -71,7 +75,7 @@ export interface FinanceMerchantPayout {
   provider: string;
   status: string;
   amount_brl: number;
-  eligible_at: string;
+  eligible_at: string | null;
   submitted_at: string | null;
   confirmed_at: string | null;
   provider_transfer_id: string | null;
@@ -106,14 +110,38 @@ const CONFIRMED_PAYMENT_STATUSES = new Set([
  * provider payout balance or platform fee.
  */
 export class FinanceDashboardUseCase {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly prisma: PrismaClient, private readonly settlements?: typeof readSettlementSummary) {}
+
+  private async projections(merchantId: string, end: string) {
+    const today = formatSaoPauloDate(new Date());
+    const reference = end < today ? addCalendarDays(end, 1) : today;
+    const window = projectionWindow(reference);
+    const store = await this.prisma.merchant.findUnique({ where: { id: merchantId }, select: { createdAt: true } });
+    if (!store) return null;
+    const created = formatSaoPauloDate(store.createdAt);
+    const coverage = store.createdAt <= startOfSaoPauloDay(created) ? created : addCalendarDays(created, 1);
+    const orders = await this.prisma.completedOrder.findMany({
+      where: { merchantId, completedAt: { gte: startOfSaoPauloDay(window.from), lt: startOfSaoPauloDay(reference) }, status: { notIn: ["cancelled", "canceled"] } },
+      select: { completedAt: true, orderTotal: true, currency: true },
+    });
+    const days = new Map<string, number>();
+    for (let date = window.from; date < reference; date = addCalendarDays(date, 1)) days.set(date, 0);
+    for (const order of orders) {
+      if (order.currency.toUpperCase() !== "BRL") continue;
+      const date = formatSaoPauloDate(order.completedAt);
+      if (days.has(date)) days.set(date, days.get(date)! + Math.round(decimalToBrl(order.orderTotal) * 100));
+    }
+    return projectSales(reference, coverage, Array.from(days, ([date, grossCents]) => ({ date, grossCents })));
+  }
 
   async summary(merchantId: string, input: FinancePeriodInput): Promise<FinanceSummary> {
     const period = normalizePeriod(input);
     const days = 1 + (Date.parse(period.to) - Date.parse(period.from)) / 86400000;
     const previous = normalizePeriod({ from: subtractCalendarDays(period.from, days), to: subtractCalendarDays(period.from, 1) });
-    const [movements, prior] = await Promise.all([
+    const [movements, prior, cash, projections] = await Promise.all([
       this.loadMovements(merchantId, period), this.loadMovements(merchantId, previous),
+      this.settlements?.(this.prisma, merchantId, period.start, period.endExclusive) ?? null,
+      this.prisma.merchant ? this.projections(merchantId, period.to) : null,
     ]);
     const completedOrders = movements.filter((movement) => movement.kind === "sale");
     const refunds = movements.filter((movement) => movement.kind === "refund");
@@ -147,6 +175,7 @@ export class FinanceDashboardUseCase {
       period: publicPeriod(period),
       generated_at: new Date().toISOString(),
       currency: "BRL",
+      cash, projections,
       comparison: compareSales(period, previous, movements, prior),
       metrics: {
         completed_orders_gross_brl: completedOrdersGross,
@@ -268,7 +297,7 @@ export class FinanceDashboardUseCase {
       provider: string;
       status: string;
       merchantNetCents: number;
-      holdUntil: Date;
+      holdUntil: Date | null;
       payoutAttemptedAt: Date | null;
       payoutConfirmedAt: Date | null;
       payoutProviderTransferId: string | null;
@@ -285,7 +314,7 @@ export class FinanceDashboardUseCase {
         provider: hold.provider,
         status: hold.status,
         amount_brl: preciseBrl(hold.merchantNetCents / 100),
-        eligible_at: hold.holdUntil.toISOString(),
+        eligible_at: hold.holdUntil?.toISOString() ?? null,
         submitted_at: hold.payoutAttemptedAt?.toISOString() ?? null,
         confirmed_at: hold.payoutConfirmedAt?.toISOString() ?? null,
         provider_transfer_id: hold.payoutProviderTransferId,
