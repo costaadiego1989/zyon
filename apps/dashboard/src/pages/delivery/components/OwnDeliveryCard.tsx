@@ -101,7 +101,10 @@ export function OwnDeliveryConfigPanel({ config, saving, onSave, onClose, origin
     try {
       await onSave({ ...local, freeAboveCents: free, estimatedValue: Number(estimate), ...(local.mode === "fixed" ? { flatPriceCents: flat } : {}) }, origin.replace(/\D/g, ""));
       onClose();
-    } catch { setError("Não foi possível salvar a entrega própria. Seus ajustes foram mantidos. Tente novamente."); }
+    } catch {
+      // The page reports persistence failures once. Leave the draft open for retry.
+      return;
+    }
   }
   return <Modal isOpen title="Configurar entrega própria" subtitle="Defina como cobrar e o prazo que o cliente verá no checkout." presentation="center" size="lg" onClose={close}
     footer={<><Button variant="outline" disabled={saving} onClick={close}>Cancelar</Button><Button type="submit" form={formId} loading={saving} disabled={saving}>Salvar e ativar</Button></>}>
