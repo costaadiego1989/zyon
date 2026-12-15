@@ -164,7 +164,9 @@ export function useDeliveryPage() {
       setConfig(previous => ({ ...previous, ownDelivery: updated, ...(originZip !== undefined ? { originZip } : {}) }));
       showToast("success", "Entrega própria salva e ativada");
     } catch {
-      throw new Error("Não foi possível salvar a entrega própria. Seus ajustes foram mantidos. Tente novamente.");
+      const message = "Não foi possível salvar a entrega própria. Seus ajustes foram mantidos. Tente novamente.";
+      showToast("error", message);
+      throw new Error(message);
     } finally { setSaving(false); }
   }, [api]);
 
