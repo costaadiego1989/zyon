@@ -1,3 +1,4 @@
+import { KnowledgeTest } from "./KnowledgeTest.js";
 import { Activity, BookOpen, Database, FileText, Loader2, RefreshCw } from "lucide-react";
 import { PageLoader } from "../../components/PageLoader.js";
 import { PageHeader } from "../../components/PageHeader.js";
@@ -23,6 +24,10 @@ const FIELDS: Array<{ key: keyof PolicyForm; label: string; placeholder: string;
 ];
 
 export function KnowledgePage(props: { apiBaseUrl: string; me: MerchantProfile | null }) {
+  return <StoreKnowledge key={props.me?.id} {...props}/>;
+}
+
+function StoreKnowledge(props: { apiBaseUrl: string; me: MerchantProfile | null }) {
   const vm = useKnowledgePage();
   const [activeTab, setActiveTab] = React.useState("policies");
 
@@ -133,6 +138,7 @@ export function KnowledgePage(props: { apiBaseUrl: string; me: MerchantProfile |
           </div>
 
           <p className="ui-field-help">Os valores representam trechos disponíveis para consulta pelo agente, não documentos. Atualize a base para processar novamente os conteúdos da loja.</p>
+          {vm.status && <KnowledgeTest status={vm.status} />}
           <div>
             <Button onClick={vm.reindexAll} disabled={vm.reindexing}>
               {vm.reindexing ? (
