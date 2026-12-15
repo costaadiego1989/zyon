@@ -79,11 +79,17 @@ export class UpdateMerchantThemeUseCase {
         throw new BadRequestException("invalid_budget_settings");
       }
       if (budget.email !== undefined && (typeof budget.email !== "string" || budget.email.length > 254 || (budget.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(budget.email.trim())))) throw new BadRequestException("invalid_budget_email");
-      if (budget.whatsapp !== undefined && (typeof budget.whatsapp !== "string" || budget.whatsapp.length > 32 || (budget.whatsapp.trim() && !/^\d{10,15}$/.test(budget.whatsapp.replace(/\D/g, ""))))) throw new BadRequestException("invalid_budget_whatsapp");
+      const rawPhone = typeof budget.whatsapp === "string" ? budget.whatsapp.trim() : "";
+      const digits = rawPhone.replace(/\D/g, "");
+      if (budget.whatsapp !== undefined && (typeof budget.whatsapp !== "string" || budget.whatsapp.length > 32 ||
+          (rawPhone && (!/^\+?[\d ().-]+$/.test(rawPhone) || !/^[1-9]\d{9,14}$/.test(digits))))) {
+        throw new BadRequestException("invalid_budget_whatsapp");
+      }
+      const phone = rawPhone.startsWith("+") && !/^55\d{10,11}$/.test(digits) ? "+" + digits : digits;
       settings = { ...settings, budget: {
         enabled: budget.enabled,
         ...(typeof budget.email === "string" ? { email: budget.email.trim() } : {}),
-        ...(typeof budget.whatsapp === "string" ? { whatsapp: budget.whatsapp.replace(/\D/g, "") } : {}),
+        ...(typeof budget.whatsapp === "string" ? { whatsapp: phone } : {}),
       } };
     }
     return this.repo.updateStoreSettings(merchantId, settings as any);

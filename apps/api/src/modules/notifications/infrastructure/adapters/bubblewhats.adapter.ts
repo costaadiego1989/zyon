@@ -1,6 +1,15 @@
 import { Injectable, Logger } from "@nestjs/common";
 import type { WhatsAppSenderPort, WhatsAppMessage, WhatsAppSendResult } from "../../domain/ports/whatsapp-sender.port.js";
 
+/** Unprefixed national numbers include DDD, which may itself be 55. */
+export function whatsappDestination(phone: string): string {
+  const raw = phone.trim();
+  const digits = raw.replace(/\D/g, "");
+  if (!/^\+?[\d ().-]+$/.test(raw) || !/^[1-9]\d{7,14}$/.test(digits)) return "";
+  if (raw.startsWith("+") || digits.length > 11) return digits;
+  return digits.length >= 10 ? "55" + digits : "";
+}
+
 @Injectable()
 export class BubbleWhatsAdapter implements WhatsAppSenderPort {
   private readonly logger = new Logger(BubbleWhatsAdapter.name);
@@ -19,8 +28,8 @@ export class BubbleWhatsAdapter implements WhatsAppSenderPort {
       return { status: "skipped", reason: "missing_phone" };
     }
 
-    const cleanDigits = msg.phone.replace(/\D/g, "");
-    const number = cleanDigits.startsWith("55") ? cleanDigits : `55${cleanDigits}`;
+    const number = whatsappDestination(msg.phone);
+    if (!number) return { status: "skipped", reason: "missing_phone" };
     const jid = `${number}@s.whatsapp.net`;
 
     let response: Response;
@@ -40,19 +49,19 @@ export class BubbleWhatsAdapter implements WhatsAppSenderPort {
     } catch (err) {
       // Network/transport failure — throw so the queue worker retries with backoff.
       const reason = err instanceof Error ? err.message : String(err);
-      this.logger.error(`BubbleWhats transport error`, { error: reason });
+      this.logger.error("BubbleWhats transport error");
       throw new Error(`whatsapp_send_transport_failed: ${reason}`);
     }
 
     if (response.ok) {
-      this.logger.log(`WhatsApp sent to ${number}`);
+      this.logger.log("WhatsApp accepted by gateway");
       return { status: "accepted" };
     }
 
     // Delivery rejected by gateway — throw so retry/backoff fires instead of
     // silently marking the message as sent.
     const errText = await response.text().catch(() => "");
-    this.logger.error(`BubbleWhats failed: ${response.status} — ${errText}`);
+    this.logger.error("BubbleWhats failed", { status: response.status });
     throw new Error(`whatsapp_send_failed: ${response.status} ${errText}`.trim());
   }
 }

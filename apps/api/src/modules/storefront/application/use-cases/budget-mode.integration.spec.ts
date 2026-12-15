@@ -1,3 +1,4 @@
+import { whatsappDestination } from "../../../notifications/infrastructure/adapters/bubblewhats.adapter.js";
 import "reflect-metadata";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -13,11 +14,14 @@ import { StartCheckoutUseCase } from "../../../checkout/application/use-cases/st
 import { merchantThemeTokens, DEFAULT_MERCHANT_THEME } from "@zyon/shared-types";
 
 function fixture() {
-  let merchant: any = { id: "merchant", name: "Loja", budgetModeEnabled: false, storeSettings: { social: { instagram: "https://example.test/store" } }, users: [] };
+  let merchant: any = { id: "merchant", name: "Loja", businessMode:"products", budgetModeEnabled: false, storeSettings: { social: { instagram: "https://example.test/store" } }, users: [] };
   const budgets: any[] = [];
   const notifications: any[] = [];
   const deliveries: any[] = [];
   const prisma: any = {
+    $queryRaw: async (_sql: TemplateStringsArray, id: string) => id === merchant.id ? [{ id }] : [],
+    product: { count: async () => 0 },
+    serviceReservation: { count: async () => 0 },
     merchant: { findUnique: async ({ where }: any) => where.id === merchant.id ? merchant : null, update: async ({ data }: any) => (merchant = { ...merchant, ...data }) },
     merchantRule: { findUnique: async () => null },
     budgetRequest: { create: async ({ data }: any) => { const row = { ...data, id: "budget-1", createdAt: new Date() }; budgets.push(row); return row; } },
@@ -107,4 +111,24 @@ test("theme geometry supports zero radius and all widths, and grey differs from 
   }
   assert.notEqual(merchantThemeTokens({ mode: "grey" })["--aacp-bg"], merchantThemeTokens({ mode: "dark" })["--aacp-bg"]);
   assert.equal(merchantThemeTokens({ ...DEFAULT_MERCHANT_THEME, mode: "dark", accentColor: "#123456" })["--aacp-accent"], "#123456");
+});
+
+test("ORC-03 budget reload and dispatch preserve DDD 55 and avoid duplicate country codes",async()=>{
+ const f=fixture();
+ for(const [value,expected] of [["(55) 99999-8888","5555999998888"],["+55 55 99999-8888","5555999998888"],["(11) 3333-2222","551133332222"]]){
+  await f.settings.updateStoreSettings("merchant",{budget:{enabled:true,whatsapp:value}});
+  const saved=(await f.settings.getStoreSettings("merchant")).budget!.whatsapp!;
+  assert.equal(whatsappDestination(saved),expected);
+  assert.equal(whatsappDestination(expected),expected);
+ }
+});
+test("ORC-04 optional and explicit international destinations survive repeated edits",async()=>{
+ const f=fixture();
+ for(const [value,expected] of [["+1 202 555 0123","+12025550123"],["+351 912 345 678","+351912345678"],["",""]]){
+  await f.settings.updateStoreSettings("merchant",{budget:{enabled:true,whatsapp:value}});
+  const saved=(await f.settings.getStoreSettings("merchant")).budget!.whatsapp!;
+  assert.equal(saved,expected);
+  assert.equal(whatsappDestination(saved),expected.replace("+",""));
+ }
+ await assert.rejects(f.settings.updateStoreSettings("merchant",{budget:{enabled:true,whatsapp:"aaa11999999999"}}),/invalid_budget_whatsapp/);
 });
