@@ -2,7 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import pg from "pg";
+import { createRequire } from "node:module";
+
+interface MigrationClient {
+  connect(): Promise<void>;
+  query(text: string, values?: unknown[]): Promise<{rowCount: number | null; rows: Array<{present: string | null}>}>;
+  end(): Promise<void>;
+}
+const pg = createRequire(import.meta.url)("pg") as {
+  Client: new (options: {connectionString: string}) => MigrationClient;
+};
 const migration = new URL(
   "../../../../prisma/migrations/20261215180000_knowledge_test_quota/migration.sql",
   import.meta.url
@@ -47,7 +56,7 @@ for (const check of ["RAG-05", "RAG-06", "RAG-07"])
           await db.query("SELECT to_regclass($1) AS present", [
             schema + ".knowledge_test_questions",
           ])
-        ).rows[0].present,
+        ).rows[0]!.present,
         null
       );
     } finally {

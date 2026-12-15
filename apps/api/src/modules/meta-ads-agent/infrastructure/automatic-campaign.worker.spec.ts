@@ -84,7 +84,7 @@ test('ADAS-28 new campaign receives canonical origin policy binding and quota-ba
     const draft = { ...(await f.repo.read('store-a')).campaigns[f.campaignId].draft, mediaIds: [] };
     const first = await f.worker.createCampaign('store-a', { draft, imageCount: 2, idempotencyKey: 'new-campaign' }), again = await f.worker.createCampaign('store-a', { draft, imageCount: 2, idempotencyKey: 'new-campaign' });
     assert.equal(first.id, again.id); const state = await f.repo.read('store-a');
-    assert.equal(state.campaigns[first.id].createdByAgent, true); assert.equal((await f.repo.getRecord('store-a', `campaign-origin:${first.id}`))!.payload.source, 'agent');
+    assert.equal(state.campaigns[first.id].createdByAgent, true); const origin = (await f.repo.getRecord('store-a', `campaign-origin:${first.id}`))!.payload; assert.ok(origin && typeof origin === 'object' && 'source' in origin); assert.equal(origin.source, 'agent');
     assert.deepEqual((await f.repo.getRecord('store-a', `automatic-policy-campaign:${policy.id}:${first.id}`))!.payload, { policyId: policy.id, policyVersion: policy.version, campaignId: first.id });
     assert.equal(Object.values(state.generations).length, 1); assert.equal(Object.values(state.generations)[0].requestedImages, 2); assert.equal(state.credits.monthlyAvailable, 29.5); assert.equal(f.calls.some(call => call.includes('checkout')), false);
   } finally { await f.close(); }
