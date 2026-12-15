@@ -1,11 +1,12 @@
 .own-chargebacks-page {
   min-width: 0;
 }
-.chargebacks-help {
-  margin: 0;
-  max-width: 72ch;
-  color: var(--color-text-muted);
-  font: 14px/1.7 var(--font-sans);
+.own-chargebacks-page .filter-toolbar {
+  padding-inline: 0;
+  flex-wrap: wrap;
+}
+.own-chargebacks-page .filter-toolbar__controls {
+  flex-wrap: wrap;
 }
 .own-chargebacks-page .data-table {
   min-width: 840px;

@@ -1,3 +1,4 @@
+import { PeriodFilter } from "../../components/PeriodFilter.js";
 import { AlertCircle, CircleCheck, CircleX, Clock, ListFilter, RefreshCw, Scale, ShieldAlert } from "lucide-react";
 import React, { useState } from "react";
 
@@ -24,9 +25,15 @@ const formatDate = (value: string) => {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? "Não informado"
-    : date.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+    : date.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone:"America/Sao_Paulo" });
 };
 export function OwnChargebacksPage(props: { apiBaseUrl: string; me: MerchantProfile | null }) {
+  return <ChargebackList key={props.me?.id} {...props} />;
+}
+const localDay = new Intl.DateTimeFormat("sv-SE", {timeZone:"America/Sao_Paulo"});
+function ChargebackList(props: {apiBaseUrl:string;me:MerchantProfile|null}) {
+  const [dates,setDates] = useState({from:"",to:"",period:"all"});
+  const invalid = !!dates.to && dates.from > dates.to;
   const { chargebacks, loading, error, refetch } = useChargebacksPage(props.apiBaseUrl, !!props.me);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
@@ -34,6 +41,9 @@ export function OwnChargebacksPage(props: { apiBaseUrl: string; me: MerchantProf
   const [page, setPage] = useState(1);
   const filtered = chargebacks.filter(
     (item) =>
+      (!dates.from && !dates.to || (Number.isFinite(Date.parse(item.disputeOpenedAt)) &&
+        localDay.format(new Date(item.disputeOpenedAt)) >= dates.from &&
+        (!dates.to || localDay.format(new Date(item.disputeOpenedAt)) <= dates.to))) &&
       (status === "all" || item.disputeStatus === status) &&
       (provider === "all" || item.provider === provider) &&
       [item.orderId, item.paymentIntentId, item.disputeReason]
@@ -43,6 +53,7 @@ export function OwnChargebacksPage(props: { apiBaseUrl: string; me: MerchantProf
   );
   const safePage = Math.min(page, Math.max(1, Math.ceil(filtered.length / 10)));
   const clear = () => {
+    setDates({from:"",to:"",period:"all"});
     setSearch("");
     setStatus("all");
     setProvider("all");
@@ -66,10 +77,6 @@ export function OwnChargebacksPage(props: { apiBaseUrl: string; me: MerchantProf
           </Button>
         }
       />
-      <p className="chargebacks-help">
-        Esta página permite consultar as contestações. Para enviar documentos ou acompanhar prazos de defesa,
-        acesse o provedor responsável pelo pagamento.
-      </p>
       {loading ? (
         <PageLoader variant="section" />
       ) : error ? (
@@ -81,6 +88,18 @@ export function OwnChargebacksPage(props: { apiBaseUrl: string; me: MerchantProf
         />
       ) : (
         <>
+          <PeriodFilter presets={[{key:"all",label:"Todos"},{key:"7",label:"Últimos 7 dias"},{key:"30",label:"Últimos 30 dias"}]}
+            active={dates.period} from={dates.from} to={dates.to}
+            onDate={(field,value)=>{setDates(prev=>({...prev,[field]:value,period:""}));setPage(1);}}
+            onPreset={period=>{
+              const to=localDay.format(new Date());
+              const from=new Date(to);
+              from.setUTCDate(from.getUTCDate()-Number(period)+1);
+              setDates(period==="all"?{from:"",to:"",period}:{from:from.toISOString().slice(0,10),to,period});
+              setPage(1);
+            }}
+            action={<Button variant="outline" onClick={clear}>Limpar filtros</Button>}
+          />
           <FilterToolbar
             tabs={[
               { key: "all", label: "Todas", icon: <ListFilter size={16} /> },
@@ -117,7 +136,7 @@ export function OwnChargebacksPage(props: { apiBaseUrl: string; me: MerchantProf
               />
             }
           />
-          <DataPanel
+          {invalid ? <p role="alert">A data inicial deve ser anterior ou igual à data final.</p> : <DataPanel
             title="Contestações registradas"
             page={safePage}
             pageSize={10}
@@ -132,11 +151,7 @@ export function OwnChargebacksPage(props: { apiBaseUrl: string; me: MerchantProf
               description: chargebacks.length
                 ? "Ajuste a busca ou limpe os filtros para ver os registros."
                 : "As contestações informadas pelos provedores de pagamento aparecerão aqui.",
-              action: chargebacks.length ? (
-                <Button variant="outline" onClick={clear}>
-                  Limpar filtros
-                </Button>
-              ) : undefined,
+
             }}
           >
             <div className="table-wrap">
@@ -181,7 +196,7 @@ export function OwnChargebacksPage(props: { apiBaseUrl: string; me: MerchantProf
                 </tbody>
               </table>
             </div>
-          </DataPanel>
+          </DataPanel>}
         </>
       )}
     </div>
