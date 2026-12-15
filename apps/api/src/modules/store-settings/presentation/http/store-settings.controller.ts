@@ -132,6 +132,23 @@ export class StoreSettingsController {
       if (updated.enabled && (!Object.values(updated.touchpoints).some(value => value === true) || updated.strategies.length !== 1)) {
         throw new BadRequestException("Escolha pelo menos um momento e uma única estratégia antes de ativar as sugestões.");
       }
+      const incentive = updated.discount;
+      const newBinding = !current.discount.enabled || current.discount.mode !== "coupon" ||
+        current.discount.couponCode !== incentive.couponCode;
+      if (incentive.enabled && incentive.mode === "coupon" && (updated.enabled || newBinding)) {
+        const code = typeof incentive.couponCode === "string" ? incentive.couponCode.trim() : "";
+        const [coupon] = await tx.$queryRaw<Array<{ status: string; starts_at: Date; ends_at: Date | null; max_usages: number | null; usages_count: number }>>`
+          SELECT status, starts_at, ends_at, max_usages, usages_count FROM coupons
+          WHERE merchant_id = ${user.merchantId} AND code = ${code} FOR UPDATE
+        `;
+        const now = new Date();
+        if (!code || !coupon || coupon.status !== "active" || coupon.starts_at > now ||
+            (coupon.ends_at && coupon.ends_at <= now) ||
+            (coupon.max_usages !== null && coupon.usages_count >= coupon.max_usages)) {
+          throw new BadRequestException("cross_sell_coupon_unavailable");
+        }
+        incentive.couponCode = code;
+      }
       await tx.merchant.update({
         where: { id: user.merchantId },
         data: { storeSettings: { ...settings, crossSell: updated } as any },
