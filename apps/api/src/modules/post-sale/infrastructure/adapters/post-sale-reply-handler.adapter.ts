@@ -86,49 +86,35 @@ export class PostSaleReplyHandlerAdapter implements PostSaleReplyHandlerPort {
     try {
       // Find the order's session to get cart items (products).
       // CompletedOrders link back to CheckoutSessions which have the cart.
-      const order = await (this.prisma as any).completedOrder.findFirst({
-        where: { externalOrderId: orderId, merchantId },
+      const matches = await this.prisma.completedOrder.findMany({
+        where: { externalOrderId: orderId, merchantId, session: { globalUserId: buyerId } },
+        take: 2,
         include: { session: true },
       });
 
+      const order = matches.length === 1 ? matches[0] : undefined;
       if (!order?.session?.cart) {
-        this.logger.debug(`No cart found for order ${orderId}; skipping bulk reviews`);
+        this.logger.debug("post_sale_review_order_unavailable");
         return;
       }
 
       // Cart is JSON: { items: [{product_id, name, ...}] }
-      const cart = typeof order.session.cart === "string" ? JSON.parse(order.session.cart) : order.session.cart;
+      const cart = typeof order.session.cart === "string" ? JSON.parse(order.session.cart) : order.session.cart as { items?: unknown[] };
       const items: Array<{ product_id?: string; productId?: string; sku?: string; name?: string }> = cart.items ?? [];
 
       if (items.length === 0) {
-        this.logger.debug(`Order ${orderId} has no items in cart; skipping reviews`);
+        this.logger.debug("post_sale_review_cart_empty");
         return;
       }
 
-      let created = 0;
-      for (const item of items) {
-        const productId = item.product_id || item.productId;
+      const products = new Set(items.map(item => item.product_id || item.productId));
+      for (const productId of products) {
         if (!productId) continue;
-
-        try {
-          await this.submitReview.execute({
-            merchantId,
-            buyerId,
-            productId,
-            orderId,
-            rating,
-            text: text || undefined,
-          });
-          created++;
-        } catch (err) {
-          // May fail if review already exists for this product+buyer — skip
-          this.logger.debug(`Review for product ${productId} skipped: ${err instanceof Error ? err.message : String(err)}`);
-        }
+        await this.submitReview.execute({ merchantId, buyerId, productId, orderId, rating, text: text || undefined });
       }
-
-      this.logger.log(`Created ${created} product reviews for order ${orderId} (${items.length} items, rating ${rating})`);
     } catch (err) {
-      this.logger.error(`Failed to create bulk reviews for order ${orderId}: ${err instanceof Error ? err.message : String(err)}`);
+      this.logger.error("post_sale_review_persistence_failed");
+      throw err;
     }
   }
 }

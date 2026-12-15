@@ -1,6 +1,7 @@
 export const REVIEW_REPOSITORY = Symbol("REVIEW_REPOSITORY");
 
 export interface ProductReview {
+  replayed?: boolean;
   id: string;
   merchantId: string | null;
   productId: string;

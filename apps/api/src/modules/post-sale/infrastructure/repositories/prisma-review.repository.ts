@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import { withWhatsAppEffectTransaction } from "../../../../shared/whatsapp/whatsapp-automation-context.js";
 import {
   REVIEW_REPOSITORY,
@@ -14,21 +14,30 @@ export class PrismaReviewRepository implements ReviewRepositoryPort {
   constructor(private prisma: PrismaClient) {}
 
   async create(input: CreateReviewInput): Promise<ProductReview> {
-    const review = await withWhatsAppEffectTransaction(this.prisma, input.merchantId, tx => tx.productReview.create({
-      data: {
-        merchantId: input.merchantId,
-        productId: input.productId,
-        buyerId: input.buyerId,
-        orderId: input.orderId || null,
-        rating: input.rating,
-        text: input.text || null,
-        verified: input.verified ?? true,
-        moderationStatus: "pending",
-        approved: false,
-      },
-    }));
-
-    return this.mapToDomain(review);
+    const write = async (tx: Prisma.TransactionClient): Promise<ProductReview> => {
+      const { merchantId, buyerId, productId, orderId } = input;
+      if (orderId) {
+        const key = JSON.stringify(["post-sale-review", merchantId, buyerId, orderId, productId]);
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))::text`;
+        const existing = await tx.productReview.findFirst({
+          where: { merchantId, buyerId, orderId, productId },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        });
+        if (existing) return { ...this.mapToDomain(existing), replayed: true };
+      }
+      const review = await tx.productReview.create({
+        data: {
+          merchantId, productId, buyerId, orderId: orderId || null,
+          rating: input.rating, text: input.text || null,
+          verified: input.verified ?? true, moderationStatus: "pending", approved: false,
+        },
+      });
+      return this.mapToDomain(review);
+    };
+    // Reuse the WhatsApp admission transaction when present.
+    return withWhatsAppEffectTransaction(this.prisma, input.merchantId, tx =>
+      input.orderId && tx === this.prisma ? this.prisma.$transaction(write) : write(tx)
+    );
   }
 
   async findById(merchantId: string, id: string): Promise<ProductReview | null> {

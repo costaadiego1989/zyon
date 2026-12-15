@@ -44,6 +44,8 @@ export class SubmitReviewUseCase {
       verified: true,
     });
 
+    if (review.replayed) return { reviewId: review.id, status: review.moderationStatus, replayed: true };
+
     // If auto-approved, update status
     if (moderationStatus === "approved") {
       await this.reviews.update(review.id, {
@@ -65,16 +67,7 @@ export class SubmitReviewUseCase {
       },
     });
 
-    this.logger.log(
-      `Review submitted`,
-      {
-        reviewId: review.id,
-        productId: input.productId,
-        buyerId: input.buyerId,
-        rating: input.rating,
-        merchantId: input.merchantId,
-      }
-    );
+    this.logger.log("post_sale_review_submitted");
 
     return {
       reviewId: review.id,
