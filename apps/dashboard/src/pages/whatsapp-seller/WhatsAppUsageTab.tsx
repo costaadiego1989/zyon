@@ -25,7 +25,7 @@ export function WhatsAppUsageTab({ vm }: { vm: ReturnType<typeof useWhatsAppUsag
   const date = (value: string) => new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(value));
   return <section id="whatsapp-usage" role="tabpanel" aria-labelledby="whatsapp-usage-tab" className="whatsapp-seller__content">
     <section className="panel whatsapp-seller__panel whatsapp-usage"><div className="whatsapp-usage__heading">
-      <div><h2>Consumo e cobrança</h2><p>Mensagens e custos informados pela Meta para o WhatsApp desta loja.</p></div>
+      <div><h2>Consumo e cobrança</h2><p>O consumo é medido em mensagens. O custo estimado pela Meta é separado da assinatura Zyon.</p></div>
       <div className="whatsapp-usage__controls"><label htmlFor="whatsapp-usage-period">Período</label>
         <select id="whatsapp-usage-period" value={vm.period} onChange={event => vm.setPeriod(event.target.value as WhatsAppUsagePeriod)}><option value="month">Este mês</option><option value="7d">Últimos 7 dias</option><option value="30d">Últimos 30 dias</option></select>
         <Button variant="outline" size="sm" disabled={vm.loading} onClick={() => void vm.refresh()}><RefreshCw size={15} aria-hidden="true" /> Atualizar</Button></div></div>
