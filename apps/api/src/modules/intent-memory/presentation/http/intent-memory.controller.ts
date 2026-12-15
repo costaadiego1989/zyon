@@ -1,9 +1,11 @@
+import { intentSummary } from "../../application/services/intent-summary.js";
 import {
   BadRequestException,
   Body,
   Controller,
   Get,
   Inject,
+  Query,
   Post,
   Req,
   UseGuards,
@@ -92,13 +94,19 @@ export class IntentMemoryController {
     }
   }
 
+  @Get("summary")
+  summary(@Req() req: any, @Query("days") days = "30") {
+    if (!["7","30","90"].includes(days)) throw new BadRequestException("intent_period_invalid");
+    return intentSummary(this.prisma, currentUser(req).merchantId, Number(days));
+  }
+
   @Get("records")
   @ApiOperation({ summary: "List all intent records for this merchant" })
   @ApiOkResponse({ description: "Intent records list" })
   async listRecords(@Req() req: any) {
     const user = currentUser(req);
     const records = await this.prisma.customerIntentRecord.findMany({
-      where: { merchantId: user.merchantId },
+      where: { merchantId: user.merchantId, consent: { optedIn: true, expiresAt: { gt: new Date() } } },
       orderBy: { generatedAt: "desc" },
       take: 100,
     });
