@@ -83,6 +83,7 @@ export class PlatformSupportGateway implements OnGatewayConnection, OnGatewayDis
       return { kind, id: principal.operatorId, canAssign: principal.role === "platform_admin" };
     }
     const principal = await this.merchantJwt.authenticate(token);
+    if (principal.role === "seller") throw new Error("forbidden");
     if ((await this.support.capabilities(principal.merchantId)).realtimeLimit === 0) throw new SupportError("support_realtime_plan_required", 403);
     return { kind, id: principal.userId, merchantId: principal.merchantId };
   }

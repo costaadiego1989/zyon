@@ -112,7 +112,7 @@ export class MerchantController {
     description: "Not authenticated",
   })
   @Get()
-  @RequireTenantRoles("owner", "admin", "staff")
+  @RequireTenantRoles("owner", "admin", "staff", "seller")
   profile(@CurrentTenant() merchantId: string, @Req() req: unknown) {
     const principal = currentTenantPrincipal(
       req as Parameters<typeof currentTenantPrincipal>[0],

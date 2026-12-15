@@ -14,10 +14,11 @@ export interface JwtPayload {
 }
 
 /** Valid roles for merchant JWTs. Closes L12: runtime assertion. */
-const VALID_ROLES: readonly TenantRole[] = ["owner", "admin", "staff"];
+const VALID_ROLES: readonly TenantRole[] = ["owner", "admin", "staff", "seller"];
 function normalizeRoleForValidation(role: string): TenantRole | null {
   if (role === "owner" || role === "OWNER") return "owner";
   if (role === "admin" || role === "ADMIN") return "admin";
+  if (role === "seller" || role === "SELLER") return "seller";
   if (role === "staff" || role === "STAFF") return "staff";
   return null;
 }
