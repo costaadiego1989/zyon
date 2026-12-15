@@ -39,7 +39,7 @@ const MAIN_TABS = [
   { key: "commissions", label: "Comissões", icon: <WalletCards size={16} /> },
   { key: "reports", label: "Relatórios", icon: <ChartNoAxesCombined size={16} /> },
 ];
-const PERIOD_TABS = [
+export const PERIOD_TABS = [
   { key: "today", label: "Hoje" },
   { key: "7d", label: "Últimos 7 dias" },
   { key: "15d", label: "Últimos 15 dias" },
@@ -311,7 +311,7 @@ function ReportDetail({ label, value }: { label: string; value: string }) { retu
 function Explainer({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) { return <div style={{ padding: "0 0 8px" }}><span style={{ color: "var(--color-brand)", display: "inline-flex" }}>{icon}</span><h3 style={{ margin: "9px 0 5px", color: "var(--color-text)", font: "600 13px var(--font-sans)" }}>{title}</h3><p style={{ margin: 0, color: "var(--color-text-faint)", font: "12px/1.5 var(--font-sans)" }}>{text}</p></div>; }
 function Legend({ color, label }: { color: string; label: string }) { return <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><i aria-hidden style={{ width: 8, height: 8, borderRadius: 99, background: color }} />{label}</span>; }
 function EmptyChart({ message = "Ainda não há movimentações neste período." }: { message?: string }) { return <div style={{ padding: 20 }}><EmptyState title="Sem movimentações" description={message} /></div>; }
-function rangeFor(preset: Exclude<RangePreset, "custom">): { from: string; to: string } { const to = toSaoPauloDate(new Date()); if (preset === "today") return { from: to, to }; const days = preset === "7d" ? 6 : preset === "15d" ? 14 : 29; return { from: addDays(to, -days), to }; }
+export function rangeFor(preset: Exclude<RangePreset, "custom">): { from: string; to: string } { const to = toSaoPauloDate(new Date()); if (preset === "today") return { from: to, to }; const days = preset === "7d" ? 6 : preset === "15d" ? 14 : 29; return { from: addDays(to, -days), to }; }
 function toSaoPauloDate(date: Date): string { const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date); const value = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? ""; return `${value("year")}-${value("month")}-${value("day")}`; }
 function addDays(value: string, days: number): string { const [year, month, day] = value.split("-").map(Number); return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10); }
 function formatBrl(value: number): string { return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value); }

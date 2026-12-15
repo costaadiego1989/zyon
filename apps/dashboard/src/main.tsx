@@ -14,6 +14,7 @@ import { OAuthCallback, type OAuthCallbackResult } from "./auth/OAuthCallback.js
 import { friendlyAuthError } from "./auth/auth-error.js";
 import { authModeFromUrl, authUrlForMode, authUrlAfterLogin } from "./auth/auth-navigation.js";
 import { DashboardShell } from "./shell/DashboardShell.js";
+import {SellerWorkspace} from "./pages/sales-rotation/SellerWorkspace.js";
 import { WhatsAppStaffWorkspace } from "./pages/whatsapp-seller/WhatsAppStaffWorkspace.js";
 import { resolveStaffConversationContext, resolveStaffProfileConversationContext } from "./pages/whatsapp-seller/conversation-bootstrap.js";
 import type { ConversationContext } from "./pages/whatsapp-seller/conversation-types.js";
@@ -108,6 +109,15 @@ export function App({ api }: AppProps) {
     try {
       const profile = await api.merchantProfile();
       if (generation !== sessionGeneration.current) return;
+      if(profile.role==="SELLER"){
+        setMe(null);
+        if(!profile.user_id||!profile.id)throw Error("seller_identity_required");
+        setStaffContext({merchant_id:profile.id,user_id:profile.user_id,role:"SELLER"});
+        setAuthHint(null);
+        setSubscriptionRequired(false);
+        setPlanSelectionPending(false);
+        return;
+      }
       if (profile.role === "STAFF") {
         pendingStaffGeneration.current = generation;
         setMe(null);
@@ -324,6 +334,7 @@ export function App({ api }: AppProps) {
     }
   }}/>;
 
+  if (staffContext?.role==="SELLER") return <SellerWorkspace key={staffContext.user_id} base={API_BASE_URL} context={staffContext} onLogout={logout}/>;
   if (staffContext) return <WhatsAppStaffWorkspace context={staffContext} apiBaseUrl={API_BASE_URL} onLogout={logout} busy={busy} navigation={conversationNavigation} />;
 
   if (me && (!me.role || me.role === "OWNER") && !subscriptionRequired && (planSelectionPending || subscriptionIntent)) {
