@@ -37,11 +37,8 @@ export class ObservabilityInterceptor implements NestInterceptor {
   }
 
   private recordMetric(operation: string, result: string, duration_ms: number): void {
-    try {
-      this.metrics.apiOperationTotal.inc({ operation, result });
-      this.metrics.apiOperationDuration.observe({ operation, result }, duration_ms);
-    } catch {
-      // metrics not registered yet — safe to ignore
-    }
+    const labels = { operation, result };
+    ignoreLogFailure(() => this.metrics.apiOperationTotal.inc(labels));
+    ignoreLogFailure(() => this.metrics.apiOperationDuration.observe(labels, duration_ms));
   }
 }
