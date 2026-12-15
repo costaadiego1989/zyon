@@ -1,3 +1,4 @@
+import { IntentCharts } from "./IntentCharts.js";
 import { Activity, Brain, Sparkles, Target, UsersRound } from "lucide-react";
 import React, { useId, useState } from "react";
 
@@ -171,10 +172,11 @@ export function IntentMemoryPage(props: IntentMemoryPageProps) {
           />
           {tab === "overview" ? (
             <>
+              {vm.config.intent_tracking_enabled && <IntentCharts key={props.me?.id} />}
               <section className="panel intent-memory-section">
                 <SectionHeader
                   title="Distribuição dos perfis"
-                  subtitle="Participação de cada perfil nos registros consultados."
+                  subtitle="Participação nos últimos 100 registros autorizados, independente do período dos gráficos."
                 />
                 {!vm.config.intent_tracking_enabled ? (
                   <EmptyState

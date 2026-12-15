@@ -1,3 +1,8 @@
+export type IntentTotals = Array<{label:string;count:number}>;
+export interface IntentSummary {
+  days:number; from:string; to:string;
+  behavior:IntentTotals; interests:IntentTotals; urgency:IntentTotals; intent:IntentTotals;
+}
 import { dashboardJson } from "../http/client.js";
 import type { WhatsAppUsage, WhatsAppUsagePeriod } from "./whatsapp-usage.js";
 import type { ManagedMerchantStore, MerchantProfile, MerchantRules, MerchantTheme } from "../types.js";
@@ -197,6 +202,9 @@ export function merchantEndpoints(base: string, f: typeof fetch) {
       return dashboardJson(base, `/merchants/me/domains/${domainId}`, { method: "DELETE" }, f);
     },
 
+    getIntentSummary(days:number,signal:AbortSignal):Promise<IntentSummary> {
+      return dashboardJson(base,"/intent-memory/summary?days="+days,{method:"GET",signal},f);
+    },
     getIntentMemoryRecords(): Promise<Array<{ id: string; global_user_id: string; primary_intent: string; urgency: string; budget_tier: string; pain_points: string[]; created_at: string }>> {
       return dashboardJson(base, "/intent-memory/records", { method: "GET" }, f);
     },
