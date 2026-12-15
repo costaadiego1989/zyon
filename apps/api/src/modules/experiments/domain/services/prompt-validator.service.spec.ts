@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { PromptValidator } from "./prompt-validator.service.js";
-import { labelledReview } from "../../../../../tests/labelled-semantic-review.fixture.js";
+import { labelledReview } from "../../../../testing/__tests__/labelled-semantic-review.fixture.js";
 const approved = (prompt: string) => labelledReview(prompt, "experiments", "prompt", { authority: "backend_only" }, true);
 
 describe("PromptValidator", () => {

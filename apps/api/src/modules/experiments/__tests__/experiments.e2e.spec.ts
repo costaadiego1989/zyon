@@ -11,7 +11,7 @@ import { PromoteWinnerUseCase } from "../application/use-cases/promote-winner.us
 import { ExperimentRouterService } from "../domain/services/experiment-router.service.js";
 import { SignificanceCalculator } from "../domain/services/significance-calculator.service.js";
 import { PromptValidator } from "../domain/services/prompt-validator.service.js";
-import { labelledReview } from "../../../../tests/labelled-semantic-review.fixture.js";
+import { labelledReview } from "../../../testing/__tests__/labelled-semantic-review.fixture.js";
 import type { ExperimentRepositoryPort } from "../domain/ports/experiment-repository.port.js";
 import type { OutboxRepository } from "../../../shared/messaging/ports/outbox.repository.port.js";
 

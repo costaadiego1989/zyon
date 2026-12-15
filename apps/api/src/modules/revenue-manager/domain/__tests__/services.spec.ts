@@ -1,4 +1,4 @@
-import { validateReviewedHypothesis } from "../../../../../tests/labelled-semantic-review.fixture.js";
+import { validateReviewedHypothesis } from "../../../../testing/__tests__/labelled-semantic-review.fixture.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { validateHypothesisResponse, validateHypothesisSafety } from "../services/hypothesis-validator.service.js";

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { AuthorizedOffer } from "@zyon/shared-types";
 import { isSafeGeneratedMessage } from "./safe-generated-message.js";
-import { labelledReview } from "../../../../../tests/labelled-semantic-review.fixture.js";
+import { labelledReview } from "../../../../testing/__tests__/labelled-semantic-review.fixture.js";
 
 const approvedDiscount = (value: number): AuthorizedOffer => ({
   id: "off_1",

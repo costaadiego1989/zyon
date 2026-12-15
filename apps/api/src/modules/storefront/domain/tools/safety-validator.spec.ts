@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { isSafeGeneratedMessageV2 } from "@zyon/conversation-engine";
 import { validateStorefrontMessage } from "./safety-validator.js";
-import { labelledReview } from "../../../../../tests/labelled-semantic-review.fixture.js";
+import { labelledReview } from "../../../../testing/__tests__/labelled-semantic-review.fixture.js";
 import { createAllowedScopeAgent } from "../../infrastructure/agents/storefront-scope.fixture.js";
 
 const deny = { allowStackDiscountAndFreeShipping: false };

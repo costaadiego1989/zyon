@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { prepareGeneratedTextReview } from "@zyon/conversation-engine";
 import type { SemanticReviewInput } from "@zyon/contracts";
-import { validateHypothesisSafety } from "../src/modules/revenue-manager/domain/services/hypothesis-validator.service.js";
+import { validateHypothesisSafety } from "../../modules/revenue-manager/domain/services/hypothesis-validator.service.js";
 
 /** Historical cases keep their explicit human labels. No words are graded here.
  * These doubles prove enforcement/provenance; they do not measure an LLM. */

@@ -2,7 +2,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { isSafeGeneratedMessage } from "@zyon/conversation-engine";
 import { validateHypothesisResponse, validateHypothesisSafety } from "../../revenue-manager/domain/services/hypothesis-validator.service.js";
-import { labelledReview } from "../../../../tests/labelled-semantic-review.fixture.js";
+import { labelledReview } from "../../../testing/__tests__/labelled-semantic-review.fixture.js";
 import type { AuthorizedOffer, Cart, MerchantRules } from "@zyon/shared-types";
 import { evaluateDiscountOffer } from "@zyon/rules-engine";
 import { AttributionTaggerService } from "../../revenue-lift/domain/services/attribution-tagger.service.js";
