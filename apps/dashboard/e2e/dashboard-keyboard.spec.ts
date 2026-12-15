@@ -13,7 +13,11 @@ test("UI-02 UI-06 UI-07 UI-08 keyboard, recovery and focus",async({page})=>{
  release();
  const retry=page.getByRole("button",{name:"Tentar novamente"});
  await expect(retry).toBeVisible();
- await page.keyboard.press("Tab");
+ // The member and rotation tabs can precede the retry action.
+ for(let i=0;i<3;i++){
+  await page.keyboard.press("Tab");
+  if(await retry.evaluate(node=>node===document.activeElement))break;
+ }
  await expect(retry).toBeFocused();
  await page.keyboard.press("Enter");
  await expect(page.getByText("Sua equipe começa aqui")).toBeVisible();
