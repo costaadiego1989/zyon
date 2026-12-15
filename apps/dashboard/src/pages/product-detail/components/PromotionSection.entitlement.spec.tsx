@@ -85,7 +85,7 @@ describe("CAT-05 advanced-rules entitlement in the offer editor", () => {
       expect(f.promotion()).toMatchObject({ id: "promotion", isActive: true, discountType: "percent", discountValue: 12 });
       expect(f.promotion()?.startsAt).toEqual(expect.any(String)); expect(f.promotion()?.endsAt).toEqual(expect.any(String));
       expect(f.requests.filter(item => item.path.endsWith("/advanced-rules"))).toEqual([]);
-      expect(f.requests.find(item => item.method === "POST")?.body).toEqual({ isActive: true, discountType: "percent", discountValue: 12, startsAt: f.promotion()?.startsAt, endsAt: f.promotion()?.endsAt });
+      expect(f.requests.find(item => item.method === "POST")?.body).toEqual({ isActive: true, discountType: "percent", discountValue: 12, couponId: null, promoPriceInCents: null, startsAt: f.promotion()?.startsAt, endsAt: f.promotion()?.endsAt });
       expect(policy.messages).toEqual([{ kind: "success", message: "Promoção criada" }]);
     });
   }
