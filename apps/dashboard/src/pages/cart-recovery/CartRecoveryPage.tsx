@@ -16,6 +16,7 @@ import { RecoveryAttemptsPanel } from "./RecoveryAttemptsPanel.js";
 import { useCartRecoveryPage } from "./useCartRecoveryPage.js";
 import type { CartRecoveryStrategyKey } from "../../api/endpoints/cart-recovery.js";
 import { RecoveryTemplatesPanel } from "./RecoveryTemplatesPanel.js";
+import { RecoveryIncentiveDialog } from "./RecoveryIncentiveDialog.js";
 import "./cart-recovery.css";
 
 export interface CartRecoveryPageProps {
@@ -40,24 +41,9 @@ const STRATEGY_OPTIONS: StrategyOption[] = [
 
 
 export function CartRecoveryPage(props: CartRecoveryPageProps) {
-  const {
-    metrics,
-    config,
-    savingKey,
-    loading,
-    error,
-    saveError,
-    retry,
-    selectStrategy,
-    saveConfig,
-    coupons,
-    rules,
-  } = useCartRecoveryPage();
-
+  const vm = useCartRecoveryPage();
+  const {metrics, loading, error, retry} = vm;
   const [tab, setTab] = useState("overview");
-  const [panelOpen, setPanelOpen] = useState<"coupon" | "rule" | null>(null);
-  const [couponCode, setCouponCode] = useState("");
-  const [ruleId, setRuleId] = useState("");
 
   if (!props.me) {
     return (
@@ -73,20 +59,6 @@ export function CartRecoveryPage(props: CartRecoveryPageProps) {
     return <EmptyState icon={AlertTriangle} title="Recuperação indisponível" description={error}
       action={<Button onClick={retry}>Tentar novamente</Button>} />;
   }
-
-  const activeKey = config.active_strategy;
-  const openLinkPanel = (kind: "coupon" | "rule") => {
-    if (kind === "coupon") setCouponCode(config.coupon_code ?? "");
-    else setRuleId(config.rule_id ?? "");
-    setPanelOpen(kind);
-  };
-
-  const selectStrategyAndConfigure = async (opt: StrategyOption, linked?: string) => {
-    const selected = await selectStrategy(opt.key);
-    if (selected && opt.needsConfig && !linked) {
-      openLinkPanel(opt.key === "offer_coupon" ? "coupon" : "rule");
-    }
-  };
 
   return (
     <div className="page-container">
@@ -136,6 +108,36 @@ export function CartRecoveryPage(props: CartRecoveryPageProps) {
         </StatCardGroup>
       )}
 
+      <RecoveryStrategyEditor vm={vm} />
+      <RecoveryAttemptsPanel />
+      </div>
+
+    </div>
+  );
+}
+
+export function RecoveryStrategyEditor({vm}: {vm:ReturnType<typeof useCartRecoveryPage>}) {
+  const {config, savingKey, saveError, selectStrategy, saveConfig, coupons, rules, refreshIncentive} = vm;
+  const [panelOpen, setPanelOpen] = useState<"coupon" | "rule" | null>(null);
+  const [couponCode, setCouponCode] = useState("");
+  const [ruleId, setRuleId] = useState("");
+
+  const activeKey = config.active_strategy;
+  const openLinkPanel = (kind: "coupon" | "rule") => {
+    if (kind === "coupon") setCouponCode(config.coupon_code ?? "");
+    else setRuleId(config.rule_id ?? "");
+    setPanelOpen(kind);
+  };
+
+  const selectStrategyAndConfigure = async (opt: StrategyOption, linked?: string) => {
+    if (opt.needsConfig && !linked) {
+      openLinkPanel(opt.key === "offer_coupon" ? "coupon" : "rule");
+      return;
+    }
+    await selectStrategy(opt.key);
+  };
+
+  return <>
       {/* Strategy selection — radio (only 1 active) */}
       <div className="panel" style={{ padding: "20px 24px" }}>
         <SectionHeader title="Estratégia de recuperação" subtitle="Escolha a estratégia para recuperar carrinhos. Apenas uma opção pode estar ativa." />
@@ -190,9 +192,6 @@ export function CartRecoveryPage(props: CartRecoveryPageProps) {
       </div>
 
       {saveError && !panelOpen && <p role="alert" className="recovery-config-error">{saveError}</p>}
-      <RecoveryAttemptsPanel />
-      </div>
-
       {/* Side Panel — Coupon Selection */}
       <SidePanel
         isOpen={panelOpen === "coupon"}
@@ -205,6 +204,10 @@ export function CartRecoveryPage(props: CartRecoveryPageProps) {
             Selecione o cupom para a estratégia de recuperação. A aplicação depende das regras da loja.
           </div>
 
+          <RecoveryIncentiveDialog kind="coupon" disabled={savingKey !== null}
+            onCreated={async id => {
+              if (await refreshIncentive("coupon",id)) setCouponCode(id);
+            }} />
           {coupons.length === 0 ? (
             <EmptyState icon={Ticket} title="Nenhum cupom disponível" description="Crie um cupom ativo e dentro da validade na página Cupons." />
           ) : (
@@ -250,6 +253,10 @@ export function CartRecoveryPage(props: CartRecoveryPageProps) {
             Selecione a regra que será usada na recuperação. A regra define as condições e o momento de oferecer um incentivo.
           </div>
 
+          <RecoveryIncentiveDialog kind="rule" disabled={savingKey !== null}
+            onCreated={async id => {
+              if (await refreshIncentive("rule",id)) setRuleId(id);
+            }} />
           {rules.length === 0 ? (
             <EmptyState icon={SlidersHorizontal} title="Nenhuma regra ativa" description="Crie e ative uma regra em Configurações do Checkout, na aba Regras." />
           ) : (
@@ -279,6 +286,5 @@ export function CartRecoveryPage(props: CartRecoveryPageProps) {
           )}
         </div>
       </SidePanel>
-    </div>
-  );
+  </>;
 }

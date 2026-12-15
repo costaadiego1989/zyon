@@ -11,7 +11,15 @@ export interface CouponOption {
 }
 export interface RuleOption { id: string; name: string; }
 
-export function useCartRecoveryPage() {
+function eligibleCoupons(couponData: CouponOption[]) {
+      const now = Date.now();
+      return couponData.filter(c => c.isActive
+        && (!c.startsAt || new Date(c.startsAt).getTime() <= now)
+        && (!c.expiresAt || new Date(c.expiresAt).getTime() > now)
+        && (!c.maxUses || (c.usedCount ?? 0) < c.maxUses));
+}
+
+export function useCartRecoveryPage(strategyOnly = false) {
   const api = useApi();
   const [metrics, setMetrics] = useState<CartRecoveryMetrics | null>(null);
   const [config, setConfig] = useState<CartRecoveryStrategyConfig>({ active_strategy: "offer_coupon" });
@@ -29,17 +37,13 @@ export function useCartRecoveryPage() {
     setLoading(true);
     setError(null);
     Promise.all([
-      api.getCartRecoveryMetrics(),
+      strategyOnly ? null : api.getCartRecoveryMetrics(),
       api.getCartRecoveryConfig(), api.listCoupons(), api.getCheckoutSettings(),
     ]).then(([rawMetrics, savedConfig, couponData, settings]) => {
       if (cancelled) return;
-      setMetrics(normalizeCartRecoveryMetrics(rawMetrics));
+      if (rawMetrics) setMetrics(normalizeCartRecoveryMetrics(rawMetrics));
       setConfig(savedConfig);
-      const now = Date.now();
-      setCoupons((couponData as unknown as CouponOption[]).filter(c => c.isActive
-        && (!c.startsAt || new Date(c.startsAt).getTime() <= now)
-        && (!c.expiresAt || new Date(c.expiresAt).getTime() > now)
-        && (!c.maxUses || (c.usedCount ?? 0) < c.maxUses)));
+      setCoupons(eligibleCoupons(couponData as unknown as CouponOption[]));
       setRules((settings.advancedRules ?? []).filter(rule => rule.enabled).map(rule => ({ id: rule.id, name: rule.name })));
     }).catch(cause => {
       if (cancelled) return;
@@ -47,7 +51,7 @@ export function useCartRecoveryPage() {
       setError("Não foi possível carregar a recuperação de carrinho. Tente novamente.");
     }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [api, loadVersion]);
+  }, [api, loadVersion, strategyOnly]);
 
   const saveConfig = useCallback(async (patch: Partial<CartRecoveryStrategyConfig>): Promise<boolean> => {
     if (saving.current || loading || error) return false;
@@ -79,6 +83,27 @@ export function useCartRecoveryPage() {
     return saveConfig({ active_strategy: key });
   }, [config.active_strategy, saveConfig]);
 
-  return { metrics, config, savingKey, loading, error, saveError,
+  async function refreshIncentive(kind:"coupon"|"rule",id:string) {
+    setSaveError(null);
+    try {
+      if (kind==="coupon"){
+        const options=eligibleCoupons(await api.listCoupons() as unknown as CouponOption[]);
+        setCoupons(options);
+        if(options.some(item=>item.code===id))return true;
+      } else {
+        const settings=await api.getCheckoutSettings();
+        const options=settings.advancedRules.filter(item=>item.enabled).map(({id,name})=>({id,name}));
+        setRules(options);
+        if(options.some(item=>item.id===id))return true;
+      }
+      setSaveError("O incentivo foi criado, mas ainda não está disponível para uso.");
+    } catch(error) {
+      reportError({source:"recovery.incentives",error,severity:"warning"});
+      setSaveError("Incentivo criado. Recarregue as opções para confirmar o vínculo.");
+    }
+    return false;
+  }
+
+  return { refreshIncentive, metrics, config, savingKey, loading, error, saveError,
     retry: () => setLoadVersion(value => value + 1), selectStrategy, saveConfig, coupons, rules };
 }
