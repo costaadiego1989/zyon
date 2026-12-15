@@ -48,3 +48,18 @@ test("FIN-07 missing provider evidence is not zero", async () => {
   assert.equal(result.pending_brl, null);
   assert.equal(result.platform_fee_brl, null);
 });
+
+test("FIN-07 incomplete fees invalidate only their group and total, keeping confirmed zeros", () => {
+  const zero = {...event, paymentIntentId:"b", confirmedProviderFeeCents:0};
+  const other = {...zero, paymentIntentId:"c", provider:"stripe"};
+  for (const rows of [[event,zero,other],[other,zero,event]]) {
+    const summary=settlementSummary(rows,[]);
+    assert.equal(summary.provider_fee_brl,null);
+    assert.equal(summary.platform_fee_brl,0);
+    const fees=summary.items.filter(item=>item.kind==="provider_fee");
+    assert.equal(fees.find(item=>item.provider==="asaas")?.amount_brl,null);
+    assert.equal(fees.find(item=>item.provider==="stripe")?.amount_brl,0);
+  }
+  const enriched=settlementSummary([event,{...event,confirmedProviderFeeCents:125}],[]);
+  assert.equal(enriched.provider_fee_brl,1.25);
+});

@@ -31,7 +31,7 @@ export interface FinanceSummary {
     platform_fee_brl: number | null;
     provider_fee_brl: number | null;
     items: Array<{
-      provider: string; date: string; amount_brl: number;
+      provider: string; date: string; amount_brl: number | null;
       kind: "pending" | "received" | "platform_fee" | "provider_fee";
     }>;
   } | null;

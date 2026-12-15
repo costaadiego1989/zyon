@@ -20,8 +20,9 @@ export function settlementSummary(events: Settlement[], holds: Hold[]) {
     provider: string;
     date: string;
     kind: "received" | "provider_fee" | "platform_fee" | "pending";
-    amount_brl: number;
+    amount_brl: number | null;
   }> = [];
+  const missing = new Map<string, (typeof items)[number]>();
   const date = (time: Date) =>
     new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(
       time
@@ -34,16 +35,19 @@ export function settlementSummary(events: Settlement[], holds: Hold[]) {
       ["provider_fee", row.confirmedProviderFeeCents],
     ] as const) {
       const key = JSON.stringify([row.paymentIntentId, kind]);
-      if (cents === null || seen.has(key)) continue;
+      if (seen.has(key)) continue;
+      const entry = { kind, date: date(row.confirmedAt), provider: row.provider };
+      if (cents === null) {
+        if (!missing.has(key)) missing.set(key, { ...entry, amount_brl: null });
+        continue;
+      }
+      // A later observation may supply evidence missing from the first.
+      missing.delete(key);
       seen.add(key);
-      items.push({
-        kind,
-        date: date(row.confirmedAt),
-        provider: row.provider,
-        amount_brl: cents / 100,
-      });
+      items.push({ ...entry, amount_brl: cents / 100 });
     }
   }
+  for (const item of missing.values()) items.push(item);
   for (const hold of holds) {
     if (
       !hold.holdUntil ||
@@ -59,11 +63,13 @@ export function settlementSummary(events: Settlement[], holds: Hold[]) {
     });
   }
   const totals = (kind: (typeof items)[number]["kind"]) => {
-    const matches = items.filter((i) => i.kind === kind);
-    return matches.length
-      ? matches.reduce((sum, i) => sum + Math.round(i.amount_brl * 100), 0) /
-          100
-      : null;
+    let total: number | null = null;
+    for (const item of items) {
+      if (item.kind !== kind) continue;
+      if (item.amount_brl === null) return null;
+      total = (total ?? 0) + Math.round(item.amount_brl * 100);
+    }
+    return total === null ? null : total / 100;
   };
   const groups = new Map<string, (typeof items)[number]>();
   for (const item of items) {
@@ -72,7 +78,9 @@ export function settlementSummary(events: Settlement[], holds: Hold[]) {
     groups.set(key, {
       ...item,
       amount_brl:
-        Math.round(((earlier?.amount_brl ?? 0) + item.amount_brl) * 100) / 100,
+        earlier?.amount_brl === null || item.amount_brl === null
+          ? null
+          : Math.round(((earlier?.amount_brl ?? 0) + item.amount_brl) * 100) / 100,
     });
   }
   return {
