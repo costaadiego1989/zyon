@@ -48,6 +48,8 @@ import {
 import { DashboardCustomers } from "./application/dashboard-customers.js";
 import { PrismaCustomerDirectory } from "./infrastructure/prisma-customer-directory.js";
 
+import { CustomerExportController } from "./presentation/http/customer-export.controller.js";
+
 @Module({
   imports: [IntegrationsModule, CheckoutModule, CommerceModule],
   controllers: [
@@ -58,6 +60,7 @@ import { PrismaCustomerDirectory } from "./infrastructure/prisma-customer-direct
     OrdersController,
     CustomersController,
     DashboardCustomersController,
+    CustomerExportController,
     PaymentsController,
   ],
   providers: [

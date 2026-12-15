@@ -36,6 +36,8 @@ test("CLI-01 refuse unsupported filters and tenant overrides before counting", a
   for (const query of [
     { tenantId: "b" },
     { page: "0" },
+    { from: "2026-02-30" },
+    { from: "2026-10-01", to: "2026-09-30" },
     { term: ["abc"] },
     { sort: "id" },
   ]) {

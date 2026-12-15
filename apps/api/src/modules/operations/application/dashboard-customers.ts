@@ -22,11 +22,24 @@ function filter(user: TenantPrincipal, query: Query): CustomerFilter {
     !["owner", "admin", "staff"].includes(user.role)
   )
     throw new ForbiddenException("human_session_required");
+  if (!query || typeof query !== "object" || Array.isArray(query))
+    throw new BadRequestException("invalid_customer_query");
   const { term = "", sort = "lastSeen", dir = "desc", period = "all" } = query;
+  function boundary(value: unknown, end = false) {
+    if (value === undefined || value === "") return undefined;
+    if (typeof value !== "string" || !/^\d{4}-\d\d-\d\d$/.test(value) ||
+        !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0,10) !== value)
+      throw new BadRequestException("invalid_customer_query");
+    return new Date(Date.parse(value + "T00:00:00-03:00") + (end ? 86400000 : 0));
+  }
+  const from = boundary(query.from);
+  const until = boundary(query.to, true);
   if (
     Object.keys(query).some(
-      (k) => !["term", "sort", "dir", "period", "page"].includes(k)
+      (k) => !["term", "sort", "dir", "period", "page", "from", "to"].includes(k)
     ) ||
+    (from && until && from >= until) ||
+    ((from || until) && period !== "all") ||
     typeof term !== "string" ||
     term.length > 160 ||
     (sort !== "lastSeen" && sort !== "name" && sort !== "email") ||
@@ -41,7 +54,7 @@ function filter(user: TenantPrincipal, query: Query): CustomerFilter {
     sort,
     dir,
     ...(period === "all"
-      ? {}
+      ? { from, until }
       : { from: new Date(Date.now() - (period === "7d" ? 7 : 30) * 86400000) }),
   };
 }

@@ -7,6 +7,7 @@ export interface CustomerFilter {
   dir: "asc" | "desc";
   term: string;
   from?: Date;
+  until?: Date;
   id?: string;
 }
 export type CustomerPageRequest = CustomerFilter & {

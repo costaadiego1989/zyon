@@ -56,6 +56,7 @@ export async function customerPage(
     ), filtered AS (
       SELECT id,buyer,name,email,phone,first_seen,last_seen FROM authorized WHERE TRUE
         ${q.from ? Prisma.sql`AND last_seen >= ${q.from}` : Prisma.empty}
+        ${q.until ? Prisma.sql`AND last_seen < ${q.until}` : Prisma.empty}
         ${q.id ? Prisma.sql`AND id = ${q.id}` : Prisma.empty}
         ${
           q.term
