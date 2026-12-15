@@ -285,3 +285,48 @@ test("discount_rule hypothesis missing discount_rule_json → failed (no experim
 
 // Explicit safe contextual verdict for these lifecycle fixtures; no model accuracy is inferred.
 const labelledPromptReviewer = { prepare: async () => ({}), assertCurrent: async () => {} };
+
+import { optimizationSeed } from "../../../../seeds/dashboard-optimization.js";
+import { PrismaCheckoutSettingsRepository } from "../../../checkout-settings/infrastructure/prisma-checkout-settings.repository.js";
+import { BuyerContextService } from "../../../checkout/application/services/buyer-context.service.js";
+import { PrismaIntentMemoryRepository } from "../../../intent-memory/infrastructure/repositories/prisma-intent-memory.repository.js";
+import { PrismaBuyerIntentConsentRepository } from "../../../intent-memory/infrastructure/repositories/prisma-buyer-intent-consent.repository.js";
+import { IntentModulatedCapService, type IntentSnapshot } from "../../../intent-memory/application/services/intent-modulated-cap.service.js";
+import { DEFAULT_MERCHANT_RULES } from "@zyon/shared-types";
+import type { PrismaClient } from "@prisma/client";
+
+if (process.env.AACP_RUN_PRISMA_TESTS === "1" && process.env.DATABASE_URL?.endsWith("/dashboard_optimization")) {
+  for (const allowed of [true,false]) test(allowed ? "OPT-02 approved draft saved" : "OPT-03 pending hypothesis keeps configuration", async () => {
+    await optimizationSeed(async (tx, merchantId) => {
+      const settingsRepo = new PrismaCheckoutSettingsRepository(tx as PrismaClient);
+      const before = await settingsRepo.get(merchantId);
+      const hypothesisRepo = new InMemoryHypothesisRepository();
+      const experimentRepo = new InMemoryExperimentRepository();
+      const h = makeDiscountRuleHypothesis(merchantId);
+      await hypothesisRepo.save(allowed ? h : HypothesisEntity.rehydrate({...h.snapshot(),status:"pending_review"}));
+      const result = await buildUseCase({settingsRepo,hypothesisRepo,experimentRepo}).execute({merchant_id:merchantId,hypothesis_id:h.id});
+      const after = await new PrismaCheckoutSettingsRepository(tx as PrismaClient).get(merchantId);
+      if (!allowed) {
+        assert.equal(result.status,"failed");
+        assert.deepEqual(after,before);
+      } else {
+        assert.equal(result.status,"created");
+        assert.notDeepEqual(after,before);
+        const rule=after?.advancedRules.find(r=>r.id===candidateRule.id);
+        assert.equal(rule?.enabled,false);
+        assert.equal(rule?.action.params.percent,30);
+      }
+    });
+  });
+  test("OPT-05 next cap reflects consented memory and resets on opt-out", async () => {
+    await optimizationSeed(async (tx, merchantId) => {
+      const buyer=merchantId+"_treatment";
+      const context=new BuyerContextService(undefined,new PrismaIntentMemoryRepository(tx as PrismaClient),new PrismaBuyerIntentConsentRepository(tx as PrismaClient));
+      const rules={...DEFAULT_MERCHANT_RULES,maxDiscountPercent:25};
+      const decide=async()=>new IntentModulatedCapService().resolveDiscountCap((await context.load(merchantId,buyer)).buyerIntent as IntentSnapshot|undefined,rules,0);
+      assert.equal(await decide(),0);
+      await tx.buyerIntentMemoryConsent.updateMany({where:{merchantId,globalUserId:buyer},data:{optedIn:false}});
+      assert.equal(await decide(),25);
+    });
+  });
+}
