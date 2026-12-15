@@ -29,6 +29,6 @@ export class MetaAdsAgentService {
     const [description, history, connection] = await Promise.all([this.billing.describe(merchantId), this.billing.history(merchantId), this.connection.view(merchantId)]);
     let entitled = false; try { await this.billing.requireAccess(merchantId); entitled = true; } catch { /* Retained history is readable after expiry. */ }
     return { eligible: description.eligible, entitled, offer: description.offer, subscription: description.subscription, wallet: description.wallet, connection,
-      campaigns: history.campaigns, media: history.media, generations: history.generations, proposals: history.proposals.map(publicProposal), executions: history.executions, metrics: history.metrics, recommendations: history.recommendations };
+      campaigns: history.campaigns, media: history.media, pendingImageApprovals: history.pendingImageApprovals, generations: history.generations, proposals: history.proposals.map(publicProposal), executions: history.executions, metrics: history.metrics, recommendations: history.recommendations };
   }
 }

@@ -1,3 +1,4 @@
+import { requireApprovedImages } from "./media-approval.service.js";
 import { randomUUID } from "node:crypto";
 import type { MetaAdsActionKind, MetaAdsCampaign, MetaAdsProduct } from "@zyon/shared-types";
 import { MetaAdsError, type MetaAdsRepository, type CommerceContextPort, type MetaAdsProviderPort, type StoredProposal, type RemoteSnapshot, type MetaAdsRecord, type MetaAdsStoreState, type Clock, type IdFactory } from "../domain/types.js";
@@ -118,6 +119,7 @@ export class ProposalService {
       if (value.digest !== expectedDigest) throw new MetaAdsError("proposal_version_changed", 409);
       if (value.status === "approved" && value.approvedBy === actorId) return { result: value };
       if (value.status !== "pending_review") throw new MetaAdsError("proposal_not_pending", 409);
+      requireApprovedImages(state, value.after.media);
       value.status = "approved"; value.approvedBy = actorId; value.approvedAt = this.clock().toISOString();
       return { result: value, records: [{ key: `proposal-approval:${proposalId}`, kind: "proposal", payload: { actorId, digest: value.digest, campaignId: value.campaignId, kind: value.kind,
         connectionEpoch: value.connectionEpoch, objects: value.after.objects, approvedAt: value.approvedAt }, createdAt: value.approvedAt }] };

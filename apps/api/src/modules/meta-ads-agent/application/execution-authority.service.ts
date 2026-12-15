@@ -1,3 +1,4 @@
+import { requireApprovedImages } from "./media-approval.service.js";
 import type { MetaAdsAutomationPolicy, MetaAdsBudget, MetaAdsCampaign } from '@zyon/shared-types';
 import { MetaAdsError, type MetaAdsRepository, type CommerceContextPort, type Clock, type StoredProposal, type MetaAdsStoreState } from '../domain/types.js';
 import type { ExecutionAuthorityPort, ExecutionAuthorityRequest, ResolvedExecutionAuthority } from '../domain/execution-authority.port.js';
@@ -82,6 +83,7 @@ export class ExecutionAuthorityService implements ExecutionAuthorityPort {
     const state = await this.deps.repo.read(merchantId); requireEntitlement(await this.deps.commerce.getPlan(merchantId), state, this.clock());
     const proposal = Object.hasOwn(state.proposals, proposalId) ? state.proposals[proposalId] : null;
     if (!proposal) throw new MetaAdsError('approval_required', 403);
+    requireApprovedImages(state, proposal.after.media);
     if(proposal.kind==='launch'&&this.deps.launchEnabled&&!this.deps.launchEnabled())throw new MetaAdsError('campaign_launch_unavailable',409);
     assertReviewedProposal(merchantId, proposal, await this.deps.repo.getRecord(merchantId, `proposal-version:${proposalId}`));
     if (proposal.connectionEpoch !== state.connection.epoch || ['stale', 'rejected'].includes(proposal.status)) throw new MetaAdsError('proposal_stale', 409);

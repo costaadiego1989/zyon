@@ -144,6 +144,6 @@ export class BillingService {
   async history(merchantId: string) {
     const state = await this.repo.read(merchantId);
     return { subscription: publicSubscription(state.subscription), campaigns: Object.values(state.campaigns), proposals: Object.values(state.proposals),
-      executions: Object.values(state.executions), generations: Object.values(state.generations), media: Object.values(state.media), metrics: Object.values(state.metrics), recommendations: Object.values(state.recommendations) };
+      executions: Object.values(state.executions), generations: Object.values(state.generations), media: Object.values(state.media), pendingImageApprovals: Object.keys(state.credits.pendingApprovals ?? {}), metrics: Object.values(state.metrics), recommendations: Object.values(state.recommendations) };
   }
 }

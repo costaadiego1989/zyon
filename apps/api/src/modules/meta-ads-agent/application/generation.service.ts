@@ -1,3 +1,4 @@
+import { approveImage } from "./media-approval.service.js";
 import { randomUUID } from "node:crypto";
 import type { MetaAdsCampaign, MetaAdsGeneration, MetaAdsMedia } from "@zyon/shared-types";
 import { MetaAdsError, type MetaAdsRepository, type CommerceContextPort, type ImageGenerationPort, type GeneratedImageResult, type ImageUsage, type TextModelUsage, type MetaAdsStoreState, type Clock, type IdFactory, type MetaAdsRecord } from "../domain/types.js";
@@ -38,6 +39,10 @@ export class GenerationService {
   constructor(private readonly repo: MetaAdsRepository, private readonly commerce: Pick<CommerceContextPort, "getPlan" | "products">,
     private readonly images: ImageGenerationPort, private readonly clock: Clock = () => new Date(), private readonly id: IdFactory = randomUUID,private readonly authorize?:GenerationAuthorizer) {}
   configured():boolean{return this.images.configured();}
+
+  approveImage(merchantId: string, actorId: string, mediaId: string) {
+    return approveImage(this.repo, this.commerce, this.clock, merchantId, actorId, mediaId);
+  }
 
   async request(merchantId: string, campaignId: string, input: { imageCount: number; idempotencyKey: string },authority?:PreparationGenerationAuthority): Promise<MetaAdsGeneration> {
     requireIdentifier(input.idempotencyKey);

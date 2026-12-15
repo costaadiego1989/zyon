@@ -226,6 +226,7 @@ export interface MetaAdsRecommendation {
 }
 
 export interface MetaAdsOverview {
+  pendingImageApprovals?: string[];
   eligible: boolean;
   entitled: boolean;
   offer: MetaAdsOffer;

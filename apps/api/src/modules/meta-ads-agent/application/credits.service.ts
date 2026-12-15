@@ -21,6 +21,17 @@ function versionWallet({ credits }: MetaAdsStoreState): void {
   credits.unitVersion = 2;
 }
 
+export function grantCredits(state: MetaAdsStoreState, kind: "monthly" | "extra", credits: number): void {
+  versionWallet(state);
+  const units = quarters(credits);
+  if (kind === "monthly") state.credits.monthlyAvailable = units / 4;
+  else {
+    const total = quarters(state.credits.extraAvailable) + units;
+    if (!Number.isSafeInteger(total)) throw new MetaAdsError("image_credit_amount_invalid");
+    state.credits.extraAvailable = total / 4;
+  }
+}
+
 function availableMonthly(state: MetaAdsStoreState, now: Date): number {
   return state.credits.periodEndsAt && new Date(state.credits.periodEndsAt).getTime() > now.getTime() ? state.credits.monthlyAvailable : 0;
 }

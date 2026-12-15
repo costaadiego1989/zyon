@@ -44,6 +44,11 @@ export class MetaAdsAgentController {
   @Put("campaigns/:id") save(@Req() request: Request, @Param("id") id: string, @Body() body: unknown) { return this.service.campaigns.save(this.principal(request, true).tenantId, id, fields(body, draftFields)); }
   @Get("campaigns/:id/readiness") readiness(@Req() request: Request, @Param("id") id: string) { return this.service.campaigns.readiness(this.principal(request).tenantId, id); }
   @Post("campaigns/:id/stop") stop(@Req() request: Request, @Param("id") id: string, @Body() body: unknown) { fields(body ?? {}, []); return this.service.campaigns.stopManaging(this.principal(request, true).tenantId, id); }
+  @Post("media/:id/approve") @HttpCode(200)
+  approveImage(@Req() request: Request, @Param("id") id: string) {
+    const actor = this.principal(request, true);
+    return this.service.generations.approveImage(actor.tenantId, actor.userId, id);
+  }
   @Post("campaigns/:id/generations") @HttpCode(202) generate(@Req() request: Request, @Param("id") id: string, @Body() body: unknown) { return this.service.generations.request(this.principal(request, true).tenantId, id, fields(body, ["imageCount", "idempotencyKey"])); }
   @Post("campaigns/:id/proposals") async propose(@Req() request: Request, @Param("id") id: string, @Body() body: unknown) { return publicProposal(await this.service.proposals.create(this.principal(request, true).tenantId, id, fields<ProposalInput>(body, ["kind", "after", "reasoning", "idempotencyKey"]))); }
   @Post("proposals/:id/approve") async approve(@Req() request: Request, @Param("id") id: string, @Body() body: unknown) { const p = this.principal(request, true); const input = fields<{ digest: string }>(body, ["digest"]); return publicProposal(await this.service.proposals.approve(p.tenantId, id, p.userId, input.digest)); }
