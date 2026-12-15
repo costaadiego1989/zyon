@@ -29,7 +29,7 @@ export function TriggerEditor({ trigger, idleSeconds = 180, message, couponCode,
   </>}>
     <div className="cfg-editor-content">
       {isIdle && <NumberField label="Tempo de inatividade" help="Padrão: 180 segundos (3 minutos). Escolha entre 10 e 3.600 segundos sem interação antes de oferecer ajuda." value={duration} min={10} max={3600} suffix="s" disabled={busy} onChange={setDuration} error={durationError} />}
-      <FormTextarea label="Mensagem do agente" hint={`${draft.message.length}/300 caracteres. ${trigger === "idle_30_seconds" ? "Deixe vazio para adaptar a ajuda à etapa da compra." : "Texto enviado quando este sinal é acionado."}`} rows={4} maxLength={300} disabled={busy} value={draft.message} placeholder="Ex.: Posso ajudar a escolher o melhor frete?" onChange={message => setDraft({ ...draft, message })} />
+      <FormTextarea label={trigger === "payment_failed" ? "Mensagem em caso de pagamento recusado" : "Mensagem do agente"} hint={`${draft.message.length}/300 caracteres. ${trigger === "idle_30_seconds" ? "Deixe vazio para adaptar a ajuda à etapa da compra." : "Texto enviado quando este sinal é acionado."}`} rows={4} maxLength={300} disabled={busy} value={draft.message} placeholder={trigger === "payment_failed" ? "Ex.: O pagamento foi recusado. Você pode tentar outro cartão ou pagar por Pix." : "Ex.: Posso ajudar a escolher o melhor frete?"} onChange={message => setDraft({ ...draft, message })} />
       <CouponPicker label="Cupom vinculado (opcional)" value={draft.couponCode} onChange={code => setDraft({ ...draft, couponCode: code })} disabled={busy} />
       <p className="cfg-help">Depois de aplicar, use “Salvar configurações” na página de Checkout para publicar as alterações.</p>
     </div>
