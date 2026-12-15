@@ -54,3 +54,5 @@
   color: var(--color-error);
   background: var(--color-error-bg);
 }
+
+.own-chargebacks-page .filter-toolbar__search { margin-inline-start: auto; }
