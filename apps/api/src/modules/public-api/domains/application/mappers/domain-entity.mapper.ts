@@ -13,7 +13,9 @@ export class DomainEntityMapper {
       id: domain.id,
       domain: domain.domain,
       verified: domain.verified,
-      cname_target: domain.cname_target || domain.cnameTarget,
+      cname_target: domain.cname_target ?? domain.cnameTarget ?? null,
+      txt_name: domain.txt_name,
+      txt_value: domain.txt_value,
       verified_at: domain.verified_at || domain.verifiedAt ? new Date(domain.verified_at || domain.verifiedAt).toISOString() : undefined,
       created_at: domain.created_at || domain.createdAt ? new Date(domain.created_at || domain.createdAt).toISOString() : undefined,
     };
@@ -28,6 +30,8 @@ export class DomainEntityMapper {
       domain: output.domain,
       cname_target: output.cname_target,
       instructions: output.instructions,
+      txt_name: output.txt_name,
+      txt_value: output.txt_value,
     };
   }
 
@@ -38,6 +42,8 @@ export class DomainEntityMapper {
     return {
       domain: output.domain,
       verified: output.verified,
+      cname_verified: output.cname_verified,
+      txt_verified: output.txt_verified,
       verified_at: output.verified_at ? new Date(output.verified_at).toISOString() : undefined,
     };
   }

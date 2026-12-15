@@ -38,7 +38,8 @@ test("legacy domains use the registration target and still require authoritative
   const dns = { verifyCname: async (...args: unknown[]) => { lookups.push(args); return true; },
     verifyTxt: async (...args: unknown[]) => { lookups.push(args); return txtMatches; } } as any;
   const verify = new VerifyDomainUseCase(prisma, dns);
-  assert.equal((await verify.execute({ merchant_id: "merchant-a", domain_id: legacy.id })).verified, false);
+  const pending = await verify.execute({ merchant_id: "merchant-a", domain_id: legacy.id });
+  assert.deepEqual(pending, { domain: legacy.domain, verified: false, cname_verified: true, txt_verified: false });
   assert.deepEqual(lookups[0], [legacy.domain, "stores.configured.example"]);
   assert.deepEqual(lookups[1], [list[0].txt_name, list[0].txt_value]);
   assert.deepEqual(writes.at(-1), { verified: false, verifiedAt: null, ownershipVerifiedAt: null });
@@ -52,6 +53,15 @@ test("legacy domains use the registration target and still require authoritative
   await assert.rejects(new VerifyDomainUseCase(prisma, failingDns).execute({ merchant_id: "merchant-a", domain_id: legacy.id }), /dns_verification_unavailable/);
   assert.equal(writes.length, writeCount, "DNS outage must not revoke or confirm ownership");
   delete process.env.STOREFRONT_CNAME_TARGET;
-  assert.equal(resolveDomainCnameTarget(null), "stores.zyon.com");
+  assert.equal(resolveDomainCnameTarget(null), null);
+  assert.equal(resolveDomainCnameTarget("stores.zyon.com"), null);
+  assert.equal((await new ListDomainsUseCase(prisma).execute("merchant-a"))[0].cname_target, null);
+  await assert.rejects(new RegisterDomainUseCase(prisma).execute({ merchant_id: "merchant-a", domain: "new.example.com" }), /domain_target_unavailable/);
+  await assert.rejects(verify.execute({ merchant_id: "merchant-a", domain_id: legacy.id }), /domain_target_unavailable/);
+  assert.equal(writes.length, writeCount);
+  process.env.STOREFRONT_CNAME_TARGET = "https://bad.example/path";
+  assert.equal(resolveDomainCnameTarget(null), null);
+  process.env.STOREFRONT_CNAME_TARGET = "edge.example.com";
+  assert.equal(resolveDomainCnameTarget("STORES.ZYON.COM."), "edge.example.com");
   assert.equal(resolveDomainCnameTarget("preserved.example.com"), "preserved.example.com");
 });

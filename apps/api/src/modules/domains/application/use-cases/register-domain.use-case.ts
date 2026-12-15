@@ -2,7 +2,7 @@
  * Register a custom domain for a merchant.
  */
 
-import { Injectable, Inject, BadRequestException, NotFoundException , Logger} from "@nestjs/common";
+import { Injectable, Inject, ServiceUnavailableException, BadRequestException, NotFoundException , Logger} from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
 import { domainOwnershipChallenge } from "../../domain-ownership.js";
@@ -50,6 +50,7 @@ export class RegisterDomainUseCase {
     if (existing) throw new BadRequestException("domain_already_registered");
 
     const cnameTarget = resolveDomainCnameTarget();
+    if (!cnameTarget || cnameTarget === domain) throw new ServiceUnavailableException("domain_target_unavailable");
     const created = await this.prisma.merchantDomain.create({
       data: {
         merchantId: input.merchant_id,

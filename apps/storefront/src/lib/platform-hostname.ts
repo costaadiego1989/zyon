@@ -2,7 +2,8 @@ export function isPlatformHostname(hostname: string, deploymentHostname?: string
   const host = hostname.toLowerCase().replace(/\.$/, "");
   if (deploymentHostname && host === deploymentHostname.toLowerCase().replace(/\.$/, "")) return true;
   if (["localhost", "127.0.0.1", "[::1]", "::1"].includes(host)) return true;
-  return ["zyon.com", "zyon-payments.com.br", "vercel.app"].some(base => host === base || host.endsWith("." + base));
+  if (["zyon-payments.com.br", "storefront.zyon-payments.com.br", "zyon-commerce.zyon-payments.com.br"].includes(host)) return true;
+  return ["zyon.com", "vercel.app"].some(base => host === base || host.endsWith("." + base));
 }
 
 /** Standalone Next may construct nextUrl from its internal bind address. */

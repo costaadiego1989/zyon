@@ -13,7 +13,7 @@ export interface DomainInfo {
   id: string;
   domain: string;
   verified: boolean;
-  cname_target: string;
+  cname_target: string | null;
   verified_at?: Date;
   created_at: Date;
   txt_name: string;
@@ -41,7 +41,7 @@ export class ListDomainsUseCase {
       ...domainOwnershipChallenge(d),
       id: d.id,
       domain: d.domain,
-      verified: d.verified && !!d.ownershipVerifiedAt,
+      verified: d.verified && !!d.ownershipVerifiedAt && !!resolveDomainCnameTarget(d.cnameTarget),
       cname_target: resolveDomainCnameTarget(d.cnameTarget),
       verified_at: d.verifiedAt ?? undefined,
       created_at: d.createdAt,

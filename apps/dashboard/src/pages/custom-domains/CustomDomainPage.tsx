@@ -9,6 +9,14 @@ import { PageLoader } from "../../components/PageLoader.js";
 import { useDomainsPage } from "./useDomainsPage.js";
 import { showToast } from "../../components/Toast.js";
 
+function domainStatus(domain: import("../../api/endpoints/merchants.js").DomainEntry) {
+  if (domain.verified) return "DNS verificado";
+  if (!domain.cname_target || domain.cname_target === "stores.zyon.com" || !domain.txt_name || !domain.txt_value) return "Configuração indisponível";
+  if (domain.cname_verified && !domain.txt_verified) return "Falta confirmar o TXT";
+  if (domain.txt_verified && !domain.cname_verified) return "Falta confirmar o CNAME";
+  return "Aguardando verificação";
+}
+
 export function CustomDomainPage() {
   const vm = useDomainsPage();
   const { state, setNewDomain, addDomain, verifyDomain, removeDomain } = vm;
@@ -40,34 +48,50 @@ export function CustomDomainPage() {
             <SectionHeader title="Seus domínios" />
             <div className="domain-page__list">{state.domains.map(domain => <article key={domain.id} className="domain-entry">
               <header className="domain-entry__header">
-                <div><h3><Globe size={17} aria-hidden="true" />{domain.domain}</h3><span className={"ui-status " + (domain.verified ? "ui-status--success" : "ui-status--warning")}>{domain.verified ? "DNS verificado" : "Aguardando apontamento"}</span></div>
+                <div><h3><Globe size={17} aria-hidden="true" />{domain.domain}</h3><span className={"ui-status " + (domain.verified ? "ui-status--success" : "ui-status--warning")}>{domainStatus(domain)}</span></div>
                 <Button variant="ghost" size="sm" disabled={removing === domain.id} onClick={() => setPendingRemoval({ id: domain.id, domain: domain.domain })}>Remover</Button>
               </header>
               {domain.verified ? <div className="domain-entry__verified">
                 <p>{domain.verified_at ? "DNS verificado em " + new Date(domain.verified_at).toLocaleDateString("pt-BR") + ". " : "Apontamento confirmado. "}Abra o endereço e confira se a loja correta carrega com conexão segura.</p>
                 <a className="zyn-btn zyn-btn--outline zyn-btn--sm" href={"https://" + domain.domain} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} aria-hidden="true" /> Conferir loja</a>
               </div> : <div className="domain-entry__setup">
-                <p>Adicione este registro no painel DNS do seu provedor. O destino abaixo foi recebido para este domínio.</p>
-                <dl className="domain-records">
-                  <div><dt>Tipo</dt><dd>CNAME</dd></div>
-                  {[{ label: "Nome / host", value: domain.domain, suffix: "host" }, { label: "Valor / destino", value: domain.cname_target, suffix: "target" }].map(record => <div key={record.suffix}><dt>{record.label}</dt><dd><code>{record.value}</code><button type="button" className="ui-icon-button" aria-label={"Copiar " + record.label.toLowerCase()} onClick={() => void copy(record.value, domain.id + record.suffix)}>{copiedId === domain.id + record.suffix ? <Check size={16} /> : <Copy size={16} />}</button></dd></div>)}
-                </dl>
-                <p className="ui-field-help">O provedor pode pedir o host completo ou apenas a parte anterior ao seu domínio. Se não aceitar CNAME neste endereço, consulte as instruções dele antes de alterar outros registros.</p>
-                <div className="configuration-actions"><Button variant="outline" loading={state.verifying === domain.id} onClick={() => void verifyDomain(domain.id)}>Verificar domínio</Button><span className="ui-field-help">A propagação depende do provedor.</span></div>
+                {!domain.cname_target || domain.cname_target === "stores.zyon.com" || !domain.txt_name || !domain.txt_value ? (
+                  <p role="alert">A Zyon ainda não disponibilizou todos os dados deste domínio. Aguarde antes de alterar o DNS ou fale com o suporte.</p>
+                ) : <>
+                  <p>No painel de DNS do seu provedor, crie os dois registros abaixo. O CNAME aponta para a loja e o TXT confirma que o endereço é seu.</p>
+                  <p>Se o provedor completa o domínio automaticamente, remova essa parte dos dois nomes. Para loja.exemplo.com.br, use <code>loja</code> e <code>_zyon-verification.loja</code>. Copie os valores por inteiro.</p>
+                  {[
+                    { type: "CNAME", host: domain.domain, value: domain.cname_target, ok: domain.cname_verified },
+                    { type: "TXT", host: domain.txt_name, value: domain.txt_value, ok: domain.txt_verified },
+                  ].map(row => <dl key={row.type} className="domain-records">
+                    <div><dt>Tipo</dt><dd><strong>{row.type}</strong>
+                      {row.ok !== undefined && <span className={"ui-status ui-status--" + (row.ok ? "success" : "warning")}>{row.ok ? "Confirmado" : "Pendente"}</span>}
+                    </dd></div>
+                    {[["Nome / host", row.host], ["Valor / destino", row.value]].map(([label, value]) => {
+                      const key = domain.id + row.type + label;
+                      return <div key={key}><dt>{label}</dt><dd><code>{value}</code>
+                        <button type="button" className="ui-icon-button" aria-label={`Copiar ${label.toLowerCase()} do ${row.type}`} onClick={() => void copy(value, key)}>
+                          {copiedId === key ? <Check size={16} /> : <Copy size={16} />}
+                        </button>
+                      </dd></div>;
+                    })}
+                  </dl>)}
+                  <div className="configuration-actions"><Button variant="outline" loading={state.verifying === domain.id} onClick={() => void verifyDomain(domain.id)}>Verificar domínio</Button><span className="ui-field-help">Salve os dois registros antes de verificar. A atualização pode levar algum tempo.</span></div>
+                </>}
               </div>}
             </article>)}</div>
           </section>}
         </div>
         <aside className="configuration-aside" aria-label="Orientações sobre domínio">
           <h2>Seu endereço, sua identidade</h2>
-          <p>Você pode usar um domínio principal ou um subdomínio, como loja.suaempresa.com.br, conforme os limites do plano.</p>
+          <p>Prefira um subdomínio como loja.suaempresa.com.br. Use o domínio principal somente se o provedor permitir um CNAME visível no DNS público.</p>
           <h2>Antes de compartilhar</h2>
           <p>A verificação confirma o DNS. Confira também se a loja abre por HTTPS, com o conteúdo correto e sem aviso de certificado.</p>
         </aside>
       </div>
       <SetupGuide title="Passo a passo para conectar o domínio" defaultOpen={state.domains.length === 0} steps={[
         { title: "Adicione o endereço", description: "Informe o domínio que você possui e deseja usar na loja." },
-        { title: "Configure o registro recebido", description: "Copie o nome e o destino exibidos para este domínio e configure-os no painel do seu provedor." },
+        { title: "Configure o CNAME e o TXT", description: "Crie os dois registros no painel DNS do seu provedor usando os nomes e valores exibidos acima." },
         { title: "Verifique e confira a loja", description: "Volte para verificar o apontamento. Depois, abra o endereço por HTTPS e confira a loja antes de divulgá-lo." },
       ]} />
     </>}

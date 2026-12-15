@@ -30,17 +30,25 @@ export interface DomainEntry {
   domain: string;
   verified: boolean;
   verified_at?: string;
-  cname_target: string;
+  cname_target: string | null;
+  txt_name: string;
+  txt_value: string;
+  cname_verified?: boolean;
+  txt_verified?: boolean;
 }
 
 export interface RegisterDomainOutput {
   domain_id: string;
   domain: string;
   cname_target: string;
+  txt_name: string;
+  txt_value: string;
   instructions: string;
 }
 
 export interface VerifyDomainOutput {
+  cname_verified: boolean;
+  txt_verified: boolean;
   domain: string;
   verified: boolean;
   verified_at?: string;

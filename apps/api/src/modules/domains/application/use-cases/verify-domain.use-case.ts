@@ -2,7 +2,7 @@
  * Verify a registered domain via DNS CNAME check.
  */
 
-import { Injectable, Inject, NotFoundException , Logger} from "@nestjs/common";
+import { Injectable, Inject, ServiceUnavailableException, NotFoundException , Logger} from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
 import { DnsVerificationService } from "../../infrastructure/dns-verification.service.js";
@@ -18,6 +18,8 @@ export interface VerifyDomainInput {
 export interface VerifyDomainOutput {
   domain: string;
   verified: boolean;
+  cname_verified: boolean;
+  txt_verified: boolean;
   verified_at?: Date;
 }
 
@@ -36,13 +38,13 @@ export class VerifyDomainUseCase {
     });
     if (!record) throw new NotFoundException("domain_not_found");
 
-    const cnameVerified = await this.dnsService.verifyCname(
-      record.domain,
-      resolveDomainCnameTarget(record.cnameTarget),
-    );
+    const target = resolveDomainCnameTarget(record.cnameTarget);
+    if (!target || target === record.domain) throw new ServiceUnavailableException("domain_target_unavailable");
+    const cnameVerified = await this.dnsService.verifyCname(record.domain, target);
 
     const challenge = domainOwnershipChallenge(record);
     const ownershipVerified = await this.dnsService.verifyTxt(challenge.txt_name, challenge.txt_value);
+    const checks = { cname_verified: cnameVerified, txt_verified: ownershipVerified };
     const verified = cnameVerified && ownershipVerified;
     if (verified) {
       const updated = await this.prisma.merchantDomain.update({
@@ -50,6 +52,7 @@ export class VerifyDomainUseCase {
         data: { verified: true, verifiedAt: new Date(), ownershipVerifiedAt: new Date() },
       });
       return {
+        ...checks,
         domain: updated.domain,
         verified: true,
         verified_at: updated.verifiedAt ?? undefined,
@@ -62,6 +65,6 @@ export class VerifyDomainUseCase {
       where: { id: record.id },
       data: { verified: false, verifiedAt: null, ownershipVerifiedAt: null },
     });
-    return { domain: record.domain, verified: false };
+    return { ...checks, domain: record.domain, verified: false };
   }
 }

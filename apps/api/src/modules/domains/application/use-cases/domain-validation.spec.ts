@@ -5,7 +5,13 @@ import { RegisterDomainUseCase } from "./register-domain.use-case.js";
 import { VerifyDomainUseCase } from "./verify-domain.use-case.js";
 import { DnsVerificationService } from "../../infrastructure/dns-verification.service.js";
 
-test("domain registration rejects malformed hosts and normalizes valid domains", async () => {
+test("domain registration rejects malformed hosts and normalizes valid domains", async t => {
+  const original = process.env.STOREFRONT_CNAME_TARGET;
+  process.env.STOREFRONT_CNAME_TARGET = "edge.example.com";
+  t.after(() => {
+    if (original === undefined) delete process.env.STOREFRONT_CNAME_TARGET;
+    else process.env.STOREFRONT_CNAME_TARGET = original;
+  });
   const writes: any[] = [];
   const useCase = new RegisterDomainUseCase({ merchant: { findUnique: async () => ({ id: "m1" }) }, merchantDomain: {
     findUnique: async () => null, create: async ({ data }: any) => { writes.push(data); return { id: "d1", ...data }; },
