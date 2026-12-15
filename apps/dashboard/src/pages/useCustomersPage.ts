@@ -1,45 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { CursorPage, MerchantProfile, TenantCustomer } from "../api-client.js";
+import { useEffect, useRef, useState } from "react";
+import type { MerchantProfile } from "../api-client.js";
 import { useApi } from "../hooks/useApi.js";
-import { DashboardHttpError } from "../api/http/index.js";
+import type { CustomerQuery } from "../api/endpoints/customer.js";
 import type { CustomerMetricsResponse } from "../api/endpoints/customer.js";
 import { reportError } from "../lib/observability/error-reporter.js";
 import { toCustomerRows, type CustomerRow } from "./customers-page.js";
-
-export interface CustomersPageViewModel {
-  me: MerchantProfile | null;
-  rows: CustomerRow[];
-  loading: boolean;
-  loadingMore: boolean;
-  busy: boolean;
-  message: string | null;
-  searchTerm: string;
-  nextCursor: string | null;
-  hasMore: boolean;
-  sortCol: "name" | "email" | "lastSeen";
-  sortDir: "asc" | "desc";
-  dateFilter: "all" | "7d" | "30d";
-  page: number;
-  pageSize: number;
-  selectedCustomerId: string | null;
-  customerDetail: unknown | null;
-  loadingDetail: boolean;
-  detailError: string | null;
-  reload: () => Promise<void>;
-  retryDetail: () => void;
-  metrics: CustomerKpis | null;
-  setSearchTerm: (v: string) => void;
-  setSortCol: (col: "name" | "email" | "lastSeen") => void;
-  setSortDir: (dir: "asc" | "desc") => void;
-  toggleSort: (col: "name" | "email" | "lastSeen") => void;
-  setDateFilter: (f: "all" | "7d" | "30d") => void;
-  setPage: (p: number) => void;
-  loadMore: () => Promise<void>;
-  openCustomerDetail: (customerId: string) => void;
-  closeCustomerDetail: () => void;
-  setMessage: (m: string | null) => void;
-  apiBaseUrl: string;
-}
 
 export type CustomerKpis = {
   totalCustomers: number;
@@ -65,13 +30,18 @@ export function customerMetricPeriods(now = new Date()): {
 
 export function toCustomerKpis(
   allTime: CustomerMetricsResponse,
-  last7Days: CustomerMetricsResponse,
+  last7Days: CustomerMetricsResponse
 ): CustomerKpis {
   return {
     totalCustomers: allTime.total_customers,
     newCustomersLast7Days: last7Days.new_customers,
-    repeatRateLast7Days: typeof last7Days.repeat_rate === "number" && Number.isFinite(last7Days.repeat_rate)
-      && last7Days.repeat_rate >= 0 && last7Days.repeat_rate <= 1 ? last7Days.repeat_rate : null,
+    repeatRateLast7Days:
+      typeof last7Days.repeat_rate === "number" &&
+      Number.isFinite(last7Days.repeat_rate) &&
+      last7Days.repeat_rate >= 0 &&
+      last7Days.repeat_rate <= 1
+        ? last7Days.repeat_rate
+        : null,
   };
 }
 
@@ -79,168 +49,192 @@ function toIsoDate(value: Date): string {
   return value.toISOString().slice(0, 10);
 }
 
-function errorMessage(e: unknown): string {
-  if (e instanceof DashboardHttpError) return e.responseBody.slice(0, 160);
-  if (e instanceof Error) return e.message;
-  return String(e);
-}
+const initial: CustomerQuery = {
+  term: "",
+  period: "all",
+  from: "",
+  to: "",
+  sort: "lastSeen",
+  dir: "desc",
+};
 
 export function useCustomersPage(props: {
   apiBaseUrl: string;
   me: MerchantProfile | null;
-}): CustomersPageViewModel {
+}) {
   const api = useApi();
-  const [rows, setRows] = useState<CustomerRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [hasMore, setHasMore] = useState(false);
-  const [sortCol, setSortCol] = useState<"name" | "email" | "lastSeen">("lastSeen");
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
-  const [dateFilter, setDateFilter] = useState<"all" | "7d" | "30d">("all");
+  const shop = props.me?.id;
+  const [query, setQuery] = useState(initial);
   const [page, setPage] = useState(1);
-  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
-  const [customerDetail, setCustomerDetail] = useState<unknown | null>(null);
-  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [revision, retry] = useState(0);
   const [metrics, setMetrics] = useState<CustomerKpis | null>(null);
-  const [detailError, setDetailError] = useState<string | null>(null);
-  const detailRequest = useRef(0);
-  const moreRequest = useRef(false);
-
-  const load = useCallback(async () => {
-    if (!props.me) return;
-    setBusy(true);
-    setLoading(true);
-    setMessage(null);
-    setRows([]);
-    setNextCursor(null);
-    setHasMore(false);
-    setMetrics(null);
-    setPage(1);
-    try {
-      const page: CursorPage<TenantCustomer> = await api.getCustomersPage(PAGE_SIZE);
-      setRows(toCustomerRows(page.data));
-      setNextCursor(page.next_cursor);
-      setHasMore(page.has_more);
-      try {
-        const periods = customerMetricPeriods();
-        const [allTime, last7Days] = await Promise.all([
-          api.getCustomerMetrics(periods.allTime),
-          api.getCustomerMetrics(periods.last7Days),
-        ]);
-        setMetrics(toCustomerKpis(allTime, last7Days));
-      } catch (e) {
-        reportError({ source: "customers.metrics", error: e, severity: "warning" });
-      }
-    } catch (e) {
-      reportError({ source: "customers.load", error: e, severity: "warning" });
-      setMessage("Não foi possível carregar os clientes. Tente novamente.");
-    } finally {
-      setBusy(false);
-      setLoading(false);
-    }
-  }, [props.me, api]);
-
-  const loadMore = useCallback(async () => {
-    if (!nextCursor || moreRequest.current) return;
-    moreRequest.current = true;
-    setMessage(null);
-    setLoadingMore(true);
-    setBusy(true);
-    try {
-      const page: CursorPage<TenantCustomer> = await api.getCustomersPage(PAGE_SIZE, nextCursor);
-      setRows((prev) => [...prev, ...toCustomerRows(page.data).filter((row) => !prev.some((existing) => existing.globalUserId === row.globalUserId))]);
-      setNextCursor(page.next_cursor);
-      setHasMore(page.has_more);
-    } catch (e) {
-      reportError({ source: "customers.loadMore", error: e, severity: "warning" });
-      setMessage("Não foi possível carregar mais clientes. Os registros já carregados continuam disponíveis.");
-    } finally {
-      setLoadingMore(false);
-      moreRequest.current = false;
-      setBusy(false);
-    }
-  }, [nextCursor, loadingMore, api]);
-
-  const loadCustomerDetail = useCallback(async (customerId: string) => {
-    const request = ++detailRequest.current;
-    setLoadingDetail(true);
-    setCustomerDetail(null);
-    setDetailError(null);
-    try {
-      const detail = await api.getCustomerDetail(customerId);
-      if (request === detailRequest.current) setCustomerDetail(detail);
-    } catch (e) {
-      reportError({ source: "customers.loadDetail", error: e, severity: "warning" });
-      if (request === detailRequest.current) setDetailError("Não foi possível carregar o histórico deste cliente. Tente novamente.");
-    } finally {
-      if (request === detailRequest.current) setLoadingDetail(false);
-    }
-  }, [api]);
+  const [result, setResult] = useState<{
+    rows: CustomerRow[];
+    total: number;
+    message?: string;
+  }>();
+  const [selectedCustomerId, select] = useState<string | null>(null);
+  const [detailRevision, retryDetail] = useState(0);
+  const [detail, setDetail] = useState<{ value?: unknown; error?: string }>();
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
+  const generation = useRef(0);
+  const invalid = Boolean(query.from && query.to && query.from > query.to);
 
   useEffect(() => {
-    if (!props.me) {
-      setRows([]);
-      return;
+    let active = true;
+    setMetrics(null);
+    if (shop) {
+      const periods = customerMetricPeriods();
+      Promise.all([
+        api.getCustomerMetrics(periods.allTime),
+        api.getCustomerMetrics(periods.last7Days),
+      ])
+        .then(([all, recent]) => {
+          if (active) setMetrics(toCustomerKpis(all, recent));
+        })
+        .catch((error) => {
+          if (active)
+            reportError({
+              source: "customers.metrics",
+              error,
+              severity: "warning",
+            });
+        });
     }
-    void load();
-  }, [props.me, load]);
+    return () => {
+      active = false;
+    };
+  }, [api, shop]);
 
-  function openCustomerDetail(customerId: string) {
-    setSelectedCustomerId(customerId);
-    void loadCustomerDetail(customerId);
-  }
+  useEffect(() => {
+    const current = ++generation.current;
+    setResult(undefined);
+    select(null);
+    setExporting(false);
+    setExportError("");
+    if (!shop || invalid) return;
+    const timer = setTimeout(
+      () => {
+        api
+          .searchCustomers(query, page)
+          .then(({ data, total }) => {
+            if (current !== generation.current) return;
+            const last = Math.max(1, Math.ceil(total / PAGE_SIZE));
+            if (page > last) {
+              setPage(last);
+              return;
+            }
+            setResult({ rows: toCustomerRows(data), total });
+          })
+          .catch((error) => {
+            if (current !== generation.current) return;
+            reportError({
+              source: "customers.load",
+              error,
+              severity: "warning",
+            });
+            setResult({
+              rows: [],
+              total: 0,
+              message:
+                "Não foi possível carregar os clientes. Tente novamente.",
+            });
+          });
+      },
+      query.term ? 250 : 0
+    );
+    return () => {
+      generation.current++;
+      clearTimeout(timer);
+    };
+  }, [api, shop, query, page, revision, invalid]);
 
-  function closeCustomerDetail() {
-    detailRequest.current += 1;
-    setSelectedCustomerId(null);
-    setCustomerDetail(null);
-  }
+  useEffect(() => {
+    let active = true;
+    setDetail(undefined);
+    if (shop && selectedCustomerId) {
+      api
+        .getDirectoryDetail(selectedCustomerId)
+        .then((value) => {
+          if (active) setDetail({ value });
+        })
+        .catch((error) => {
+          if (!active) return;
+          reportError({
+            source: "customers.loadDetail",
+            error,
+            severity: "warning",
+          });
+          setDetail({
+            error:
+              "Não foi possível carregar o histórico deste cliente. Tente novamente.",
+          });
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [api, shop, selectedCustomerId, detailRevision]);
 
-  function toggleSort(col: "name" | "email" | "lastSeen") {
-    if (sortCol === col) {
-      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
-    } else {
-      setSortCol(col);
-      setSortDir("asc");
+  async function exportCsv() {
+    if (exporting || !result?.total || invalid) return;
+    const current = generation.current;
+    setExporting(true);
+    setExportError("");
+    try {
+      const blob = await api.exportCustomers(query);
+      if (current !== generation.current) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "clientes-" + new Date().toISOString().slice(0, 10) + ".csv";
+      try {
+        a.click();
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch (error) {
+      if (current !== generation.current) return;
+      reportError({ source: "customers.export", error, severity: "warning" });
+      setExportError("Não foi possível exportar os clientes. Tente novamente.");
+    } finally {
+      if (current === generation.current) setExporting(false);
     }
   }
-
+  function update(change: Partial<CustomerQuery>) {
+    setPage(1);
+    setQuery((prev) => ({ ...prev, ...change }));
+  }
   return {
-    me: props.me,
-    rows,
-    loading,
-    loadingMore,
-    busy,
-    message,
-    searchTerm,
-    nextCursor,
-    hasMore,
-    sortCol,
-    sortDir,
-    dateFilter,
     page,
-    pageSize: PAGE_SIZE,
-    selectedCustomerId,
-    customerDetail,
-    loadingDetail,
-    detailError,
-    reload: load,
-    retryDetail: () => { if (selectedCustomerId) void loadCustomerDetail(selectedCustomerId); },
-    metrics,
-    setSearchTerm,
-    setSortCol,
-    setSortDir,
-    toggleSort,
-    setDateFilter,
     setPage,
-    loadMore,
-    openCustomerDetail,
-    closeCustomerDetail,
-    setMessage,
-    apiBaseUrl: props.apiBaseUrl,
+    pageSize: PAGE_SIZE,
+    metrics,
+    rows: result?.rows ?? [],
+    total: result?.total ?? 0,
+    query,
+    update,
+    invalid,
+    sortCol: query.sort,
+    sortDir: query.dir,
+    toggleSort: (sort: CustomerQuery["sort"]) =>
+      update({
+        sort,
+        dir: query.sort === sort && query.dir === "asc" ? "desc" : "asc",
+      }),
+    message: result?.message,
+    loading: !result && !invalid,
+    reload: () => retry((n) => n + 1),
+    selectedCustomerId,
+    openCustomerDetail: select,
+    closeCustomerDetail: () => select(null),
+    customerDetail: detail?.value,
+    loadingDetail: !detail,
+    detailError: detail?.error ?? null,
+    retryDetail: () => retryDetail((n) => n + 1),
+    exportCsv,
+    exporting,
+    exportError,
   };
 }
