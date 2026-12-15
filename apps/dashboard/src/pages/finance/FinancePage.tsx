@@ -1,3 +1,4 @@
+import { FinanceInsights } from "./FinanceInsights.js";
 import { ArrowDownRight, ArrowLeftRight, ArrowUpRight, BarChart3, ChartNoAxesCombined, CheckCircle2, Download, FileSpreadsheet, Landmark, LayoutDashboard, ListFilter, LoaderCircle, ReceiptText, RefreshCw, RotateCcw, ShoppingBag, Undo2, WalletCards } from "lucide-react";
 import { paymentMethodLabel } from "./payment-method-label.js";
 import { PageHeader } from "../../components/PageHeader.js";
@@ -199,7 +200,7 @@ export function FinancePage({ apiBaseUrl, me }: { apiBaseUrl: string; me: Mercha
       from={from}
       to={to}
       onDate={editDate}
-      action={<Button variant="outline" size="sm" onClick={() => { void loadSummary(); void loadPayouts(); if (tab === "transactions") void loadTransactions(); }} disabled={summaryLoading || payoutsLoading || transactionsLoading}><RefreshCw size={14} /> Atualizar</Button>}
+      action={<Button variant="outline" onClick={() => { void loadSummary(); void loadPayouts(); if (tab === "transactions") void loadTransactions(); }} disabled={summaryLoading || payoutsLoading || transactionsLoading}><RefreshCw size={14} /> Atualizar</Button>}
     />
   );
 
@@ -238,6 +239,7 @@ function Overview({ summary, payouts, payoutsLoading, payoutsError, onTransactio
       <StatCard accent="var(--color-error)" icon={<RotateCcw size={16} />} label="Reembolsos confirmados" value={formatBrl(metrics.refunds_confirmed_brl)} note="Processados pelo provedor" />
     </StatCardGroup>
     {periodFilter}
+    <FinanceInsights summary={summary} />
     <p style={{ margin: 0, padding: "12px 14px", borderRadius: 10, background: "var(--color-brand-subtle)", border: "1px solid var(--color-brand-ring)", color: "var(--color-text-muted)", font: "12.5px/1.55 var(--font-sans)" }}><Landmark size={15} style={{ verticalAlign: "-3px", marginRight: 7, color: "var(--color-brand)" }} />{summary.scope_note}</p>
     <PayoutTimeline payouts={payouts} loading={payoutsLoading} error={payoutsError} onRetry={onRetryPayouts} />
     <div className="finance-page__columns">
@@ -260,7 +262,7 @@ function PayoutTimeline({ payouts, loading, error, onRetry }: { payouts: Finance
     <PanelHeader eyebrow="Repasses" title="Agenda de repasses" note="Situação do valor líquido da sua loja" />
     {loading ? <PageLoader /> : error ? <div style={{ padding: "0 20px 20px" }}><ErrorPanel message={error} onRetry={onRetry} /></div> : payouts?.items.length ? <div style={{ overflowX: "auto" }}>
       <p style={{ margin: "0 20px", padding: "0 0 14px", color: "var(--color-text-faint)", font: "12px/1.5 var(--font-sans)" }}>{payouts.scope_note}</p>
-      <table style={{ width: "100%", minWidth: 760, borderCollapse: "collapse" }}><caption className="sr-only">Agenda de repasses da loja</caption><thead><tr>{["Valor líquido", "Elegível em", "Situação", "Provedor", "Confirmação"].map(label => <th key={label} style={tableHeaderStyle}>{label}</th>)}</tr></thead><tbody>{payouts.items.map(payout => <tr key={payout.id}><td style={{ ...tableCellStyle, color: "var(--color-text)", font: "700 13px var(--font-mono)" }}>{formatBrl(payout.amount_brl)}</td><td style={tableCellStyle}>{formatDateTime(payout.eligible_at)}</td><td style={tableCellStyle}><PayoutStatus status={payout.status} /></td><td style={tableCellStyle}>{payout.provider}</td><td style={tableCellStyle}>{payout.confirmed_at ? formatDateTime(payout.confirmed_at) : payout.failure_code ? "Ação necessária" : "Aguardando confirmação"}</td></tr>)}</tbody></table>
+      <table style={{ width: "100%", minWidth: 760, borderCollapse: "collapse" }}><caption className="sr-only">Agenda de repasses da loja</caption><thead><tr>{["Valor líquido", "Elegível em", "Situação", "Provedor", "Confirmação"].map(label => <th key={label} style={tableHeaderStyle}>{label}</th>)}</tr></thead><tbody>{payouts.items.map(payout => <tr key={payout.id}><td style={{ ...tableCellStyle, color: "var(--color-text)", font: "700 13px var(--font-mono)" }}>{formatBrl(payout.amount_brl)}</td><td style={tableCellStyle}>{payout.eligible_at ? formatDateTime(payout.eligible_at) : "A definir"}</td><td style={tableCellStyle}><PayoutStatus status={payout.status} /></td><td style={tableCellStyle}>{payout.provider}</td><td style={tableCellStyle}>{payout.confirmed_at ? formatDateTime(payout.confirmed_at) : payout.failure_code ? "Ação necessária" : "Aguardando confirmação"}</td></tr>)}</tbody></table>
     </div> : <div style={{ padding: "0 20px 20px", color: "var(--color-text-faint)", font: "13px/1.55 var(--font-sans)" }}>Não há repasses com retenção nesta conta. Quando essa modalidade estiver ativa, cada pagamento aparecerá aqui.</div>}
   </section>;
 }

@@ -8,3 +8,14 @@
 .finance-page .data-panel th { text-transform: none; }
 .finance-page__error > span { flex: 1 1 240px; }
 @media (max-width: 900px) { .finance-page__columns, .finance-page__explainers { grid-template-columns: minmax(0, 1fr); } }
+
+.finance-insights { display:grid; gap:var(--page-section-gap,24px); min-width:0; }
+.finance-insights .panel { padding:clamp(14px,3vw,24px); min-width:0; }
+.finance-insights h2 { font-size:1rem; margin:0 0 12px; }
+.finance-insights p, .finance-insights dt { color:var(--color-text-muted); font-size:0.875rem; line-height:1.55; }
+.finance-insights dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:16px; }
+.finance-insights dd { font-size:1.2rem; font-weight:600; margin:6px 0; font-variant-numeric:tabular-nums; }
+.finance-insights details { max-height:280px; overflow:auto; }
+.finance-insights summary { cursor:pointer; font-weight:600; }
+.finance-insights table { width:100%; text-align:left; font-size:0.875rem; border-spacing:0 10px; }
+.finance-insights th,.finance-insights td { padding-right:12px; white-space:nowrap; }
