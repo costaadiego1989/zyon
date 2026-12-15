@@ -68,3 +68,26 @@ test("dispatch does not expose WhatsApp when only email remains authorized", asy
   assert.equal(h.sent[0].toPhone, undefined);
   assert.equal(h.sent[0].fallbackEmail, "buyer@example.test");
 });
+
+test("POS-01 claim cancelled before transmission on withdrawn consent", async () => {
+  const h = harness({}, {}, { async canContact() { return false; } });
+  await h.uc.execute();
+  assert.equal(h.updates[0].status, "cancelled");
+  assert.equal(h.sent.length, 0);
+});
+test("POS-02 rejected template records failure against the scheduled message", async () => {
+  const h = harness({ status: "failed", channel: "whatsapp_template", reason: "template_rejected" });
+  assert.equal((await h.uc.execute()).failed, 1);
+  assert.equal(h.updates[0].id, "msg1");
+  assert.equal(h.updates[0].status, "failed");
+  assert.equal(h.updates[0].failureReason, "template_rejected");
+  assert.equal(h.contexts.length, 0);
+});
+test("POS-03 provider acceptance does not establish delivery", async () => {
+  const h = harness({ status: "sent", channel: "whatsapp_template", messageId: "local-acceptance" });
+  await h.uc.execute();
+  assert.equal(h.updates[0].id, "msg1");
+  assert.equal(h.updates[0].providerMessageId, "local-acceptance");
+  assert.equal(h.updates[0].status, "sent");
+  assert.equal(h.updates[0].deliveredAt, undefined);
+});
