@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { MetaAdsCheckout, MetaAdsOffer, MetaAdsSubscription } from "@zyon/shared-types";
 import { MetaAdsError, type MetaAdsRepository, type CommerceContextPort, type AddonBillingPort, type ProviderBillingEvent, type Clock, type IdFactory, type MetaAdsRecord } from "../domain/types.js";
 import { isEligible, requireEntitlement, requireIdentifier } from "../domain/offer.js";
-import { creditWallet } from "./credits.service.js";
+import { creditWallet, grantCredits } from "./credits.service.js";
 
 interface CheckoutIntent { contractId: string; kind: "subscription" | "extra_images"; offer: MetaAdsOffer; }
 interface CheckoutInput { kind: "subscription" | "extra_images"; idempotencyKey: string; offerVersion: string; }
@@ -100,7 +100,7 @@ export class BillingService {
         const checkout = existing.get(`checkout-id:${event.checkoutId}`)?.payload as CheckoutIntent | undefined;
         if (!checkout || checkout.kind !== "extra_images" || checkout.contractId !== subscription.id || event.amountCents !== checkout.offer.extraImagePriceCents) throw new MetaAdsError("addon_payment_mismatch", 409);
         if (!existing.has(extrasKey)) {
-          state.credits.extraAvailable += checkout.offer.extraImageCredits;
+          grantCredits(state, "extra", checkout.offer.extraImageCredits);
           records.push({ key: extrasKey, kind: "billing_event", payload: { contractId: subscription.id, credits: checkout.offer.extraImageCredits }, createdAt: this.clock().toISOString() });
         }
       } else if (event.kind === "subscription_paid") {
@@ -111,7 +111,7 @@ export class BillingService {
           subscription.providerSubscriptionId = event.subscriptionId; subscription.providerCustomerId = event.customerId;
           subscription.currentPeriodStart = start.toISOString(); subscription.currentPeriodEnd = end.toISOString();
           subscription.status = subscription.cancelAtPeriodEnd ? "cancel_at_period_end" : "active";
-          state.credits.monthlyAvailable = subscription.offer.monthlyImageCredits;
+          grantCredits(state, "monthly", subscription.offer.monthlyImageCredits);
           state.credits.periodKey = periodKey; state.credits.periodEndsAt = end.toISOString();
           records.push({ key: periodKey, kind: "billing_period", payload: { contractId: subscription.id, start: start.toISOString(), end: end.toISOString() }, createdAt: this.clock().toISOString() });
         }

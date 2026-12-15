@@ -96,3 +96,20 @@ test("independent one-time extras payments do not need a Stripe subscription ide
     assert.equal((await f.repo.read("store-a")).subscription!.providerSubscriptionId, "sub-a");
   } finally { await f.close(); }
 });
+
+test("ADS-10 renewal preserves fractional extras and commercial offer", async t => {
+  const f = await fixture();
+  t.after(f.close);
+  await f.activate();
+  await f.repo.mutate("store-a", [], s => {
+    s.credits.extraAvailable = 0.75;
+    return { result: null };
+  });
+  const event = f.event({ eventId: "evt-next", paymentId: "pay-next", periodStart: "2026-12-01T00:00:00Z", periodEnd: "2027-01-01T00:00:00Z" });
+  await f.service.applyVerifiedEvent(event);
+  await f.service.applyVerifiedEvent(event);
+  const state = await f.repo.read("store-a");
+  assert.equal(state.credits.monthlyAvailable, 30);
+  assert.equal(state.credits.extraAvailable, 0.75);
+  assert.equal(state.credits.unitVersion, 2);
+});
