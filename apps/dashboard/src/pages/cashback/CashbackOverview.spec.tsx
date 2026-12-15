@@ -13,7 +13,12 @@ describe('overview data scopes',()=>{
  it('CBX-06 CBX-07 identifies the current budget month and counts issued plus committed',async()=>{const v=await render();const budget=v.container.querySelector('[aria-label="Orçamento mensal atual"]')!;expect(budget.textContent).toContain('novembro de 2026');expect(budget.textContent).toContain('50%');expect(budget.querySelector('progress')?.value).toBe(50);expect(budget.textContent).toContain('30,00');expect(budget.textContent).toContain('20,00');expect(budget.textContent).toContain('100,00');});
  it('CBX-07 shows true over-limit occupancy while bounding the visual bar',async()=>{const v=await render({data:{...data,budgetIssuedCents:12000}});const budget=v.container.querySelector('[aria-label="Orçamento mensal atual"]')!;expect(budget.textContent).toContain('140%');expect(budget.querySelector('progress')?.value).toBe(100);expect(budget.textContent).toContain('Limite mensal atingido');});
  it('CBX-06 has no fabricated percentage or progress for an unlimited budget',async()=>{const v=await render({data:{...data,budgetLimitCents:null}});const budget=v.container.querySelector('[aria-label="Orçamento mensal atual"]')!;expect(budget.textContent).toContain('Sem limite mensal');expect(budget.querySelector('progress')).toBeNull();expect(budget.textContent).not.toContain('%');});
- it('CBK-01/03 keeps checkout and initial setup out of configured stores',async()=>{
+ it('CBK-02 puts setup immediately before the first KPI group',async()=>{
+  const v=await render({program:{...program,status:'disabled',version:0,published:null}});
+  const setup=v.container.querySelector('.cashback-get-started');
+  expect(setup?.nextElementSibling?.querySelector('.stat-card')).toBeTruthy();
+ });
+ it('CBK-01 CBK-03 keeps checkout and initial setup out of configured stores',async()=>{
   for(const rules of [program,{...program,draft:program.published,published:null}]){
    const v=await render({program:rules});
    expect(v.container.textContent).toContain('Crédito gerado');
