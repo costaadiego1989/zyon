@@ -1,5 +1,6 @@
 import {RotationPanel} from "./sales-rotation/RotationPanel.js";
-import { Crown, Headset, ListFilter, Mail, ShieldCheck, Trash2, UserPlus, Users } from "lucide-react";
+import { TabBar } from "../components/TabBar.js";
+import { Repeat2, Crown, Mail, Trash2, UserPlus, Users } from "lucide-react";
 import React, { useEffect, useMemo, useState } from "react";
 
 import type { MerchantProfile } from "../api-client.js";
@@ -9,7 +10,7 @@ import { StatCard } from "./overview/components/StatCard.js";
 import { Modal } from "../components/Modal.js";
 import { EmptyState } from "../components/EmptyState.js";
 import { DataPanel } from "../components/DataPanel.js";
-import { FilterToolbar } from "../components/FilterToolbar.js";
+import { FilterSelect, FilterToolbar } from "../components/FilterToolbar.js";
 import { FormField, FormSelect } from "../components/FormField.js";
 import { useTeamPage, ROLE_LABELS, type MemberRole, type TeamMember } from "./useTeamPage.js";
 import { maskPhone } from "../utils/masks.js";
@@ -32,6 +33,8 @@ function TeamWorkspace(props: { apiBaseUrl: string; me: MerchantProfile | null }
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [removal, setRemoval] = useState<TeamMember | null>(null);
   const [search, setSearch] = useState("");
+  const [tab, setTab] = useState("members");
+  const [visited, setVisited] = useState(false);
   const [role, setRole] = useState("all");
   const [page, setPage] = useState(1);
   const filtered = useMemo(() => vm.members.filter(m => (role === "all" || m.role === role) && m.email.toLowerCase().includes(search.trim().toLowerCase())), [vm.members, role, search]);
@@ -42,8 +45,20 @@ function TeamWorkspace(props: { apiBaseUrl: string; me: MerchantProfile | null }
   const openInvite = () => { vm.setInviteError(null); setConfirmDiscard(false); setShowInviteModal(true); };
   if (!props.me) return <PageHeader title="Equipe" description="Entre na sua conta para gerenciar a equipe." />;
   return <div className="administration-page team-page">
-    <PageHeader title="Equipe" description="Gerencie os membros da equipe e o acesso de cada pessoa à loja." actions={<Button onClick={openInvite} disabled={vm.loading || !!vm.error || busy}><UserPlus size={16} /> Convidar membro</Button>} />
-    {vm.message && !removal && <p className={`admin-feedback admin-feedback--${vm.message.kind}`} role={vm.message.kind === "error" ? "alert" : "status"}>{vm.message.text}</p>}
+    <PageHeader title="Equipe" description="Gerencie os acessos da loja e a distribuição de vendas." actions={tab === "members" && <Button onClick={openInvite} disabled={vm.loading || !!vm.error || busy}><UserPlus size={16} /> Convidar membro</Button>} />
+    {tab === "members" && vm.message && !removal && <p className={`admin-feedback admin-feedback--${vm.message.kind}`} role={vm.message.kind === "error" ? "alert" : "status"}>{vm.message.text}</p>}
+    <TabBar label="Equipe" activeTab={tab} onTabChange={key => {
+      if (key === "rotation") setVisited(true);
+      setTab(key);
+    }} tabs={[
+      { key: "members", label: "Membros", icon: <Users size={16} />, panelId: "team-members" },
+      { key: "rotation", label: "Rodízio de vendas", icon: <Repeat2 size={16} />, panelId: "team-rotation" },
+    ]} />
+      <div id="team-rotation" role="tabpanel" aria-labelledby="team-rotation-tab" hidden={tab !== "rotation" || vm.loading || !!vm.error}>
+        {visited && <RotationPanel key={props.me.id} merchantId={props.me.id} base={props.apiBaseUrl} team={vm.members} onMembers={() => { setTab("members"); document.getElementById("team-members-tab")?.focus(); }} />}
+      </div>
+    {vm.loading ? <section className="panel admin-skeleton" aria-label="Carregando equipe" aria-busy="true">{[1,2,3].map(n => <div className="skeleton-cell" key={n} />)}</section> : vm.error ? <section className="panel"><EmptyState icon={Users} title="Equipe indisponível" description="Não foi possível consultar os membros e convites. Tente novamente para ver os acessos atuais." action={<Button variant="outline" onClick={() => void vm.load()}>Tentar novamente</Button>} /></section> : <>
+      <div id="team-members" role="tabpanel" aria-labelledby="team-members-tab" hidden={tab !== "members"}>
       {/* KPIs */}
       {!vm.loading && vm.members.length > 0 ? (
         <div className="grid-3" style={{ gap: 14, marginBottom: 20 }}>
@@ -65,21 +80,24 @@ function TeamWorkspace(props: { apiBaseUrl: string; me: MerchantProfile | null }
           />
         </div>
       ) : null}
-
-
-    {vm.loading ? <section className="panel admin-skeleton" aria-label="Carregando equipe" aria-busy="true">{[1,2,3].map(n => <div className="skeleton-cell" key={n} />)}</section> : vm.error ? <section className="panel"><EmptyState icon={Users} title="Equipe indisponível" description="Não foi possível consultar os membros e convites. Tente novamente para ver os acessos atuais." action={<Button variant="outline" onClick={() => void vm.load()}>Tentar novamente</Button>} /></section> : <>
-      <RotationPanel key={props.me.id} merchantId={props.me.id} base={props.apiBaseUrl} team={vm.members} />
-      <FilterToolbar tabs={[{ key: "all", label: "Todos", icon: <ListFilter size={16} /> }, { key: "OWNER", label: "Proprietários", icon: <Crown size={16} /> }, { key: "ADMIN", label: "Administradores", icon: <ShieldCheck size={16} /> }, { key: "SELLER", label: "Vendedores", icon: <Users size={16} /> }, { key: "STAFF", label: "Agentes", icon: <Headset size={16} /> }]} activeTab={role} onTabChange={setRole} search={search} onSearchChange={setSearch} searchPlaceholder="Buscar por e-mail" />
+      <FilterToolbar tabs={[]} activeTab={role} onTabChange={setRole}
+        extra={<FilterSelect ariaLabel="Filtrar por função" value={role} onChange={setRole} options={[
+          { value: "all", label: "Todas as funções" }, { value: "OWNER", label: "Proprietários" },
+          { value: "ADMIN", label: "Administradores" }, { value: "SELLER", label: "Vendedores" },
+          { value: "STAFF", label: "Agentes" },
+        ]} />}
+        search={search} onSearchChange={setSearch} searchPlaceholder="Buscar por e-mail" />
       <DataPanel title="Membros ativos" page={currentPage} pageSize={10} total={filtered.length} onPageChange={setPage} isEmpty={!filtered.length} empty={{ icon: Users, title: vm.members.length ? "Nenhum membro com estes filtros" : "Sua equipe começa aqui", description: vm.members.length ? "Busque outro e-mail ou remova o filtro de função." : "Convide as pessoas que vão atender clientes e administrar sua loja.", action: vm.members.length ? <Button variant="outline" onClick={() => { setSearch(""); setRole("all"); }}>Limpar filtros</Button> : <Button onClick={openInvite}>Convidar membro</Button> }}>
-        <div className="table-wrap"><table className="data-table"><thead><tr><th>E-mail</th><th>Função</th><th>Na equipe desde</th><th><span className="sr-only">Ações</span></th></tr></thead><tbody>
+        <div className="table-wrap"><table className="data-table team-roster"><thead><tr><th>E-mail</th><th>Função</th><th>Na equipe desde</th><th><span className="sr-only">Ações</span></th></tr></thead><tbody>
           {filtered.slice((currentPage - 1) * 10, currentPage * 10).map(m => <tr key={m.id}>
             <td className="admin-email">{m.email}</td><td>{m.role === "OWNER" ? <span className="badge ok">{ROLE_LABELS[m.role]}</span> : <select className="admin-role-select" aria-label={`Função de ${m.email}`} value={m.role} disabled={busy} onChange={e => void vm.updateRole(m.userId, e.target.value as MemberRole)}><option value="ADMIN">Administrador</option><option value="SELLER">Vendedor</option><option value="STAFF">Agente</option></select>}</td>
-            <td className="admin-muted">{formatTeamJoinedAt(m.joinedAt)}</td><td>{m.role !== "OWNER" && <Button className="admin-icon-action" variant="ghost" disabled={busy} aria-label={`Remover ${m.email}`} onClick={() => { vm.setMessage(null); setRemoval(m); }}><Trash2 size={16} /></Button>}</td>
+            <td className="admin-muted"><span className="team-since">Na equipe desde </span>{formatTeamJoinedAt(m.joinedAt)}</td><td>{m.role !== "OWNER" && <Button className="admin-icon-action" variant="ghost" disabled={busy} aria-label={`Remover ${m.email}`} onClick={() => { vm.setMessage(null); setRemoval(m); }}><Trash2 size={16} /></Button>}</td>
           </tr>)}
         </tbody></table></div>
       </DataPanel>
       <p className="admin-help" style={{ marginTop: 16 }}>As mudanças de função são salvas ao selecionar uma opção. O acesso do proprietário não pode ser alterado nesta lista.</p>
       {vm.invites.length > 0 && <DataPanel title="Convites" trailing={<span className="admin-muted">O acesso começa após o aceite</span>}><div className="table-wrap"><table className="data-table"><thead><tr><th>E-mail</th><th>Função</th><th>Situação</th><th>Expira em</th></tr></thead><tbody>{vm.invites.map(inv => <tr key={inv.id}><td className="admin-email">{inv.email}</td><td>{ROLE_LABELS[inv.role]}</td><td><span className={`badge ${inv.status === "PENDING" ? "warn" : inv.status === "ACCEPTED" ? "ok" : "muted"}`}>{inv.status === "PENDING" ? "Aguardando aceite" : inv.status === "ACCEPTED" ? "Aceito" : "Expirado"}</span></td><td>{new Date(inv.expiresAt).toLocaleDateString("pt-BR")}</td></tr>)}</tbody></table></div></DataPanel>}
+      </div>
     </>}
     <Modal isOpen={showInviteModal} title="Convidar membro" subtitle="Informe os dados da pessoa e escolha a função que ela terá na loja." presentation="center" size="lg" onClose={closeInvite} footer={<div className="admin-modal-footer">{confirmDiscard ? <><p>Há um convite que ainda não foi enviado.</p><Button variant="outline" onClick={e => { e.preventDefault(); setConfirmDiscard(false); }}>Continuar editando</Button><Button variant="ghost" onClick={() => { vm.setInviteName(""); vm.setInviteEmail(""); vm.setInvitePhone(""); setShowInviteModal(false); setConfirmDiscard(false); }}>Descartar e fechar</Button></> : <><Button variant="ghost" disabled={vm.inviting} onClick={closeInvite}>Cancelar</Button><Button type="submit" form="team-invite" loading={vm.inviting} disabled={!vm.inviteName.trim() || !vm.inviteEmail.trim()}>Enviar convite</Button></>}</div>}>
       <form id="team-invite" className="configuration-form administration-page" onSubmit={async e => { e.preventDefault(); if (await vm.invite()) setShowInviteModal(false); }}>
@@ -93,7 +111,7 @@ function TeamWorkspace(props: { apiBaseUrl: string; me: MerchantProfile | null }
       </form>
     </Modal>
     <Modal isOpen={!!removal} title="Remover acesso à loja?" subtitle={removal?.email} presentation="center" size="md" onClose={() => { if (!vm.removingId) setRemoval(null); }} footer={<><Button variant="outline" disabled={!!vm.removingId} onClick={() => setRemoval(null)}>Manter acesso</Button><Button variant="danger" loading={!!vm.removingId} onClick={async () => { if (removal && await vm.removeMember(removal.userId)) setRemoval(null); }}>Remover acesso</Button></>}>
-      <div className="administration-page team-page"><p className="admin-help">Esta pessoa deixará de acessar a loja com sua função atual. Para voltar à equipe, ela precisará de um novo convite.</p>{vm.message?.kind === "error" && <p role="alert" className="admin-feedback admin-feedback--error">{vm.message.text}</p>}</div>
+      <div className="administration-page"><p className="admin-help">Esta pessoa deixará de acessar a loja com sua função atual. Para voltar à equipe, ela precisará de um novo convite.</p>{vm.message?.kind === "error" && <p role="alert" className="admin-feedback admin-feedback--error">{vm.message.text}</p>}</div>
     </Modal>
   </div>;
 }
