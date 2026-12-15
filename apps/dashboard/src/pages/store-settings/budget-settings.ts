@@ -26,12 +26,14 @@ export function validateBudgetSettings(budget: BudgetSettings): BudgetErrors {
   if (email.length > 254 || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
     errors.email = "Informe um e-mail válido ou deixe o campo vazio.";
   }
-  if (phone.length > 32 || (phone && !/^\d{10,15}$/.test(phone.replace(/\D/g, "")))) {
+  if (phone.length > 32 || (phone && (!/^\+?[\d ().-]+$/.test(phone) || !/^[1-9]\d{9,14}$/.test(phone.replace(/\D/g, ""))))) {
     errors.whatsapp = "Informe o telefone com DDD, entre 10 e 15 dígitos, ou deixe o campo vazio.";
   }
   return errors;
 }
 
 export function normalizeBudgetSettings(budget: BudgetSettings): BudgetSettings {
-  return { enabled: budget.enabled, email: budget.email.trim(), whatsapp: budget.whatsapp.replace(/\D/g, "") };
+  const digits = budget.whatsapp.replace(/\D/g, "");
+  const international = budget.whatsapp.trim().startsWith("+") && !/^55\d{10,11}$/.test(digits);
+  return { enabled: budget.enabled, email: budget.email.trim(), whatsapp: international ? "+" + digits : digits };
 }

@@ -1,3 +1,4 @@
+import { ToggleSwitch } from "../../components/ToggleSwitch.js";
 import { Building2, Facebook, FileText, Instagram, Linkedin, MapPin, Palette, Save, Search, Settings, Share2, Sparkles, Trash2, Upload, Wallet, Youtube } from "lucide-react";
 import { EmptyState } from "../../components/EmptyState.js";
 import { SectionHeader } from "../../components/SectionHeader.js";
@@ -90,15 +91,17 @@ export function StoreSettingsPage() {
           {state.activeTab === "budget" && (state.budgetAvailable ? (
             <div className="store-budget">
               <p className="admin-help">Receba solicitações para negociar com o comprador antes do pagamento. Salve as configurações para aplicar a mudança à loja.</p>
-              <label className="store-budget__activation">
-                <input type="checkbox" role="switch" aria-describedby="budget-mode-help" checked={state.budgetMode} onChange={event => setBudgetMode(event.target.checked)} />
-                <span><strong>Ativar modo orçamento</strong><span id="budget-mode-help">O comprador solicita uma proposta em vez de finalizar o pagamento.</span></span>
-              </label>
+              <div className="store-budget__activation">
+                <ToggleSwitch id="budget-mode" checked={state.budgetMode} disabled={busy} onChange={setBudgetMode} />
+                <span><label htmlFor="budget-mode"><strong>Ativar modo orçamento</strong></label>
+                  <span id="budget-mode-help">O comprador solicita uma proposta em vez de finalizar o pagamento.</span>
+                </span>
+              </div>
               <div>
                 <SectionHeader title="Contatos para os avisos" subtitle="Informe os destinos de e-mail e WhatsApp. O envio depende da configuração dos canais da loja." variant="secondary" />
                 <div className="admin-fields">
                   <FormField label="E-mail para orçamentos" type="email" placeholder="contato@loja.com" value={state.budgetEmail} onChange={setBudgetEmail} maxLength={254} hint="Opcional." error={state.budgetErrors.email} inputProps={{ autoComplete: "email" }} />
-                  <FormField label="WhatsApp para orçamentos" type="tel" placeholder="+55 11 99999-9999" value={state.budgetWhatsapp} onChange={setBudgetWhatsapp} maxLength={32} hint="Opcional. Inclua o DDD e, para números internacionais, o código do país." error={state.budgetErrors.whatsapp} inputProps={{ autoComplete: "tel" }} />
+                  <FormField label="WhatsApp para orçamentos" type="tel" placeholder="(11) 99999-9999" value={state.budgetWhatsapp} onChange={setBudgetWhatsapp} maxLength={32} hint="Opcional. Use o DDD e o número. Para o exterior, informe + e o código do país." error={state.budgetErrors.whatsapp} inputProps={{ autoComplete: "tel" }} />
                 </div>
               </div>
             </div>
