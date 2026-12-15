@@ -76,3 +76,44 @@
   .rotation-list .rotation-switch { grid-column: 3; }
   .rotation-actions { grid-column: 4; align-self: end; }
 }
+.commission-view { container-type: inline-size; min-width: 0; }
+.commission-seller { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; max-width: 100%; }
+.commission-seller .ui-filter-select { max-width: 280px; min-height: 44px; flex: 1 1 240px; }
+.commission-view .period-filter__range input[type=month] { width: 184px; }
+.commission-view .stat-card__note { color: var(--color-text-secondary); }
+.commission-view .sales-report .commission-table td { font-variant-numeric: tabular-nums; }
+.commission-view .sales-report .commission-table td[data-label=Vendedor] button { color: var(--color-brand); padding-inline: 0; }
+.commission-view .sales-report .commission-table td[data-label=Saldo], .commission-view .sales-report .commission-table td[data-label=Comissão] { font-weight: 600; }
+@container (max-width: 870px) {
+  .commission-view .stat-card-group { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .commission-view .stat-card { padding: 16px; }
+  .commission-view .stat-card__value { font-size: 18px; }
+  .commission-view .period-filter__presets button { padding-inline: 12px; min-height: 44px; }
+  .commission-view .sales-report .commission-table, .commission-view .sales-report .commission-table tbody { width: 100%; display: block; min-width: 0; }
+  .commission-view .sales-report .commission-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .commission-view .sales-report .commission-table tr { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; padding: 16px; border-top: 1px solid var(--color-border); }
+  .commission-view .sales-report .commission-table td { display: grid; align-content: start; border: 0; padding: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.5; }
+  .commission-view .sales-report .commission-table td::before { content: attr(data-label); font-size: 12px; font-weight: 400; color: var(--color-text-secondary); }
+  .commission-view .sales-report .commission-table td:is([data-label=Vendedor],[data-label=Pedido],[data-label=Movimento],[data-label="Data e hora"]) { grid-column: 1 / -1; display: flex; gap: 12px; justify-content: space-between; align-items: center; }
+  .commission-view .sales-report .commission-table td::before { flex-shrink: 0; }
+  .commission-view .sales-report .commission-table td button { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+}
+@container (max-width: 520px) {
+  .commission-seller, .commission-seller .ui-filter-select, .commission-view .sales-line > button { width: 100%; max-width: 100%; }
+  .commission-view .stat-card { padding: 12px; }
+  .commission-view .stat-card__value { font-size: 16px; }
+  .commission-view .period-filter__range { flex-wrap: wrap; width: 100%; }
+  .commission-view .period-filter__range input { min-width: 108px; flex: 1; }
+}
+@media(max-width: 520px) {
+  .team-page > .tab-bar { width: 100%; justify-content: space-between; }
+  .team-page > .tab-bar .tab-bar__icon { display: none; }
+  .team-page > .tab-bar .tab-bar__tab { font-size: 12px; padding-inline: 6px; }
+}
+.commission-view .ui-section-header { flex-wrap: wrap; }
+.commission-conversion { color: var(--color-text-secondary); font-size: 13px; }
+.commission-view .commission-seller { width: min(100%, 280px); }
+@container (max-width: 520px) {
+  .commission-view .commission-seller { width: 100%; }
+  .commission-view .period-filter__range > button { width: auto; }
+}

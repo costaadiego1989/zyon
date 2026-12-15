@@ -1,6 +1,7 @@
+import { CommissionView } from "./sales-rotation/CommissionView.js";
 import {RotationPanel} from "./sales-rotation/RotationPanel.js";
 import { TabBar } from "../components/TabBar.js";
-import { Repeat2, Crown, Mail, Trash2, UserPlus, Users } from "lucide-react";
+import { ReceiptText, Repeat2, Crown, Mail, Trash2, UserPlus, Users } from "lucide-react";
 import React, { useEffect, useMemo, useState } from "react";
 
 import type { MerchantProfile } from "../api-client.js";
@@ -49,11 +50,15 @@ export function TeamPage(props: { apiBaseUrl: string; me: MerchantProfile | null
     }} tabs={[
       { key: "members", label: "Membros", icon: <Users size={16} />, panelId: "team-members" },
       { key: "rotation", label: "Rodízio de vendas", icon: <Repeat2 size={16} />, panelId: "team-rotation" },
+      { key: "commissions", label: "Comissões", icon: <ReceiptText size={16} />, panelId: "team-commissions" },
     ]} />
       <div id="team-rotation" role="tabpanel" aria-labelledby="team-rotation-tab" hidden={tab !== "rotation" || vm.loading || !!vm.error}>
         {visited && <RotationPanel key={props.me.id} merchantId={props.me.id} base={props.apiBaseUrl} team={vm.members} onMembers={() => { setTab("members"); document.getElementById("team-members-tab")?.focus(); }} />}
       </div>
     {vm.loading ? <section className="panel admin-skeleton" aria-label="Carregando equipe" aria-busy="true">{[1,2,3].map(n => <div className="skeleton-cell" key={n} />)}</section> : vm.error ? <section className="panel"><EmptyState icon={Users} title="Equipe indisponível" description="Não foi possível consultar os membros e convites. Tente novamente para ver os acessos atuais." action={<Button variant="outline" onClick={() => void vm.load()}>Tentar novamente</Button>} /></section> : <>
+      <div id="team-commissions" role="tabpanel" aria-labelledby="team-commissions-tab" hidden={tab !== "commissions"}>
+        {tab === "commissions" && <CommissionView key={props.me.id} merchantId={props.me.id} base={props.apiBaseUrl} team={vm.members} />}
+      </div>
       <div id="team-members" role="tabpanel" aria-labelledby="team-members-tab" hidden={tab !== "members"}>
       {/* KPIs */}
       {!vm.loading && vm.members.length > 0 ? (

@@ -1,4 +1,6 @@
-import {CommissionReport} from "../sales-rotation/CommissionReport.js";
+import { PERIOD_TABS, rangeFor, type RangePreset } from "./period.js";
+export { PERIOD_TABS, rangeFor } from "./period.js";
+import { CommissionView } from "../sales-rotation/CommissionView.js";
 import { ArrowDownRight, ArrowLeftRight, ArrowUpRight, BarChart3, ChartNoAxesCombined, CheckCircle2, Download, FileSpreadsheet, Landmark, LayoutDashboard, ListFilter, LoaderCircle, ReceiptText, RefreshCw, RotateCcw, ShoppingBag, Undo2, WalletCards } from "lucide-react";
 import { paymentMethodLabel } from "./payment-method-label.js";
 import { PageHeader } from "../../components/PageHeader.js";
@@ -29,7 +31,6 @@ import { StatCard, StatCardGroup } from "../overview/components/StatCard.js";
 import "./finance-page.css";
 
 type FinanceTab = "commissions" | "overview" | "transactions" | "reports";
-type RangePreset = "today" | "7d" | "15d" | "30d" | "custom";
 type TransactionFilter = "all" | FinanceTransactionKind;
 
 const PAGE_SIZE = 25;
@@ -39,18 +40,9 @@ const MAIN_TABS = [
   { key: "commissions", label: "Comissões", icon: <WalletCards size={16} /> },
   { key: "reports", label: "Relatórios", icon: <ChartNoAxesCombined size={16} /> },
 ];
-export const PERIOD_TABS = [
-  { key: "today", label: "Hoje" },
-  { key: "7d", label: "Últimos 7 dias" },
-  { key: "15d", label: "Últimos 15 dias" },
-  { key: "30d", label: "Últimos 30 dias" },
-  { key: "custom", label: "Personalizado" },
-];
-
 export function FinancePage({ apiBaseUrl, me }: { apiBaseUrl: string; me: MerchantProfile | null }) {
   const api = useMemo(() => createDashboardApi({ baseUrl: apiBaseUrl }), [apiBaseUrl]);
   const initialRange = useMemo(() => rangeFor("30d"), []);
-  const [refreshSales,setRefreshSales]=useState(0);
   const [tab, setTab] = useState<FinanceTab>("overview");
   const [preset, setPreset] = useState<RangePreset>("30d");
   const [from, setFrom] = useState(initialRange.from);
@@ -202,7 +194,7 @@ export function FinancePage({ apiBaseUrl, me }: { apiBaseUrl: string; me: Mercha
       from={from}
       to={to}
       onDate={editDate}
-      action={<Button variant="outline" size="sm" onClick={() => { if(tab==="commissions"){setRefreshSales(v=>v+1);return} void loadSummary(); void loadPayouts(); if (tab === "transactions") void loadTransactions(); }} disabled={summaryLoading || payoutsLoading || transactionsLoading}><RefreshCw size={14} /> Atualizar</Button>}
+      action={<Button variant="outline" size="sm" onClick={() => { void loadSummary(); void loadPayouts(); if (tab === "transactions") void loadTransactions(); }} disabled={summaryLoading || payoutsLoading || transactionsLoading}><RefreshCw size={14} /> Atualizar</Button>}
     />
   );
 
@@ -217,12 +209,11 @@ export function FinancePage({ apiBaseUrl, me }: { apiBaseUrl: string; me: Mercha
 
       <div className="finance-page__tabs">
         <TabBar tabs={MAIN_TABS} activeTab={tab} onTabChange={(next) => setTab(next as FinanceTab)} />
-        {summary?.period ? <PeriodLabel period={summary.period} /> : null}
+        {tab !== "commissions" && summary?.period ? <PeriodLabel period={summary.period} /> : null}
       </div>
       {exportError && <div className="panel-error" role="alert">{exportError}</div>}
-      {!validPeriod && <div className="panel-error" role="alert">Informe a data inicial e a data final. A data final deve ser igual ou posterior à inicial.</div>}
-      {tab==="commissions"&&periodFilter}
-      {tab==="commissions" && validPeriod && <CommissionReport key={JSON.stringify([me.id,from,to])} base={apiBaseUrl} merchantId={me.id} from={from} to={to} refresh={refreshSales}/>}
+      {tab !== "commissions" && !validPeriod && <div className="panel-error" role="alert">Informe a data inicial e a data final. A data final deve ser igual ou posterior à inicial.</div>}
+      {tab === "commissions" && <CommissionView key={me.id} merchantId={me.id} base={apiBaseUrl} initial={{from,to,preset}} />}
       {tab!=="commissions" && summaryError ? <ErrorPanel message={summaryError} onRetry={loadSummary} /> : null}
       {tab!=="commissions"&&(tab !== "overview" || !validPeriod || summaryError) ? periodFilter : null}
       {tab === "overview" && validPeriod && !summaryError && (summaryLoading ? <PageLoader /> : summary ? <Overview summary={summary} payouts={payouts} payoutsLoading={payoutsLoading} payoutsError={payoutsError} onTransactions={() => setTab("transactions")} onRetryPayouts={loadPayouts} periodFilter={periodFilter} /> : null)}
@@ -311,9 +302,6 @@ function ReportDetail({ label, value }: { label: string; value: string }) { retu
 function Explainer({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) { return <div style={{ padding: "0 0 8px" }}><span style={{ color: "var(--color-brand)", display: "inline-flex" }}>{icon}</span><h3 style={{ margin: "9px 0 5px", color: "var(--color-text)", font: "600 13px var(--font-sans)" }}>{title}</h3><p style={{ margin: 0, color: "var(--color-text-faint)", font: "12px/1.5 var(--font-sans)" }}>{text}</p></div>; }
 function Legend({ color, label }: { color: string; label: string }) { return <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><i aria-hidden style={{ width: 8, height: 8, borderRadius: 99, background: color }} />{label}</span>; }
 function EmptyChart({ message = "Ainda não há movimentações neste período." }: { message?: string }) { return <div style={{ padding: 20 }}><EmptyState title="Sem movimentações" description={message} /></div>; }
-export function rangeFor(preset: Exclude<RangePreset, "custom">): { from: string; to: string } { const to = toSaoPauloDate(new Date()); if (preset === "today") return { from: to, to }; const days = preset === "7d" ? 6 : preset === "15d" ? 14 : 29; return { from: addDays(to, -days), to }; }
-function toSaoPauloDate(date: Date): string { const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date); const value = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? ""; return `${value("year")}-${value("month")}-${value("day")}`; }
-function addDays(value: string, days: number): string { const [year, month, day] = value.split("-").map(Number); return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10); }
 function formatBrl(value: number): string { return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value); }
 function formatCents(value: number): string { return formatBrl(value / 100); }
 function formatInteger(value: number): string { return new Intl.NumberFormat("pt-BR").format(value); }
