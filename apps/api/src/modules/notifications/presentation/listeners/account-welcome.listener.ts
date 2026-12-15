@@ -3,7 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 import { DOMAIN_EVENT_BUS, type DomainEventBus } from "../../../../shared/events/domain-event-bus.port.js";
 import { PRISMA_CROSS_MERCHANT_CLIENT } from "../../../../shared/persistence/persistence.module.js";
 import { EMAIL_SENDER_PORT, type EmailSenderPort } from "../../domain/ports/email-sender.port.js";
-import { renderAccountWelcomeEmail } from "../../infrastructure/templates/account-welcome.template.js";
+import { renderAccountWelcomeEmail } from "../../application/templates/account-welcome.template.js";
 import { emailHttpsLink } from "../../../../shared/email/transactional-email.js";
 @Injectable()
 export class AccountWelcomeListener implements OnModuleInit {

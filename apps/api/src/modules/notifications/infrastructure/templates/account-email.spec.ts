@@ -1,8 +1,8 @@
 import "reflect-metadata";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { renderDigitalDeliveryEmail } from "./digital-delivery.template.js";
-import { renderAccountWelcomeEmail } from "./account-welcome.template.js";
+import { renderDigitalDeliveryEmail } from "../../application/templates/digital-delivery.template.js";
+import { renderAccountWelcomeEmail } from "../../application/templates/account-welcome.template.js";
 import { applyMerchantEmailBranding } from "../../../../shared/email/merchant-email-branding.js";
 import { AccountWelcomeListener } from "../../presentation/listeners/account-welcome.listener.js";
 import { RegisterBuyerUseCase } from "../../../buyer-account/application/use-cases/register-buyer.use-case.js";
