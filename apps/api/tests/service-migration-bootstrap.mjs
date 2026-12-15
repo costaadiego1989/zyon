@@ -29,7 +29,7 @@ export function assertServiceMigrationInventory(provenance,managed){
   assert.equal(baseline.length,47);assert.equal(new Set(baseline.map(row=>row.id)).size,47);
   assert.deepEqual(execute,['20261114000000_service_business_capability','20261116000000_support_notification_settings',
     '20261118000000_service_appointment_original_lease','20261118010000_service_reschedule_receipt','20261118020000_service_order_authority',
-    '20261201130000_strategy_semantic_review_budget','20261215150000_sales_rotation']);
+    '20261201130000_strategy_semantic_review_budget','20261215150000_sales_rotation','20261215180000_knowledge_test_quota']);
   assert.ok(baseline.every(row=>!execute.includes(row.id)),'service_fixture_must_not_resolve_pending_migration');
   assert.deepEqual(managed,[...baseline.map(row=>row.id),...execute].sort(),'service_fixture_unreviewed_managed_migration');
   return{baseline,execute};

@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 
 export const strategySqlBaseline='92fa133c68c07c5c9e7194bd99e0264fdc0fd6bc';
 export const strategySqlSchemaSha='9b9da222695cab7681d1a794c6f85a602be4ce2508e469f77c625eb3ddafd0f5';
-export const strategySqlMigrations=['20261201130000_strategy_semantic_review_budget','20261215150000_sales_rotation'];
+export const strategySqlMigrations=['20261201130000_strategy_semantic_review_budget','20261215150000_sales_rotation','20261215180000_knowledge_test_quota'];
 // Migrations following the snapshot run in full after restoring the historical guards.
 
 export const sqlSha=bytes=>createHash('sha256').update(bytes).digest('hex');
