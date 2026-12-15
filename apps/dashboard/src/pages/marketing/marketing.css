@@ -707,9 +707,9 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  margin: 0 0 24px;
+  margin: 24px 0;
   padding: 20px 0;
-  border-block: 1px solid var(--color-border);
+  border-top: 1px solid var(--color-border);
 }
 .marketing-billing-notice > svg { flex: none; margin-top: 2px; color: var(--color-text-secondary); }
 .marketing-billing-notice > div { min-width: 0; }
@@ -721,7 +721,7 @@
 .marketing-billing-notice__actions .zyn-btn__label { display: inline-flex; align-items: center; gap: 8px; }
 .marketing-billing-notice__actions svg { flex: none; }
 .marketing-billing-notice .marketing-billing-notice__hint { font-size: 12px; }
-.marketing-drawer-form .marketing-billing-notice { margin-bottom: 4px; padding-top: 0; border-top: 0; }
+.marketing-drawer-form .marketing-billing-notice { margin: 0 0 4px; padding-top: 0; border-top: 0; border-bottom: 1px solid var(--color-border); }
 
 .marketing-funnel > .stat-card-group { margin-bottom: 28px; }
 .marketing-analytics { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(260px,1fr); gap: 36px; }

@@ -1,0 +1,87 @@
+/** @vitest-environment jsdom */
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import { it, expect, vi, afterEach, beforeEach } from "vitest";
+import { CampaignsPanel } from "./CampaignsPanel.js";
+import {
+  WHATSAPP_META_BILLING_URL,
+  WHATSAPP_META_PRICING_URL,
+} from "../../lib/whatsapp-billing.js";
+const vm = vi.hoisted(() => ({
+  list: [
+    {
+      id: "one",
+      status: "draft",
+      name: "Oferta",
+      updatedAt: "2026-12-01T12:00:00Z",
+    },
+  ],
+  editing: false,
+  save: vi.fn(),
+  create: vi.fn(),
+}));
+vi.mock("./useMarketingCampaigns.js", () => ({
+  useMarketingCampaigns: () => vm,
+}));
+let root: ReturnType<typeof createRoot>;
+const render = () =>
+  act(() => root.render(<CampaignsPanel apiBaseUrl="" onSettings={vi.fn()} />));
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vm.editing = false;
+  root = createRoot(document.body.appendChild(document.createElement("div")));
+  render();
+});
+afterEach(() => {
+  act(() => root.unmount());
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+});
+it("MKT-01 keeps creation and table before billing", () => {
+  expect(document.querySelector("header")?.textContent).toContain(
+    "Criar campanha"
+  );
+  expect(
+    document
+      .querySelector("table")!
+      .compareDocumentPosition(document.querySelector("aside")!) &
+      Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+});
+it("MKT-02 distinguishes Meta delivery costs", () =>
+  expect(document.querySelector("aside")?.textContent).toMatch(
+    /mensagem promocional entregue.*separado da assinatura Zyon/
+  ));
+it("MKT-03 directs billing and pricing to separate destinations", () => {
+  expect(
+    [...document.querySelectorAll<HTMLAnchorElement>("aside a")].map(
+      (a) => a.href
+    )
+  ).toEqual([WHATSAPP_META_BILLING_URL, WHATSAPP_META_PRICING_URL]);
+  expect(document.querySelector("aside")?.textContent).toContain(
+    "conta WhatsApp Business desta loja"
+  );
+});
+it("MKT-04 retains unsaved editor input after external billing", () => {
+  vm.editing = true;
+  render();
+  const dialog = document.querySelector('[role="dialog"]')!;
+  const input = dialog.querySelector("input")!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value"
+    )!.set!.call(input, "Oferta local");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const link = dialog.querySelector<HTMLAnchorElement>("aside a")!;
+  expect(link.target).toBe("_blank");
+  expect(link.rel).toContain("noopener");
+  link.addEventListener("click", (e) => e.preventDefault());
+  act(() => link.click());
+  render();
+  expect(
+    document.querySelector<HTMLInputElement>('[role="dialog"] input')?.value
+  ).toBe("Oferta local");
+  expect(vm.save).not.toHaveBeenCalled();
+});

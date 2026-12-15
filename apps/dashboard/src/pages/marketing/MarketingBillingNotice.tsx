@@ -13,15 +13,10 @@ export function MarketingBillingNotice() {
     >
       <CreditCard size={20} aria-hidden="true" />
       <div>
-        <h3>Promoções pelo WhatsApp podem ter custo</h3>
+        <h3>Cobrança da Meta</h3>
         <p>
-          Templates promocionais podem ser cobrados pela Meta por mensagem
-          entregue. Esse valor é separado da assinatura Zyon.
-        </p>
-        <p>
-          Confira na Meta se a conta WhatsApp Business da sua loja já tem uma
-          forma de pagamento válida. Se ainda não tiver, vincule um cartão ou
-          outro método aceito antes de liberar os envios.
+          A Meta pode cobrar por mensagem promocional entregue. Esse valor é
+          separado da assinatura Zyon.
         </p>
         <div className="marketing-billing-notice__actions">
           <a
@@ -45,7 +40,7 @@ export function MarketingBillingNotice() {
         </div>
         <p className="marketing-billing-notice__hint">
           Na Meta, selecione a conta WhatsApp Business desta loja e confira as
-          configurações de pagamento. O vínculo do cartão é confirmado lá.
+          formas de pagamento. Só a Meta confirma o vínculo do cartão.
         </p>
       </div>
     </aside>

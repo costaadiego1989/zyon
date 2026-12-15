@@ -326,7 +326,6 @@ export function CampaignsPanel({
             </div>
             <Button onClick={vm.create}>Criar campanha</Button>
           </header>
-          <MarketingBillingNotice />
           {vm.loading ? (
             <PageLoader variant="section" />
           ) : !vm.list.length ? (
@@ -371,6 +370,7 @@ export function CampaignsPanel({
               </table>
             </div>
           )}
+          <MarketingBillingNotice />
         </>
       )}
       <ConfirmDialog
