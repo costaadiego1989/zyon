@@ -47,7 +47,7 @@ export class TeamController {
   async invite(
     @Param("merchantId") merchantId: string,
     @Req() req: Request,
-    @Body() body: { name?: string; email: string; phone?: string; role: "OWNER" | "ADMIN" | "STAFF" },
+    @Body() body: { name?: string; email: string; phone?: string; role: "OWNER" | "ADMIN" | "STAFF" | "SELLER" },
   ) {
     const principal = currentTenantPrincipal(req as any);
     return this.inviteMemberUseCase.execute({
@@ -81,7 +81,7 @@ export class TeamController {
     @Param("merchantId") merchantId: string,
     @Param("userId") userId: string,
     @Req() req: Request,
-    @Body() body: { role: "OWNER" | "ADMIN" | "STAFF" },
+    @Body() body: { role: "OWNER" | "ADMIN" | "STAFF" | "SELLER" },
   ) {
     const principal = currentTenantPrincipal(req as any);
     return this.updateRoleUseCase.execute({
@@ -89,7 +89,7 @@ export class TeamController {
       user_id: userId,
       new_role: body.role,
       requester_id: principal.kind === "human" ? principal.userId : "",
-      requester_role: (principal.kind === "human" ? principal.role?.toUpperCase() : "STAFF") as "OWNER" | "ADMIN" | "STAFF",
+      requester_role: (principal.kind === "human" ? principal.role?.toUpperCase() : "STAFF") as "OWNER" | "ADMIN" | "STAFF" | "SELLER",
     });
   }
 

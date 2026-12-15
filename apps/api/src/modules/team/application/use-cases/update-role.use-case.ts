@@ -22,9 +22,9 @@ export class LastOwnerError extends Error {
 export interface UpdateRoleInput {
   merchant_id: string;
   user_id: string;
-  new_role: "OWNER" | "ADMIN" | "STAFF";
+  new_role: "OWNER" | "ADMIN" | "STAFF" | "SELLER";
   requester_id: string;
-  requester_role: "OWNER" | "ADMIN" | "STAFF";
+  requester_role: "OWNER" | "ADMIN" | "STAFF" | "SELLER";
 }
 
 export interface UpdateRoleOutput {

@@ -24,7 +24,7 @@ export interface InviteMemberInput {
   name?: string;
   email: string;
   phone?: string;
-  role: "OWNER" | "ADMIN" | "STAFF";
+  role: "OWNER" | "ADMIN" | "STAFF" | "SELLER";
   invited_by: string;
 }
 
@@ -88,7 +88,7 @@ export class InviteMemberUseCase {
   }
 
   private async sendWelcomeEmail(merchantId: string, email: string, name: string, merchantName: string, password: string, role: string, dashboardUrl: string) {
-    const roleLabel = ({ OWNER: "Proprietário", ADMIN: "Administrador", AGENT: "Agente de suporte" } as Record<string, string>)[role.toUpperCase()] || "Membro da equipe";
+    const roleLabel = ({ OWNER: "Proprietário", ADMIN: "Administrador", SELLER: "Vendedor", AGENT: "Agente de suporte" } as Record<string, string>)[role.toUpperCase()] || "Membro da equipe";
     try {
       await this.emailSender.send({
         to: email,
