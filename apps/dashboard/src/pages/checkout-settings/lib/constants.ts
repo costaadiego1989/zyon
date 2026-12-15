@@ -15,7 +15,7 @@ export const TRIGGER_HELP: Record<CheckoutTriggerName, string> = {
   payment_failed: "Pagamento recusado → agente sugere método alternativo",
   exit_intent_detected: "Cursor sai da página → agente pergunta se pode ajudar",
   idle_30_seconds: "Sem interação pelo tempo configurado → agente oferece ajuda proativa",
-  checkout_abandoned: "Abandono confirmado → recuperação respeita as preferências da loja",
+  checkout_abandoned: "Após 5 minutos sem atividade e sem compra concluída, a loja avalia a recuperação. O contato depende da autorização do comprador e da disponibilidade do canal.",
 };
 
 export const TRIGGER_STATUS: Record<CheckoutTriggerName, "active" | "soon"> = {
