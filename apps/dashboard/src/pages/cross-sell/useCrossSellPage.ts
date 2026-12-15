@@ -1,3 +1,4 @@
+import { DashboardHttpError } from "../../api/http/error.js";
 import { useEffect, useRef, useState } from "react";
 import { useApi } from "../../hooks/useApi.js";
 import { showToast } from "../../components/Toast.js";
@@ -71,7 +72,10 @@ export function useCrossSellPage(context: CrossSellContext) {
       const saved = normalize(await api.putCrossSellConfig(config));
       setSavedConfig(saved); setState(p => ({ ...p, config: saved }));
       showToast("success", "Configurações de produtos complementares salvas");
-    } catch { setSaveError("Não foi possível salvar. Seus ajustes foram mantidos. Tente novamente."); }
+     } catch (error) {
+      setSaveError(error instanceof DashboardHttpError && error.status === 400 && error.responseBody.includes("cross_sell_coupon_unavailable")
+        ? "O cupom está indisponível. Confira a validade e o limite de usos ou escolha outro cupom."
+        : "Não foi possível salvar. Seus ajustes foram mantidos. Tente novamente."); }
     finally { savingRef.current = false; setState(p => ({ ...p, saving: false })); }
   }
   return { state, context, visibleTouchpoints, patchConfig, toggleTouchpoint, selectTouchpoint, selectStrategy, save,

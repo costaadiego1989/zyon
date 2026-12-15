@@ -1,3 +1,4 @@
+import { CouponPicker } from "../checkout-settings/components/CouponPicker.js";
 import React, { useId, useRef, useState } from "react";
 import { Check, Save } from "lucide-react";
 import { SetupGuide } from "../../components/SetupGuide.js";
@@ -113,7 +114,7 @@ export function CrossSellPage({ context }: { context: CrossSellContext }) {
               {config.discount.enabled && <div className="configuration-form__grid">
                 <FormSelect label="Tipo de incentivo" value={config.discount.mode ?? "percent"} onChange={mode => vm.patchConfig({ discount: { ...config.discount, mode: mode as "percent" | "coupon" } })} options={[{ value: "percent", label: "Desconto percentual" }, { value: "coupon", label: "Cupom da loja" }]} />
                 {(config.discount.mode ?? "percent") === "percent" ? <FormField label="Desconto (%)" type="number" value={String(config.discount.percent || '')} onChange={value => vm.patchConfig({ discount: { ...config.discount, percent: Number(value) } })} inputProps={{ min: 1, max: 50 }} hint="De 1% a 50%." error={error('percent')} /> :
-                  <FormField label="Código do cupom" value={config.discount.couponCode ?? ''} onChange={value => vm.patchConfig({ discount: { ...config.discount, couponCode: value.trim().toUpperCase() } })} hint="Use um cupom ativo. Validade e condições do cupom continuam valendo." error={error('coupon')} />}
+                  <CouponPicker searchable disabled={saving} label="Código do cupom" value={config.discount.couponCode ?? ''} onChange={value => vm.patchConfig({ discount: { ...config.discount, couponCode: value } })} error={error('coupon')} />}
               </div>}
             </section>
           </>}
