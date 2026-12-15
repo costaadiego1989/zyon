@@ -4,6 +4,15 @@ export function creditedResponse(status:string,postSale:boolean){
   return !postSale && ["accepted","delivered","read"].includes(status);
 }
 export async function recordParticipation(tx:Prisma.TransactionClient, merchantId:string, whatsappSessionId:string, sellerId:string, messageId:string, status:string){
+  if(status==="failed"){
+    // A delivery callback can arrive after the operator has handed the conversation back.
+    const where={merchantId,messageId,sellerId};
+    const entry=await tx.salesParticipation.findFirst({where,select:{sessionId:true}});
+    if(entry&&!await tx.completedOrder.findFirst({where:{merchantId,sessionId:entry.sessionId},select:{id:true}})){
+      await tx.salesParticipation.deleteMany({where});
+    }
+    return;
+  }
   if (!creditedResponse(status,false))return;
   const policy=await readPolicy(tx,merchantId);
   if(!policy.enabled||!policy.members.some(m=>m.id===sellerId&&!m.paused))return;

@@ -2,11 +2,30 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PrismaClient } from "@prisma/client";
 const db = new PrismaClient({ datasourceUrl:"postgresql://postgres:saleslocal@127.0.0.1:15642/sales_local" });
-import { firstSeller,creditedResponse } from "./participation.js";
+import { firstSeller,creditedResponse,recordParticipation } from "./participation.js";
 test("SALES-06 Autoria comercial", async () => {
   const merchantId=crypto.randomUUID(),sellerId=crypto.randomUUID();
   const data={merchantId,sellerId,sessionId:"checkout",acceptedAt:new Date(1000),messageId:"first"};
   try {
+    await db.merchant.create({data:{id:merchantId,name:"Local participation"}});
+    await db.salesRotationConfig.create({data:{merchantId,version:1,mode:"hybrid",enabled:true,members:[{id:sellerId,paused:false}],rateBps:400}});
+    const session=await db.whatsAppSession.create({data:{merchantId,deviceId:"test",buyerPhone:"synthetic",checkoutSessionId:"new-sale"}});
+    const emit=(message:string,status:string)=>db.$transaction(tx=>recordParticipation(tx,merchantId,session.id,sellerId,message,status));
+    const lookup=()=>firstSeller(db,merchantId,"new-sale",new Date(Date.now()+1000));
+    await emit("failed-later","queued");
+    assert.equal(await lookup(),null);
+    await emit("failed-later","accepted");
+    assert.equal(await lookup(),sellerId);
+    await emit("failed-later","failed");
+    assert.equal(await lookup(),null);
+    await emit("ok","accepted");
+    await db.whatsAppSession.update({where:{id:session.id},data:{checkoutSessionId:null}});
+    assert.equal(await lookup(),sellerId);
+    await db.checkoutSession.create({data:{merchantId,sessionId:"new-sale",globalUserId:"u",conversationId:"c",cart:{},createdAt:new Date(),updatedAt:new Date()}});
+    await db.completedOrder.create({data:{merchantId,sessionId:"new-sale",externalOrderId:"paid",orderTotal:100,currency:"BRL",completedAt:new Date(Date.now()+5)}});
+    await emit("ok","failed");
+    assert.equal(await db.salesParticipation.count({where:{merchantId,messageId:"ok"}}),1);
+    assert.equal(await lookup(),null);
     await db.salesParticipation.createMany({data:[data,{...data,messageId:"second",acceptedAt:new Date(1500),sellerId:"late"}]});
     assert.equal(await firstSeller(db,merchantId,"checkout",new Date(2000)),sellerId);
     assert.equal(await firstSeller(db,merchantId,"checkout",new Date(1000)),null);
@@ -15,5 +34,10 @@ test("SALES-06 Autoria comercial", async () => {
     for(const status of ["queued","unknown","failed"])assert.equal(creditedResponse(status,false),false);
     assert.equal(creditedResponse("accepted",true),false);
     assert.equal(creditedResponse("accepted",false),true);
-  } finally {await db.salesParticipation.deleteMany({where:{merchantId}});await db.$disconnect()}
+  } finally {await db.salesParticipation.deleteMany({where:{merchantId}});await db.completedOrder.deleteMany({where:{merchantId}});
+    await db.checkoutSession.deleteMany({where:{merchantId}});
+    await db.salesRotationConfig.deleteMany({where:{merchantId}});
+    await db.whatsAppSession.deleteMany({where:{merchantId}});
+    await db.merchant.deleteMany({where:{id:merchantId}});
+    await db.$disconnect()}
 });
