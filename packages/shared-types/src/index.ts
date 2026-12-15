@@ -786,6 +786,8 @@ export type CompletedOrderStatus =
   | "returned";
 
 export interface CompletedOrderLineItem {
+  /** Selected delivery terms at purchase. Shipping charges belong to the order total. */
+  delivery?: { carrierKey: string; estimatedValue: number; estimatedUnit: "minutes" | "days" };
   snapshotVersion?: 2;
   lineId?: string;
   productType?: import("./order-fulfillment.js").FulfillmentProductType;

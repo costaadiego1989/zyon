@@ -216,7 +216,7 @@ export class CompleteOrderUseCase {
     // Snapshot the cart line items + shipping at completion so returns can
     // compute per-item partial refunds later (the Return only stores variantId
     // + quantity, not prices).
-    const lineItems = snapshotOrderLines(session.cart?.items ?? []);
+    const lineItems = snapshotOrderLines(session.cart?.items ?? [], session.shipping);
     const shippingCents = session.shipping?.customerPrice != null
       ? Math.round(session.shipping.customerPrice * 100)
       : undefined;

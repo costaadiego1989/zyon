@@ -15,12 +15,18 @@ export function snapshotOrderLines(items: CartItem[], shipping?: ShippingQuote):
   const key = shipping?.carrierKey ?? shipping?.carrier ?? "";
   const selectedDelivery = shipping?.source === "own_delivery" || key.startsWith("own_delivery_") ? "local_delivery"
     : shipping?.source === "melhor_envio" || key.startsWith("melhor-envio-") ? "carrier" : undefined;
+  const estimatedValue = shipping?.estimatedValue ?? shipping?.deliveryDays;
+  const delivery: CompletedOrderLineItem["delivery"] = selectedDelivery && key
+    && estimatedValue !== undefined && Number.isFinite(estimatedValue) && estimatedValue >= 0
+    ? { carrierKey: key, estimatedValue, estimatedUnit: shipping?.estimatedUnit ?? "days" }
+    : undefined;
   return items.map((item, index) => ({
     lineId: `line_${index + 1}`, snapshotVersion: 2, sku: item.sku, variantId: item.variantId ?? item.sku,
     name: item.name, unitPriceCents: Math.round(item.price * 100), quantity: item.quantity,
     ...(item.productType ? { productType: item.productType } : {}),
     fulfillmentStrategy: selectedDelivery && (!item.productType || ["physical", "food"].includes(item.productType)) ? selectedDelivery
       : item.fulfillmentStrategy ?? fulfillmentStrategy(item.productType ?? "", undefined, !!item.fulfillmentSchedule),
+    ...(delivery && (!item.productType || ["physical", "food"].includes(item.productType)) ? { delivery } : {}),
     selectedOptions: item.selected_options ?? [],
     ...(item.fulfillmentSchedule ? { schedule: item.fulfillmentSchedule } : {}),
     ...(item.digitalDeliveryChannels ? { requiredChannels: item.digitalDeliveryChannels } : {}),
