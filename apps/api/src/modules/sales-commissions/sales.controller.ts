@@ -1,4 +1,5 @@
-import { Body, Controller, ForbiddenException, Get, Inject, Put, Req, UseGuards } from "@nestjs/common";
+import {salesReport,type Query as SalesQuery} from "./report.js";
+import { Query, Body, Controller, ForbiddenException, Get, Inject, Put, Req, UseGuards } from "@nestjs/common";
 import type { PrismaClient } from "@prisma/client";
 import { PRISMA_CLIENT } from "../../shared/persistence/persistence.module.js";
 import { currentTenantPrincipal, type TenantPrincipalRequest } from "../../shared/auth/tenant-principal.js";
@@ -18,6 +19,10 @@ export function actor(req:TenantPrincipalRequest) {
 @RequireTenantRoles("owner","admin")
 export class SalesController {
   constructor(@Inject(PRISMA_CLIENT) private readonly db:PrismaClient){}
+  @Get("report")
+  report(@Req() req:TenantPrincipalRequest,@Query() query:SalesQuery){
+    return salesReport(this.db,actor(req).tenantId,query);
+  }
   @Get("policy")
   async policy(@Req() req:TenantPrincipalRequest) {
     const {tenantId}=actor(req);
