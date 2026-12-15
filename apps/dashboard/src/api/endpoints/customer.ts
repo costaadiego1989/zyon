@@ -1,4 +1,4 @@
-import { dashboardJson } from "../http/client.js";
+import { dashboardJson, dashboardFetch } from "../http/client.js";
 import type { TenantCustomer, CursorPage, DashboardOverview, TenantPayment } from "../types.js";
 import type { StoreOverview, TimeseriesResponse } from "@zyon/shared-types";
 
@@ -11,8 +11,32 @@ export type CustomerMetricsResponse = {
   period_to: string;
 };
 
+export interface CustomerQuery {
+  term: string;
+  period: "all" | "7d" | "30d";
+  from: string;
+  to: string;
+  sort: "name" | "email" | "lastSeen";
+  dir: "asc" | "desc";
+}
+
 export function customerEndpoints(base: string, f: typeof fetch) {
   return {
+    searchCustomers(query: CustomerQuery, page: number) {
+      return dashboardJson<{ data: TenantCustomer[]; total: number }>(
+        base, "/dashboard/customers/search", { method: "POST", jsonBody: { ...query, page: String(page) } }, f,
+      );
+    },
+    getDirectoryDetail(id: string) {
+      return dashboardJson<unknown>(base, "/dashboard/customers/" + encodeURIComponent(id), { method: "GET" }, f);
+    },
+    async exportCustomers(query: CustomerQuery) {
+      const response = await dashboardFetch(base, "/dashboard/customers/export", { method: "POST", jsonBody: query }, f);
+      if (!response.ok || !response.headers.get("content-type")?.startsWith("text/csv")) {
+        throw new Error("customer_export_failed");
+      }
+      return response.blob();
+    },
     async getCustomers(limit?: number): Promise<TenantCustomer[]> {
       const query = limit ? `?limit=${encodeURIComponent(String(limit))}` : "";
       return (
