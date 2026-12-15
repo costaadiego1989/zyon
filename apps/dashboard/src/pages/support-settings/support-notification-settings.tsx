@@ -74,7 +74,11 @@ function PrivateNotificationSettings({ api }: { api: Api }) {
       trailing={saved && <span className="support-notification-status" data-configured={!!saved.fallbackPhone}>{saved.fallbackPhone ? "Telefone configurado" : "Telefone não configurado"}</span>} />
     <div className="support-notification-layout">
       <div className="support-notification-context"><BellRing size={20} strokeWidth={1.6} aria-hidden="true" />
-        <h3>Atendimento humano</h3><p>Defina quem recebe os avisos. A conversa continua na central do WhatsApp.</p>
+        <h3>Atendimento humano</h3><p>Quando o comprador solicita atendimento humano, a loja pode avisar a equipe pelo WhatsApp. A conversa continua na central.</p>
+        {saved && <p>{saved.fallbackPhone
+          ? "Destino ativo para avisos no WhatsApp " + formatSupportPhone(saved.fallbackPhone)
+          : "Avisos desativados por falta de um telefone da equipe."}</p>}
+        {saved?.fallbackPhone && <p>O envio depende da conexão ativa e de um modelo autorizado.</p>}
       </div>
       <div className="support-notification-form">
         {loading && <p role="status">Carregando o telefone da equipe…</p>}
