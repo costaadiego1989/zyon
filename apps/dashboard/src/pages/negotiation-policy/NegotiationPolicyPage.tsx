@@ -10,7 +10,6 @@ import { PageLoader } from "../../components/PageLoader.js";
 import { useNegotiationPolicyPage } from "./useNegotiationPolicyPage.js";
 import "../../components/configuration-form.css";
 import "./negotiation-policy.css";
-import { NegotiationHistory } from "./NegotiationHistory.js";
 
 export interface NegotiationPolicyPageProps {
   apiBaseUrl: string;
@@ -129,11 +128,6 @@ export function NegotiationPolicyPage(props: NegotiationPolicyPageProps) {
                   hint="Teto de desconto permitido para uma oferta."
                 />
               </div>
-              <p className="configuration-form__note">
-                Exemplo ilustrativo: em um produto de R$ 100, um teto de 5%
-                permite até R$ 5 de desconto. Outras regras podem restringir a
-                oferta.
-              </p>
               <p>
                 Quando uma negociação autoriza uma oferta, o desconto
                 progressivo não é aplicado à mesma sessão. Regras específicas de
@@ -162,9 +156,6 @@ export function NegotiationPolicyPage(props: NegotiationPolicyPageProps) {
             </div>
           </form>
         </section>
-      )}
-      {props.me && (
-        <NegotiationHistory key={props.me.id} merchantId={props.me.id} />
       )}
     </div>
   );
