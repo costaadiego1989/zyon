@@ -3,6 +3,8 @@ import {
   Body,
   Controller,
   Get,
+  Header,
+  HttpCode,
   Inject,
   Param,
   Post,
@@ -21,7 +23,8 @@ import {
   ApiResponse,
   ApiTags,
 } from "@nestjs/swagger";
-import { currentTenantPrincipal } from "../../../../shared/auth/tenant-principal.js";
+import { currentTenantPrincipal, type TenantPrincipalRequest } from "../../../../shared/auth/tenant-principal.js";
+import { DashboardCustomers } from "../../application/dashboard-customers.js";
 import { Idempotent } from "../../../../shared/http/idempotency/idempotent.decorator.js";
 import {
   ORDER_TRACKING_UPDATER,
@@ -391,6 +394,27 @@ export class OrdersController {
       shipment: result.shipment,
       events_recorded: result.events_recorded,
     };
+  }
+}
+
+@UseGuards(TenantCredentialGuard, TenantAccessGuard)
+@RequireTenantAccess({ humanOnly: true, humanRoles: ["owner", "admin", "staff"] })
+@Controller("dashboard/customers")
+export class DashboardCustomersController {
+  constructor(@Inject(DashboardCustomers) private readonly customers: DashboardCustomers) {}
+
+  @Post("search")
+  @HttpCode(200)
+  @Header("Cache-Control", "private, no-store")
+  async search(@Req() request: TenantPrincipalRequest, @Body() query: Record<string, unknown>) {
+    const page = await this.customers.list(currentTenantPrincipal(request), query);
+    return { total: page.total, data: page.data.map(toCustomerResponse) };
+  }
+
+  @Get(":id")
+  @Header("Cache-Control", "private, no-store")
+  async detail(@Req() request: TenantPrincipalRequest, @Param("id") id: string) {
+    return toCustomerDetailResponse(await this.customers.detail(currentTenantPrincipal(request), id));
   }
 }
 

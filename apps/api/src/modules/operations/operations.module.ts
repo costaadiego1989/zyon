@@ -40,9 +40,13 @@ import { ORDER_TRACKING_UPDATER } from "./domain/ports/order-tracking.port.js";
 import { PrismaOperationsReadRepository } from "./infrastructure/prisma-operations-read.repository.js";
 import {
   CustomersController,
+  DashboardCustomersController,
   OrdersController,
   PaymentsController,
 } from "./presentation/http/operations.controller.js";
+
+import { DashboardCustomers } from "./application/dashboard-customers.js";
+import { PrismaCustomerDirectory } from "./infrastructure/prisma-customer-directory.js";
 
 @Module({
   imports: [IntegrationsModule, CheckoutModule, CommerceModule],
@@ -53,9 +57,13 @@ import {
     ServiceAppointmentOperationSummaryController,
     OrdersController,
     CustomersController,
+    DashboardCustomersController,
     PaymentsController,
   ],
   providers: [
+    { provide: DashboardCustomers, useFactory: (db: PrismaClient, orders: PrismaOperationsReadRepository) =>
+      new DashboardCustomers(new PrismaCustomerDirectory(db), orders),
+      inject: [PRISMA_CLIENT, OPERATIONS_READ_REPOSITORY] },
     { provide: ReadServiceMetricsUseCase, useFactory: (prisma: PrismaClient) =>
       new ReadServiceMetricsUseCase(prisma, new PrismaServiceMetricsRepository(prisma)),
       inject: [PRISMA_CLIENT] },
