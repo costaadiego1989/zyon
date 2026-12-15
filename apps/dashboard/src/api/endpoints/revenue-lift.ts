@@ -20,7 +20,8 @@ export interface RevenueLiftSummary {
     sources: Record<"checkoutSessions" | "completedOrders" | "attributionTags", "measured" | "partial">;
     missingMetrics: string[];
   };
-  aiCostCents: number;
+  aiCostCents: number | null;
+  estimatedRevenueDifferenceCents?: number | null;
   featureBreakout: Array<{ feature: string; orders: number; revenueCents: number }>;
 }
 
@@ -31,6 +32,7 @@ export interface RevenueLiftTrendPoint {
   holdoutSessions: number;
   treatmentSessions: number;
   liftPercent: number | null;
+  estimatedDifferenceCents?: number | null;
 }
 
 export interface RevenueLiftTrendResponse {

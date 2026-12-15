@@ -1,3 +1,4 @@
+import { LiftChart } from "./LiftChart.js";
 import { Button } from "../../components/Button.js";
 import "./revenue-lift.css";
 import { PageHeader } from "../../components/PageHeader.js";
@@ -122,7 +123,7 @@ export function RevenueLiftPage({ me }: RevenueLiftPageProps) {
             />
             <StatCard
               label="Custo IA"
-              value={formatBRL(vm.summary.aiCostCents)}
+              value={vm.summary.aiCostCents == null ? "Indisponível" : formatBRL(vm.summary.aiCostCents)}
               icon={<DollarSign size={16} />}
             />
           </div>
@@ -186,6 +187,7 @@ export function RevenueLiftPage({ me }: RevenueLiftPageProps) {
             </div>
           )}
 
+          {!vm.trendError && vm.trend && <LiftChart summary={vm.summary} trend={vm.trend} />}
           {vm.trendError && <EmptyState title="Evolução indisponível" description={vm.trendError} action={<Button variant="outline" onClick={vm.refresh}>Tentar novamente</Button>} />}
           {/* Evolução diária */}
           {dataQuality.status === "ready" && trendTotal > 0 && (
