@@ -100,3 +100,43 @@ test("a reviewed provider result can release an unknown reservation without anot
     const records = await f.repo.listRecords<{ correctsUsageKey?: string }>("store-a", "usage"); assert.equal(records.some(record => Boolean(record.payload.correctsUsageKey)), true);
   } finally { await f.close(); }
 });
+
+test("ADS-02 invalid quantity never reserves credits", async t => {
+  const f = await fixture();
+  t.after(f.close);
+  for (const count of [0, 0.5, 4, 10]) await assert.rejects(f.request(count), { code: "image_count_invalid" });
+  assert.equal((await f.wallet()).monthlyAvailable, 30);
+  assert.equal((await f.wallet()).reserved, 0);
+});
+test("ADS-04 ADS-08 ADS-09 charge only usable images and retain uncertain reservation", async t => {
+  const f = await fixture(["succeeded", "failed", "unknown"]);
+  t.after(f.close);
+  const job = await f.request();
+  assert.equal((await f.wallet()).reserved, 0.75);
+  const result = await f.service.run("store-a", job.id);
+  assert.equal(result.mediaIds.length, 1);
+  assert.equal((await f.wallet()).monthlyAvailable, 29.5);
+  assert.equal((await f.wallet()).reserved, 0.25);
+  assert.deepEqual((await f.repo.read("store-a")).credits.pendingApprovals, { [result.mediaIds[0]]: true });
+  await f.service.run("store-a", job.id);
+  assert.equal(f.calls.length, 3);
+});
+
+test("ADS-06 legacy full-credit reservation settles at original price without approval debt", async t => {
+  const f = await fixture();
+  t.after(f.close);
+  const job = await f.request();
+  await f.repo.mutate("store-a", [], state => {
+    const reservation = state.credits.reservations[job.id + "-0"];
+    reservation.monthly = reservation.requested = 1;
+    state.credits.monthlyAvailable = 29;
+    delete state.credits.unitVersion;
+    return { result: null };
+  });
+  const result = await f.service.run("store-a", job.id);
+  assert.equal(result.mediaIds.length, 1);
+  const stored = await f.repo.read("store-a");
+  assert.equal(stored.credits.monthlyAvailable, 29);
+  assert.equal(stored.credits.reservations[job.id + "-0"].used, 1);
+  assert.equal(stored.credits.pendingApprovals?.[result.mediaIds[0]], undefined);
+});

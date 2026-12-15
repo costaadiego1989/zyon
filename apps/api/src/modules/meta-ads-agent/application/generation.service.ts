@@ -53,6 +53,7 @@ export class GenerationService {
     };
     const existing = await this.repo.getRecord(merchantId, requestKey);
     if (existing) return repeated(existing, snapshot);
+    if (input.imageCount > 3) throw new MetaAdsError("image_count_invalid");
     if (!this.images.configured()) throw new MetaAdsError("image_provider_not_configured", 503);
     const campaign = Object.hasOwn(snapshot.campaigns, campaignId) ? snapshot.campaigns[campaignId] : null;
     if (!campaign) throw new MetaAdsError("campaign_not_found", 404);
@@ -66,7 +67,7 @@ export class GenerationService {
       if (records.has(requestKey)) return { result: repeated(records.get(requestKey)!, state) };
       if (!Object.hasOwn(state.campaigns, campaignId) || stableDigest(state.campaigns[campaignId].draft) !== stableDigest(campaign.draft)) throw new MetaAdsError("generation_campaign_changed", 409);
       const id = requireIdentifier(this.id()); const now = this.clock().toISOString();
-      for (let i = 0; i < input.imageCount; i++) reserveCredits(state, reservationKey(id, i), 1, this.clock());
+      for (let i = 0; i < input.imageCount; i++) reserveCredits(state, reservationKey(id, i), 0.25, this.clock());
       const value: MetaAdsGeneration = { id, campaignId, requestedImages: input.imageCount, status: "reserved", mediaIds: [], error: null, createdAt: now, updatedAt: now };
       state.generations[id] = value;
       return { result: value, records: [{ key: requestKey, kind: "generation", payload: { id, campaignId, count: input.imageCount,...(authority?{authorityDigest:stableDigest(authority)}:{}) }, createdAt: now }, { key: `generation:${id}`, kind: "generation", payload: frozen, createdAt: now }] };
@@ -140,15 +141,16 @@ export class GenerationService {
       if (usable) { try { const url = new URL(result.url!); usable = url.protocol === "https:" && !url.username && !url.password; } catch { usable = false; } }
       if (result.commercialReview && (result.commercialReview.status !== "verified" || result.commercialReview.productVersion !== product.commercialVersion || !/^[a-f0-9]{64}$/i.test(result.commercialReview.imageSha256))) usable = false;
       const outcome = result.status === "unknown" ? "unknown" : usable ? "succeeded" : "failed";
+      const reservation = state.credits.reservations[reservationKey(generationId, index)];
       if (usable) {
         const media: MetaAdsMedia = { id: this.id(), campaignId: value.campaignId, productId: product.productId, variantId: product.variantId, productVersion: product.commercialVersion, url: result.url!, createdAt: this.clock().toISOString() };
         if (result.commercialReview) media.commercialReview = { status: result.commercialReview.status, productVersion: result.commercialReview.productVersion, imageSha256: result.commercialReview.imageSha256 };
+        if (reservation.requested === 0.25) (state.credits.pendingApprovals ??= {})[media.id] = true;
         state.media[media.id] = media; value.mediaIds.push(media.id);
       }
       if (["creative_terms_mismatch", "creative_review_unavailable"].includes(result.error ?? "")) value.error = result.error;
-      const reservation = state.credits.reservations[reservationKey(generationId, index)];
       if (outcome === "unknown") { reservation.status = "unknown"; this.releaseRemaining(state, value, index + 1); value.status = "unknown"; value.error = "image_provider_outcome_unknown"; }
-      else settleCredits(state, reservationKey(generationId, index), usable ? 1 : 0);
+      else settleCredits(state, reservationKey(generationId, index), usable ? reservation.requested : 0);
       value.updatedAt = this.clock().toISOString();
       if (evidence || value.status === "unknown") finish(state, value);
       const usage = safeUsage(result.usage);
