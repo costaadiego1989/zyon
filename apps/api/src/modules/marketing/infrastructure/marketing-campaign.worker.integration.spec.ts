@@ -315,3 +315,18 @@ test("MKT-06/3 acceptance without a provider identifier is kept unknown", async 
     await f.cleanup();
   }
 });
+
+test("MKT-05 missing proof at dispatch suppresses a scheduled promotion", async () => {
+  const f = await setup();
+  try {
+    const removed = await f.db.$executeRaw`DELETE FROM marketing_consents WHERE merchant_id=${f.merchantId}`;
+    assert.equal(removed, 1);
+    await f.worker.runCampaign(f.merchantId, f.campaign.id);
+    const report = await f.service.report(f.merchantId, f.campaign.id);
+    assert.equal(f.sends(), 0);
+    assert.equal(report.counts.suppressed, 1);
+    assert.equal(report.reservedCents, 0);
+  } finally {
+    await f.cleanup();
+  }
+});
