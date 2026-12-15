@@ -199,7 +199,7 @@ test('ADAS-29 preparation remains a reviewed proposal and executing unapproved c
     await f.connect(); await f.call('merchant_ads_save_draft', draft);
     const campaignId = (await f.conversations.readThread(assistantScope, f.thread.id)).campaignProgress!.campaignId!;
     await f.repo.mutate('store-a', [], state => {
-      state.media['media-a'] = { id: 'media-a', campaignId, productId: 'product-a', variantId: 'variant-a', productVersion: 'version-a', kind: 'image', url: 'https://media.example.test/ad.png', generationId: 'gen-a', createdAt: f.clock().toISOString(), commercialReview: { status: 'verified', productVersion: 'version-a', imageSha256: 'a'.repeat(64) } };
+      state.media['media-a'] = { id: 'media-a', campaignId, productId: 'product-a', variantId: 'variant-a', productVersion: 'version-a', source: 'generated', url: 'https://media.example.test/ad.png', createdAt: f.clock().toISOString(), commercialReview: { status: 'verified', productVersion: 'version-a', imageSha256: 'a'.repeat(64) } };
       return { result: null };
     });
     await f.call('merchant_ads_save_draft', { mediaIds: ['media-a'] });

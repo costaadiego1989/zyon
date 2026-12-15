@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ExecutionContext } from "@nestjs/common";
+import { ExecutionContextHost } from "@nestjs/core/helpers/execution-context-host.js";
 import { lastValueFrom, of, throwError } from "rxjs";
 import { MetricsService } from "./metrics.service.js";
 import { ObservabilityInterceptor } from "./observability.interceptor.js";
@@ -27,10 +27,7 @@ test("OBS-02 counts one terminal result and one duration per handler invocation"
   const metrics = new MetricsService();
   const interceptor = new ObservabilityInterceptor(metrics);
   class CustomersController { list() {} }
-  const ctx = {
-    getClass: () => CustomersController,
-    getHandler: () => CustomersController.prototype.list,
-  } as ExecutionContext;
+  const ctx = new ExecutionContextHost([], CustomersController, CustomersController.prototype.list);
   await lastValueFrom(interceptor.intercept(ctx, { handle: () => of("first", "last") }));
   const failure = new Error("private-contact");
   await assert.rejects(lastValueFrom(interceptor.intercept(ctx, { handle: () => throwError(() => failure) })), failure);
