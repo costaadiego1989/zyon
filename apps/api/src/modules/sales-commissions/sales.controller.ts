@@ -1,3 +1,4 @@
+import {statement} from "./statement.js";
 import {salesReport,type Query as SalesQuery} from "./report.js";
 import { Query, Body, Controller, ForbiddenException, Get, Inject, Put, Req, UseGuards } from "@nestjs/common";
 import type { PrismaClient } from "@prisma/client";
@@ -19,6 +20,12 @@ export function actor(req:TenantPrincipalRequest) {
 @RequireTenantRoles("owner","admin")
 export class SalesController {
   constructor(@Inject(PRISMA_CLIENT) private readonly db:PrismaClient){}
+  @Get("statement")
+  @RequireTenantRoles("seller")
+  mine(@Req() req:TenantPrincipalRequest,@Query() query:SalesQuery){
+    const {tenantId,userId}=actor(req);
+    return statement(this.db,tenantId,userId,query);
+  }
   @Get("report")
   report(@Req() req:TenantPrincipalRequest,@Query() query:SalesQuery){
     return salesReport(this.db,actor(req).tenantId,query);
