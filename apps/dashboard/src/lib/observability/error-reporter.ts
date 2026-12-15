@@ -34,37 +34,18 @@ export interface ErrorReporter {
 
 function summarize(payload: ErrorReportPayload): Record<string, unknown> {
   const err = payload.error;
-  let name: string | undefined;
-  let message: string | undefined;
-  let stack: string | undefined;
-  let status: number | undefined;
-  let responseBody: unknown;
-
-  if (err instanceof Error) {
-    name = err.name;
-    message = err.message;
-    stack = err.stack;
-  } else if (typeof err === "string") {
-    message = err;
-  } else {
-    message = String(err);
-  }
-
-  const dashboardErr = err as { status?: number; responseBody?: unknown };
-  if (typeof dashboardErr?.status === "number") status = dashboardErr.status;
-  if (dashboardErr?.responseBody !== undefined) responseBody = dashboardErr.responseBody;
-
+  // Source is a developer-defined operation key. Keep user data out of both
+  // console arguments, including error text, stack, arbitrary tags and context.
+  const source = /^[a-zA-Z][a-zA-Z._-]{0,95}$/.test(payload.source) ? payload.source : "dashboard";
+  const rawStatus = (err as { status?: unknown } | null)?.status;
+  const status = typeof rawStatus === "number" && Number.isInteger(rawStatus) && rawStatus >= 100 && rawStatus <= 599
+    ? rawStatus : undefined;
   return {
-    source: payload.source,
+    source,
     severity: payload.severity ?? "error",
-    tags: payload.tags,
-    context: payload.context,
     error: {
-      name,
-      message,
+      name: status !== undefined ? "HttpError" : err instanceof TypeError ? "TypeError" : "Error",
       status,
-      responseBody,
-      stack,
     },
     timestamp: new Date().toISOString(),
   };
@@ -79,7 +60,7 @@ export const consoleErrorReporter: ErrorReporter = {
     try {
       const summary = summarize(payload);
       const level = payload.severity ?? "error";
-      const tag = `[error-reporter] ${payload.source}`;
+      const tag = `[error-reporter] ${summary.source}`;
       const args: unknown[] = [tag, summary];
       if (level === "debug" || level === "info") {
         // eslint-disable-next-line no-console
