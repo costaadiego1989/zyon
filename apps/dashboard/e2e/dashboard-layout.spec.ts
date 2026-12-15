@@ -1,14 +1,26 @@
 import {test,expect} from "./dashboard-local";
 const selectors={modules:".cashback-overview",team:".filter-toolbar",disputes:".filter-toolbar",customers:".period-filter",conversations:".filter-toolbar",finance:".period-filter",support:".period-filter",domains:"form",negotiation:"form",cross:".cfg-editor-coupon select"};
-test("UI-01 UI-03 UI-04 UI-05 dashboard widths and controls",async({page})=>{
+test("UI-01 UI-03 UI-04 UI-05 XSL-01 DOM-02 dashboard widths and controls",async({page})=>{
  const errors:string[]=[];page.on("pageerror",error=>errors.push(error.message));
  for(const [view,selector] of Object.entries(selectors)){
   await page.goto("/e2e/dashboard.html?"+view);
   await expect(page.locator(selector).first(),view).toBeVisible({timeout:12000});
+  if(view==="domains"){
+   const guide=page.locator("details.setup-guide");
+   await guide.locator("summary").click();
+   await expect(guide.locator("ol")).toBeHidden();
+   await guide.locator("summary").click();
+   await expect(guide.getByText("Configure o CNAME e o TXT")).toBeVisible();
+   await expect(page.getByRole("button",{name:"Adicionar domínio"})).toBeVisible();
+  }
   for(const width of [320,390,768,1024,1366,1440,1920]){
    await page.setViewportSize({width,height:900});
    if(process.env.DASHBOARD_CAPTURES && [390,1366].includes(width)){
     await page.screenshot({path:process.env.DASHBOARD_CAPTURES+"/"+view+"-"+width+".png",fullPage:true,animations:"disabled"});
+   }
+   if(view==="cross"){
+    const gap=await page.locator(".cross-sell-editor").evaluate(el=>el.parentElement!.clientWidth-el.getBoundingClientRect().width);
+    expect.soft(Math.abs(gap),"XSL-01 "+width).toBeLessThanOrEqual(1);
    }
    const metrics=await page.evaluate(()=>{
     const rect=(el:Element)=>el.getBoundingClientRect();
