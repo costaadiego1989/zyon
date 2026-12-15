@@ -28,7 +28,7 @@ test("UI-01 UI-03 UI-04 UI-05 XSL-01 DOM-02 dashboard widths and controls",async
     const search=bar?.querySelector("input[type=search]");
     const controls=Array.from(document.querySelectorAll(".conversations-page .filter-toolbar :is(button,select,input)")).map(rect);
     const unfinished=controls.some((r,i)=>!controls.slice(i+1).some(next=>Math.abs(next.top-r.top)<6) && bar && Math.abs(r.right-rect(bar).right)>2);
-    const first=bar?.querySelector("button");
+    const first=bar?.querySelector("button,select");
     const reference=rect(document.querySelector("[data-testid=baseline] button")!).height;
     return {unfinished,overflow:document.documentElement.scrollWidth-innerWidth,
      tabsClipped:Array.from(document.querySelectorAll(".filter-toolbar .tab-bar")).some(t=>t.scrollWidth>t.clientWidth+1),
