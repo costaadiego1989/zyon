@@ -17,13 +17,13 @@ function todayDate(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 const defaultForm = (): CreateCouponForm => ({ code: "", discountType: "percent", discountValue: "10", minCartValue: "", maxUses: "", startsAt: todayDate(), expiresAt: "" });
-export function useCouponsPage() {
+export function useCouponsPage(onCreated?: (code: string) => void) {
   const api = useApi();
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm] = useState(Boolean(onCreated));
   const [form, setForm] = useState<CreateCouponForm>(defaultForm);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof CreateCouponForm, string>>>({});
   const [validationAttempt, setValidationAttempt] = useState(0);
@@ -36,7 +36,7 @@ export function useCouponsPage() {
     catch { setLoadError("Não foi possível carregar os cupons. Tente novamente."); }
     finally { setLoading(false); }
   }, [api]);
-  useEffect(() => { void loadCoupons(); }, [loadCoupons]);
+  useEffect(() => { if (!onCreated) void loadCoupons(); }, [loadCoupons, onCreated]);
   function patch(p: Partial<CreateCouponForm>) {
     setForm(previous => ({ ...previous, ...p })); setFormError(null);
     setFieldErrors(previous => {
@@ -76,7 +76,10 @@ export function useCouponsPage() {
         max_uses: form.maxUses ? Number(form.maxUses) : undefined,
         starts_at: form.startsAt || todayDate(), expires_at: form.expiresAt || undefined, is_active: true });
       showToast("success", `Cupom ${form.code.toUpperCase().trim()} criado`);
-      setForm(defaultForm()); setShowForm(false); await loadCoupons();
+      setForm(defaultForm());
+      setShowForm(false);
+      if (onCreated) onCreated(form.code.toUpperCase().trim());
+      else await loadCoupons();
     } catch (error) {
       if (error instanceof DashboardHttpError && error.status === 409) {
         setFieldErrors(previous => ({ ...previous, code: "Este código já existe nesta loja. Escolha outro código." }));

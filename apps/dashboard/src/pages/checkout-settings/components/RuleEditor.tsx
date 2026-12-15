@@ -46,6 +46,7 @@ export function RuleEditor({
   rule,
   onSave,
   onCancel,
+  error,
   busy,
   saveLabel = "Aplicar ao rascunho",
   saveHint = "Preencha nome, condições e ação. Depois de aplicar, salve a página para publicar a regra.",
@@ -56,6 +57,7 @@ export function RuleEditor({
   busy: boolean;
   saveLabel?: string;
   saveHint?: string;
+  error?: string;
 }) {
   const [name, setName] = useState("");
   const [conditions, setConditions] = useState<Condition[]>([]);
@@ -149,6 +151,7 @@ export function RuleEditor({
       </section>
       {previewText && <div className="rule-editor__preview"><h3>Resumo da regra</h3><p>{previewText}</p></div>}
       <p className="rule-editor__hint">{saveHint}</p>
+      {error && <p role="alert">{error}</p>}
     </div>
   </Modal>;
 }

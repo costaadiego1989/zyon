@@ -8,6 +8,19 @@ export function checkoutSettingsEndpoints(base: string, f: typeof fetch) {
       return dashboardJson(base, "/checkout-settings", { method: "GET", cache: "no-store" }, f);
     },
 
+    async appendCheckoutRule(rule: CheckoutSettings["advancedRules"][number]): Promise<CheckoutSettings> {
+      // The rules and the validator must refer to the same settings revision.
+      const response = await dashboardFetch(base, "/checkout-settings", { method: "GET", cache: "no-store" }, f);
+      const etag = response.headers.get("etag")?.replace(/^W\//i, "");
+      if (!response.ok || !etag) throw new Error("checkout_settings_revision_required");
+      const current: CheckoutSettings = await response.json();
+      if (current.advancedRules.some(item => item.id === rule.id)) return current;
+      return dashboardJson(base, "/checkout-settings", {
+        method: "PUT", headers: { "If-Match": etag },
+        jsonBody: { advancedRules: [...current.advancedRules, rule] },
+      }, f);
+    },
+
     async patchCheckoutSettings(patch: CheckoutSettingsPatch): Promise<CheckoutSettings> {
       let ifMatchValue = "*";
       try {
