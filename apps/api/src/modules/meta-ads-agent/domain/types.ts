@@ -22,6 +22,8 @@ export interface CreditReservation {
 }
 
 export interface CreditState {
+  unitVersion?: 2;
+  pendingApprovals?: Record<string, true>;
   monthlyAvailable: number;
   extraAvailable: number;
   periodKey: string | null;

@@ -76,3 +76,34 @@ test("old monthly reservations cannot replenish a renewed month and extra credit
     const wallet = await f.service.wallet("store-a"); assert.equal(wallet.monthlyAvailable, 30); assert.equal(wallet.extraAvailable, 5);
   } finally { await f.close(); }
 });
+
+test("ADS-06 concurrent quarter debits settle once", async t => {
+  const f = await fixture(1);
+  t.after(f.close);
+  await Promise.all([1, 2].map(async () => {
+    await f.service.reserve("store-a", "quarter", 0.25);
+    await f.service.settle("store-a", "quarter", 0.25);
+  }));
+  assert.equal((await f.service.wallet("store-a")).monthlyAvailable, 0.75);
+});
+test("ADS-07 quarters cannot overdraw extras", async t => {
+  const f = await fixture(0, 1);
+  t.after(f.close);
+  await f.service.reserve("store-a", "decision", 0.75);
+  await assert.rejects(f.service.reserve("store-a", "another", 0.5), { code: "image_credits_insufficient" });
+  assert.equal((await f.service.wallet("store-a")).extraAvailable, 0.25);
+});
+test("ADS-10 legacy open reservation releases extras but not expired monthly credits", async t => {
+  const f = await fixture(0, 1);
+  t.after(f.close);
+  await f.repo.mutate("store-a", [], s => {
+    s.credits.reservations.old = { id: "old", periodKey: "previous", monthly: 2, extra: 1, requested: 3, used: 0, status: "unknown" };
+    return { result: null };
+  });
+  await f.service.settle("store-a", "old", 2);
+  await f.service.reserve("store-a", "quarter", 0.25);
+  const wallet = await f.service.wallet("store-a");
+  assert.equal(wallet.monthlyAvailable, 0);
+  assert.equal(wallet.extraAvailable, 1.75);
+  assert.equal(wallet.reserved, 0.25);
+});
