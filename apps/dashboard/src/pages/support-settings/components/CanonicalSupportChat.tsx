@@ -16,6 +16,7 @@ export interface CanonicalSupportChatState {
   hasMore: boolean;
   loadMore: () => Promise<void>;
   modeLabel: string;
+  salesLabel?: string;
   sendHint: string;
   staffAlertLabel?: string;
   registerNavigationGuard?: (guard: ((proceed: () => void) => boolean) | null) => void;
@@ -126,6 +127,7 @@ export function CanonicalSupportChat(props: Props) {
       <div className="support-chat__toolbar">
         <div className="support-chat__status"><span className={"badge support-chat__mode " + (closed ? "muted" : "warn")}><Headphones size={15} aria-hidden="true" />{view.modeLabel}</span>
           <span className="support-chat__connection" data-connected={props.connected} role="status">{props.connected ? "Atendimento conectado" : "Reconectando ao atendimento"}</span></div>
+        {view.salesLabel&&<p className="admin-help">{view.salesLabel}</p>}
         {(props.actionError || sendError) && <div className="panel-error" role="alert">{props.actionError || sendError}</div>}
         {props.statusOptions.length > 0 && <div className="support-chat__actions" aria-label="Ações do atendimento">{props.statusOptions.map(option =>
           <Button key={option.value} variant={option.value === "in_progress" ? "primary" : "outline"} size="sm" disabled={busy || view.loading || Boolean(view.error)} onClick={() => updateStatus(option.value)}>{option.label}</Button>)}</div>}

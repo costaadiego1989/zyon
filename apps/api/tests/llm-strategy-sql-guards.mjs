@@ -3,7 +3,9 @@ import {createHash} from 'node:crypto';
 
 export const strategySqlBaseline='92fa133c68c07c5c9e7194bd99e0264fdc0fd6bc';
 export const strategySqlSchemaSha='9b9da222695cab7681d1a794c6f85a602be4ce2508e469f77c625eb3ddafd0f5';
-export const strategySqlMigration='20261201130000_strategy_semantic_review_budget';
+export const strategySqlMigrations=['20261201130000_strategy_semantic_review_budget','20261215150000_sales_rotation'];
+// Migrations following the snapshot run in full after restoring the historical guards.
+
 export const sqlSha=bytes=>createHash('sha256').update(bytes).digest('hex');
 
 /** Bounds refer to original UTF-8 bytes, as emitted by PostgreSQL's parser.
@@ -27,7 +29,8 @@ export function projectStrategyGuards(manifest,readMigration,migrationIds){
   assert.equal(manifest.sources.length,162);assert.equal(manifest.objects.length,116);
   const ids=manifest.sources.map(row=>row.migration);
   assert.equal(new Set(ids).size,ids.length);
-  assert.deepEqual(ids,[...migrationIds].filter(id=>id!==strategySqlMigration).sort(),'strategy_guard_inventory_changed');
+  assert.deepEqual(ids,[...migrationIds].filter(id=>!strategySqlMigrations.includes(id)).sort(),'strategy_guard_inventory_changed');
+  assert.deepEqual([...ids,...strategySqlMigrations].sort(),[...migrationIds].sort(),'strategy_guard_inventory_changed');
   const sources=new Map();
   for(const row of manifest.sources){
     assert.match(row.migration,/^[0-9]{8}[A-Za-z0-9_]*$/,'strategy_guard_path');

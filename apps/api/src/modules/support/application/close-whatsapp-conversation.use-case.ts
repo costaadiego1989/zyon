@@ -27,7 +27,7 @@ export class CloseWhatsAppConversationUseCase {
   constructor(@Inject(PRISMA_CLIENT) private readonly prisma: PrismaClient, private readonly handoffs: PrismaWhatsAppHandoffRepository) {}
 
   async execute(principal: TenantPrincipal, ticketId: string, input: unknown) {
-    if (principal.kind !== "human" || !["owner", "admin", "staff"].includes(principal.role)) throw new ForbiddenException("human_operator_required");
+    if (principal.kind !== "human" || !["owner", "admin", "staff", "seller"].includes(principal.role)) throw new ForbiddenException("human_operator_required");
     if (typeof ticketId !== "string" || !ticketId.trim() || ticketId.length > 191 || !input || typeof input !== "object" || Array.isArray(input)
       || Object.keys(input).some(key => !["expectedEpoch", "status"].includes(key))) throw new BadRequestException("invalid_whatsapp_close");
     const expectedEpoch: unknown = Reflect.get(input, "expectedEpoch"), status = Reflect.get(input, "status") ?? "closed";
@@ -47,7 +47,7 @@ export class CloseWhatsAppConversationUseCase {
         if (!ticket) throw new NotFoundException("whatsapp_handoff_ticket_not_found");
         await tx.$queryRaw`SELECT id FROM merchant_users WHERE id=${principal.userId} AND merchant_id=${merchantId} FOR SHARE`;
         const member = await tx.merchantUser.findFirst({ where: { id: principal.userId, merchantId } });
-        if (!member || member.disabledAt !== null || !["owner", "admin", "staff"].includes(member.role.toLowerCase()))
+        if (!member || member.disabledAt !== null || !["owner", "admin", "staff", "seller"].includes(member.role.toLowerCase()))
           throw new ForbiddenException("human_operator_required");
         const plan = prepareWhatsAppClose(scope, current, ticket, principal, expectedEpoch, status);
         const deliveryId = whatsappResumeDeliveryId(current.id, plan.epoch);

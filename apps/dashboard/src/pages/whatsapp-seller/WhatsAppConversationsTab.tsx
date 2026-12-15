@@ -41,7 +41,7 @@ export function WhatsAppConversationsTab(props: Props) {
   }, [api, props.context, props.expectedMerchantId, attempt]);
   const candidate = props.context !== undefined ? props.context : verified && verified.merchantId === props.expectedMerchantId ? verified.context : null;
   const context = candidate && canUseWhatsAppConversations(candidate.role) && candidate.merchant_id && candidate.user_id ? candidate : null;
-  const socket = useSupportSocket(props.apiBaseUrl, context?.merchant_id);
+  const socket = useSupportSocket(props.apiBaseUrl, context?.role==="SELLER"?undefined:context?.merchant_id);
   const vm = useWhatsAppConversations({ context, api, socket });
   const close = useRef(vm.closeDrawer); close.current = vm.closeDrawer;
   const scope = context ? JSON.stringify([context.merchant_id, context.user_id]) : "";
@@ -63,7 +63,7 @@ export function WhatsAppConversationsTab(props: Props) {
     </div>
     <div className="whatsapp-conversations__summary">
       <span className="whatsapp-conversations__page-count">{!vm.queue.length && vm.loading ? "Buscando conversas…" : !vm.queue.length && vm.error ? "Fila indisponível" : `${vm.queue.length} ${vm.queue.length === 1 ? "conversa carregada" : "conversas carregadas"}`}</span>
-      {vm.connected && <span className="whatsapp-conversations__connection">Conectado ao atendimento</span>}
+      {vm.connected && <span className="whatsapp-conversations__connection">{context.role==="SELLER"?"Atualização automática":"Conectado ao atendimento"}</span>}
     </div>
     {!vm.connected && <p className="whatsapp-conversations__notice" role="status"><WifiOff size={16} aria-hidden="true" />Reconectando ao atendimento. O histórico será atualizado quando a conexão voltar.</p>}
     {vm.error && <div className="whatsapp-conversations__error panel-error" role="alert"><p>{vm.error}</p><Button variant="outline" onClick={() => void vm.reload()}>Tentar novamente</Button></div>}

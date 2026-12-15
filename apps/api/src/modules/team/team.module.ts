@@ -1,3 +1,5 @@
+import { SalesWorker } from "../sales-commissions/worker.js";
+import { SalesController } from "../sales-commissions/sales.controller.js";
 import { Module } from "@nestjs/common";
 import { PersistenceModule } from "../../shared/persistence/persistence.module.js";
 import { InviteMemberUseCase } from "./application/use-cases/invite-member.use-case.js";
@@ -12,8 +14,9 @@ import { BillingPlanMeteringService } from "../payment/domain/billing-plan-guard
 
 @Module({
   imports: [PersistenceModule, NotificationsModule, AuthModule],
-  controllers: [TeamController],
+  controllers: [TeamController, SalesController],
   providers: [
+    SalesWorker,
     BillingPlanMeteringService,
     InviteMemberUseCase,
     AcceptInviteUseCase,

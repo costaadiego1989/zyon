@@ -1,4 +1,4 @@
-export type MerchantStoreRole = "owner" | "admin" | "staff";
+export type MerchantStoreRole = "owner" | "admin" | "staff" | "seller";
 
 export type ManagedMerchantStore = {
   id: string;

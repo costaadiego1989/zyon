@@ -201,7 +201,7 @@ export class WhatsAppSupportOutboxConsumer implements OnModuleInit {
       || binding.assignedOperatorId !== a.operatorId || command.ticket.status !== "in_progress" || command.ticket.mergedIntoId !== null
       || command.ticket.assignedTo !== a.operatorId || locked.session.deviceId !== a.deviceId || whatsappE164(locked.session.buyerPhone) !== a.recipient)
       return "conversation_changed";
-    if (!facts.member || facts.member.disabledAt !== null || !["owner", "admin", "staff"].includes(facts.member.role.toLowerCase())) return "operator_unavailable";
+    if (!facts.member || facts.member.disabledAt !== null || !["owner", "admin", "staff", "seller"].includes(facts.member.role.toLowerCase())) return "operator_unavailable";
     return facts.connection.kind === "unavailable" ? facts.connection.code : undefined;
   }
   private async latestInbound(tx: Prisma.TransactionClient, authority: StoredOperatorAuthority) {

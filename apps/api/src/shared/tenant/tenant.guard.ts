@@ -83,7 +83,8 @@ export function tenantContextFromPrincipal(
     !isNormalizedIdentifier(principal.userId) ||
     (principal.role !== "owner" &&
       principal.role !== "admin" &&
-      principal.role !== "staff")
+      principal.role !== "staff" &&
+      principal.role !== "seller")
   ) {
     throw new ForbiddenException("invalid_tenant_principal");
   }

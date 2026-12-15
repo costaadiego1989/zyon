@@ -1,3 +1,4 @@
+import {RotationPanel} from "./sales-rotation/RotationPanel.js";
 import { Crown, Headset, ListFilter, Mail, ShieldCheck, Trash2, UserPlus, Users } from "lucide-react";
 import React, { useEffect, useMemo, useState } from "react";
 
@@ -67,11 +68,12 @@ function TeamWorkspace(props: { apiBaseUrl: string; me: MerchantProfile | null }
 
 
     {vm.loading ? <section className="panel admin-skeleton" aria-label="Carregando equipe" aria-busy="true">{[1,2,3].map(n => <div className="skeleton-cell" key={n} />)}</section> : vm.error ? <section className="panel"><EmptyState icon={Users} title="Equipe indisponível" description="Não foi possível consultar os membros e convites. Tente novamente para ver os acessos atuais." action={<Button variant="outline" onClick={() => void vm.load()}>Tentar novamente</Button>} /></section> : <>
-      <FilterToolbar tabs={[{ key: "all", label: "Todos", icon: <ListFilter size={16} /> }, { key: "OWNER", label: "Proprietários", icon: <Crown size={16} /> }, { key: "ADMIN", label: "Administradores", icon: <ShieldCheck size={16} /> }, { key: "STAFF", label: "Agentes", icon: <Headset size={16} /> }]} activeTab={role} onTabChange={setRole} search={search} onSearchChange={setSearch} searchPlaceholder="Buscar por e-mail" />
+      <RotationPanel key={props.me.id} merchantId={props.me.id} base={props.apiBaseUrl} team={vm.members} />
+      <FilterToolbar tabs={[{ key: "all", label: "Todos", icon: <ListFilter size={16} /> }, { key: "OWNER", label: "Proprietários", icon: <Crown size={16} /> }, { key: "ADMIN", label: "Administradores", icon: <ShieldCheck size={16} /> }, { key: "SELLER", label: "Vendedores", icon: <Users size={16} /> }, { key: "STAFF", label: "Agentes", icon: <Headset size={16} /> }]} activeTab={role} onTabChange={setRole} search={search} onSearchChange={setSearch} searchPlaceholder="Buscar por e-mail" />
       <DataPanel title="Membros ativos" page={currentPage} pageSize={10} total={filtered.length} onPageChange={setPage} isEmpty={!filtered.length} empty={{ icon: Users, title: vm.members.length ? "Nenhum membro com estes filtros" : "Sua equipe começa aqui", description: vm.members.length ? "Busque outro e-mail ou remova o filtro de função." : "Convide as pessoas que vão atender clientes e administrar sua loja.", action: vm.members.length ? <Button variant="outline" onClick={() => { setSearch(""); setRole("all"); }}>Limpar filtros</Button> : <Button onClick={openInvite}>Convidar membro</Button> }}>
         <div className="table-wrap"><table className="data-table"><thead><tr><th>E-mail</th><th>Função</th><th>Na equipe desde</th><th><span className="sr-only">Ações</span></th></tr></thead><tbody>
           {filtered.slice((currentPage - 1) * 10, currentPage * 10).map(m => <tr key={m.id}>
-            <td className="admin-email">{m.email}</td><td>{m.role === "OWNER" ? <span className="badge ok">{ROLE_LABELS[m.role]}</span> : <select className="admin-role-select" aria-label={`Função de ${m.email}`} value={m.role} disabled={busy} onChange={e => void vm.updateRole(m.userId, e.target.value as MemberRole)}><option value="ADMIN">Administrador</option><option value="STAFF">Agente</option></select>}</td>
+            <td className="admin-email">{m.email}</td><td>{m.role === "OWNER" ? <span className="badge ok">{ROLE_LABELS[m.role]}</span> : <select className="admin-role-select" aria-label={`Função de ${m.email}`} value={m.role} disabled={busy} onChange={e => void vm.updateRole(m.userId, e.target.value as MemberRole)}><option value="ADMIN">Administrador</option><option value="SELLER">Vendedor</option><option value="STAFF">Agente</option></select>}</td>
             <td className="admin-muted">{formatTeamJoinedAt(m.joinedAt)}</td><td>{m.role !== "OWNER" && <Button className="admin-icon-action" variant="ghost" disabled={busy} aria-label={`Remover ${m.email}`} onClick={() => { vm.setMessage(null); setRemoval(m); }}><Trash2 size={16} /></Button>}</td>
           </tr>)}
         </tbody></table></div>
@@ -85,7 +87,7 @@ function TeamWorkspace(props: { apiBaseUrl: string; me: MerchantProfile | null }
           <FormField label="Nome completo" value={vm.inviteName} onChange={vm.setInviteName} placeholder="Maria Silva" inputProps={{ required: true, autoComplete: "name" }} />
           <FormField label="E-mail" type="email" value={vm.inviteEmail} onChange={vm.setInviteEmail} placeholder="pessoa@sualoja.com" inputProps={{ required: true, autoComplete: "email" }} />
           <FormField label="WhatsApp (opcional)" type="tel" value={maskPhone(vm.invitePhone)} onChange={v => vm.setInvitePhone(maskPhone(v))} placeholder="(11) 99999-9999" maxLength={15} />
-          <FormSelect label="Função" value={vm.inviteRole} onChange={v => vm.setInviteRole(v as MemberRole)} options={[{ value: "STAFF", label: "Agente de suporte" }, { value: "ADMIN", label: "Administrador" }]} hint={vm.inviteRole === "STAFF" ? "Atende conversas e gerencia chamados de suporte." : "Gerencia a operação e as configurações do painel, conforme as permissões da conta."} />
+          <FormSelect label="Função" value={vm.inviteRole} onChange={v => vm.setInviteRole(v as MemberRole)} options={[{ value: "SELLER", label: "Vendedor" }, { value: "STAFF", label: "Agente de suporte" }, { value: "ADMIN", label: "Administrador" }]} hint={vm.inviteRole === "SELLER" ? "Atende conversas e acompanha as próprias comissões." : vm.inviteRole === "STAFF" ? "Atende conversas e gerencia chamados de suporte." : "Gerencia a operação e as configurações do painel, conforme as permissões da conta."} />
         </fieldset>
         {vm.inviteError && <p role="alert" className="admin-feedback admin-feedback--error">{vm.inviteError}</p>}
       </form>

@@ -79,8 +79,8 @@ export class SupportController {
   ) {}
 
   @UseGuards(TenantCredentialGuard, TenantAccessGuard)
-  @RequireTenantAccess({ humanOnly: true, humanRoles: ["owner", "admin", "staff"] })
-  @RequireTenantRoles("owner", "admin", "staff")
+  @RequireTenantAccess({ humanOnly: true, humanRoles: ["owner", "admin", "staff", "seller"] })
+  @RequireTenantRoles("owner", "admin", "staff", "seller")
   @Get("whatsapp/conversations/context")
   getWhatsAppConversationContext(@Req() request: unknown, @Query() query: unknown) {
     return conversationContext(currentTenantPrincipal(request as Parameters<typeof currentTenantPrincipal>[0]), query);

@@ -15,8 +15,8 @@ import { conversationContext } from "../../application/whatsapp-conversation-con
 const principal = (request: unknown) => currentTenantPrincipal(request as Parameters<typeof currentTenantPrincipal>[0]);
 @Controller("support/whatsapp/conversations")
 @UseGuards(TenantCredentialGuard, TenantAccessGuard)
-@RequireTenantAccess({ humanOnly: true, humanRoles: ["owner", "admin", "staff"] })
-@RequireTenantRoles("owner", "admin", "staff")
+@RequireTenantAccess({ humanOnly: true, humanRoles: ["owner", "admin", "staff", "seller"] })
+@RequireTenantRoles("owner", "admin", "staff", "seller")
 export class WhatsAppConversationsController {
   constructor(private readonly read: ReadWhatsAppConversationsUseCase, private readonly claim: ClaimWhatsAppConversationUseCase,
     private readonly send: SendTicketMessageUseCase, private readonly close: CloseWhatsAppConversationUseCase) {}

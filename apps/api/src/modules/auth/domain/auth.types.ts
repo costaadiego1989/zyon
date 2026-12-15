@@ -3,7 +3,7 @@
  * Closes M6, H2: AuthResponse + toAuthResponse moved to domain layer.
  * Closes L16: BearerTokenView extracted.
  */
-export type TenantRole = "owner" | "admin" | "staff";
+export type TenantRole = "owner" | "admin" | "staff" | "seller";
 
 export interface AuthMerchant {
   id: string;

@@ -15,7 +15,7 @@ export interface SeoGtmConfig {
   lastUpdatedAt: string | null;
 }
 
-type DashboardTeamMember = { id: string; userId: string; email: string; role: "OWNER" | "ADMIN" | "STAFF"; joinedAt: string | null };
+type DashboardTeamMember = { id: string; userId: string; email: string; role: "OWNER" | "ADMIN" | "STAFF" | "SELLER"; joinedAt: string | null };
 type TeamMemberWire = DashboardTeamMember | { member_id: string; user_id: string; email: string; role: DashboardTeamMember["role"]; joined_at?: string | null };
 type TeamInvite = { id: string; email: string; role: DashboardTeamMember["role"]; status: "PENDING" | "ACCEPTED" | "EXPIRED"; createdAt: string; expiresAt: string };
 
@@ -219,11 +219,11 @@ export function merchantEndpoints(base: string, f: typeof fetch) {
       };
     },
 
-    inviteTeamMember(merchantId: string, payload: { name: string; email: string; phone?: string; role: "OWNER" | "ADMIN" | "STAFF" }): Promise<{ id: string }> {
+    inviteTeamMember(merchantId: string, payload: { name: string; email: string; phone?: string; role: "OWNER" | "ADMIN" | "STAFF" | "SELLER" }): Promise<{ id: string }> {
       return dashboardJson(base, `/merchants/${merchantId}/team/invite`, { method: "POST", jsonBody: payload }, f);
     },
 
-    updateTeamMemberRole(merchantId: string, userId: string, role: "OWNER" | "ADMIN" | "STAFF"): Promise<{ ok: true }> {
+    updateTeamMemberRole(merchantId: string, userId: string, role: "OWNER" | "ADMIN" | "STAFF" | "SELLER"): Promise<{ ok: true }> {
       return dashboardJson(base, `/merchants/${merchantId}/team/${userId}/role`, { method: "PUT", jsonBody: { role } }, f);
     },
 

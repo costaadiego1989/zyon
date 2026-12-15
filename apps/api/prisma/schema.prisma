@@ -2406,6 +2406,7 @@ model ProductSearchVector {
 }
 
 enum MerchantRole {
+  SELLER
   OWNER
   ADMIN
   STAFF
@@ -6993,4 +6994,68 @@ model KnowledgeTestQuestion {
   @@id([merchantId, cycle, requestId])
   @@unique([merchantId, cycle, slot])
   @@map("knowledge_test_questions")
+}
+
+// Membership order and overrides are frozen together in each immutable policy version.
+model SalesRotationConfig {
+  merchantId String @map("merchant_id")
+  version Int
+  effectiveAt DateTime @default(now()) @map("effective_at") @db.Timestamptz(3)
+  enabled Boolean @default(false)
+  mode String
+  rateBps Int @map("rate_bps")
+  members Json
+  actorId String? @map("actor_id")
+  @@id([merchantId,version])
+  @@index([merchantId,effectiveAt])
+  @@map("sales_rotation_configs")
+}
+
+model SalesRotationState {
+  merchantId String @id @map("merchant_id")
+  lastSellerId String? @map("last_seller_id")
+  @@map("sales_rotation_states")
+}
+
+model SalesParticipation {
+  merchantId String @map("merchant_id")
+  messageId String @map("message_id")
+  sessionId String @map("session_id")
+  sellerId String @map("seller_id")
+  acceptedAt DateTime @map("accepted_at") @db.Timestamptz(3)
+  @@id([merchantId,messageId])
+  @@index([merchantId,sessionId,acceptedAt])
+  @@map("sales_participations")
+}
+
+model SalesAttribution {
+  merchantId String @map("merchant_id")
+  orderId String @map("order_id")
+  sessionId String? @map("session_id")
+  sellerId String? @map("seller_id")
+  assistantId String? @map("assistant_id")
+  origin String
+  version Int
+  baseCents Int @map("base_cents")
+  rateBps Int @map("rate_bps")
+  creditCents Int @map("credit_cents")
+  createdAt DateTime @map("created_at") @db.Timestamptz(3)
+  disputed Boolean @default(false)
+  @@id([merchantId,orderId])
+  @@index([merchantId,sellerId,createdAt])
+  @@index([merchantId,createdAt])
+  @@map("sales_attributions")
+}
+
+model SalesCommissionEntry {
+  merchantId String @map("merchant_id")
+  orderId String @map("order_id")
+  movement String
+  sellerId String @map("seller_id")
+  amountCents Int @map("amount_cents")
+  occurredAt DateTime @map("occurred_at") @db.Timestamptz(3)
+  @@id([merchantId,orderId,movement])
+  @@index([merchantId,sellerId,occurredAt])
+  @@index([merchantId,occurredAt])
+  @@map("sales_commission_entries")
 }

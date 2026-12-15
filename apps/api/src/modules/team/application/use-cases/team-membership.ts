@@ -1,9 +1,9 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 
-export type TeamRole = "OWNER" | "ADMIN" | "STAFF";
+export type TeamRole = "OWNER" | "ADMIN" | "STAFF" | "SELLER";
 export function requireRole(role: string): TeamRole {
-  if (role !== "OWNER" && role !== "ADMIN" && role !== "STAFF") throw new BadRequestException("invalid_team_role");
+  if (role !== "OWNER" && role !== "ADMIN" && role !== "STAFF" && role !== "SELLER") throw new BadRequestException("invalid_team_role");
   return role;
 }
 

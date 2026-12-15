@@ -20,7 +20,7 @@ const validEpoch = (value: unknown): value is number => typeof value === "number
  * human_resume command/message/outbox proof inside the retained locks. */
 export function prepareWhatsAppClose(scope: HandoffScope, binding: Readonly<HandoffState> | null,
   ticket: WhatsAppOperatorTicket, principal: TenantPrincipal, expectedEpoch: number, status: WhatsAppCloseStatus): Readonly<WhatsAppClosePlan> {
-  if (principal.kind !== "human" || !["owner", "admin", "staff"].includes(principal.role) || principal.tenantId !== scope.merchantId)
+  if (principal.kind !== "human" || !["owner", "admin", "staff", "seller"].includes(principal.role) || principal.tenantId !== scope.merchantId)
     throw new WhatsAppOperatorAuthorizationError("forbidden", "human_operator_required");
   if (!validEpoch(expectedEpoch) || !["closed", "resolved"].includes(status))
     throw new WhatsAppOperatorAuthorizationError("conflict", "whatsapp_handoff_epoch_conflict");

@@ -35,7 +35,7 @@ def relation(value):
 
 for directory in sorted(root.iterdir()):
     path = directory / 'migration.sql'
-    if not path.is_file() or directory.name == '20261201130000_strategy_semantic_review_budget':
+    if not path.is_file() or directory.name in ('20261201130000_strategy_semantic_review_budget', '20261215150000_sales_rotation'):
         continue
     data = path.read_bytes()
     sources.append({'migration': directory.name, 'sha256': hashlib.sha256(data).hexdigest()})

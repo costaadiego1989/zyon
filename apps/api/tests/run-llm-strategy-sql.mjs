@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {createDisposablePostgres} from './local-disposable-postgres.mjs';
 import {migrationCli} from './service-migration-bootstrap.mjs';
 import {constructionOnlyEnvironment} from './nest-construction-only.guards.mjs';
-import {projectStrategyGuards,sqlSha,strategySqlBaseline,strategySqlSchemaSha,strategySqlMigration} from './llm-strategy-sql-guards.mjs';
+import {projectStrategyGuards,sqlSha,strategySqlBaseline,strategySqlSchemaSha,strategySqlMigrations} from './llm-strategy-sql-guards.mjs';
 import {parseActivationTap} from './service-activation-release-producer.mjs';
 
 const root=fileURLToPath(new URL('../../../',import.meta.url));
@@ -66,10 +66,13 @@ async function main(){
         '--username','postgres','--dbname','storefront_synthetic','--file','-'],statement);
       state.guards.push({kind:item.kind,identity:item.identity,migration:item.migration,sourceSha256:item.sourceSha256,sqlSha256:item.sqlSha256,exitCode:0});
     }
-    const migration=readFileSync(resolve(migrationRoot,strategySqlMigration,'migration.sql'));
-    await run('actual-new-migration',['docker','exec','--interactive',owned.id,'psql','-X','-v','ON_ERROR_STOP=1',
+    for(const id of strategySqlMigrations){
+      const migration=readFileSync(resolve(migrationRoot,id,'migration.sql'));
+      assert.deepEqual(migration,readFileSync(resolve(root,'apps/api/prisma/deploy-migrations',id,'migration.sql')));
+      await run('actual-'+id,['docker','exec','--interactive',owned.id,'psql','-X','-v','ON_ERROR_STOP=1',
       '--username','postgres','--dbname','storefront_synthetic','--file','-'],migration);
-    state.migrations.push({id:strategySqlMigration,sha256:sqlSha(migration),exitCode:0});
+      state.migrations.push({id,sha256:sqlSha(migration),exitCode:0});
+    }
     await db.sql(`CREATE TABLE llm_execution_owner(marker text PRIMARY KEY); INSERT INTO llm_execution_owner VALUES ('${db.runId}');`);
     const delta=await migrationCli(db,['migrate','diff','--from-url',db.prismaUrl,'--to-schema-datamodel','prisma/schema.prisma','--script']);
     writeFileSync(resolve(directory,'schema-diff.sql'),delta.stdout,{flag:'wx'});
