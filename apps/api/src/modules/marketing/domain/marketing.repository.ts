@@ -55,6 +55,7 @@ export interface MarketingTransaction {
       MarketingConversation & {
         contactName?: string | null;
         phoneTail?: string | null;
+        preview?: string | null;
       }
     >
   >;

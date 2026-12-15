@@ -46,6 +46,7 @@ export interface MarketingConversation {
   updatedAt: string;
   contactName?: string | null;
   phoneTail?: string | null;
+  preview?: string | null;
 }
 export interface MarketingMessage {
   id: string;

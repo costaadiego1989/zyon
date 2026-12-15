@@ -372,7 +372,10 @@ export function ConversationsPage({
                       ? "Seu atendimento"
                       : "Outro agente"}
                   </span>
-                  <small>{marketingDate(item.updatedAt)}</small>
+                  <span className="marketing-thread-preview">
+                    {item.preview?.trim() || "Sem prévia disponível"}
+                  </span>
+                  <time dateTime={item.updatedAt}>{marketingDate(item.updatedAt)}</time>
                 </button>
               ))}
               <Pagination

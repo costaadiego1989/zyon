@@ -183,7 +183,13 @@ class PrismaMarketingTransaction implements MarketingTransaction {
       Prisma.sql`SELECT count(*)::bigint total ${join} WHERE ${where}`
     );
     const items = await this
-      .many<MarketingConversation>(Prisma.sql`SELECT c.data||jsonb_build_object('contactName',p.data->>'name','phoneTail',right(p.phone,4)) data
+      .many<MarketingConversation>(Prisma.sql`SELECT c.data||jsonb_build_object(
+        'contactName',p.data->>'name','phoneTail',right(p.phone,4),
+        'preview',(SELECT left(m.data->>'content',120)
+          FROM marketing_messages m
+          WHERE m.merchant_id=c.merchant_id AND m.conversation_id=c.id
+            AND m.data->>'role' IN ('buyer','agent','ai')
+          ORDER BY m.created_at DESC,m.sequence DESC LIMIT 1)) data
       ${join} WHERE ${where} ORDER BY c.updated_at DESC,c.id DESC LIMIT ${limit} OFFSET ${offset}`);
     return { items, total: Number(count[0].total) };
   }

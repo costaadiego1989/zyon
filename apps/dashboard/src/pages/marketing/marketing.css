@@ -129,9 +129,27 @@
   outline-offset: -3px;
 }
 .marketing-thread span,
-.marketing-thread small {
+.marketing-thread time {
+  font-variant-numeric: tabular-nums;
   color: var(--color-text-secondary);
   font-size: 13px;
+}
+.marketing-thread strong,
+.marketing-thread-header > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.marketing-thread .marketing-thread-preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+  line-height: 1.5;
+}
+.marketing-threads .ui-pagination {
+  flex-wrap: wrap;
 }
 .marketing-thread-detail {
   min-width: 0;
@@ -161,8 +179,9 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.marketing-back {
-  display: none;
+.marketing-thread-detail .marketing-back {
+  display: inline-flex;
+  margin-bottom: 16px;
 }
 .marketing-messages {
   display: flex;
@@ -221,10 +240,7 @@
   .marketing-inbox[data-selected="false"] .marketing-thread-detail {
     display: none;
   }
-  .marketing-back {
-    display: inline-flex;
-    margin-bottom: 16px;
-  }
+
   .marketing-thread-detail {
     padding: 16px;
   }
@@ -234,9 +250,7 @@
   .marketing-thread-header {
     flex-direction: column;
   }
-  .marketing-threads .ui-pagination {
-    flex-wrap: wrap;
-  }
+
 }
 .marketing-section {
   padding: 22px 0;
