@@ -33,9 +33,12 @@ export class CampaignPreparationService{
     const campaign=await this.deps.campaigns.owned(merchantId,campaignId),digest=campaignPreparationDigest(campaign);
     if(digest!==input.campaignDigest)throw new MetaAdsError('preparation_version_changed',409);
     if(campaign.remoteCampaignId)throw new MetaAdsError('campaign_already_prepared',409);
-    if(!Number.isSafeInteger(input.imageCount)||input.imageCount<1||input.imageCount>3)throw new MetaAdsError("image_count_invalid");
+    if(!Number.isSafeInteger(input.imageCount)||input.imageCount<1||input.imageCount>10)throw new MetaAdsError("image_count_invalid");
     const intentDigest=campaignPreparationIntent(merchantId,campaign,input.imageCount),products=await this.deps.commerce.products(merchantId,{variantIds:campaign.draft.variantIds});
     const content=campaignPreparationContent(campaign,products,Object.values(state.media));
+    // A previously selected carousel can contain more than three existing assets.
+    if(input.imageCount>3&&(campaign.draft.mediaIds.length!==input.imageCount||
+      !campaign.draft.mediaIds.every(id=>content.reusableMediaIds.includes(id)))) throw new MetaAdsError("image_count_invalid");
     const missing=content.missing.filter(code=>!['campaign_media_required','creative_terms_unverified','campaign_media_unavailable'].includes(code));
     const budgetIssue=budgetBlocker(await this.deps.budgetAssessment?.(merchantId,campaign.draft.budget));if(budgetIssue)missing.push(budgetIssue);
     if(!this.deps.enabled())missing.unshift('campaign_preparation_unavailable');

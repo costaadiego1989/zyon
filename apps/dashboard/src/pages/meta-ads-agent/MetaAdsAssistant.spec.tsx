@@ -198,7 +198,7 @@ test('ADAS-30 policy read failure never falsely labels an unknown effective mode
   screen=ui();const f=fixture();f.client.automation.mockRejectedValue(new Error('offline'));await screen.render(<MetaAdsAssistant {...f.props}/>);expect(screen.container.textContent).toContain('Modo atual: não confirmado');expect(screen.container.textContent).not.toContain('Modo atual: aprovação manual');expect(screen.container.textContent).toContain('Não foi possível consultar o modo atual');expect(Array.from(screen.container.querySelectorAll('button')).some(button=>button.textContent==='Configurar modo autônomo')).toBe(false);expect(Array.from(screen.container.querySelectorAll('button')).some(button=>button.textContent==='Consultar modo novamente')).toBe(true);
 });
 
-test('ACAP-12 preparation after a manual draft save reads the current saved version before admission',async()=>{screen=ui();const f=fixture();f.props.overview.campaigns=[campaign()];f.approval.prepare.mockResolvedValue(preparation() as never);await screen.render(<MetaAdsAssistant {...f.props} selectedCampaignId='campaign1'/>);f.approval.preparation.mockResolvedValue({campaignDigest:'b'.repeat(64),preparations:[]} as never);await screen.click('Preparar para revisão');expect(f.approval.prepare).toHaveBeenCalledWith('campaign1',{campaignDigest:'b'.repeat(64),imageCount:1},expect.any(AbortSignal));expect(f.approval.approveLaunch).not.toHaveBeenCalled();});
+test('ACAP-12 preparation after a manual draft save reads the current saved version before admission',async()=>{screen=ui();const f=fixture();f.props.overview.campaigns=[campaign()];f.approval.prepare.mockResolvedValue(preparation() as never);await screen.render(<MetaAdsAssistant {...f.props} selectedCampaignId='campaign1'/>);f.approval.preparation.mockResolvedValue({campaignDigest:'b'.repeat(64),preparations:[]} as never);await screen.click('Preparar para revisão');expect(f.approval.prepare).toHaveBeenCalledWith('campaign1',{campaignDigest:'b'.repeat(64),imageCount:3},expect.any(AbortSignal));expect(f.approval.approveLaunch).not.toHaveBeenCalled();});
 
 
 test.each([false,true])('CBX-49 terminal chat reconciles an early empty preparation read with stale response still in flight=%s',async(inFlight)=>{
@@ -219,10 +219,10 @@ test.each([false,true])('CBX-49 terminal chat reconciles an early empty preparat
 
 test('CBX-49 completion refresh preserves the manual image count and does not poll an empty draft',async()=>{
  screen=ui();vi.useFakeTimers();const history=thread([turn({status:'running',reply:null})]);history.campaign={campaignId:'campaign1',draft:campaign().draft,awaitingFields:[]};const f=fixture(history);
- await screen.render(<MetaAdsAssistant {...f.props} pollMs={10}/>);await screen.change('Imagens para preparar','4');
+ await screen.render(<MetaAdsAssistant {...f.props} pollMs={10}/>);await screen.change('Imagens para preparar','2');
  const completed=thread([turn({reply:'Confira o rascunho salvo.'})]);completed.campaign=history.campaign;completed.revision=2;f.client.thread.mockResolvedValue(completed);
  await act(async()=>{await vi.advanceTimersByTimeAsync(10);});await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});
- expect(screen.container.querySelector<HTMLSelectElement>('[aria-label="Imagens para preparar"]')!.value).toBe('4');expect(f.approval.preparation).toHaveBeenCalledTimes(2);expect(f.approval.prepare).not.toHaveBeenCalled();expect(f.approval.approveLaunch).not.toHaveBeenCalled();expect(f.client.submit).not.toHaveBeenCalled();
+ expect(screen.container.querySelector<HTMLSelectElement>('[aria-label="Imagens para preparar"]')!.value).toBe('2');expect(f.approval.preparation).toHaveBeenCalledTimes(2);expect(f.approval.prepare).not.toHaveBeenCalled();expect(f.approval.approveLaunch).not.toHaveBeenCalled();expect(f.client.submit).not.toHaveBeenCalled();
 });
 
 test('CBX-49 switching store cancels a queued refresh and ignores the old empty response',async()=>{

@@ -19,7 +19,7 @@ function Preparation({merchantId,campaignId,proposalId,hasLaunch=false,refreshRe
  const knownLaunch=useRef(hasLaunch);knownLaunch.current=hasLaunch;
  const job=state?.preparations[0];
  useLayoutEffect(()=>{onReviewPendingChange?.(!!campaign&&!review||review?.proposal.status==='pending_review');return()=>onReviewPendingChange?.(false);},[campaign?.id,review?.proposal.status,onReviewPendingChange]);
- useEffect(()=>{if(selectedImageCount>0)setCount(Math.min(3,selectedImageCount));},[selectedImageCount]);
+ useEffect(()=>{if(selectedImageCount>0)setCount(selectedImageCount);},[selectedImageCount]);
  useEffect(()=>{
   const controller=new AbortController();life.current=controller;
   const load=async(notify=false)=>{
@@ -63,7 +63,7 @@ function Preparation({merchantId,campaignId,proposalId,hasLaunch=false,refreshRe
    <div className="mga-actions"><button type="button" disabled>Aprovar e publicar</button>{needsBudget&&onCorrectBudget?<button type="button" className="mga-secondary" onClick={onCorrectBudget}>Corrigir verba</button>:needsSetup&&onSetup?<button type="button" className="mga-secondary" onClick={onSetup}>{setupCode==='meta_whatsapp_not_linked'?'Vincular WhatsApp':setupCode==='meta_dataset_required'?'Configurar Pixel':'Concluir conexão'}</button>:!unknown&&!working&&(!job||['blocked','superseded'].includes(job.status))&&<button type="button" className="mga-secondary" disabled={busy||!state||!entitled||!!error||loading} onClick={()=>void prepare()}>{job?'Retomar preparo':'Preparar para revisão'}</button>}</div>
    <small>A aprovação libera o envio desta versão à Meta. Antes disso, nenhum anúncio vai ao ar. Nenhum extra será comprado automaticamente.</small>
    </div>
-   {!job&&<details className="mga-review-technical"><summary>Opções de imagens</summary><ImageQuantity count={count} label="Imagens para preparar" onChange={setCount}/><p>Fotos do catálogo não usam créditos de geração. Artes novas usam a franquia disponível.</p></details>}
+   {!job&&<details className="mga-review-technical"><summary>Opções de imagens</summary>{selectedImageCount>3?<label>Imagens selecionadas<select aria-label="Imagens para preparar" value={count} disabled><option value={count}>{count}</option></select></label>:<ImageQuantity count={count} label="Imagens para preparar" onChange={setCount}/>}<p>Fotos do catálogo não usam créditos de geração. Artes novas usam a franquia disponível.</p></details>}
   </>}
   {error&&<p role="alert">{error}</p>}
   {review&&<LaunchReview showHeading={showHeading} merchantId={merchantId} value={review} api={api} timezone={timezone} entitled={entitled} onReconcile={onReconcile} onSetup={onSetup} onCorrectBudget={onCorrectBudget} onUpdated={next=>{setReview(next);clearTimeout(timer.current);void read.current();void updated.current();}}/>}

@@ -95,6 +95,8 @@ export class AutomaticCampaignWorker {
       if (job.status === 'unknown') return outcome('execution_unknown', 'image_provider_outcome_unknown');
       if (job.status !== 'succeeded') return outcome('blocked', job.error ?? 'image_generation_incomplete');
       const latest = await this.current(merchantId); if (latest?.id !== policy.id || latest.version !== policy.version) throw new MetaAdsError('automatic_authority_unavailable', 409);
+      const wallet = (await this.deps.repo.read(merchantId)).credits;
+      if (job.mediaIds.some(id => Object.hasOwn(wallet.pendingApprovals ?? {}, id))) return outcome('creative_review_required');
       if (stableDigest(campaign.draft.mediaIds) !== stableDigest(job.mediaIds)) await this.deps.campaigns.save(merchantId, campaign.id, { ...campaign.draft, mediaIds: job.mediaIds });
     }
     const proposal = await this.deps.proposals.create(merchantId, campaign.id, { kind: recommendation.proposedAction, after: recommendation.proposedFields, reasoning: recommendation.hypothesis, idempotencyKey: `auto-rec-${stableDigest(recommendationId)}` });

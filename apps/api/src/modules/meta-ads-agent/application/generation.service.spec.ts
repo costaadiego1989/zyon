@@ -27,7 +27,7 @@ test("MGA-30 duplicate generation requests and concurrent workers produce one du
     const submitted = await Promise.all(Array.from({ length: 8 }, () => f.request()));
     assert.equal(new Set(submitted.map(result => result.id)).size, 1);
     await Promise.all(Array.from({ length: 8 }, () => f.service.run("store-a", submitted[0].id)));
-    const repeated = await f.request(); assert.equal(repeated.status, "succeeded"); assert.equal(repeated.mediaIds.length, 1); assert.equal(f.calls.length, 1); assert.equal((await f.wallet()).monthlyAvailable, 29);
+    const repeated = await f.request(); assert.equal(repeated.status, "succeeded"); assert.equal(repeated.mediaIds.length, 1); assert.equal(f.calls.length, 1); assert.equal((await f.wallet()).monthlyAvailable, 29.75);
     assert.equal((await f.repo.listRecords("store-a", "usage")).length, 1);
   } finally { await f.close(); }
 });
@@ -36,15 +36,15 @@ test("MGA-31 failed generations without usable output return commercial credits"
 });
 test("MGA-32 unknown results retain only their attempted reservation and are never automatically sent again", async () => {
   const f = await fixture(["unknown"]); try {
-    const generation = await f.request(5); const result = await f.service.run("store-a", generation.id);
-    assert.equal(result.status, "unknown"); assert.equal((await f.wallet()).monthlyAvailable, 29); assert.equal((await f.wallet()).reserved, 1);
+    const generation = await f.request(3); const result = await f.service.run("store-a", generation.id);
+    assert.equal(result.status, "unknown"); assert.equal((await f.wallet()).monthlyAvailable, 29.75); assert.equal((await f.wallet()).reserved, 0.25);
     await f.service.run("store-a", generation.id); assert.equal(f.calls.length, 1);
   } finally { await f.close(); }
 });
 test("MGA-33 partial generation exposes persisted images and consumes only their credits", async () => {
-  const f = await fixture(["succeeded", "succeeded", "failed", "failed", "failed"]); try {
+  const f = await fixture(["succeeded", "succeeded", "failed"]); try {
     const generation = await f.request(); const result = await f.service.run("store-a", generation.id);
-    assert.equal(result.status, "partial"); assert.equal(result.mediaIds.length, 2); assert.equal((await f.wallet()).monthlyAvailable, 28); assert.equal((await f.wallet()).reserved, 0);
+    assert.equal(result.status, "partial"); assert.equal(result.mediaIds.length, 2); assert.equal((await f.wallet()).monthlyAvailable, 29.5); assert.equal((await f.wallet()).reserved, 0);
     const stored = await f.repo.read("store-a"); assert.deepEqual(result.mediaIds.map(id => stored.media[id].url), ["https://media.example.test/image-0.png", "https://media.example.test/image-1.png"]);
   } finally { await f.close(); }
 });
@@ -86,7 +86,7 @@ test("stalled work retains only the sent image and a late provider result closes
     const submitted = await f.request(3); running = f.service.run("store-a", submitted.id); await startedPromise;
     f.setNow("2026-11-14T12:20:00Z"); const recovered = await f.service.recoverStalled("store-a", submitted.id, new Date("2026-11-14T12:10:00Z")); const reserved = await f.wallet();
     await f.service.run("store-a", submitted.id); resume(); const completed = await running;
-    assert.equal(recovered.status, "unknown"); assert.equal(reserved.reserved, 1); assert.equal(reserved.monthlyAvailable, 29); assert.equal(f.calls.length, 1);
+    assert.equal(recovered.status, "unknown"); assert.equal(reserved.reserved, 0.25); assert.equal(reserved.monthlyAvailable, 29.75); assert.equal(f.calls.length, 1);
     assert.equal(completed.status, "partial"); assert.equal(completed.mediaIds.length, 1); assert.equal((await f.wallet()).reserved, 0);
     const costs = await f.repo.listRecords<{ outcome: string; usage: ImageUsage }>("store-a", "usage"); assert.equal(costs.some(record => record.payload.outcome === "unknown" && record.payload.usage.costStatus === "unpriced"), true);
   } finally { resume(); await running?.catch(() => {}); await f.close(); }

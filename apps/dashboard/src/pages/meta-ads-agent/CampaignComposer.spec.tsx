@@ -23,12 +23,12 @@ test("MGA-23 all four priorities describe required evidence and preserve merchan
   }
   await screen.click("Salvar rascunho"); expect(saveCampaign.mock.calls[0][1].priority).toBe("contribution");
 });
-test("MGA-27 five images require visible five-credit review and a separate confirmation", async () => {
-  screen = ui(); const generate = vi.fn().mockResolvedValue({id: "gen1", status: "reserved", campaignId: "campaign1", requestedImages: 5, mediaIds: [], error: null});
+test("MGA-27 three images require visible quarter-credit review and a separate confirmation", async () => {
+  screen = ui(); const generate = vi.fn().mockResolvedValue({id: "gen1", status: "reserved", campaignId: "campaign1", requestedImages: 3, mediaIds: [], error: null});
   await screen.render(<CampaignComposer overview={overview()} campaign={campaign()} api={{products: vi.fn().mockResolvedValue([product]), generate} as unknown as MetaAdsAgentApi} onSaved={vi.fn()} onUpdated={vi.fn()}/>);
-  await screen.change("Quantidade de imagens", "5"); await screen.click("Gerar criativos");
-  expect(screen.container.textContent).toContain("Esta solicitação reserva 5 créditos"); expect(generate).not.toHaveBeenCalled();
-  await screen.click("Confirmar geração de 5 imagens"); expect(generate.mock.calls[0].slice(0, 2)).toEqual(["campaign1", 5]);
+  await screen.change("Quantidade de imagens", "3"); await screen.click("Gerar criativos");
+  expect(screen.container.textContent).toContain("Esta solicitação reserva 0,75 crédito"); expect(generate).not.toHaveBeenCalled();
+  await screen.click("Confirmar geração de 3 imagens"); expect(generate.mock.calls[0].slice(0, 2)).toEqual(["campaign1", 3]);
   expect(screen.container.textContent).toContain("Geração aguardando processamento");
 });
 test("failed save preserves edited draft and insufficient quota never initiates generation or extra purchase", async () => {

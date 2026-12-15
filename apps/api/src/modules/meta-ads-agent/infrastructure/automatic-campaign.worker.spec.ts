@@ -52,7 +52,7 @@ test('ACAP-11 two automatic workers create one review for a bound generated camp
     const source=(await f.repo.read('store-a')).campaigns[f.campaignId];const c=await f.worker.createCampaign('store-a',{draft:{...source.draft,mediaIds:[]},imageCount:1,idempotencyKey:'parallel-new'});
     const generation=Object.values((await f.repo.read('store-a')).generations)[0];await f.generations.run('store-a',generation.id);
     const other=new AutomaticCampaignWorker(f.workerDeps);await Promise.all([f.worker.drain(),other.drain()]);await f.worker.drain();
-    const state=await f.repo.read('store-a'),proposals=Object.values(state.proposals).filter(p=>p.campaignId===c.id);assert.equal(proposals.length,1);assert.equal(proposals[0].kind,'launch');assert.equal(proposals[0].status,'pending_review');assert.equal(proposals[0].approvedBy,null);assert.equal(Object.keys(state.executions).length,0);assert.equal(state.credits.monthlyAvailable,29);assert.equal(f.calls.includes('execute'),false);
+    const state=await f.repo.read('store-a'),proposals=Object.values(state.proposals).filter(p=>p.campaignId===c.id);assert.equal(proposals.length,1);assert.equal(proposals[0].kind,'launch');assert.equal(proposals[0].status,'pending_review');assert.equal(proposals[0].approvedBy,null);assert.equal(Object.keys(state.executions).length,0);assert.equal(state.credits.monthlyAvailable,29.75);assert.equal(f.calls.includes('execute'),false);
   }finally{await f.close();}
 });
 
@@ -86,7 +86,7 @@ test('ADAS-28 new campaign receives canonical origin policy binding and quota-ba
     assert.equal(first.id, again.id); const state = await f.repo.read('store-a');
     assert.equal(state.campaigns[first.id].createdByAgent, true); assert.equal((await f.repo.getRecord('store-a', `campaign-origin:${first.id}`))!.payload.source, 'agent');
     assert.deepEqual((await f.repo.getRecord('store-a', `automatic-policy-campaign:${policy.id}:${first.id}`))!.payload, { policyId: policy.id, policyVersion: policy.version, campaignId: first.id });
-    assert.equal(Object.values(state.generations).length, 1); assert.equal(Object.values(state.generations)[0].requestedImages, 2); assert.equal(state.credits.monthlyAvailable, 28); assert.equal(f.calls.some(call => call.includes('checkout')), false);
+    assert.equal(Object.values(state.generations).length, 1); assert.equal(Object.values(state.generations)[0].requestedImages, 2); assert.equal(state.credits.monthlyAvailable, 29.5); assert.equal(f.calls.some(call => call.includes('checkout')), false);
   } finally { await f.close(); }
 });
 
@@ -103,7 +103,7 @@ test('ADAS-34 ACAP-11 accepted new campaign intent generates internally and awai
     f.provider.execute = async (access, _campaign, proposal) => { await access.assertWriteAuthorized!(); assert.equal(proposal.kind, 'publish'); publishes++; return { status: 'active_unconfirmed', objects: [{ type: 'campaign', id: '200' }] }; };
     await f.worker.drain(); await f.worker.drain();
     const state = await f.repo.read('store-a'); assert.equal(creates, 0); assert.equal(publishes, 0); assert.equal(state.campaigns[campaign.id].status, 'draft');
-    assert.equal(Object.values(state.generations).filter(g => g.campaignId === campaign.id).length, 1); assert.equal(state.credits.monthlyAvailable, 29);
+    assert.equal(Object.values(state.generations).filter(g => g.campaignId === campaign.id).length, 1); assert.equal(state.credits.monthlyAvailable, 29.75);
     assert.equal(Object.values(state.proposals).filter(p => p.campaignId === campaign.id).length, 1); assert.equal(Object.values(state.proposals).some(p => p.approvedBy !== null), false);
     assert.equal(Object.values(state.proposals).find(p=>p.campaignId===campaign.id)!.kind,'launch');
     assert.equal(Object.keys(state.executions).length, 0); assert.deepEqual(state.exposure?.allocations ?? {}, {}); assert.deepEqual(state.exposure?.pending ?? {}, {});
@@ -115,8 +115,12 @@ test('ADAS-47 automatic creative recommendation waits for one new verified image
     const r = await f.measured(true);
     await f.repo.mutate('store-a', [], state => { state.recommendations[r.id].proposedAction = 'creative'; return { result: null }; });
     const queued = await f.worker.recommendation('store-a', r.id); assert.equal(queued.status, 'generation_pending'); assert.equal(queued.proposalId, ''); assert.equal(f.calls.includes('execute'), false);
-    await f.worker.recommendation('store-a', r.id); let state = await f.repo.read('store-a'); assert.equal(Object.values(state.generations).length, 1); assert.equal(state.credits.monthlyAvailable, 29);
+    await f.worker.recommendation('store-a', r.id); let state = await f.repo.read('store-a'); assert.equal(Object.values(state.generations).length, 1); assert.equal(state.credits.monthlyAvailable, 29.75);
     await f.generations.run('store-a', Object.values(state.generations)[0].id);
+    assert.equal((await f.worker.recommendation('store-a', r.id)).status, 'creative_review_required');
+    state = await f.repo.read('store-a');
+    assert.equal(Object.keys(state.executions).length, 0);
+    await f.generations.approveImage('store-a', 'owner-a', Object.values(state.generations)[0].mediaIds[0]);
     let replacement: string | undefined; f.provider.execute = async (access, _campaign, proposal) => { await access.assertWriteAuthorized!(); replacement = (proposal.after.media as Array<{ id: string }>)[0].id; return { status: 'remote_paused', objects: [{ type: 'campaign', id: '200' }] }; };
     const result = await f.worker.recommendation('store-a', r.id); assert.equal(result.status, 'remote_paused'); assert.ok(replacement); assert.notEqual(replacement, 'media-a');
     state = await f.repo.read('store-a'); assert.equal(state.media[replacement!].commercialReview!.status, 'verified'); assert.equal(Object.keys(state.executions).length, 1); assert.equal(state.credits.monthlyAvailable, 29);
