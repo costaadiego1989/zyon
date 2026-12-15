@@ -2,6 +2,7 @@ import "reflect-metadata";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { ShippingWalletService } from "./shipping-wallet.service.js";
+import { renderShippingWalletEmail } from "./shipping-wallet-email.js";
 import { decryptCommerceSecret, encryptCommerceSecret } from "../../commerce/infrastructure/commerce-secret-cipher.js";
 import { MelhorEnvioWalletAdapter, readMelhorEnvioWallet } from "../infrastructure/adapters/melhor-envio-wallet.adapter.js";
 import { parseShippingWallet, walletLocation } from "../domain/shipping-wallet.js";
@@ -189,6 +190,35 @@ test("identical concurrent settings saves keep one low-balance episode", async (
   const episode = [...h.wallets.values()][0].alertId;
   h.expire(); await Promise.all([h.service.configure("a", settings), h.service.configure("a", settings)]);
   assert.equal(h.notifications.length, 1); assert.equal([...h.wallets.values()][0].alertId, episode);
+});
+
+test("ENT-07 preserves legacy notification text and sandbox destination", () => {
+  const href = walletLocation("https://sandbox.melhorenvio.com.br").rechargeUrl;
+  const alert = { title: "Saldo baixo no Melhor Envio", body: "Saldo < R$ 100,00 & aviso", metadata: null };
+  const message = renderShippingWalletEmail(alert, href);
+  assert.ok(message.text.includes(alert.body));
+  assert.ok(message.html.includes("Saldo &lt; R$ 100,00 &amp; aviso"));
+  assert.ok(message.html.includes(`href="${href}"`));
+  assert.ok(!message.html.includes("app.melhorenvio.com.br"));
+  assert.throws(() => renderShippingWalletEmail(alert, "http://example.test"), /email_link_invalid/);
+});
+
+test("ENT-07 sends the branded wallet alert with original amounts and a recharge action", async () => {
+  const h = fixture();
+  h.amounts.a = 80.25;
+  await h.service.configure("a", { enabled: true, thresholdCents: 10000, emailEnabled: true });
+  const [message] = h.emails;
+  assert.equal(message.subject, "Saldo baixo no Melhor Envio");
+  assert.match(message.html, /<!doctype html>/i);
+  assert.match(message.html, />Zyon<\/p>/);
+  assert.match(message.html, /<h1[^>]*>Seu saldo está abaixo do limite\.<\/h1>/);
+  assert.match(message.html, /<a href="https:\/\/app\.melhorenvio\.com\.br\/melhor-carteira"[^>]*>Adicionar créditos<\/a>/);
+  for (const part of [message.text, message.html]) {
+    assert.match(part, /Saldo no momento do alerta[\s\S]*R\$\s80,25/);
+    assert.match(part, /Limite configurado[\s\S]*R\$\s100,00/);
+    assert.ok(part.includes("https://app.melhorenvio.com.br/melhor-carteira"));
+    assert.ok(part.includes("mesma conta"));
+  }
 });
 
 test("monitor detects low balances with no open dashboard and retries email with a stable idempotency key", async () => {

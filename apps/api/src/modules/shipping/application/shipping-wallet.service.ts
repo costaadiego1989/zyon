@@ -1,6 +1,7 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import type { MelhorEnvioWallet, PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
+import { renderShippingWalletEmail } from "./shipping-wallet-email.js";
 import { PRISMA_CLIENT } from "../../../shared/persistence/persistence.module.js";
 import { EMAIL_SENDER_PORT, type EmailSenderPort } from "../../notifications/domain/ports/email-sender.port.js";
 import { MELHOR_ENVIO_TOKEN_RESOLVER, type MelhorEnvioTokenResolver } from "../domain/ports/melhor-envio-token-resolver.port.js";
@@ -156,16 +157,15 @@ export class ShippingWalletService {
     if (!merchant.melhorEnvioEnabled || !merchant.melhorEnvioAccessToken || merchant.users[0]?.email !== row.emailRecipient) return;
     const content = await this.prisma.merchantNotification.findFirst({ where: {
       id: `shipping-wallet-${row.alertId}`, merchantId: row.merchantId,
-    }, select: { title: true, body: true } });
+    }, select: { title: true, body: true, metadata: true } });
     if (!content?.body) return;
     const claim = await this.prisma.melhorEnvioWallet.updateMany({ where: { id, leaseToken, alertId: row.alertId, emailPending: true },
       data: { emailAttempts: { increment: 1 }, emailStartedAt: row.emailStartedAt ?? new Date() } });
     if (!claim.count) return;
     const link = this.provider.location().rechargeUrl;
     try {
-      const sent = await this.email.send({ to: row.emailRecipient, subject: content.title,
-        text: `${content.body}\nAdicionar créditos: ${link}`,
-        html: `<p>${content.body}</p><p><a href="${link}">Adicionar créditos no Melhor Envio</a></p><p>Entre na mesma conta conectada à sua loja para fazer a recarga.</p>`,
+      const sent = await this.email.send({ to: row.emailRecipient,
+        ...renderShippingWalletEmail({ ...content, body: content.body }, link),
         requireDelivery: true, idempotencyKey: `shipping-wallet:${row.alertId}`,
       });
       if ((sent.status === "sent" || sent.status === "queued") && sent.messageId?.trim()) {

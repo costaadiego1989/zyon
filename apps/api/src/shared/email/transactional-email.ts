@@ -14,12 +14,13 @@ export function emailHttpsLink(value: string): string {
 export function renderTransactionalEmail(input: {
   title: string; preheader: string; eyebrow: string; heading: string; bodyHtml: string;
   action: { label: string; href: string }; note: string; merchantBranding?: boolean;
+  footerText?: string;
 }): string {
   const link = emailHttpsLink(input.action.href);
   const header = input.merchantBranding ? MERCHANT_EMAIL_HEADER_SLOT
     : '<p style="margin:0;color:#205c45;font-size:24px;font-weight:700;letter-spacing:-.7px">Zyon</p>';
   const footer = input.merchantBranding ? MERCHANT_EMAIL_FOOTER_SLOT
-    : `<p style="margin:0;font-size:12px;line-height:20px;color:#68776d">© ${new Date().getFullYear()} Zyon · Esta mensagem confirma uma ação na sua conta.</p>`;
+    : `<p style="margin:0;font-size:12px;line-height:20px;color:#68776d">© ${new Date().getFullYear()} Zyon · ${emailText(input.footerText ?? "Esta mensagem confirma uma ação na sua conta.")}</p>`;
   return `<!doctype html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${emailText(input.title)}</title></head>
 <body style="margin:0;padding:0;background:#f2f5f3;color:#17231d;font-family:Arial,Helvetica,sans-serif;-webkit-text-size-adjust:100%">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all">${emailText(input.preheader)}</div>
