@@ -237,3 +237,8 @@
 .dashboard-ui .fnl-daterange { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); max-width: 100%; }
 .dashboard-ui .fnl-date-input { width: 100%; min-width: 0; }
 @media (max-width: 640px) { .dashboard-ui .plan-selection__header h1 { font-size: 24px; } .dashboard-ui .plan-selection__footer { bottom: 8px; } }
+
+.dashboard-ui :is(.team-page, .own-chargebacks-page, .marketing-page:has(.marketing-inbox)) .filter-toolbar .tab-bar {
+  flex-wrap: wrap;
+  overflow: visible;
+}

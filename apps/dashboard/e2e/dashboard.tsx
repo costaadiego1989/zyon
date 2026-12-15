@@ -36,7 +36,7 @@ const api=Object.assign(createDashboardApi({baseUrl:apiBaseUrl}),{
  getNegotiationPolicy:async()=>({policy:{enabled:true,global:{minOfferDiscountPercent:0,maxDiscountPercent:10}}})
 });
 function render(){
- const me={id:location.hash.slice(1)||"alpha",role:"owner",plan:"BOTH"} as MerchantProfile;
+ const me={id:location.hash.slice(1)||"alpha",role:"OWNER",name:"Loja local",user_id:"user",plan:"BOTH"} satisfies MerchantProfile;
  const props={me,apiBaseUrl};
  const date="2026-12-10T12:00:00Z";
  const group={revenueCents:25000,sessions:10};
@@ -48,10 +48,10 @@ function render(){
     <WhatsAppOrderLookup apiBaseUrl={apiBaseUrl}/>
     <MarketingBillingNotice/>
     <OwnDeliveryCard config={undefined} saving={false} onOpenConfig={noop} onToggle={async()=>{}}/>
-    <IntentBars data={{days:30,behavior:[],interests:[],urgency:[]}}/>
+    <IntentBars data={{days:30,from:date,to:date,intent:[],behavior:[],interests:[],urgency:[]}}/>
     <LiftChart summary={{holdout:group,treatment:group,periodDays:30} as never} trend={{trend:[]} as never}/>
     <RecoveryAttemptsPanel/>
-    <CashbackOverview program={{published:null,draft:null} as never} data={{from:date,to:date,asOf:date,dailyMovements:[],budgetLimitCents:null,grantedCents:100,redeemedCents:0,buyersGranted:1,buyersRedeemed:0,ordersWithRedemption:0} as never} onConfigure={noop} onStartAssistant={noop} onRetry={noop}/>
+    <CashbackOverview program={{published:null,draft:null} as never} data={{from:date,to:date,asOf:date,dailyMovements:[],budgetLimitCents:null,grantedCents:100,redeemedCents:0,buyersGranted:1,buyersRedeemed:0,ordersWithCashback:0,associatedRevenueCents:0,availableCents:0,budgetCommittedCents:0,budgetIssuedCents:0,expiredCents:0,lossCents:0,pendingCents:100,releasedCents:0,reservedCents:0,restoredCents:0,reversedCents:0}} onConfigure={noop} onStartAssistant={noop} onRetry={noop}/>
   </section>,
   team:<TeamPage {...props}/>,disputes:<OwnChargebacksPage {...props}/>,customers:<CustomersPage {...props}/>,
   conversations:<ConversationsPage {...props}/>,finance:<FinancePage {...props}/>,
