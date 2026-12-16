@@ -94,7 +94,7 @@ export function CampaignEditor({
     >
       <form
         id={formId}
-        className="marketing-form marketing-drawer-form"
+        className="marketing-form marketing-drawer-form campaign-editor"
         onSubmit={submit}
         aria-busy={busy}
       >

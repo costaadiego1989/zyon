@@ -347,7 +347,7 @@ export function ConversationsPage({
           ) : page.items.length ? (
             <>
               <p className="marketing-thread-count">
-                {page.total.toLocaleString("pt-BR")} conversas
+                {page.total.toLocaleString("pt-BR")} {page.total === 1 ? "conversa" : "conversas"}
               </p>
               {page.items.map((item) => (
                 <button
@@ -357,28 +357,26 @@ export function ConversationsPage({
                   aria-pressed={selected === item.id}
                   onClick={() => setSelected(item.id)}
                 >
-                  <strong>
-                    {item.contactName ||
-                      (item.phoneTail
-                        ? `Contato • ${item.phoneTail}`
-                        : item.contactId
-                        ? "Contato do site"
-                        : "Sessão anônima do site")}
-                  </strong>
-                  <span>
-                    {originLabel(item.channel)} ·{" "}
-                    {item.channel === "unknown"
-                      ? "Somente leitura"
-                      : item.mode === "ai"
-                      ? "IA"
-                      : item.assignedUserId === me?.user_id
-                      ? "Seu atendimento"
-                      : "Outro agente"}
+                  <span className="thread-channel" aria-hidden="true">
+                    {item.channel === "whatsapp" ? <MessageCircle size={18} /> :
+                      item.channel === "site" ? <Globe size={18} /> : <MessageSquare size={18} />}
                   </span>
+                  <strong>
+                    {item.contactName || (item.phoneTail
+                      ? `Contato • ${item.phoneTail}`
+                      : item.contactId ? "Contato do site" : "Sessão anônima do site")}
+                  </strong>
                   <span className="marketing-thread-preview">
                     {item.preview?.trim() || "Sem prévia disponível"}
                   </span>
-                  <time dateTime={item.updatedAt}>{marketingDate(item.updatedAt)}</time>
+                  <span className="thread-meta">
+                    <span>{originLabel(item.channel)} · {item.channel === "unknown"
+                      ? "Somente leitura" : item.mode === "ai" ? "IA"
+                      : item.assignedUserId === me?.user_id ? "Seu atendimento" : "Outro agente"}</span>
+                    <time dateTime={item.updatedAt} title={marketingDate(item.updatedAt)}>
+                      {new Date(item.updatedAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}
+                    </time>
+                  </span>
                 </button>
               ))}
               <Pagination

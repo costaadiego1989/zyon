@@ -23,7 +23,6 @@ import type { CashbackPeriodPreset, CashbackTab } from "./useCashbackPage.js";
 import "./cashback.css";
 
 type ViewModel = ReturnType<typeof useCashbackPage>;
-const programLabels = { disabled: "Desligado", active: "Ativo", paused: "Novos ganhos pausados", ended: "Encerrado para novos ganhos" };
 
 function Loading({ label = "Carregando informações de cashback…" }: { label?: string }) {
   return <div className="cashback-loading" role="status" aria-label={label}><span /><span /><span /><p>{label}</p></div>;
@@ -43,7 +42,6 @@ function Period({ vm }: { vm: ViewModel }) {
       from={vm.period.from} to={vm.period.to}
       onDate={(field, value) => vm.setPeriod({ ...vm.period, [field]: value })}
     />
-    <p className="cashback-help">Datas e horários de Brasília</p>
     {!vm.validPeriod && <p className="cashback-field-error" role="alert">Selecione um período válido, com início anterior ou igual ao fim.</p>}
   </div>;
 }
@@ -131,6 +129,8 @@ export function CashbackPage({merchantId,apiBaseUrl,scopeKey}:{merchantId:string
     const result = confirmation === "pause" ? await vm.pause() : await vm.end();
     if (result) setConfirmation(null);
   }
+  const showConfigure = vm.tab !== "settings" &&
+    (vm.tab !== "overview" || vm.program.data?.published || vm.program.data?.draft);
   const programActions = [
     ...(vm.program.data?.status==='active'?[{label:'Pausar novos ganhos',icon:<Pause size={16} aria-hidden="true"/>,disabled:!!vm.busy,onSelect:()=>{vm.clearActionError();setConfirmation('pause');}}]:[]),
     ...(vm.program.data&&vm.program.data.version>0&&vm.program.data.status!=='ended'&&vm.tab==='settings'?[{label:'Encerrar novos ganhos',danger:true,disabled:!!vm.busy,onSelect:()=>{vm.clearActionError();setConfirmation('end');}}]:[]),
@@ -139,13 +139,20 @@ export function CashbackPage({merchantId,apiBaseUrl,scopeKey}:{merchantId:string
     <PageHeader title="Cashback" description={vm.tab==='settings'?undefined:'Saldo compartilhado entre site e WhatsApp.'} actions={<><Button className="cashback-header-action" variant="outline" aria-label="Atualizar cashback" onClick={vm.reload} disabled={!!vm.busy || vm.program.loading}><RefreshCw size={16} aria-hidden="true"/><span>Atualizar</span></Button><Button className="cashback-header-action" variant="outline" aria-label="Abrir assistente de cashback" onClick={()=>changeAssistantOpen(true)}><MessageSquare size={16} aria-hidden="true"/><span>Assistente</span></Button></>} />
     {vm.notice && <p role="status" className="cashback-feedback cashback-feedback--success">{vm.notice}</p>}
     {vm.actionError && !confirmation && <p ref={actionFeedback} tabIndex={-1} role="alert" className="cashback-feedback cashback-feedback--error">{vm.actionError}</p>}
-    {vm.program.data && <section className="cashback-program-state" aria-label="Situação do programa"><div className="cashback-program-identity"><Wallet size={20} aria-hidden="true"/><div><div className="cashback-program-labels"><span className="cashback-status" data-active={vm.program.data.status === "active"}>{programLabels[vm.program.data.status]}</span><span className="cashback-program-version">{vm.program.data.version>0?`Versão ${vm.program.data.version}`:'Sem publicação'}</span></div><span className="cashback-program-note">Saldos preservados.</span></div></div><div className="cashback-state-actions">
-      {vm.tab !== "settings" && <Button className="cashback-program-configure" variant="outline" aria-label="Configurar regras" onClick={() => switchTab("settings")}><Settings2 size={16} aria-hidden="true"/><span>Configurar regras</span></Button>}
-      {!!programActions.length&&<RowActionMenu label="Mais ações do cashback" actions={programActions}/>}
-    </div></section>}
+    {vm.program.data && (showConfigure || programActions.length > 0) && (
+      <div className="cashback-state-actions">
+        {showConfigure && (
+          <Button className="cashback-program-configure" variant="outline" onClick={() => switchTab("settings")}>
+            <Settings2 size={16} aria-hidden="true" />Configurar regra
+          </Button>
+        )}
+        {!!programActions.length && <RowActionMenu label="Mais ações do cashback" actions={programActions} />}
+      </div>
+    )}
+    {vm.tab === "settings" && vm.program.data?.status === "ended" && <p>Encerrado para novos ganhos</p>}
     <TabBar tabs={[{key:"overview",label:"Visão geral",icon:<LayoutDashboard size={15}/>,panelId:`${prefix}-overview`},{key:"settings",label:"Configuração",icon:<Settings2 size={15}/>,panelId:`${prefix}-settings`},{key:"customers",label:"Clientes",icon:<Users size={15}/>,panelId:`${prefix}-customers`},{key:"transactions",label:"Extrato",icon:<Receipt size={15}/>,panelId:`${prefix}-transactions`}]} activeTab={vm.tab} onTabChange={key => switchTab(key as CashbackTab)} label="Seções de cashback" />
     {!vm.program.data ? vm.program.loading ? <Loading /> : vm.program.error ? <ErrorState message={vm.program.error} retry={vm.reload} /> : null : <>
-      {vm.tab === "overview" && <section role="tabpanel" id={`${prefix}-overview`} aria-labelledby={`${prefix}-overview-tab`} className="cashback-overview-content"><Period vm={vm}/>{!vm.validPeriod?<p className="cashback-state">Corrija o período para consultar os resultados.</p>:<CashbackOverview data={vm.metrics.data} program={vm.program.data} loading={vm.metrics.loading} error={vm.metrics.error} onRetry={vm.reload} onConfigure={()=>switchTab('settings')} onStartAssistant={()=>changeAssistantOpen(true)}/>}</section>}
+      {vm.tab === "overview" && <section role="tabpanel" id={`${prefix}-overview`} aria-labelledby={`${prefix}-overview-tab`} className="cashback-overview-content"><Period vm={vm}/>{!vm.validPeriod?<p className="cashback-state">Corrija o período para consultar os resultados.</p>:<CashbackOverview data={vm.metrics.data} program={vm.program.data} loading={vm.metrics.loading} error={vm.metrics.error} onRetry={vm.reload} onConfigure={()=>switchTab('settings')}/>}</section>}
       <section role="tabpanel" id={`${prefix}-settings`} aria-labelledby={`${prefix}-settings-tab`} hidden={vm.tab !== "settings"}><CashbackSettings compact program={vm.program.data} busy={vm.busy} onSave={vm.saveDraft} onPublish={vm.publish} onReview={vm.reviewDraft} reviewedProgram={vm.reviewedProgram} onInvalidateReview={vm.invalidateReview} needsReconciliation={vm.needsReconciliation} onReconcile={vm.retryConfiguration}/></section>
       {vm.tab === "customers" && <section role="tabpanel" id={`${prefix}-customers`} aria-labelledby={`${prefix}-customers-tab`}><Customers vm={vm}/></section>}
       {vm.tab === "transactions" && <section role="tabpanel" id={`${prefix}-transactions`} aria-labelledby={`${prefix}-transactions-tab`}><Transactions vm={vm}/></section>}

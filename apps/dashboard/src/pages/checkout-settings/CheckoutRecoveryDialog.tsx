@@ -18,7 +18,7 @@ export function CheckoutRecoveryDialog({
     <Modal
       isOpen
       size="lg"
-      presentation="center"
+      presentation="drawer"
       title="Recuperação de carrinho"
       subtitle="A estratégia é compartilhada com Recuperar carrinho. Alterar a estratégia mantém o estado do sinal e as demais edições do Checkout."
       onClose={() => {

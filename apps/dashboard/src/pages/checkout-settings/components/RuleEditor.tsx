@@ -43,6 +43,7 @@ const OPERATORS = [
 type Condition = { field: string; operator: string; value: string | number | boolean };
 
 export function RuleEditor({
+  presentation = "center",
   rule,
   onSave,
   onCancel,
@@ -51,6 +52,7 @@ export function RuleEditor({
   saveLabel = "Aplicar ao rascunho",
   saveHint = "Preencha nome, condições e ação. Depois de aplicar, salve a página para publicar a regra.",
 }: {
+  presentation?: "center" | "drawer";
   rule: AdvancedRule | null;
   onSave: (rule: AdvancedRule) => void;
   onCancel: () => void;
@@ -119,7 +121,7 @@ export function RuleEditor({
     onSave(newRule);
   }
 
-  return <Modal isOpen title={rule ? "Editar regra" : "Nova regra"} subtitle="Escolha quando a regra deve ser aplicada e o que o agente deve fazer." presentation="center" size="lg" onClose={() => { if (!busy) onCancel(); }} footer={<>
+  return <Modal isOpen title={rule ? "Editar regra" : "Nova regra"} subtitle="Escolha quando a regra deve ser aplicada e o que o agente deve fazer." presentation={presentation} size="lg" onClose={() => { if (!busy) onCancel(); }} footer={<>
     <Button variant="outline" onClick={onCancel} disabled={busy}>Cancelar</Button>
     <Button variant="primary" disabled={busy || !canSave} onClick={handleSave}>{saveLabel}</Button>
   </>}>

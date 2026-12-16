@@ -1,5 +1,5 @@
 import type {CashbackMetrics,CashbackProgramView} from '@zyon/shared-types';
-import {ArrowDownLeft,ArrowUpRight,CalendarDays,Clock3,MessageSquare,Settings2,Wallet,Undo2} from 'lucide-react';
+import {ArrowDownLeft,ArrowUpRight,CalendarDays,Clock3,Settings2,Wallet,Undo2} from 'lucide-react';
 import {StatCard,StatCardGroup} from '../overview/components/StatCard.js';
 import {SectionHeader} from '../../components/SectionHeader.js';
 import {DataPanel} from '../../components/DataPanel.js';
@@ -9,9 +9,8 @@ import {CashbackMovementChart} from './CashbackMovementChart.js';
 import {cashbackDate,cashbackMoney} from './cashback-form.js';
 import './cashback-overview.css';
 
-interface Props {data:CashbackMetrics | null;program:CashbackProgramView | null;loading?:boolean;error?:string | null;onConfigure:()=>void;onStartAssistant:()=>void;onRetry:()=>void;}
-const businessDate=(value:string)=>new Date(value).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'});
-export function CashbackOverview({data,program,loading,error,onConfigure,onStartAssistant,onRetry}:Props){
+interface Props {data:CashbackMetrics | null;program:CashbackProgramView | null;loading?:boolean;error?:string | null;onConfigure:()=>void;onRetry:()=>void;}
+export function CashbackOverview({data,program,loading,error,onConfigure,onRetry}:Props){
  if(loading)return <div className="cashback-loading" role="status"><span/><span/><span/><p>Carregando visão geral do cashback…</p></div>;
  if(error||!data)return <EmptyState icon={Undo2} title="Informações indisponíveis" description={error||'Atualize para consultar os dados do programa.'} action={<Button variant="outline" onClick={onRetry}>Tentar novamente</Button>}/>;
  const month=new Date(data.asOf).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo',month:'long',year:'numeric'});
@@ -19,8 +18,11 @@ export function CashbackOverview({data,program,loading,error,onConfigure,onStart
  const percentage=data.budgetLimitCents===null||data.budgetLimitCents===0?null:occupied/data.budgetLimitCents*100;
  const movements=[['Crédito liberado',data.releasedCents],['Crédito restituído',data.restoredCents],['Crédito expirado',data.expiredCents],['Crédito estornado',data.reversedCents],['Perda promocional',data.lossCents]] as const;
  return <div className="cashback-overview">
-  <div className="cashback-period-caption" aria-label="Período das movimentações"><CalendarDays size={16} aria-hidden="true"/><span>Movimentações de <strong>{businessDate(data.from)}</strong> a <strong>{businessDate(data.to)}</strong> · Brasília</span></div>
-  {program&&!program.published&&!program.draft&&<section className="cashback-get-started"><div className="cashback-get-started__icon"><Wallet size={24} aria-hidden="true"/></div><div><h2>Comece pelas regras da sua loja</h2><p>Defina quanto conceder, quando liberar e como usar. O programa só começa após sua revisão e publicação.</p></div><div className="cashback-state-actions"><Button onClick={onStartAssistant}><MessageSquare size={16} aria-hidden="true"/>Configurar com o assistente</Button><Button variant="outline" onClick={onConfigure}><Settings2 size={16} aria-hidden="true"/>Configurar manualmente</Button></div></section>}
+  {program && !program.published && !program.draft && (
+    <div className="cashback-get-started">
+      <Button onClick={onConfigure}><Settings2 size={16} aria-hidden="true"/>Configurar regra</Button>
+    </div>
+  )}
   <StatCardGroup columns={4}><StatCard label="Crédito gerado" value={cashbackMoney(data.grantedCents)} icon={<ArrowUpRight size={16} aria-hidden="true"/>} note="Créditos concedidos no período"/><StatCard label="Cashback utilizado" value={cashbackMoney(data.redeemedCents)} icon={<ArrowDownLeft size={16} aria-hidden="true"/>} note="Usado pelos clientes em compras"/><StatCard label="Clientes que ganharam" value={data.buyersGranted} note={data.buyersRedeemed===1?"1 cliente utilizou saldo":`${data.buyersRedeemed} clientes utilizaram saldo`}/><StatCard label="Pedidos com cashback" value={data.ordersWithCashback} note="Pedidos com uso no período"/></StatCardGroup>
   <div className="cashback-overview-main"><DataPanel title="Evolução do cashback"><div className="cashback-chart-panel"><CashbackMovementChart data={data.dailyMovements}/></div></DataPanel>
    <section className="panel cashback-stock-panel" aria-label="Saldos atuais"><SectionHeader icon={Wallet} title="Saldo atual do programa" variant="secondary"/><p className="cashback-panel-caption"><Clock3 size={14} aria-hidden="true"/>Posição em {cashbackDate(data.asOf)} · Brasília</p><dl className="cashback-stock-values"><div className="cashback-stock-primary"><dt>Disponível para usar</dt><dd>{cashbackMoney(data.availableCents)}</dd></div><div><dt>Aguardando liberação</dt><dd>{cashbackMoney(data.pendingCents)}</dd></div><div><dt>Reservado em compras</dt><dd>{cashbackMoney(data.reservedCents)}</dd></div></dl><p className="cashback-help">Inclui créditos de períodos anteriores. Saldo compartilhado entre site e WhatsApp.</p></section>

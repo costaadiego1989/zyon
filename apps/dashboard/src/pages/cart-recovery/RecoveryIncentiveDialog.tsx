@@ -24,6 +24,7 @@ function NewCoupon({
   const vm = useCouponsPage(onCreated);
   return (
     <CouponForm
+      presentation="drawer"
       vm={{
         ...vm,
         closeForm: () => {
@@ -87,6 +88,7 @@ export function RecoveryIncentiveDialog({ kind, disabled, onCreated }: Props) {
           <NewCoupon onCreated={saved} onCancel={close} />
         ) : (
           <RuleEditor
+            presentation="drawer"
             rule={null}
             busy={saving}
             onCancel={close}

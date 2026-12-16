@@ -5,12 +5,12 @@ import { Modal } from "../../components/Modal.js";
 import { FormField, FormSelect } from "../../components/FormField.js";
 import type { CreateCouponForm, useCouponsPage } from "./useCouponsPage.js";
 import "../../components/configuration-form.css";
-export function CouponForm({ vm }: { vm: ReturnType<typeof useCouponsPage> }) {
+export function CouponForm({ vm, presentation = "center" }: { vm: ReturnType<typeof useCouponsPage>; presentation?: "center" | "drawer" }) {
   const formId = useId();
   useEffect(() => {
     if (vm.validationAttempt) document.getElementById(formId)?.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus();
   }, [vm.validationAttempt, formId]);
-  return <Modal isOpen={vm.showForm} title="Criar cupom" subtitle="Escolha o benefício e as condições para usar o código no checkout." presentation="center" size="lg" onClose={vm.closeForm}
+  return <Modal isOpen={vm.showForm} title="Criar cupom" subtitle="Escolha o benefício e as condições para usar o código no checkout." presentation={presentation} size="lg" onClose={vm.closeForm}
     footer={<><Button variant="outline" disabled={vm.creating} onClick={vm.closeForm}>Cancelar</Button><Button type="submit" form={formId} loading={vm.creating} disabled={vm.creating}>Criar cupom</Button></>}>
     <form id={formId} noValidate onSubmit={event => { event.preventDefault(); void vm.handleCreate(); }}>
       <fieldset className="configuration-form" disabled={vm.creating}>

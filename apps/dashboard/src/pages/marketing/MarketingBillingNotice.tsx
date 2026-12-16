@@ -11,9 +11,8 @@ export function MarketingBillingNotice() {
       className="marketing-billing-notice"
       aria-label="Cobrança de promoções pelo WhatsApp"
     >
-      <CreditCard size={20} aria-hidden="true" />
       <div>
-        <h3>Cobrança da Meta</h3>
+        <h3>Cobrança da Meta <CreditCard size={18} aria-hidden="true" /></h3>
         <p>
           A Meta pode cobrar por mensagem promocional entregue. Esse valor é
           separado da assinatura Zyon.
