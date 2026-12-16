@@ -74,3 +74,22 @@ test("parallel workers, reauthorization, expired catch-up and delivery retries",
   assert.ok(emails[3]?.startsWith(ids[1]+"@example.test/"));
   assert.equal(await db.merchantNotification.count({where:{merchantId:{in:ids}}}),3);
 });
+
+test("sandbox startup previews the schedule without claiming notices or sending mail", async () => {
+  const previous = process.env.RAILWAY_ENVIRONMENT_NAME;
+  process.env.RAILWAY_ENVIRONMENT_NAME = "sandbox";
+  const calls: string[] = [];
+  const job = new WhatsAppRenewalJob({
+    candidates:async()=>{calls.push("preview");return [{id:"a",deadline}];},
+    claim:async()=>{calls.push("claim");},
+  } as never, { send:async()=>{calls.push("send");return {status:"skipped",messageId:""};} });
+  try {
+    job.onModuleInit();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(calls,["preview"]);
+  } finally {
+    job.onModuleDestroy();
+    if (previous === undefined) delete process.env.RAILWAY_ENVIRONMENT_NAME;
+    else process.env.RAILWAY_ENVIRONMENT_NAME=previous;
+  }
+});

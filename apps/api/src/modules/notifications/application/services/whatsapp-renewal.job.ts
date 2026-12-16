@@ -13,11 +13,24 @@ export class WhatsAppRenewalJob implements OnModuleInit, OnModuleDestroy {
     @Inject(EMAIL_SENDER_PORT) private readonly email: EmailSenderPort) {}
 
   onModuleInit() {
+    if (process.env.RAILWAY_ENVIRONMENT_NAME === "sandbox") {
+      void this.preview();
+      return;
+    }
     void this.run();
     this.timer = setInterval(() => void this.run(), 15 * 60_000);
     this.timer.unref();
   }
   onModuleDestroy() { clearInterval(this.timer); }
+
+  private async preview() {
+    try {
+      const now = new Date();
+      const rows = await this.repo.candidates(now, "");
+      const due = rows.filter(row => renewalNotice(row.id, row.deadline, now)).length;
+      this.logger.log("whatsapp_renewal_preview first_batch_due=" + due);
+    } catch { this.logger.error("whatsapp_renewal_scan_failed"); }
+  }
 
   async run(clock = () => new Date()) {
     if (this.running) return;
