@@ -26,6 +26,7 @@ test("FIN-01 FIN-02 FIN-04 FIN-05 comparative chart includes dates and zero deno
       }
     />
   );
+  expect(html.match(/class="finance-page__panel-header"/g)).toHaveLength(3);
   expect(html).toContain("01/11/2026");
   expect(html).toContain("120,00");
   expect(html).toContain("polyline");

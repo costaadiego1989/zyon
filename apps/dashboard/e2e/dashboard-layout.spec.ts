@@ -49,3 +49,28 @@ test("UI-01 UI-03 UI-04 UI-05 XSL-01 DOM-02 dashboard widths and controls",async
   }
  }
 });
+
+test("Finance overview uses the same panel headings on mobile and desktop", async ({page}) => {
+  const period = {from:"2026-11-01",to:"2026-11-30",time_zone:"America/Sao_Paulo"};
+  const series = {period,net_brl:120,series:[{date:period.from,net_brl:120}]};
+  await page.route("**/dashboard/finance/summary?*", route => route.fulfill({json:{
+    period, currency:"BRL", generated_at:"2026-11-30T21:00:00Z",
+    metrics:{completed_orders_gross_brl:120,completed_orders:1,average_completed_order_value_brl:120,refunds_confirmed_brl:0},
+    series:[],payment_methods:[],scope_note:"Dados locais",
+    comparison:{current:series,previous:series,change_brl:0,change_percent:0},
+  }}));
+  await page.goto("/e2e/dashboard.html?finance");
+  const headings = page.locator(".finance-page__panel-header h2");
+  await expect(page.locator(".finance-insights .finance-page__panel-header")).toHaveCount(3);
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({width,height:850});
+    const styles = await headings.evaluateAll(nodes => nodes.map(node => {
+      const css = getComputedStyle(node);
+      const panel = node.closest(".panel")!;
+      return [css.font, css.letterSpacing, css.color, node.getBoundingClientRect().left - panel.getBoundingClientRect().left];
+    }));
+    expect(styles.length).toBeGreaterThan(3);
+    for (const style of styles.slice(0, 3)) expect(style).toEqual(styles[3]);
+    expect(await page.locator(".finance-insights").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+});

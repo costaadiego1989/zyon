@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { PanelHeader } from "./PanelHeader.js";
 import type { FinanceSummary } from "../../api/endpoints/finance.js";
 const money = (n?: number | null) =>
   n == null
@@ -91,6 +93,15 @@ function NetChart({
     </>
   );
 }
+function InsightPanel({ eyebrow, title, children }: { eyebrow: string; title: string; children: ReactNode }) {
+  return (
+    <section className="panel">
+      <PanelHeader eyebrow={eyebrow} title={title} />
+      <div className="finance-insights__body">{children}</div>
+    </section>
+  );
+}
+
 export function FinanceInsights({ summary }: { summary: FinanceSummary }) {
   const { comparison: c, cash, projections: p } = summary;
   const month = p?.month,
@@ -98,8 +109,7 @@ export function FinanceInsights({ summary }: { summary: FinanceSummary }) {
   return (
     <div className="finance-insights">
       {c && (
-        <section className="panel">
-          <h2>Vendas após reembolsos</h2>
+        <InsightPanel eyebrow="Comparativo" title="Vendas após reembolsos">
           <dl>
             <div>
               <dt>Período atual · linha contínua</dt>
@@ -130,10 +140,9 @@ export function FinanceInsights({ summary }: { summary: FinanceSummary }) {
             horário de Brasília.
           </p>
           <NetChart data={c} />
-        </section>
+        </InsightPanel>
       )}
-      <section className="panel">
-        <h2>Caixa e repasses</h2>
+      <InsightPanel eyebrow="Disponibilidade" title="Caixa e repasses">
         <dl>
           <div>
             <dt>Recebimentos confirmados</dt>
@@ -182,9 +191,8 @@ export function FinanceInsights({ summary }: { summary: FinanceSummary }) {
             </table>
           </details>
         )}
-      </section>
-      <section className="panel">
-        <h2>Projeção de vendas brutas</h2>
+      </InsightPanel>
+      <InsightPanel eyebrow="Estimativa" title="Projeção de vendas brutas">
         <dl>
           <div>
             <dt>Realizado no mês</dt>
@@ -219,7 +227,7 @@ export function FinanceInsights({ summary }: { summary: FinanceSummary }) {
         {(!month || !base) && (
           <p>Histórico insuficiente para uma ou mais projeções.</p>
         )}
-      </section>
+      </InsightPanel>
     </div>
   );
 }
