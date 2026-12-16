@@ -21,7 +21,15 @@ export function loadFacebookSdk(appId: string): Promise<void> {
       script?.remove();
       reject(new Error("Não foi possível carregar a conexão com a Meta. Verifique se o navegador bloqueou o Facebook e recarregue a página."));
     }, 20_000);
-    window.fbAsyncInit = () => { window.clearTimeout(timeout); init(); resolve(); };
+    window.fbAsyncInit = () => {
+      window.clearTimeout(timeout);
+      try { init(); resolve(); }
+      catch {
+        sdkPromise = undefined;
+        script?.remove();
+        reject(new Error("Não foi possível iniciar a conexão com a Meta."));
+      }
+    };
     if (!script) {
       script = document.createElement("script");
       script.id = "zyon-facebook-sdk";
@@ -102,7 +110,13 @@ export function launchEmbeddedSignup(settings: EmbeddedSignupSettings, signal: A
       const parsed = parseEmbeddedSignupEvent(event);
       if (!parsed || settled) return;
       if (parsed.type === "finish") { result = parsed.result; complete(); }
-      else if (parsed.type === "cancel") fail("Você cancelou a autorização. Seus dados foram preservados.");
+      else if (parsed.type === "cancel") {
+        settled = true;
+        cleanup();
+        const error = new Error("Você cancelou a autorização. Seus dados foram preservados.");
+        error.name = "SignupCancelled";
+        reject(error);
+      }
       else failProvider(parsed.code);
     };
     const timer = window.setTimeout(() => fail("A autorização não foi concluída. Permita pop-ups e tente novamente quando estiver com o número disponível."), 600_000);

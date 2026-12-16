@@ -10,7 +10,7 @@ import { StepIdentity } from "./steps/StepIdentity.js";
 import { StepAddress } from "./steps/StepAddress.js";
 import { StepShipping } from "./steps/StepShipping.js";
 import { StepPayment } from "./steps/StepPayment.js";
-import { StepWhatsApp } from "./steps/StepWhatsApp.js";
+import { StepWhatsApp, type WhatsAppStepStatus } from "./steps/StepWhatsApp.js";
 import { StepAiEngine } from "./steps/StepAiEngine.js";
 import "./onboarding-wizard.css";
 import "./onboarding-refinements.css";
@@ -27,6 +27,19 @@ export interface OnboardingWizardProps {
 export function OnboardingWizard(props: OnboardingWizardProps) {
   const vm = useOnboardingWizard(props);
   const [planChosen, setPlanChosen] = React.useState(false);
+
+  const [whatsApp, setWhatsApp] = React.useState<WhatsAppStepStatus>("idle");
+  const isChannelStep = vm.currentStep === 5;
+  const channelBusy = isChannelStep && (whatsApp === "authorizing" || whatsApp === "saving");
+  const deferChannel = isChannelStep && whatsApp === "idle";
+  function nextLabel() {
+    if (vm.currentStep <= 2) return "Salvar e continuar";
+    if (vm.currentStep === 3) return "Continuar para pagamento";
+    if (!isChannelStep) return;
+    if (channelBusy) return whatsApp === "saving" ? "Salvando conexão…" : "Aguardando a Meta…";
+    if (deferChannel) return vm.totalSteps === 5 ? "Concluir sem WhatsApp" : "Configurar depois";
+    return vm.totalSteps === 5 ? "Concluir configuração" : "Continuar para automação";
+  }
 
   if (!vm.onboardingState) {
     if (vm.message) return <div className="page-container"><PageHeader title="Primeiros passos" description="Prepare a loja e acompanhe cada etapa da configuração." /><div role="alert" className="onb-message">Não foi possível carregar sua configuração.</div><Button variant="outline" onClick={vm.retryLoad}>Tentar novamente</Button></div>;
@@ -52,7 +65,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
   }
 
   const handleNext = () => {
-    if (vm.currentStep >= 3 && !vm.shipping.ready) return;
+    if (channelBusy || (vm.currentStep >= 3 && !vm.shipping.ready)) return;
     if (vm.currentStep === 1) void vm.saveStep1();       // Identidade
     else if (vm.currentStep === 2) void vm.saveStep2();  // Endereço → Frete
     else if (vm.currentStep === 3) vm.advanceFromShipping(); // Frete → Pagamento
@@ -62,24 +75,23 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
   };
 
   return (
-    <div className="onb">
-      <PageHeader title="Primeiros passos" description="Configure a identidade, o frete e os recebimentos. WhatsApp e automação podem ser configurados depois." />
+    <div className="onb" data-channel-step={isChannelStep}>
+      <PageHeader title="Primeiros passos" description={isChannelStep ? "Etapa 5 de " + vm.totalSteps + " · WhatsApp opcional" : "Configure a identidade, o frete e os recebimentos. WhatsApp e automação podem ser configurados depois."} />
       <div className="onb-main" data-preview={vm.currentStep === 1}>
         <StepRail
           steps={vm.steps}
           currentStep={vm.currentStep}
           progress={Math.round(((vm.currentStep - 1) / Math.max(1, vm.totalSteps - 1)) * 100)}
-          onStepClick={step => { if (!vm.busy && step < vm.currentStep) vm.setCurrentStep(step); }}
+          onStepClick={channelBusy ? undefined : step => { if (!vm.busy && step < vm.currentStep) vm.setCurrentStep(step); }}
         />
 
         <section className="onb-stage">
           <div className="onb-stage-content">
-            <header className="onb-stage-header">
+            {!isChannelStep && <header className="onb-stage-header">
               <h2 className="onb-stage-title">{vm.activeMeta?.label}</h2>
               {vm.activeMeta?.optional && <span className="onb-optional">Opcional, pode configurar depois</span>}
               <p className="onb-stage-caption">{vm.activeMeta?.caption}</p>
-            </header>
-
+            </header>}
             {vm.message && (
               <div className="onb-message" role="alert">{vm.message}</div>
             )}
@@ -122,20 +134,24 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
                 />
               )}
 
-              {vm.currentStep === 5 && <StepWhatsApp me={vm.me} />}
+              {vm.currentStep === 5 && <StepWhatsApp me={vm.me} onStatus={setWhatsApp} />}
 
               {vm.currentStep === 6 && <StepAiEngine />}
             </div>
           </div>
 
+          {deferChannel && <p className="onb-channel-note">Se preferir, conecte depois em WhatsApp no painel da loja.</p>}
+          {isChannelStep && whatsApp === "pending" && <p className="onb-channel-note">Você pode continuar o cadastro e conferir a ativação em WhatsApp no painel da loja.</p>}
           <StepFooter
             currentStep={vm.currentStep}
             totalSteps={vm.totalSteps}
             busy={vm.busy}
             onBack={vm.goBack}
             onNext={handleNext}
-            nextDisabled={vm.currentStep >= 3 && !vm.shipping.ready}
-            nextLabel={vm.currentStep <= 2 ? "Salvar e continuar" : vm.currentStep === 3 ? "Continuar para pagamento" : vm.currentStep === 5 ? (vm.currentStep === vm.totalSteps ? "Concluir configuração" : "Continuar para automação") : undefined}
+            backDisabled={channelBusy}
+            secondaryNext={deferChannel}
+            nextDisabled={channelBusy || (vm.currentStep >= 3 && !vm.shipping.ready)}
+            nextLabel={nextLabel()}
           />
           <span className="onb-stage-index" aria-hidden="true">{vm.activeMeta?.label}</span>
         </section>

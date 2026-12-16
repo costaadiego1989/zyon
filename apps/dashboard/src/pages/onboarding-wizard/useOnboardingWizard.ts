@@ -35,7 +35,7 @@ export const STEPS: StepMeta[] = [
   { id: 2, label: "Endereço", caption: "CEP e localização da loja", icon: MapPin },
   { id: 3, label: "Frete", caption: "Ative uma modalidade de entrega para continuar", icon: Truck },
   { id: 4, label: "Pagamento", caption: "Como você vai receber", icon: CreditCard },
-  { id: 5, label: "WhatsApp", caption: "Conecte o número da loja quando estiver pronto", icon: WhatsAppIcon, optional: true },
+  { id: 5, label: "WhatsApp", caption: "Receba mensagens pelo número da loja", icon: WhatsAppIcon, optional: true },
   { id: 6, label: "Automação de vendas", caption: "Escolha se quer ativar a otimização com IA", icon: Sparkles, optional: true },
 ];
 

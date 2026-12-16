@@ -1,4 +1,5 @@
 import React, { useRef, useState } from "react";
+import { Search } from "lucide-react";
 import { useApiInstance } from "../../hooks/useApi.js";
 import { Button } from "../../components/Button.js";
 import { FormField } from "../../components/FormField.js";
@@ -32,11 +33,13 @@ export function WhatsAppOrderLookup({ apiBaseUrl }: { apiBaseUrl: string }) {
     }
   }
   return (
-    <section className="panel whatsapp-seller__panel">
+    <section className="panel whatsapp-seller__panel wa-order">
       <h2>Consultar pedido da loja</h2>
-      <form onSubmit={find}>
+      <p>Confira o pagamento e o rastreio antes de responder ao cliente.</p>
+      <form onSubmit={find} aria-busy={busy}>
         <FormField
           label="ID interno do pedido"
+          placeholder="Cole o identificador do pedido"
           value={id}
           maxLength={128}
           disabled={busy}
@@ -47,14 +50,15 @@ export function WhatsAppOrderLookup({ apiBaseUrl }: { apiBaseUrl: string }) {
           }}
         />
         <Button type="submit" disabled={!id.trim() || busy} loading={busy}>
+          {!busy && <Search size={16} aria-hidden="true" />}
           {error ? "Consultar novamente" : "Consultar pedido"}
         </Button>
       </form>
       {error && <p role="alert">{error}</p>}
       {order && (
-        <div role="status">
+        <div role="status" className="wa-order__result">
           <strong>Pedido {order.external_order_id}</strong>
-          <p>
+          <p data-paid={Boolean(order.paid_at && !order.cancelled_at)}>
             {order.cancelled_at
               ? "Cancelado"
               : order.paid_at
@@ -66,9 +70,32 @@ export function WhatsAppOrderLookup({ apiBaseUrl }: { apiBaseUrl: string }) {
               currency: order.currency,
             }).format(order.total / 100)}
           </p>
-          {order.tracking_code && <p>Rastreio {order.tracking_code}</p>}
+          <p>
+            {order.tracking_code
+              ? "Rastreio " + order.tracking_code
+              : "Sem código de rastreio"}
+          </p>
         </div>
       )}
+      <details>
+        <summary>Como funciona uma compra pelo WhatsApp?</summary>
+        <p>
+          Transforme conversas em pedidos com a ajuda do atendimento da loja.
+        </p>
+        <ol>
+          <li>
+            O cliente escolhe os produtos na conversa e confere o carrinho.
+          </li>
+          <li>
+            Ele finaliza a compra no checkout ou pelo link de pagamento
+            disponível.
+          </li>
+          <li>
+            Confirme o pagamento no pedido antes do envio. As atualizações por
+            WhatsApp dependem de modelos aprovados pela Meta.
+          </li>
+        </ol>
+      </details>
     </section>
   );
 }

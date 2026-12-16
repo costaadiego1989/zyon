@@ -19,11 +19,14 @@ interface Props {
   onSelectTicket: (id: string) => void;
   onCloseTicket: () => void;
 }
+type QueueFilter = "all" | "waiting" | "mine";
+const receivedAt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" });
 const modes: Record<string, string> = { waiting_human: "Aguardando atendimento humano", human: "Em atendimento humano", ai: "IA ativa" };
 
 /** Both hosts share the canonical queue. Configuration hooks are never mounted. */
 export function WhatsAppConversationsTab(props: Props) {
   const api = useApi();
+  const [filter, setFilter] = useState<QueueFilter>("all");
   const [verified, setVerified] = useState<{ merchantId: string; context: ConversationContext } | null>(null);
   const [contextError, setContextError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -45,6 +48,7 @@ export function WhatsAppConversationsTab(props: Props) {
   const vm = useWhatsAppConversations({ context, api, socket });
   const close = useRef(vm.closeDrawer); close.current = vm.closeDrawer;
   const scope = context ? JSON.stringify([context.merchant_id, context.user_id]) : "";
+  useEffect(() => { setFilter("all"); }, [scope]);
   // The URL is the only selection producer. A row click never calls open().
   useEffect(() => {
     if (scope && props.ticketId) void vm.open(props.ticketId);
@@ -56,15 +60,27 @@ export function WhatsAppConversationsTab(props: Props) {
       {props.context === undefined && <Button variant="outline" onClick={() => setAttempt(value => value + 1)}>Tentar novamente</Button>}</div>
       : <p role="status">Verificando acesso ao atendimento…</p>}
   </section>;
+  const queues = {
+    all: vm.queue,
+    waiting: vm.queue.filter(row => row.binding?.mode === "waiting_human"),
+    mine: vm.queue.filter(row => row.binding?.mode === "human" && row.binding.assignedOperatorId === context.user_id),
+  };
+  const visible = queues[filter];
+  const filters = [{key: "all", label: "Todas"}, {key: "waiting", label: "Aguardando"}, {key: "mine", label: "Comigo"}] as const;
   return <section id="whatsapp-conversations" role="tabpanel" aria-labelledby="whatsapp-conversations-tab" className="whatsapp-conversations" aria-busy={vm.loading}>
     <div className="whatsapp-conversations__heading">
-      <div className="whatsapp-conversations__intro"><h2>Conversas</h2><p>Acompanhe a fila, assuma um atendimento e responda no mesmo canal do cliente.</p></div>
+      <div className="whatsapp-conversations__intro"><h2>Fila de atendimento</h2><p>Abra uma conversa em espera e assuma o atendimento para responder no WhatsApp.</p></div>
       <Button variant="outline" disabled={vm.loading} onClick={() => void vm.reload()}><RefreshCw size={15} aria-hidden="true" />Atualizar conversas</Button>
     </div>
     <div className="whatsapp-conversations__summary">
       <span className="whatsapp-conversations__page-count">{!vm.queue.length && vm.loading ? "Buscando conversas…" : !vm.queue.length && vm.error ? "Fila indisponível" : `${vm.queue.length} ${vm.queue.length === 1 ? "conversa carregada" : "conversas carregadas"}`}</span>
       {vm.connected && <span className="whatsapp-conversations__connection">{context.role==="SELLER"?"Atualização automática":"Conectado ao atendimento"}</span>}
     </div>
+    {vm.queue.length > 0 && <div className="wa-queue-filters" role="group" aria-label="Filtrar conversas carregadas">
+      {filters.map(({ key, label }) => <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>
+        {label} <span>{queues[key].length}</span>
+      </button>)}
+    </div>}
     {!vm.connected && <p className="whatsapp-conversations__notice" role="status"><WifiOff size={16} aria-hidden="true" />Reconectando ao atendimento. O histórico será atualizado quando a conexão voltar.</p>}
     {vm.error && <div className="whatsapp-conversations__error panel-error" role="alert"><p>{vm.error}</p><Button variant="outline" onClick={() => void vm.reload()}>Tentar novamente</Button></div>}
     {vm.loading && <p className="whatsapp-conversations__loading" role="status">Carregando conversas…</p>}
@@ -73,14 +89,20 @@ export function WhatsAppConversationsTab(props: Props) {
       <MessageSquareText size={28} strokeWidth={1.5} aria-hidden="true" /><h3>Nenhuma conversa na fila</h3>
       <p>Quando um cliente solicitar atendimento humano pelo WhatsApp, a conversa aparecerá aqui.</p>
     </div>}
-    {vm.queue.length > 0 && <>
+    {!vm.loading && !vm.error && vm.queue.length > 0 && !visible.length &&
+      <div className="whatsapp-conversations__empty" role="status">
+        <h3>{filter === "mine" ? "Nenhum atendimento com você" : "Nenhum cliente em espera"}</h3>
+        <p>Este filtro considera apenas as conversas já carregadas.</p>
+        <Button variant="outline" onClick={() => setFilter("all")}>Ver todas as conversas</Button>
+      </div>}
+    {visible.length > 0 && <>
       <div className="whatsapp-conversations__columns" aria-hidden="true"><span>Conversa</span><span>Atendimento</span><span>Recebida em</span><span /></div>
-      <ul className="whatsapp-conversations__list" aria-label="Fila de conversas">{vm.queue.map(row => <li key={row.id} aria-current={props.ticketId === row.id ? "true" : undefined}>
+      <ul className="whatsapp-conversations__list" aria-label="Fila de conversas">{visible.map(row => <li key={row.id} aria-current={props.ticketId === row.id ? "true" : undefined}>
         <div className="whatsapp-conversations__request"><span className="whatsapp-conversations__symbol" aria-hidden="true"><MessageSquareText size={18} strokeWidth={1.6} /></span>
           <div className="whatsapp-conversations__preview"><span className="whatsapp-conversations__reference">Conversa #{row.id.slice(-6).toUpperCase()}</span><p>{row.buyerMessage}</p></div>
         </div>
-        <span className="whatsapp-conversations__mode" data-mode={row.binding?.mode ?? "unavailable"}>{modes[row.binding?.mode ?? ""] ?? "Vínculo indisponível"}</span>
-        <time dateTime={row.createdAt}>{new Date(row.createdAt).toLocaleString("pt-BR")}</time>
+        <span className="whatsapp-conversations__mode" data-mode={row.binding?.mode ?? "unavailable"}>{row.binding?.mode === "human" && row.binding.assignedOperatorId === context.user_id ? "Com você" : modes[row.binding?.mode ?? ""] ?? "Vínculo indisponível"}</span>
+        <time dateTime={row.createdAt}>{receivedAt.format(new Date(row.createdAt))}</time>
         <Button variant="ghost" onClick={() => props.onSelectTicket(row.id)}>Abrir conversa<ArrowRight size={15} aria-hidden="true" /></Button>
       </li>)}</ul>
     </>}

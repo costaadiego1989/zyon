@@ -1,4 +1,4 @@
-﻿import React, { useMemo, useState } from "react";
+﻿import React, { useState } from "react";
 import { Pencil } from "lucide-react";
 import type { MerchantProfile } from "../../api-client.js";
 import { Button } from "../../components/Button.js";
@@ -31,46 +31,87 @@ export const WHATSAPP_TEMPLATE_CATALOG = [
 
 type CatalogTemplate = (typeof WHATSAPP_TEMPLATE_CATALOG)[number];
 
-export function WhatsAppTemplatesTab(props: { me: MerchantProfile | null }) {
+// Keep previews readable without changing the actual template sent for approval.
+const variableLabels: Record<string, string> = {
+  buyerName: "nome do cliente", orderId: "pedido", productName: "produto",
+  storeName: "nome da loja", trackingCode: "rastreio", couponBlock: "cupom", link: "link",
+};
+
+function preview(body: string) {
+  return body.replace(/\{\{(\w+)\}\}/g, (token, name: string) =>
+    Object.hasOwn(variableLabels, name) ? "[" + variableLabels[name] + "]" : token);
+}
+
+export function WhatsAppTemplatesTab(props: { me: MerchantProfile | null; onConnect?: () => void }) {
   const tpl = usePostSaleTemplates(props);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [editing, setEditing] = useState<CatalogTemplate | null>(null);
-  const filtered = useMemo(() => WHATSAPP_TEMPLATE_CATALOG.filter(t => normalizeSearch(`${t.label} ${t.category} ${t.body}`).includes(normalizeSearch(search))
-    && (status === "all" || (tpl.templates[`${t.type}:whatsapp`]?.metaStatus ?? "missing") === status)), [search, status, tpl.templates]);
+  const [category, setCategory] = useState("all");
+  const catalog = WHATSAPP_TEMPLATE_CATALOG.map(item => {
+    const stored = tpl.get(item.type, "whatsapp");
+    return { item, stored, state: stored?.metaStatus ?? "missing", body: stored?.body || item.body };
+  });
+  const counts = new Map<string, number>();
+  for (const {state} of catalog) counts.set(state, (counts.get(state) ?? 0) + 1);
+  const query = normalizeSearch(search);
+  const filtered = catalog.filter(({item, body, state}) =>
+    (status === "all" || status === state) && (category === "all" || category === item.category)
+    && normalizeSearch(item.label + " " + item.category + " " + body).includes(query));
+  const rejected = counts.get("rejected") ?? 0;
+  const awaitingConnection = counts.has("waiting_connection");
+  function resetFilters(value = "all") {
+    setSearch(""); setStatus(value); setCategory("all"); setPage(1);
+  }
   const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)));
   const rows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   return <div className="whatsapp-template-catalog">
-    <SectionHeader title="Modelos de mensagem" subtitle="Estes são os textos padrão cadastrados pela Zyon para o WhatsApp da loja. O estado abaixo vem da Meta e determina se cada modelo pode ser enviado." />
-    <div className="whatsapp-template-notice" role="note">
-      <WhatsAppBrandIcon size={20} />
-      <div><strong>Editar cria uma nova análise da Meta</strong><p>Você pode personalizar um texto. Ao salvar, a nova versão precisa ser aprovada pela Meta e pode ser recusada. Enquanto estiver em análise ou recusada, ela não será enviada pelo WhatsApp.</p></div>
-    </div>
     {tpl.loading ? <div className="panel whatsapp-template-loading" role="status"><span /><span />Carregando modelos…</div> : tpl.loadError ?
       <EmptyState title="Modelos indisponíveis" description={tpl.loadError} action={<Button variant="outline" onClick={tpl.reload}>Tentar novamente</Button>} /> : <>
-      <FilterToolbar tabs={[]} activeTab="" onTabChange={() => {}} search={search} searchPlaceholder="Buscar por modelo ou conteúdo" onSearchChange={value => { setSearch(value); setPage(1); }}
-        extra={<FilterSelect ariaLabel="Estado dos modelos" value={status} onChange={value => { setStatus(value); setPage(1); }} width={250}
-          options={[{ value: "all", label: "Todos os estados" }, ...Object.entries(MESSAGE_STATUS_LABELS).map(([value, label]) => ({ value, label })), { value: "missing", label: "Aguardando sincronização" }]} />} />
+      <SectionHeader title={rejected ? (rejected === 1 ? "Um modelo precisa de revisão" : rejected + " modelos precisam de revisão") : "Modelos de mensagem"}
+        subtitle={rejected ? "Confira o motivo da recusa, revise o texto e envie para uma nova análise." : "Para usar um novo texto, salve a mensagem e envie para aprovação da Meta."}
+        trailing={rejected > 0 && <Button variant="outline" onClick={() => resetFilters(status === "rejected" ? "all" : "rejected")}>
+          {status === "rejected" ? "Ver todos" : "Ver recusados"}
+        </Button>} />
+      {awaitingConnection && props.onConnect && <div className="wa-templates-next">
+        <span>Há modelos aguardando a conexão do número da loja.</span>
+        <Button variant="outline" onClick={props.onConnect}>Ver conexão</Button>
+      </div>}
+      {tpl.actionError && <p role="alert">{tpl.actionError}</p>}
+      <FilterToolbar tabs={[{key: "all", label: "Todos", icon: null}, {key: "Utilidade", label: "Utilidade", icon: null}, {key: "Marketing", label: "Marketing", icon: null}]}
+        activeTab={category} onTabChange={value => { setCategory(value); setPage(1); }}
+        searchWidth="100%" search={search} searchPlaceholder="Buscar por modelo ou conteúdo" onSearchChange={value => { setSearch(value); setPage(1); }}
+        extra={<FilterSelect ariaLabel="Estado dos modelos" value={status} onChange={value => { setStatus(value); setPage(1); }} width="100%"
+          options={[{ value: "all", label: "Todos os estados" }, ...Object.entries({...MESSAGE_STATUS_LABELS, missing: "Aguardando sincronização"})
+            .filter(([value]) => counts.has(value) || value === status)
+            .map(([value, label]) => ({ value, label: label + " (" + (counts.get(value) ?? 0) + ")" }))]} />} />
       <DataPanel title={`${filtered.length} ${filtered.length === 1 ? "modelo" : "modelos"} de mensagem`} page={currentPage} pageSize={PAGE_SIZE} total={filtered.length} onPageChange={setPage}
-        isEmpty={!filtered.length} empty={{ icon: WhatsAppBrandIcon, title: "Nenhum modelo com estes filtros", description: "Altere a busca ou o estado para encontrar a mensagem.", action: <Button variant="outline" onClick={() => { setSearch(""); setStatus("all"); setPage(1); }}>Limpar filtros</Button> }}>
+        isEmpty={!filtered.length} empty={{ icon: WhatsAppBrandIcon, title: "Nenhum modelo com estes filtros", description: "Altere a busca ou o estado para encontrar a mensagem.", action: <Button variant="outline" onClick={() => resetFilters()}>Limpar filtros</Button> }}>
         <ul className="whatsapp-template-list" aria-label="Modelos de mensagem do WhatsApp">
-          {rows.map(t => {
-            const stored = tpl.get(t.type, "whatsapp");
+          {rows.map(({item: t, stored, body}) => {
             const editable = ["approved", "rejected", "draft", "disabled"].includes(stored?.metaStatus ?? "");
             const action = stored?.metaStatus === "rejected" ? "Revisar texto" : "Ver e editar";
             return <li key={t.type} className="whatsapp-template-row">
               <div className="whatsapp-template-row__copy">
-                <div className="whatsapp-template-row__heading"><h3>{t.label}</h3><span className="whatsapp-template-row__category">{t.category}</span></div>
-                <p className="whatsapp-template-row__preview">{(stored?.body || t.body).replace(/\s+/g, " ").trim()}</p>
-                <div className="whatsapp-template-row__meta"><span>{stored ? `Versão ${stored.metaRevision ?? 1}` : "Texto padrão"}</span><span>Assinatura: <strong>{props.me?.name || "Nome da loja"}</strong></span></div>
+                <div className="whatsapp-template-row__heading"><h3>{t.label}</h3><span className="whatsapp-template-row__category">{t.category}</span>
+                  <span className="whatsapp-template-row__meta">{stored ? "Versão " + (stored.metaRevision ?? 1) : "Texto padrão"}</span></div>
+                <details className="wa-templates-preview">
+                  <summary><span className="whatsapp-template-row__preview">{preview(body)}</span><span className="wa-templates-preview__open">Ler mensagem</span><span className="wa-templates-preview__close">Ocultar mensagem</span></summary>
+                  <p>{preview(body)}</p>
+                </details>
               </div>
               <div className="whatsapp-template-row__action">
                 <span className="whatsapp-template-row__status" data-status={stored?.metaStatus ?? "missing"}>{stored ? messageStatusLabel(stored.metaStatus) : "Aguardando sincronização"}</span>
                 {editable
                   ? <Button variant="outline" size="sm" onClick={() => setEditing(t)} aria-label={action + " · " + t.label}><Pencil size={15} aria-hidden="true" /> {action}</Button>
-                  : <Button variant="outline" size="sm" onClick={() => void tpl.reload()} aria-label={"Atualizar estado · " + t.label}>Atualizar estado</Button>}
+                  : <Button variant="outline" size="sm" disabled={!!tpl.refreshingKey}
+                    loading={tpl.refreshingKey === t.type + ":whatsapp"}
+                    onClick={() => {
+                      if (stored && ["submitted","paused","submission_unknown"].includes(stored.metaStatus ?? "")) void tpl.refreshMetaStatus(t.type, "whatsapp");
+                      else void tpl.reload();
+                    }} aria-label={"Atualizar estado · " + t.label}>Atualizar estado</Button>}
               </div>
             </li>;
           })}

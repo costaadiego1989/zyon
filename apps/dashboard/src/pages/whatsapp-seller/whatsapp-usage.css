@@ -27,4 +27,24 @@
 .whatsapp-usage__loading { display:grid; gap:12px; padding-block:24px; }
 .whatsapp-usage__loading > span { height:16px; max-width:420px; border-radius:4px; background:var(--color-border); }
 .whatsapp-usage__loading > span:nth-child(2) { max-width:280px; }
-@media(max-width:560px) { .whatsapp-usage__controls { width:100%; } .whatsapp-usage__controls > label { flex-basis:100%; } .whatsapp-usage__controls select { flex:1; } .whatsapp-usage__totals { gap:20px; } .whatsapp-usage__totals > div { flex-basis:100%; } .whatsapp-usage__table { min-width:440px; } }
+.whatsapp-usage { container: usage / inline-size; }
+.whatsapp-usage p.whatsapp-usage__period { margin-top: 14px; font-size: 13px; }
+.whatsapp-usage__connect { display: flex; align-items: center; flex-wrap: wrap; margin-top: 24px; gap: 12px; }
+.whatsapp-usage__controls .zyn-btn, .whatsapp-usage__controls select { min-height: 44px; }
+.whatsapp-usage__table td > span { display: none; }
+.whatsapp-usage__table tr > :last-child { padding-right: 0; }
+.whatsapp-usage__table td[colspan] { text-align: left; color: var(--color-text-secondary); }
+.whatsapp-usage + .whatsapp-seller__panel .whatsapp-seller__actions { margin-top: 14px; gap: 4px 24px; }
+@container usage (max-width: 580px) {
+  .whatsapp-usage__controls { width: 100%; }
+  .whatsapp-usage__controls > label { flex-basis: 100%; }
+  .whatsapp-usage__controls select { flex: 1; }
+  .whatsapp-usage__totals { gap: 14px; }
+  .whatsapp-usage__totals > div { flex-basis: 100%; display: flex; gap: 6px; justify-content: space-between; flex-wrap: wrap; align-items: baseline; }
+  .whatsapp-usage__totals dd { margin: 0; font-size: 17px; }
+  .whatsapp-usage__processing dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; }
+  .whatsapp-usage__table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .whatsapp-usage__table tbody tr { display: grid; gap: 5px; border-bottom: 1px solid var(--color-border); padding-block: 14px; }
+  .whatsapp-usage__table tbody :is(th,td) { padding: 0; border: 0; overflow-wrap: anywhere; }
+  .whatsapp-usage__table td > span { display: block; float: left; color: var(--color-text-muted); }
+}

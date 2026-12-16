@@ -117,5 +117,5 @@ export function TemplateEditor(props: { me: MerchantProfile | null; initialType?
       {stored && !props.onClose && <div className="post-sale-template-editor__actions">{actions}</div>}
     </form>}
   </section>;
-  return props.onClose ? <Modal isOpen title={label} subtitle="Revise a mensagem do WhatsApp. Uma alteração salva passa pela análise da Meta." presentation="floating-panel" onClose={close} footer={actions}>{editor}</Modal> : editor;
+  return props.onClose ? <Modal isOpen title={label} subtitle="Salve as alterações e envie a nova versão para análise da Meta." presentation="drawer" onClose={close} footer={actions}>{editor}</Modal> : editor;
 }

@@ -31,6 +31,10 @@ export function onboardingErrorMessage(code?: string | null) {
   }
   return "Não foi possível confirmar a conexão. Atualize o estado para consultar novamente.";
 }
+export function isWhatsAppPending(status: string | undefined) {
+  return ["provisioning", "verifying", "pending_verification"].includes(status ?? "");
+}
+
 export function useWhatsAppSellerPage({ me }: { me: MerchantProfile | null }) {
   const api = useApi();
   const merchantId = me?.id;
@@ -42,7 +46,10 @@ export function useWhatsAppSellerPage({ me }: { me: MerchantProfile | null }) {
   const [connectError, setConnectError] = useState<string | null>(null);
   const [connectErrorCode, setConnectErrorCode] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [justConnected, setJustConnected] = useState(false);
+  const [sdkFailed, setSdkFailed] = useState(false);
+  const [sdkAttempt, setSdkAttempt] = useState(0);
+  const [confirmationUnknown, setConfirmationUnknown] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
   const operation = useRef(false);
   const scope = useRef(0);
   const signup = useRef<AbortController | null>(null);
@@ -51,12 +58,19 @@ export function useWhatsAppSellerPage({ me }: { me: MerchantProfile | null }) {
     if (!merchantId) { setLoading(false); return; }
     const generation = scope.current;
     setLoading(true);
+    setConnectError(null);
+    setCancelled(false);
     try {
-      const [connection, onboarding] = await Promise.all([api.getWhatsAppConfig(merchantId), api.getWhatsAppOnboarding(merchantId)]);
+      // Signup settings are optional when a number is already connected.
+      const [connection, onboarding] = await Promise.all([
+        api.getWhatsAppConfig(merchantId),
+        api.getWhatsAppOnboarding(merchantId).catch(() => null),
+      ]);
       if (scope.current !== generation) return;
+      setConfirmationUnknown(false);
       setConfig(connection);
       setSettings(onboarding);
-      setConnectError(onboardingErrorMessage(connection.onboardingError));
+      setConnectError(onboardingErrorMessage(connection.error ?? connection.onboardingError));
       setConnectErrorCode(null);
     } catch {
       if (scope.current === generation) setConnectError("Não foi possível carregar a conexão. Tente novamente.");
@@ -69,23 +83,30 @@ export function useWhatsAppSellerPage({ me }: { me: MerchantProfile | null }) {
     setSubmitting(false);
     setSettings(null);
     setSaving(false);
-    setJustConnected(false);
+    setConfirmationUnknown(false);
+    setCancelled(false);
     operation.current = false;
     void load();
     return () => { scope.current++; signup.current?.abort(); };
   }, [load]);
 
+  const needsSignup = Boolean(settings?.configured && config &&
+    ["disconnected", "error", "inactive"].includes(config.status) &&
+    config.onboardingError !== "WHATSAPP_CONNECTION_REVIEW_REQUIRED");
   useEffect(() => {
     let active = true;
     setSdkReady(false);
-    if (settings?.configured) void loadFacebookSdk(settings.appId)
+    setSdkFailed(false);
+    if (needsSignup && settings) void Promise.resolve().then(() => loadFacebookSdk(settings.appId))
       .then(() => { if (active) setSdkReady(true); })
-      .catch(error => { if (active) setConnectError(error.message); });
+      .catch(() => { if (active) setSdkFailed(true); });
     return () => { active = false; };
-  }, [settings?.appId, settings?.configured]);
+  }, [settings?.appId, needsSignup, sdkAttempt]);
 
   const accept = useCallback((result: WhatsAppConfig) => {
     setConfig(result);
+    setConfirmationUnknown(false);
+    setCancelled(false);
     setConnectError(onboardingErrorMessage(result.error ?? result.onboardingError));
   }, []);
 
@@ -108,18 +129,19 @@ export function useWhatsAppSellerPage({ me }: { me: MerchantProfile | null }) {
 
   const refresh = useCallback(() => run(() => api.refreshWhatsApp(merchantId!)), [run, api, merchantId]);
   useEffect(() => {
-    if (!["provisioning", "verifying", "pending_verification"].includes(config?.status ?? "") || config?.onboardingError) return;
+    if (!isWhatsAppPending(config?.status) || config?.onboardingError) return;
     const timer = window.setInterval(() => { if (!document.hidden) void refresh(); }, 15_000);
     return () => window.clearInterval(timer);
   }, [config?.status, config?.onboardingError, refresh]);
 
   const handleEmbeddedSignup = useCallback(() => {
-    if (!merchantId || !settings?.configured || !sdkReady || operation.current) return;
+    if (!merchantId || !settings?.configured || !sdkReady || operation.current || !needsSignup || confirmationUnknown) return;
     operation.current = true;
     const generation = scope.current;
     const controller = new AbortController();
     signup.current = controller;
-    setJustConnected(false);
+    setConfirmationUnknown(false);
+    setCancelled(false);
     setSaving(true);
     setConnectError(null);
     setConnectErrorCode(null);
@@ -130,21 +152,31 @@ export function useWhatsAppSellerPage({ me }: { me: MerchantProfile | null }) {
       setSubmitting(true);
       let response;
       try { response = await api.connectWhatsAppViaEmbeddedSignup(merchantId, result); }
-      catch { throw new Error("Não foi possível concluir o cadastro. Atualize o estado para consultar a conexão antes de tentar novamente."); }
+      catch {
+        if (scope.current === generation) {
+          setConfirmationUnknown(true);
+          setConnectError("Não recebemos a confirmação da Meta. Consulte o estado antes de refazer a conexão.");
+        }
+        return;
+      }
       if (scope.current !== generation) return;
       const confirmed = await api.getWhatsAppConfig(merchantId).catch(() => null);
       if (scope.current !== generation) return;
       if (!confirmed) {
+        setConfirmationUnknown(true);
         setConnectError("Não foi possível confirmar a conexão. Atualize o estado para consultar novamente.");
         return;
       }
       accept(confirmed);
       if (confirmed.status === "active" && !confirmed.onboardingError && !response.error && response.status === "active") {
-        setJustConnected(true);
-        showToast("success", "Conexão oficial da Meta ativada.");
+        showToast("success", confirmed.enabled ? "WhatsApp conectado e atendimento ativo." : "WhatsApp conectado. O atendimento continua pausado.");
       }
     }).catch(error => {
       if (scope.current === generation) {
+        if (controller.signal.aborted || (error instanceof Error && error.name === "SignupCancelled")) {
+          setCancelled(true);
+          return;
+        }
         setConnectError(error instanceof Error && !("status" in error)
           ? error.message : "Não foi possível concluir o cadastro. Atualize o estado para consultar a conexão.");
         setConnectErrorCode(error instanceof EmbeddedSignupProviderError ? error.code ?? null : null);
@@ -152,12 +184,12 @@ export function useWhatsAppSellerPage({ me }: { me: MerchantProfile | null }) {
     }).finally(() => {
       if (scope.current === generation) { operation.current = false; setSaving(false); setSubmitting(false); signup.current = null; }
     });
-  }, [merchantId, settings, sdkReady, api, accept]);
+  }, [merchantId, settings, sdkReady, api, accept, needsSignup, confirmationUnknown]);
 
   return {
-    config, settings, loading, saving, sdkReady, connectError, connectErrorCode, justConnected,
+    config, settings, loading, saving, sdkReady, connectError, connectErrorCode, sdkFailed, submitting, confirmationUnknown, cancelled,
     load, refresh, handleEmbeddedSignup,
-    dismissConnectionSuccess: () => setJustConnected(false),
+    retrySdk: () => setSdkAttempt(value => value + 1),
     cancelSignup: () => signup.current?.abort(),
     awaitingAuthorization: !submitting && Boolean(signup.current),
     handleDisconnect: () => run(() => api.disconnectWhatsApp(merchantId!)),

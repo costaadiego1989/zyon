@@ -11,6 +11,7 @@ export interface CanonicalSupportChatState {
   loading: boolean;
   error: string | null;
   canSend: boolean;
+  readOnly?: boolean;
   onSend: (content: string) => Promise<ConversationMessage | undefined>;
   reload: () => void;
   hasMore: boolean;
@@ -113,14 +114,14 @@ export function CanonicalSupportChat(props: Props) {
     requestAnimationFrame(() => footer.current?.querySelector("textarea")?.focus());
   }
   return <Modal isOpen title={"Conversa #" + props.ticketId.slice(-6).toUpperCase()}
-    eyebrow="WhatsApp" subtitle="Histórico e atendimento no WhatsApp da empresa." presentation="center" size="lg" onClose={close}
+    eyebrow="WhatsApp" presentation="drawer" size="lg" onClose={close}
     footer={confirmEnd ? <div className="support-chat__close"><p>Há uma resposta não enviada. Ao encerrar, a IA volta a atender esta conversa.</p>
       <Button variant="outline" disabled={busy} onClick={continueEditing}>Continuar editando</Button><Button variant="danger" disabled={busy} onClick={() => props.onStatus("closed")}>Encerrar sem enviar</Button></div>
       : confirmClose ? <div className="support-chat__close"><p>Há uma resposta que ainda não foi enviada.</p>
       <Button variant="outline" onClick={continueEditing}>Continuar editando</Button><Button variant="danger" onClick={discardAndLeave}>Descartar e fechar</Button></div>
       : <div className="support-chat__footer" ref={footer}>{closed ? <p>Atendimento encerrado. O histórico continua disponível para consulta.</p> : <>
-        <FormTextarea label="Sua resposta" value={input} onChange={setInput} maxLength={4000} rows={3} disabled={busy}
-          placeholder="Escreva uma resposta clara para o cliente." hint={view.sendHint} />
+        <FormTextarea label="Sua resposta" value={input} onChange={setInput} maxLength={4000} rows={3} disabled={busy || view.readOnly}
+          placeholder="Escreva sua resposta" hint={view.sendHint} />
         <Button variant="primary" disabled={!input.trim() || !canSend} loading={submitting} onClick={() => void send()}><Send size={16} aria-hidden="true" /> Enviar resposta</Button></>}
       </div>}>
     <div className="support-chat configuration-form support-chat--whatsapp">
@@ -133,7 +134,7 @@ export function CanonicalSupportChat(props: Props) {
           <Button key={option.value} variant={option.value === "in_progress" ? "primary" : "outline"} size="sm" disabled={busy || view.loading || Boolean(view.error)} onClick={() => updateStatus(option.value)}>{option.label}</Button>)}</div>}
       </div>
       {view.staffAlertLabel && <p className="support-chat__delivery" role="status" aria-live="polite">{view.staffAlertLabel}</p>}
-      <div className="support-chat__history-heading" aria-hidden="true"><span>Histórico da conversa</span><span>WhatsApp</span></div>
+      <div className="support-chat__history-heading" aria-hidden="true"><span>Histórico da conversa</span></div>
       {view.error && <div className="panel-error" role="alert"><p>{view.error}</p><Button variant="outline" onClick={view.reload}>Recarregar histórico</Button></div>}
       {view.loading && <p role="status">Carregando histórico da conversa…</p>}
       {view.hasMore && <Button variant="ghost" loading={historyBusy} disabled={view.loading} onClick={() => void older()}>Carregar mais mensagens</Button>}
