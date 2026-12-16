@@ -211,6 +211,7 @@ export class MarketingContactsService {
         const optOut =
           input.channel === "whatsapp" &&
           ["parar", "sair", "não quero receber promoções"].includes(normalized);
+        const preferenceOnly = !!decision && input.channel === "whatsapp" && !conversation.pendingQuestion;
         let originalQuestion = input.text;
         let responseKey = input.messageId;
         if (optOut && contact && !input.historical) {
@@ -294,6 +295,7 @@ export class MarketingContactsService {
           contactId: contact?.id ?? null,
           human: conversation.mode === "human",
           openingRequired,
+          preferenceOnly,
           originalQuestion,
           responseKey,
           optedOut: optOut,

@@ -259,7 +259,7 @@ export class HandleIncomingMessageUseCase {
             input.providerTimestampVerified ? input.timestamp : Date.now()
           ).toISOString(),
         });
-        if (relationship.human) { await this.delivery?.suppress(); return; }
+        if (relationship.human || relationship.preferenceOnly) { await this.delivery?.suppress(); return; }
         if (relationship.optedOut) {
           await this.sendServiceReply(
             {

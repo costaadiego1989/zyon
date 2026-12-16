@@ -93,7 +93,7 @@ async function assertUnchosenSemanticHuman(mode,voice,{pending=false}={}){
       await f.post(f.payload('t57-pending-opening','/atalhos'));const openingInbox=await f.processed('t57-pending-opening');
       const opening=await f.raw.marketingConversation.findUniqueOrThrow({where:{merchantId_channel_externalId:{merchantId:f.merchantId,channel:'whatsapp',externalId:f.conversationId}}});
       pendingBefore=structuredClone(opening.data);
-      assert.equal(pendingBefore.openingChoice,'pending');assert.equal(pendingBefore.pendingQuestion,'/atalhos');assert.equal(pendingBefore.pendingQuestionId,openingInbox.eventId);
+      assert.equal(pendingBefore.openingChoice,'pending');assert.equal(pendingBefore.pendingQuestion,null);assert.equal(pendingBefore.pendingQuestionId,null);
       const prompt=await f.raw.marketingMessage.findUniqueOrThrow({where:{merchantId_dedupKey:{merchantId:f.merchantId,dedupKey:'opening:'+opening.id}}});
       assert.equal(prompt.data.status,'accepted');assert.equal(prompt.data.role,'system');
       const captures=f.runtime.whatsapp.events().filter(event=>event.input?.marketingOpening===true);

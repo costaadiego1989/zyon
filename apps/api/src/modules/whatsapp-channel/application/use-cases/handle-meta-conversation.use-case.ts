@@ -167,7 +167,8 @@ export class HandleMetaConversationUseCase {
           messageId:input.providerMessageId ?? claim.eventId, text:conversationHistoryText(message,8000),
           verifiedPhone:input.fromNumber, deviceId:input.deviceId,
           receivedAt:new Date(input.providerTimestampVerified ? input.timestamp : Date.now()).toISOString()});
-        if (relationship.human) {await this.save(claim,{phase:"complete"});return;}
+        // A preference click only records consent. Keep the existing actionable sales view and its revision.
+        if (relationship.human || relationship.preferenceOnly) {await this.save(claim,{phase:"complete"});return;}
         if (relationship.optedOut) {
           if (!this.marketingMessaging) throw new Error("whatsapp_marketing_transport_unavailable");
           await this.marketing.aiReply(input.merchantId,relationship.conversationId,claim.eventId,

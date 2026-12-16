@@ -94,7 +94,7 @@ export async function humanModelFixture(mode,{model=true,transcript,missing='nam
       await post(openingPayload);const openingInbox=await processed('t57-preparation-opening');
       const opening=await raw.marketingConversation.findUniqueOrThrow({where:{merchantId_channel_externalId:{merchantId,channel:'whatsapp',externalId:conversationId}}});
       assert.equal(opening.data.openingChoice,'pending');
-      assert.equal(opening.data.pendingQuestionId,'t57-preparation-opening');
+      assert.equal(opening.data.pendingQuestionId,null);
       const prompt=await raw.marketingMessage.findUniqueOrThrow({where:{merchantId_dedupKey:{merchantId,dedupKey:'opening:'+opening.id}}});
       assert.equal(prompt.data.role,'system');assert.equal(prompt.data.status,'accepted');
       assert.equal(prompt.data.content,'Quer receber novidades e ofertas desta loja pelo WhatsApp?');
@@ -118,7 +118,7 @@ export async function humanModelFixture(mode,{model=true,transcript,missing='nam
       assert.ok(!afterOpening.binding||afterOpening.binding.mode==='ai');
       assert.equal(runtime.storefrontQueryModel.events().filter(event=>event.kind==='providerFetch').length,0);
       const appliedPreparationState=(await raw.whatsAppSession.findUniqueOrThrow({where:{id:session.id}})).conversationState;
-      assert.equal(appliedPreparationState.revision,declineInbox.id);
+      assert.equal(appliedPreparationState.revision,openingInbox.id);
       // Re-establish only the declared historical collection state. No receipt,
       // checkout/customer, binding, consent, inbox, or authority is rewritten.
       await raw.whatsAppSession.update({where:{id:session.id},data:{conversationState:session.conversationState}});

@@ -36,6 +36,7 @@ export class MarketingRelationshipAdapter implements MarketingRelationshipPort {
         decision.contactId &&
         !decision.human &&
         !decision.openingRequired &&
+        !decision.preferenceOnly &&
         !input.historical
       ) {
         // Classification failure must not discard the accepted message or prevent

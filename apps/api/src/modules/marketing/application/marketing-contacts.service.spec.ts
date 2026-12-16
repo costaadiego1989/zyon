@@ -355,6 +355,7 @@ test("MKT-02/1 optional consent does not hold or replay a commercial question", 
       f.incoming({ messageId: "wa-2", text: MARKETING_ACCEPT })
     );
     assert.equal(reply.originalQuestion, "Continuar atendimento");
+    assert.equal(reply.preferenceOnly, true);
     assert.equal(reply.openingRequired, false);
   } finally {
     await f.cleanup();
@@ -385,6 +386,7 @@ test("MKT-02/3 declining continues service without replay without promotional pe
       f.incoming({ messageId: "wa-2", text: MARKETING_DECLINE })
     );
     assert.equal(r.originalQuestion, "Continuar atendimento");
+    assert.equal(r.preferenceOnly, true);
     assert.equal(r.openingRequired, false);
     assert.equal(
       (await f.service.detail(f.merchantId, first.contactId!)).consent?.status,

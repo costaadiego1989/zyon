@@ -81,6 +81,7 @@ export interface MarketingInboundDecision {
   contactId: string | null;
   human: boolean;
   openingRequired: boolean;
+  preferenceOnly?: boolean;
   originalQuestion: string;
   duplicate: boolean;
   responseKey?: string;

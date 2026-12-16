@@ -179,13 +179,14 @@ export async function createNativeServiceJourneyFixture(options: {
       assert.equal(inbox.status, "processed", "native_current_turn_must_process_without_retry");
       // Preserve LIVE's optional opening. The synthetic buyer declines through
       // one genuinely signed current native button; no consent is seeded in DB.
-      let appliedEvent = event, appliedInbox = inbox;
-      let originalOpening: { event: typeof event; inbox: typeof inbox } | undefined;
       const current = await state(c), opening = await db.marketingConversation.findUnique({ where: {
         merchantId_channel_externalId: { merchantId: c.merchantId, channel: "whatsapp", externalId: current.conversationId } } });
       const pending = opening?.data as Record<string, any> | undefined;
       if (pending?.openingChoice === "pending") {
-        assert.equal(pending.pendingQuestionId, event.eventId, "native_opening_must_retain_original_event");
+        assert.equal(pending.pendingQuestionId, null);
+        assert.equal(pending.pendingQuestion, null);
+        assert.equal(current.revision, inbox.id, "service must already be actionable before consent");
+        assert.ok((inbox.responseState as any)?.sent?.length, "service reply must precede the invitation");
         const prompt = await db.marketingMessage.findUnique({ where: { merchantId_dedupKey: {
           merchantId: c.merchantId, dedupKey: "opening:" + opening!.id } } });
         const promptData = prompt?.data as Record<string, any> | undefined;
@@ -195,7 +196,7 @@ export async function createNativeServiceJourneyFixture(options: {
         assert.equal(openingCaptures.length, 1, "native_optional_opening_must_have_one_real_transport_capture");
         console.error("native_optional_opening_observation", { originalProcessed: inbox.status === "processed",
           serviceViewPresent: !!current.view?.serviceBooking, currentControlCount: Object.keys(current.selections ?? {}).length,
-          openingChoice: "pending", originalQuestionRetained: pending.pendingQuestionId === event.eventId,
+          openingChoice: "pending", serviceAlreadyApplied: current.revision === inbox.id,
           openingMessageStatus: String(promptData?.status ?? "missing") });
         const declineEvent = wire(c, "Agora n\u00e3o", { interactiveId: MARKETING_DECLINE, buttonReply: true });
         const declined = await post(declineEvent);
@@ -213,12 +214,9 @@ export async function createNativeServiceJourneyFixture(options: {
         assert.equal(declinePayload.provider, "META_CLOUD");
         assert.equal(declined.eventId, declineEvent.eventId);
         assert.equal(declinePayload.providerTimestampVerified, true);
-        assert.equal((await state(c)).revision, declined.id);
-        originalOpening = { event, inbox }; appliedEvent = declineEvent; appliedInbox = declined;
+        assert.deepEqual(await state(c), current, "declining must preserve the current action controls");
       }
-      // Provenance is the turn that actually applied this current state. The
-      // opening request remains separate, never relabelled as the later reply.
-      return { event: appliedEvent, inbox: appliedInbox, state: await state(c), ...(originalOpening ? { originalOpening } : {}) };
+      return { event, inbox, state: current };
     }
     const choices = async (c: NativeJourneyCase) => Object.entries((await state(c)).selections ?? {});
     async function control(c: NativeJourneyCase, predicate: (action: StoreUiAction) => boolean) {
