@@ -1,7 +1,7 @@
 import { MARKETING_RELATIONSHIP, MERCHANT_MARKETING_MESSAGING, MARKETING_CONSENT_TEXT,
   type MarketingRelationshipPort, type MerchantMarketingMessaging, type MarketingInboundDecision } from "../../../../shared/contracts/marketing.js";
 import { conversationHistoryText } from "../../../../shared/privacy/conversation-history-text.js";
-import { Inject, Injectable, Optional } from "@nestjs/common";
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { WHATSAPP_CONVERSATION_PORT, type WhatsAppConversationPort } from "../../domain/ports/whatsapp-conversation.port.js";
@@ -32,7 +32,7 @@ import { isHumanSupportDiscussion } from "../../domain/services/whatsapp-human-i
 
 export interface PreparedWhatsAppMedia { attempted: true; result?: MetaInboundMediaResult }
 
-interface SavedTurn { marketingConversationId?: string; marketingResponseKey?: string; dispatchAttempts?: number; purpose?: "human_handoff"; handoff?: WhatsAppHumanNotice; phase: "generating" | "prepared" | "dispatching" | "complete"; presentation?: MetaUiPresentation; state?: WhatsAppConversationState; sessionId?: string; previousRevision?: string; sessionApplied?: boolean; sent?: Array<{ index: number; messageId: string }>; dispatchingIndex?: number }
+interface SavedTurn { offerConsent?: boolean; marketingConversationId?: string; marketingResponseKey?: string; dispatchAttempts?: number; purpose?: "human_handoff"; handoff?: WhatsAppHumanNotice; phase: "generating" | "prepared" | "dispatching" | "complete"; presentation?: MetaUiPresentation; state?: WhatsAppConversationState; sessionId?: string; previousRevision?: string; sessionApplied?: boolean; sent?: Array<{ index: number; messageId: string }>; dispatchingIndex?: number }
 
 /** Match the exact durable authenticated envelope before paying for media or
  * granting current-speech authority. MIME alone is never provenance. */
@@ -168,20 +168,6 @@ export class HandleMetaConversationUseCase {
           verifiedPhone:input.fromNumber, deviceId:input.deviceId,
           receivedAt:new Date(input.providerTimestampVerified ? input.timestamp : Date.now()).toISOString()});
         if (relationship.human) {await this.save(claim,{phase:"complete"});return;}
-        if (relationship.openingRequired) {
-          if (!this.marketingMessaging) throw new Error("whatsapp_marketing_transport_unavailable");
-          if (attachmentContext) {
-            state={...state,marketingPendingAttachment:attachmentContext.slice(0,24000)};
-            await this.sessions.update(route.whatsappSession.id,{conversationState:state});
-          }
-          await this.marketing.opening(input.merchantId,relationship.conversationId,async()=>{
-            await this.save(claim,{phase:"dispatching"});
-            return this.marketingMessaging!.sendOpening({
-              merchantId:input.merchantId, phone:input.fromNumber, deviceId:input.deviceId, text:MARKETING_CONSENT_TEXT});
-          });
-          await this.save(claim,{phase:"complete"});
-          return;
-        }
         if (relationship.optedOut) {
           if (!this.marketingMessaging) throw new Error("whatsapp_marketing_transport_unavailable");
           await this.marketing.aiReply(input.merchantId,relationship.conversationId,claim.eventId,
@@ -387,7 +373,7 @@ export class HandleMetaConversationUseCase {
       view = { ...view, stage: view.stage ?? state.stage };
       const presentation = presentMetaUi(view, revision, state.page, { canGoBack: state.previousViews.length > 0 && !view.blocks.some(b => b.type === "account_link_actions"), includeMedia, navigationOnly });
       state = { ...state, revision, view, page: presentation.page, selections: presentation.selections, numericSelections: presentation.numericSelections };
-      saved = { marketingConversationId:relationship?.conversationId, marketingResponseKey:relationship?.responseKey, phase: "prepared", presentation, state, sessionId: route.whatsappSession.id, previousRevision: route.whatsappSession.conversationState?.revision ?? "", sent: [] };
+      saved = { offerConsent: !!relationship?.openingRequired && !responseProducer, marketingConversationId:relationship?.conversationId, marketingResponseKey:relationship?.responseKey, phase: "prepared", presentation, state, sessionId: route.whatsappSession.id, previousRevision: route.whatsappSession.conversationState?.revision ?? "", sent: [] };
       await this.save(claim, saved);
     }
     await this.dispatchPrepared(input, route, claim, saved);
@@ -466,7 +452,20 @@ export class HandleMetaConversationUseCase {
       saved = { ...saved, phase: "prepared", sent };
       await this.save(claim, saved);
     }
-    await this.save(claim, { ...saved, phase: "complete", sent });
+    const completed = { ...saved, phase: "complete" as const, sent };
+    await this.save(claim, completed);
+    // The invitation has its own durable dedup key. Never replay a sale if it fails.
+    if (sent.length && saved.offerConsent && saved.marketingConversationId && this.marketing && this.marketingMessaging) {
+      try {
+        await this.marketing.opening(input.merchantId, saved.marketingConversationId, async () => {
+          await this.save(claim, completed);
+          return this.marketingMessaging!.sendOpening({ merchantId: input.merchantId, phone: input.fromNumber,
+            deviceId: input.deviceId, text: MARKETING_CONSENT_TEXT });
+        });
+      } catch {
+        Logger.warn("whatsapp_optional_consent_unavailable", HandleMetaConversationUseCase.name);
+      }
+    }
     if (saved.marketingConversationId) await this.marketing?.commerce(input.merchantId,saved.state!.conversationId);
   }
 

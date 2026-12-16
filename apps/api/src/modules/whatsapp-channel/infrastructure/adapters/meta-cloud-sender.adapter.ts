@@ -1,3 +1,4 @@
+import { metaRejection } from "./meta-rejection.js";
 import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import type { WhatsAppOutboundMessage, WhatsAppSenderPort, WhatsAppSendResult } from "../../domain/ports/whatsapp-sender.port.js";
 import { WHATSAPP_CONFIG_REPOSITORY, type WhatsAppConfigRepository } from "../../domain/ports/whatsapp-config-repository.port.js";
@@ -45,7 +46,7 @@ export class MetaCloudSenderAdapter implements WhatsAppSenderPort {
         body,
       }));
       if (!response.ok) {
-        this.logger.error(`Meta Cloud text send failed: HTTP ${response.status}`);
+        this.logger.error("whatsapp_meta_rejected " + await metaRejection(response));
         return { messageId: "", status: response.status >= 500 || response.status === 408 ? "unknown" : "failed" };
       }
       const payload = await response.json().catch(() => ({})) as { messages?: Array<{ id?: unknown }> };

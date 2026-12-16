@@ -1,3 +1,4 @@
+import { metaRejection } from "./meta-rejection.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { MetaCloudSenderAdapter } from "./meta-cloud-sender.adapter.js";
@@ -80,4 +81,10 @@ test("native lists, media and correlation are sent as Meta payloads and transpor
   assert.equal(request.type, "image"); assert.equal(request.image.link, "https://example.com/product.jpg");
   mock.mock.mockImplementation(async () => { throw new Error("connection lost after submission"); });
   assert.equal((await adapter.sendText(base)).status, "unknown");
+});
+
+test("Meta rejection reports only numeric error codes", async () => {
+  const response = new Response(JSON.stringify({error:{code:190,error_subcode:463,message:"private"}}),{status:401});
+  assert.equal(await metaRejection(response), "http=401 code=190 subcode=463");
+  assert.equal(await metaRejection(new Response("private",{status:400})), "http=400 code=unknown subcode=unknown");
 });

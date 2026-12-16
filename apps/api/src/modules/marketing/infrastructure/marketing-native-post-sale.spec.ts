@@ -4,10 +4,10 @@ import { HandleMetaConversationUseCase } from "../../whatsapp-channel/applicatio
 import { HandleIncomingMessageUseCase } from "../../whatsapp-channel/application/use-cases/handle-incoming-message.use-case.js";
 
 for (const scenario of [
-  {stage:"awaiting_nps",question:"5 Ótimo atendimento",expected:{merchantId:"store",buyerId:"buyer",orderId:"order",score:10,feedback:"Ótimo atendimento"}},
+  {stage:"awaiting_nps",question:"5",expected:{merchantId:"store",buyerId:"buyer",orderId:"order",score:10,feedback:undefined}},
   {stage:"awaiting_review",question:"4 Produto confortável",expected:{merchantId:"store",buyerId:"buyer",productId:"product",orderId:"order",rating:4,text:"Produto confortável"}},
 ]) {
-  test(`release native consent resumes the original ${scenario.stage} answer exactly once`, async () => {
+  test(`release native immediately processes the ${scenario.stage} answer exactly once`, async () => {
     const answers:unknown[]=[];
     let sends=0;
     const session:any={id:"session",currentOptions:[],previousOptions:[],currentPage:0,
@@ -30,10 +30,9 @@ for (const scenario of [
       repository as never,{} as never,replies as never,native);
     const input=(body:string,id:string)=>({merchantId:"store",provider:"META_CLOUD",deviceId:"META_CLOUD:config",fromNumber:"5511000000001",
       body,timestamp:Date.now(),providerMessageId:id,inboxClaim:{id,eventId:id,merchantId:"store",leaseToken:"lease",responseState:responses.get(id)}} as never);
-    await incoming.execute(input(scenario.question,"answer"));assert.deepEqual(answers,[]);assert.equal(sends,1);
-    await incoming.execute(input("marketing_decline_v1","choice"));
-    assert.deepEqual(answers,[scenario.expected]);assert.equal(session.postSaleContext,undefined);assert.equal(sends,2);
-    await incoming.execute(input("marketing_decline_v1","choice"));
-    assert.deepEqual(answers,[scenario.expected]);assert.equal(sends,2);
+    await incoming.execute(input(scenario.question,"answer"));
+    assert.deepEqual(answers,[scenario.expected]);assert.equal(session.postSaleContext,undefined);assert.equal(sends,1);
+    await incoming.execute(input(scenario.question,"answer"));
+    assert.deepEqual(answers,[scenario.expected]);assert.equal(sends,1);
   });
 }

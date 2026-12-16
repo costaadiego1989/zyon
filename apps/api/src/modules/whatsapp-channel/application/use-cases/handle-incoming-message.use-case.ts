@@ -3,7 +3,6 @@ import { DOMAIN_EVENT_BUS, type DomainEventBus } from "../../../../shared/events
 import {
   MARKETING_RELATIONSHIP,
   MERCHANT_MARKETING_MESSAGING,
-  MARKETING_CONSENT_TEXT,
   type MarketingRelationshipPort,
   type MerchantMarketingMessaging,
   type MarketingInboundDecision,
@@ -96,12 +95,10 @@ export class HandleIncomingMessageUseCase {
     this.humanIntake = eventsOrHuman && !("publish" in eventsOrHuman) ? eventsOrHuman : humanIntake;
     this.marketing = marketingOrRouter && "enabled" in marketingOrRouter ? marketingOrRouter : undefined;
     this.humanRouter = marketingOrRouter && !("enabled" in marketingOrRouter) ? marketingOrRouter : humanRouter;
-    this.marketingMessaging = messagingOrFence && "sendOpening" in messagingOrFence ? messagingOrFence : undefined;
     this.aiFence = messagingOrFence && !("sendOpening" in messagingOrFence) ? messagingOrFence : aiFence;
   }
   private readonly events?: DomainEventBus;
   private readonly marketing?: MarketingRelationshipPort;
-  private readonly marketingMessaging?: MerchantMarketingMessaging;
   private readonly humanIntake?: WhatsAppHumanIntakeService;
   private readonly humanRouter?: WhatsAppHumanMessageRouter;
   private readonly aiFence?: WhatsAppAiDispatchFence;
@@ -263,30 +260,6 @@ export class HandleIncomingMessageUseCase {
           ).toISOString(),
         });
         if (relationship.human) { await this.delivery?.suppress(); return; }
-        if (relationship.openingRequired) {
-          const opened = await this.marketing.opening(
-            input.merchantId,
-            relationship.conversationId,
-            async () => {
-              if (input.provider === "META_CLOUD" && this.marketingMessaging)
-                return this.marketingMessaging.sendOpening({
-                  merchantId: input.merchantId,
-                  phone: input.fromNumber.replace(/\D/g, ""),
-                  deviceId: input.deviceId,
-                  text: MARKETING_CONSENT_TEXT,
-                });
-              return this.sendResponse.execute({
-                merchantId: input.merchantId,
-                deviceId: input.deviceId,
-                toNumber: input.fromNumber,
-                provider: input.provider,
-                text: `${MARKETING_CONSENT_TEXT}\n\nResponda “Quero receber” ou “Agora não”. Seu atendimento continua em qualquer opção.`,
-              });
-            }
-          );
-          if (!opened) await this.delivery?.suppress();
-          return;
-        }
         if (relationship.optedOut) {
           await this.sendServiceReply(
             {

@@ -184,10 +184,7 @@ export class MarketingContactsService {
             conversationId: conversation.id,
             contactId: conversation.contactId,
             human: conversation.mode === "human",
-            openingRequired:
-              !input.historical &&
-              input.channel === "whatsapp" &&
-              conversation.openingChoice === "pending",
+            openingRequired: false,
             originalQuestion:
               previousMessage.serviceQuestion ?? previousMessage.content,
             responseKey: previousMessage.responseKey ?? input.messageId,
@@ -268,13 +265,12 @@ export class MarketingContactsService {
             input.receivedAt
           );
         }
-        const openingRequired =
-          !input.historical &&
-          input.channel === "whatsapp" &&
-          conversation.openingChoice === "pending";
-        if (openingRequired && !conversation.pendingQuestion) {
-          conversation.pendingQuestion = input.text;
-          conversation.pendingQuestionId = input.messageId;
+        // Only offer once, after service. A new request supersedes any unanswered legacy prompt.
+        const openingRequired = !input.historical && input.channel === "whatsapp" &&
+          conversation.mode === "ai" && conversation.version === 0 && conversation.openingChoice === "pending";
+        if (!input.historical && input.channel === "whatsapp" && !decision) {
+          conversation.pendingQuestion = null;
+          conversation.pendingQuestionId = null;
         }
         await tx.saveConversation(conversation);
         const inserted = await tx.appendMessage({

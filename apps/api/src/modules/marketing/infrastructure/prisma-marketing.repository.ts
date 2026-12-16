@@ -695,7 +695,7 @@ export class PrismaMarketingRepository implements MarketingRepository {
     >`SELECT merchant_id FROM marketing_settings WHERE data->>'configured'='true'
       AND (data->>'retentionLastRunAt' IS NULL OR (data->>'retentionLastRunAt')::timestamptz<${new Date(
         now.getTime() - 86400000
-      )}) ORDER BY updated_at LIMIT ${limit}`;
+      )}) ORDER BY data->>'retentionLastRunAt' NULLS FIRST, merchant_id LIMIT ${limit}`;
     return rows.map((row) => row.merchant_id);
   }
 }

@@ -40,7 +40,7 @@ export class PrismaWhatsAppSessionRepository implements WhatsAppSessionRepositor
         if (input.merchantId !== identity.merchantId) throw new ConflictException("whatsapp_routing_checkout_scope_mismatch");
         return createWhatsAppRoutingCheckoutWithin(tx, input);
       });
-    });
+    }, { maxWait: 5000, timeout: 15000 });
   }
 
   async findActiveByPhone(merchantId: string, buyerPhone: string, deviceId?: string): Promise<WhatsAppSessionEntity | null> {
@@ -112,7 +112,8 @@ export class PrismaWhatsAppSessionRepository implements WhatsAppSessionRepositor
   /** One renewal transaction preserves the cart, clears private state and rolls back on failed checks. */
   async renewExpiredNative(expected: WhatsAppSessionEntity): Promise<{ session: WhatsAppSessionEntity; renewed: boolean }> {
     if (!expected.deviceId.startsWith("META_CLOUD:")) throw new ServiceUnavailableException("whatsapp_recovery_scope_unavailable");
-    const result = await this.prisma.$transaction(async tx => {
+    // Reuse the routing transaction and its identity lock instead of waiting on our own caller.
+    const renew = async (tx: Prisma.TransactionClient) => {
       const key = JSON.stringify(["whatsapp-session", expected.merchantId, expected.buyerPhone, expected.deviceId]);
       await tx.$queryRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))::text`);
       const current = await tx.whatsAppSession.findUnique({ where: { merchantId_buyerPhone_deviceId: {
@@ -130,7 +131,9 @@ export class PrismaWhatsAppSessionRepository implements WhatsAppSessionRepositor
         postSaleContext: Prisma.DbNull, conversationState: this.freshNativeState(retained ?? { cartRef: randomUUID() }),
       } });
       return { row, renewed: true };
-    });
+    };
+    const result = this.transaction ? await renew(this.transaction)
+      : await this.prisma.$transaction(renew, { maxWait: 5000, timeout: 15000 });
     return { session: this.toDomain(result.row), renewed: result.renewed };
   }
 

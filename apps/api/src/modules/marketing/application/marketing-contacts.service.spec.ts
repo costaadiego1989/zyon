@@ -337,7 +337,7 @@ test("MKT-01/4 unverified account phone never merges with WhatsApp", async () =>
     await f.cleanup();
   }
 });
-test("MKT-02/1 opening preserves the original question before a commercial answer", async () => {
+test("MKT-02/1 optional consent does not hold or replay a commercial question", async () => {
   const f = setup();
   try {
     const r = await f.service.inbound(f.incoming());
@@ -347,11 +347,14 @@ test("MKT-02/1 opening preserves the original question before a commercial answe
       "read",
       (tx) => tx.conversation(r.conversationId)
     );
-    assert.equal(conversation?.pendingQuestion, "Qual o preço?");
+    assert.equal(conversation?.pendingQuestion, null);
+    const next = await f.service.inbound(f.incoming({ messageId: "next", text: "Qual o prazo?" }));
+    assert.equal(next.openingRequired, false);
+    assert.equal(next.originalQuestion, "Qual o prazo?");
     const reply = await f.service.inbound(
       f.incoming({ messageId: "wa-2", text: MARKETING_ACCEPT })
     );
-    assert.equal(reply.originalQuestion, "Qual o preço?");
+    assert.equal(reply.originalQuestion, "Continuar atendimento");
     assert.equal(reply.openingRequired, false);
   } finally {
     await f.cleanup();
@@ -374,14 +377,14 @@ test("MKT-02/2 accepted opening records tenant channel evidence without an accou
     await f.cleanup();
   }
 });
-test("MKT-02/3 declining continues the original question without promotional permission", async () => {
+test("MKT-02/3 declining continues service without replay without promotional permission", async () => {
   const f = setup();
   try {
     const first = await f.service.inbound(f.incoming());
     const r = await f.service.inbound(
       f.incoming({ messageId: "wa-2", text: MARKETING_DECLINE })
     );
-    assert.equal(r.originalQuestion, "Qual o preço?");
+    assert.equal(r.originalQuestion, "Continuar atendimento");
     assert.equal(r.openingRequired, false);
     assert.equal(
       (await f.service.detail(f.merchantId, first.contactId!)).consent?.status,

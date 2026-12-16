@@ -61,7 +61,7 @@ test("foreign paid checkout sharing a canonical reference cannot suppress the ow
 
 for(const field of ["merchantId","buyerPhone","deviceId"])test("renewal rejects a mismatched persisted "+field+" without changing the old session",async t=>{
  const f=await fixture(t),persisted=await f.repo.findActiveByPhone(f.merchantId,f.phone,f.deviceId);assert.ok(persisted);
- t.mock.method(f.repo,"findActiveByPhone",async()=>({...persisted,[field]:"foreign-value"}));
+ t.mock.method(PrismaWhatsAppSessionRepository.prototype,"findActiveByPhone",async()=>({...persisted,[field]:"foreign-value"}));
  await assert.rejects(f.run(),/whatsapp_recovery_scope_unavailable/);
  assert.deepEqual(await db.whatsAppSession.findUniqueOrThrow({where:{id:f.row.id}}),f.row);
 });
@@ -87,8 +87,8 @@ test("concurrent expired native renewals retain one canonical cart and one fresh
 });
 
 test("renewal never overwrites a newer active conversation discovered under the repository lock",async t=>{
- const f=await fixture(t),renew=f.repo.renewExpiredNative.bind(f.repo),newRef=randomUUID();
- t.mock.method(f.repo,"renewExpiredNative",async expected=>{await db.whatsAppSession.update({where:{id:f.row.id},data:{lastActivityAt:new Date(),checkoutSessionId:"newer-checkout",conversationState:{version:1,stage:"store",conversationId:newRef,history:[]}}});return renew(expected);});
+ const f=await fixture(t),renew=PrismaWhatsAppSessionRepository.prototype.renewExpiredNative,newRef=randomUUID();
+ t.mock.method(PrismaWhatsAppSessionRepository.prototype,"renewExpiredNative",async function(this: PrismaWhatsAppSessionRepository, expected: Parameters<typeof renew>[0]){await db.whatsAppSession.update({where:{id:f.row.id},data:{lastActivityAt:new Date(),checkoutSessionId:"newer-checkout",conversationState:{version:1,stage:"store",conversationId:newRef,history:[]}}});return renew.call(this,expected);});
  const result=await f.run();assert.equal(result.isNew,false);assert.equal(result.whatsappSession.conversationState?.conversationId,newRef);assert.equal(result.checkoutSessionId,"newer-checkout");
 });
 

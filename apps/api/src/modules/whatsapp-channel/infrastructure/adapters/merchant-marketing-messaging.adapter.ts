@@ -1,4 +1,5 @@
-import { Inject, Injectable, Optional } from "@nestjs/common";
+import { metaRejection } from "./meta-rejection.js";
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import {
   MARKETING_ACCEPT,
   MARKETING_DECLINE,
@@ -239,12 +240,14 @@ export class MerchantMarketingMessagingAdapter
           body: JSON.stringify(payload),
         }
       );
-      if (!response.ok)
+      if (!response.ok) {
+        Logger.warn("whatsapp_marketing_rejected " + await metaRejection(response), MerchantMarketingMessagingAdapter.name);
         return response.status >= 400 &&
           response.status < 500 &&
           ![408, 409, 429].includes(response.status)
           ? { status: "failed", reason: `meta_http_${response.status}` }
           : { status: "unknown", reason: "provider_acceptance_unknown" };
+      }
       const data = (await response.json()) as {
         messages?: Array<{ id?: unknown }>;
       };
@@ -253,6 +256,7 @@ export class MerchantMarketingMessagingAdapter
         ? { status: "accepted", messageId: id }
         : { status: "unknown", reason: "provider_acceptance_unknown" };
     } catch {
+      Logger.warn("whatsapp_marketing_acceptance_unknown", MerchantMarketingMessagingAdapter.name);
       return { status: "unknown", reason: "provider_acceptance_unknown" };
     }
   }
