@@ -47,18 +47,17 @@ export class PostSaleReplyHandlerAdapter implements PostSaleReplyHandlerPort {
   async handleReviewReply(input: {
     merchantId: string;
     buyerId: string;
-    productId: string;
+    productId?: string;
     orderId?: string;
     text: string;
     rating?: number;
-  }): Promise<void> {
+  }): Promise<void | "unavailable"> {
     const rating = input.rating ?? 4;
-
-    // If we have an orderId, create reviews for ALL products in the order (not just one).
-    if (input.orderId && this.prisma) {
-      await this.createReviewsForOrderProducts(input.merchantId, input.buyerId, input.orderId, rating, input.text);
+    if (input.orderId) {
+      const saved = await this.createReviewsForOrderProducts(input.merchantId, input.buyerId, input.orderId, rating, input.text);
+      if (!saved) return "unavailable";
     } else {
-      // Fallback: single product review
+      if (!input.productId) return "unavailable";
       await this.submitReview.execute({
         merchantId: input.merchantId,
         buyerId: input.buyerId,
@@ -80,8 +79,8 @@ export class PostSaleReplyHandlerAdapter implements PostSaleReplyHandlerPort {
     orderId: string | undefined,
     rating: number,
     text: string | undefined,
-  ): Promise<void> {
-    if (!orderId || !this.prisma) return;
+  ): Promise<boolean> {
+    if (!orderId || !this.prisma) return false;
 
     try {
       // Find the order's session to get cart items (products).
@@ -95,7 +94,7 @@ export class PostSaleReplyHandlerAdapter implements PostSaleReplyHandlerPort {
       const order = matches.length === 1 ? matches[0] : undefined;
       if (!order?.session?.cart) {
         this.logger.debug("post_sale_review_order_unavailable");
-        return;
+        return false;
       }
 
       // Cart is JSON: { items: [{product_id, name, ...}] }
@@ -104,14 +103,16 @@ export class PostSaleReplyHandlerAdapter implements PostSaleReplyHandlerPort {
 
       if (items.length === 0) {
         this.logger.debug("post_sale_review_cart_empty");
-        return;
+        return false;
       }
 
-      const products = new Set(items.map(item => item.product_id || item.productId));
+      const products = new Set(items.map(item => item.product_id || item.productId).filter(Boolean));
+      if (!products.size) return false;
       for (const productId of products) {
         if (!productId) continue;
         await this.submitReview.execute({ merchantId, buyerId, productId, orderId, rating, text: text || undefined });
       }
+      return true;
     } catch (err) {
       this.logger.error("post_sale_review_persistence_failed");
       throw err;

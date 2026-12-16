@@ -507,23 +507,21 @@ export class HandleIncomingMessageUseCase {
       const rating = ratingMatch ? Number(ratingMatch[1]) : undefined;
       const text = reply.replace(/^\s*[1-5]\b[\s.,-]*/, "").trim() || reply;
 
-      if (!ctx.productId) {
-        // No product to attach the review to — thank and clear rather than lose it.
-        throw new Error("whatsapp_review_product_missing");
-      } else {
-        try {
-          await this.postSaleReply.handleReviewReply({
-            merchantId: input.merchantId,
-            buyerId: ctx.buyerId,
-            productId: ctx.productId,
-            orderId: ctx.orderId,
-            text,
-            rating,
-          });
-        } catch (err) {
-          this.logger.error("whatsapp_review_persistence_failed");
-          throw err;
-        }
+      if (!ctx.orderId && !ctx.productId) throw new Error("whatsapp_review_product_missing");
+      let unavailable: boolean;
+      try {
+        const result = await this.postSaleReply.handleReviewReply({
+          merchantId: input.merchantId,
+          buyerId: ctx.buyerId,
+          productId: ctx.productId,
+          orderId: ctx.orderId,
+          text,
+          rating,
+        });
+        unavailable = result === "unavailable";
+      } catch (err) {
+        this.logger.error("whatsapp_review_persistence_failed");
+        throw err;
       }
 
       await this.sessionRepo.clearPostSaleContext(session.id);
@@ -533,7 +531,9 @@ export class HandleIncomingMessageUseCase {
         deviceId: input.deviceId,
         toNumber: input.fromNumber,
         provider: input.provider,
-        text: `Muito obrigado pela sua avaliação! ⭐ Sua opinião ajuda demais outros clientes. 💛`,
+        text: unavailable
+          ? "Não consegui localizar os itens do pedido para registrar a avaliação."
+          : `Muito obrigado pela sua avaliação! ⭐ Sua opinião ajuda demais outros clientes. 💛`,
       });
       return true;
     }

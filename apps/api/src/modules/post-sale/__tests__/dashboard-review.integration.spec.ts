@@ -1,3 +1,4 @@
+import { HandleIncomingMessageUseCase } from "../../whatsapp-channel/application/use-cases/handle-incoming-message.use-case.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -76,6 +77,52 @@ test("POS-04 duplicate and late replies keep one review per purchased item and o
     });
   }
   await Promise.all([reply("second", 5), reply("second", 5)]);
+  // A scheduled review carries the order reference, without an individual SKU.
+  const cleared: string[] = [];
+  const responses: string[] = [];
+  const context = { stage: "awaiting_review", buyerId, orderId: "first" };
+  const incoming = new HandleIncomingMessageUseCase(
+    {
+      execute: async () => ({
+        whatsappSession: {
+          id: "wa-order",
+          merchantId,
+          postSaleContext: context,
+        },
+      }),
+    } as never,
+    {
+      execute: async ({ text }: { text: string }) => responses.push(text),
+    } as never,
+    { clearPostSaleContext: async (id: string) => cleared.push(id) } as never,
+    {} as never,
+    make()
+  );
+  const message = {
+    merchantId,
+    deviceId: "test",
+    fromNumber: "5511000000000",
+    body: "3 Entrega no prazo",
+    messageType: "text",
+    timestamp: Date.now(),
+  };
+  await incoming.execute(message);
+  assert.deepEqual(cleared, ["wa-order"]);
+  assert.equal(responses.length, 1);
+  assert.match(responses[0], /obrigado/i);
+  const saved = await db.productReview.findFirstOrThrow({
+    where: { merchantId, buyerId, productId, orderId: "first" },
+  });
+  assert.equal(saved.rating, 3);
+  context.buyerId = randomUUID();
+  await incoming.execute(message);
+  assert.equal(responses.length, 2);
+  assert.doesNotMatch(responses[1], /obrigado/i);
+  assert.deepEqual(cleared, ["wa-order", "wa-order"]);
+  assert.equal(
+    await db.productReview.count({ where: { buyerId: context.buyerId } }),
+    0
+  );
   await reply("first", 3);
   await reply("second", 1);
   await make().handleReviewReply({
