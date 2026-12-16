@@ -237,7 +237,6 @@ function Overview({ summary, payouts, payoutsLoading, payoutsError, onTransactio
     </StatCardGroup>
     {periodFilter}
     <FinanceInsights summary={summary} />
-    <p style={{ margin: 0, padding: "12px 14px", borderRadius: 10, background: "var(--color-brand-subtle)", border: "1px solid var(--color-brand-ring)", color: "var(--color-text-muted)", font: "12.5px/1.55 var(--font-sans)" }}><Landmark size={15} style={{ verticalAlign: "-3px", marginRight: 7, color: "var(--color-brand)" }} />{summary.scope_note}</p>
     <PayoutTimeline payouts={payouts} loading={payoutsLoading} error={payoutsError} onRetry={onRetryPayouts} />
     <div className="finance-page__columns">
       <section className="panel" style={{ padding: 0, overflow: "hidden" }}><PanelHeader eyebrow="Evolução" title="Pedidos concluídos e reembolsos" note="Valores brutos em reais" /><RevenueChart points={summary.series} /></section>

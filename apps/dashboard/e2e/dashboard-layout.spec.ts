@@ -62,6 +62,7 @@ test("Finance overview uses the same panel headings on mobile and desktop", asyn
   await page.goto("/e2e/dashboard.html?finance");
   const headings = page.locator(".finance-page__panel-header h2");
   await expect(page.locator(".finance-insights .finance-page__panel-header")).toHaveCount(3);
+  await expect(page.getByText("Dados locais", {exact:true})).toHaveCount(0);
   for (const width of [390, 1280]) {
     await page.setViewportSize({width,height:850});
     const styles = await headings.evaluateAll(nodes => nodes.map(node => {
