@@ -23,7 +23,10 @@ export type MetaUiMessage =
   | { type: "sticker"; media: { link: string } }
   | { type: "interactive"; interactive: Record<string, unknown> };
 
+export type WelcomeProduct = { id: string; name: string };
+
 export interface MetaUiView {
+  showcase?: WelcomeProduct[];
   /** Server read/presentation state, never booking authority. */
   serviceBooking?: NativeServiceBookingControls;
   stage?: "store" | "checkout";
@@ -49,6 +52,7 @@ export interface MetaUiPresentation {
 }
 
 export interface WhatsAppConversationState {
+  pendingAdd?: { variantId: string; expiresAt: number; revision: string };
   /** Internal interpreted reference retained while the opening awaits a choice. */
   marketingPendingAttachment?: string;
   /** Filled only by the authenticated service dispatcher. */
@@ -101,6 +105,8 @@ export interface WhatsAppConversationState {
 }
 
 export interface WhatsAppStructuredResponse {
+  showcase?: WelcomeProduct[];
+  confirmVariantId?: string;
   agentMessage: string;
   quickReplies: string[];
   blocks: MetaUiView["blocks"];

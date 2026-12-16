@@ -1,4 +1,5 @@
-import { BadGatewayException, BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, Optional, UnprocessableEntityException } from "@nestjs/common";
+import { requestedProduct, welcomeProducts } from "../repositories/whatsapp-showcase.js";
+import { Logger, BadGatewayException, BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, Optional, UnprocessableEntityException } from "@nestjs/common";
 import { SendChatMessageUseCase } from "../../../checkout/application/use-cases/send-chat-message.use-case.js";
 import { CHECKOUT_SESSION_REPOSITORY, type CheckoutSessionRepository } from "../../../checkout/domain/ports/checkout-session.repository.port.js";
 import type { WhatsAppConversationPort } from "../../domain/ports/whatsapp-conversation.port.js";
@@ -304,7 +305,12 @@ export class CheckoutWhatsAppConversationAdapter implements WhatsAppConversation
           state.welcomeAnimationShown = true;
         }
       }
-      return { agentMessage: message, quickReplies: buyerHubCommands(config.cashbackEnabled).map(c => c.label), blocks, merchantName: config.name, state };
+      const showcase = firstTurn && greetingRequest && this.prisma?.$queryRaw
+        ? await welcomeProducts(this.prisma, input.merchantId).catch(() => {
+          Logger.warn("whatsapp_welcome_catalog_unavailable", "CheckoutWhatsAppConversationAdapter");
+          return undefined;
+        }) : undefined;
+      return { agentMessage: message, quickReplies: buyerHubCommands(config.cashbackEnabled).map(c => c.label), blocks, showcase, merchantName: config.name, state };
     }
     const paymentAction = input.action?.kind === "tool" && ["create_payment", "open_payment_checkout"].includes(input.action.tool);
     const checkoutAction = input.action?.kind === "tool" && ["create_payment", "open_payment_checkout", "edit_checkout", "confirm_checkout_edit", "cancel_checkout_edit", "cancel_coupon_entry", "show_checkout", "checkout_shipping_retry"].includes(input.action.tool);
@@ -521,7 +527,22 @@ export class CheckoutWhatsAppConversationAdapter implements WhatsAppConversation
         state: { ...state, pendingProductQuestion: undefined, expectsFreeInput: false,
           history: [...state.history, { role: "user" as const, content: input.message }, { role: "assistant" as const, content: message }].slice(-24) } };
     }
-    const canonicalAction = recognizedContactAnswer || action?.tool === "checkout" ? { tool: "create_checkout_session", args: {} }
+    const requested = action?.tool === "refresh_cart_product"
+      ? { productId: String(action.args.productId), variantId: String(action.args.variantId) }
+      : !action && !recognizedContactAnswer && !pendingQuestion && state.stage === "store" && !state.expectsFreeInput
+        && !input.attachmentContext && this.prisma?.product?.findMany
+        ? await requestedProduct(this.prisma, input.merchantId, input.message).catch(() => {
+          Logger.warn("whatsapp_cart_lookup_unavailable", "CheckoutWhatsAppConversationAdapter");
+          return undefined;
+        }) : undefined;
+    if (requested) {
+      state.selectedVariantId = undefined;
+      state.selectedOptionItemIds = [];
+      state.selectedOptionGroupId = undefined;
+      state.selectedServiceSlotId = undefined;
+    }
+    const canonicalAction = requested ? { tool: "get_product_details", args: { productId: requested.productId } }
+      : recognizedContactAnswer || action?.tool === "checkout" ? { tool: "create_checkout_session", args: {} }
       : action ? { tool: action.tool, args: action.args }
       : pendingQuestion ? { tool: "create_question", args: { productId: pendingQuestion.productId, question: input.message } } : undefined;
     if (pendingQuestion) { state.pendingProductQuestion = undefined; state.expectsFreeInput = false; }
@@ -615,6 +636,12 @@ export class CheckoutWhatsAppConversationAdapter implements WhatsAppConversation
       }
     }
     response.message = metaCatalogCopy(response.message, response.blocks);
+    const confirmedProduct = requested && response.blocks.find(block => block.type === "product_card" && block.data.id === requested.productId);
+    const item = confirmedProduct?.data as { name?: string; variants?: { id: string; stock?: number }[]; inStock?: boolean; optionGroups?: unknown[]; serviceSchedule?: unknown } | undefined;
+    const confirmVariantId = item?.inStock && item.variants?.length === 1 && item.variants[0].stock !== 0
+      && item.variants[0].id === requested?.variantId && !item.optionGroups?.length && !item.serviceSchedule
+      ? requested.variantId : undefined;
+    if (confirmVariantId) response.message = "Adicionar 1 unidade de *" + item?.name + "* ao carrinho? Responda *sim* ou toque em *Adicionar*.";
     state.history = [...state.history, { role: "user" as const, content: input.message }, { role: "assistant" as const, content: response.message,
       interactionKind: response.message === interactionMessage ? interactionKind : "answer" as const }].slice(-24);
     const product = response.blocks.find(b => b.type === "product_card");
@@ -643,7 +670,7 @@ export class CheckoutWhatsAppConversationAdapter implements WhatsAppConversation
         if (contentBlocks.length) response.blocks.push({ type: "product_content", data: { productId, blocks: contentBlocks } } as any);
       }
     }
-    return withCartAnimations({ agentMessage: firstTurn ? `${greeting}\n\n${response.message}` : response.message, quickReplies: response.suggested_next,
+    return withCartAnimations({ confirmVariantId, agentMessage: firstTurn ? `${greeting}\n\n${response.message}` : response.message, quickReplies: response.suggested_next,
       blocks: response.blocks, merchantName: config.name, state });
   }
 

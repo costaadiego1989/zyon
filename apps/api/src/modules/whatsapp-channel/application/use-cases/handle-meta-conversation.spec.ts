@@ -508,3 +508,82 @@ test("a page from an older product menu displays refreshed product information b
   assert.ok(f.emitted.some(m => messageBody(m).includes("Descrição atual")));
   assert.equal(f.claim.responseState.state.page, 1);
 });
+
+import { CheckoutWhatsAppConversationAdapter } from "../../infrastructure/adapters/checkout-whatsapp-conversation.adapter.js";
+
+function shoppingFixture() {
+  const f = fixture();
+  const actions: any[] = [];
+  const db = {
+    product: { findMany: async ({ where }: any) => {
+      assert.equal(where.merchantId, "m1");
+      return where.name.contains === "combo sem fio" ? [{ id: "combo", variants: [{ id: "mk270" }] }] : [];
+    } },
+    $queryRaw: async () => Array.from({ length: 10 }, (_, i) => ({ name: "Produto " + i, id: String(i) })),
+  };
+  const adapter = new CheckoutWhatsAppConversationAdapter({} as never, {} as never,
+    { execute: async ({ ui_action }: any) => {
+      actions.push(ui_action);
+      const combo = ui_action?.args.productId === "combo";
+      return { message: "Confira", suggested_next: [], blocks: ui_action?.tool === "get_product_details"
+        ? [{ type: "product_card", data: { id: ui_action.args.productId, name: combo ? "Combo sem fio Logitech MK270" : "Mouse M170",
+          price: 6990, inStock: true, variants: [{ id: combo ? "mk270" : "m170", stock: 10 }] } }] : [] };
+    } } as never, { executeForMerchant: async () => ({ name: "Athom" }) } as never,
+    undefined, undefined, undefined, undefined, undefined, undefined, db as never);
+  f.conversation.respondStore = adapter.respondStore.bind(adapter);
+  const turn = async (body: string, interactiveId?: string) => {
+    f.claim.responseState = undefined;
+    f.claim.id += "x";
+    Object.assign(f.input, { body, interactiveId });
+    await f.execute();
+  };
+  return { ...f, turn, actions };
+}
+
+test("an explicit add and sim use the catalog variant once", async () => {
+  const f = shoppingFixture();
+  await f.turn("adicionar combo sem fio ao carrinho");
+  assert.equal(f.actions[0]?.tool, "get_product_details");
+  assert.ok(f.emitted.some(m => /Responda .*sim/.test(messageBody(m))));
+  await f.turn("sim");
+  await f.execute();
+  await f.turn("sim");
+  assert.equal(f.actions[1]?.tool, "add_item_to_cart");
+  assert.equal(f.actions[1]?.args.variantId, "mk270");
+  assert.equal(f.actions.filter(a => a?.tool === "add_item_to_cart").length, 1);
+});
+
+for (const next of ["não", "ver carrinho", "expired"]) test("confirmation lapses on " + next, async () => {
+  const f = shoppingFixture();
+  await f.turn("adicionar combo sem fio ao carrinho");
+  if (next === "expired") f.route.whatsappSession.conversationState.pendingAdd.expiresAt = 1;
+  else await f.turn(next);
+  await f.turn("sim");
+  assert.ok(!f.actions.some(a => a?.tool === "add_item_to_cart"));
+});
+
+test("delivered old card refreshes the mouse instead of confirming the combo", async () => {
+  const f = shoppingFixture();
+  await f.turn("adicionar combo sem fio ao carrinho");
+  const action = { kind: "tool", tool: "add_item_to_cart", args: { variantId: "m170", quantity: 1 } };
+  f.inbox.findPriorSelection = async () => ({ selectionSent: true, conversationId: "conv1", action,
+    view: { blocks: [], catalogCards: [{ kind: "product", choices: [{ action },
+      { action: { kind: "tool", tool: "get_product_details", args: { productId: "mouse" } } }] }] } });
+  await f.turn("Adicionar", "old");
+  assert.deepEqual(f.actions[1], { tool: "get_product_details", args: { productId: "mouse" } });
+  await f.turn("sim");
+  assert.equal(f.actions[2]?.tool, "add_item_to_cart");
+  assert.equal(f.actions[2]?.args.variantId, "m170");
+});
+
+test("welcome keeps the main menu and ten distinct live product links", async () => {
+  const f = shoppingFixture();
+  await f.turn("Oi");
+  const list = f.emitted.find(m => m.interactive?.action.button === "Ver produtos");
+  const rows = list.interactive.action.sections[0].rows;
+  assert.equal(new Set(rows.map((r: any) => r.id)).size, 10);
+  assert.ok(f.emitted.some(m => m.interactive?.action.button === "Menu principal"));
+  await f.turn("Produto 9", rows[9].id);
+  assert.deepEqual(f.actions[0], { tool: "get_product_details", args: { productId: "9" } });
+  assert.ok(!JSON.stringify(f.emitted).includes('"title":"Voltar"'));
+});

@@ -101,7 +101,7 @@ export function formatMetaSpeech(text: string): string {
 /** Channel presentation only: all commercial values and actions come from the store. */
 export function buildMetaUiView(response: WhatsAppStructuredResponse, options: { selectionOnly?: boolean; cartEditing?: boolean } = {}): MetaUiView {
   if (response.blocks.some(block => block.type === "service_booking_controls")) return buildServiceBookingControls(response.state.serviceBooking);
-  const view: MetaUiView = { stage: response.state.stage, title: response.merchantName || "Sua loja", body: response.agentMessage, choices: [], media: [], blocks: response.blocks, quickReplies: response.quickReplies };
+  const view: MetaUiView = { showcase: response.showcase, stage: response.state.stage, title: response.merchantName || "Sua loja", body: response.agentMessage, choices: [], media: [], blocks: response.blocks, quickReplies: response.quickReplies };
   const cartJustAdded = response.blocks.some(block => block.type === "cart_add_result" && object(block.data).status === "succeeded");
   const narratedOffer = response.state.postCartOffer?.status === "pending"
     && typeof response.state.postCartOffer.id === "string" && response.state.postCartOffer.id.length > 0
@@ -592,7 +592,7 @@ export function presentMetaUi(view: MetaUiView, revision: string, requestedPage 
   if (page > 0) choices.push({ label: catalog ? "Produtos anteriores" : "Página anterior", action: { kind: "page", page: page - 1 } });
   if (page < totalPages - 1) choices.push({ label: catalog ? "Próximos produtos" : "Mais opções", action: { kind: "page", page: page + 1 } });
   if (catalog || productContext) choices.push({ label: "Menu principal", action: { kind: "message", message: "/atalhos" } });
-  if (options.canGoBack && view.stage !== "checkout" && !catalog && !mainMenu && !productContext) choices.push({ label: "Voltar", action: { kind: "back" } });
+
   const selections: Record<string, StoreUiAction> = {};
   const rows = choices.map((choice, index) => {
     const id = "zyon:" + createHash("sha256").update(`${revision}:${page}:${index}`).digest("hex").slice(0, 32);
@@ -656,6 +656,16 @@ export function presentMetaUi(view: MetaUiView, revision: string, requestedPage 
       const productName = productDetails && !combinedDetail ? value(object(view.blocks.find(block => block.type === "product_card")?.data).name) : "";
       messages.push({ type: "interactive", interactive: { type: "list", ...(productName ? { header: { type: "text", text: concise(productName, 60) } } : {}), body: { text: context }, action: { button: view.stage === "checkout" ? view.blocks.some(b => b.type === "shipping_options") ? "Escolher entrega" : "Opções do pedido" : mainMenu ? "Menu principal" : catalog ? "Escolher produto" : productDetails && variantPrompt ? "Escolher variação" : "Ver opções", sections: [{ title: catalog ? "Produtos da loja" : "Sua próxima ação", rows: displayRows }] } } });
     }
+  }
+  if (mainMenu && view.showcase?.length && !options.navigationOnly && options.native !== false) {
+    const products = view.showcase.slice(0, 10).map((product, index) => {
+      const id = "zyon:" + createHash("sha256").update(revision + ":welcome:" + index).digest("hex").slice(0, 32);
+      selections[id] = tool("get_product_details", { productId: product.id });
+      return { id, title: productRowTitle(product.name), description: concise(product.name, 72) };
+    });
+    messages.push({ type: "interactive", interactive: { type: "list",
+      body: { text: "🛍️ *Vitrine da loja*\nEscolha um produto para ver fotos, preço e opções de compra." },
+      action: { button: "Ver produtos", sections: [{ title: "Vitrine da loja", rows: products }] } } });
   }
   const welcomeMedia = welcome ? messages.find(m => m.type === "sticker" || m.type === "video") : undefined;
   const ordered = welcomeMedia ? [welcomeMedia, ...messages.filter(m => m !== welcomeMedia)] : messages;

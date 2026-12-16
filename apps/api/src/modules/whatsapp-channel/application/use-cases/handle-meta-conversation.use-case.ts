@@ -189,6 +189,8 @@ export class HandleMetaConversationUseCase {
           .slice(0,-1).slice(-20)
           .map(m=>({role:m.role === "buyer" ? "user" as const : "assistant" as const,content:m.content}))};
       }
+      const pending = state.pendingAdd;
+      state = { ...state, pendingAdd: undefined };
       let action: StoreUiAction | undefined;
       let recoveredView: MetaUiView | undefined;
       const numeric = /^\d{1,2}$/.test(message.trim()) ? Number(message.trim()) : isolatedMenuChoice(message, state) ?? NaN;
@@ -208,6 +210,18 @@ export class HandleMetaConversationUseCase {
         if (!action) {
           const previous = await this.inbox.findPriorSelection?.(claim, route.whatsappSession.id, input.interactiveId);
           if (previous) action = recoverMetaPaymentChoice(previous, state);
+          // A delivered card can reopen its product, never replay a past write.
+          if (previous?.selectionSent && previous.conversationId === state.conversationId
+            && state.stage === "store" && !state.expectsFreeInput && !isServiceBookingView(state.view)
+            && previous.action.kind === "tool" && previous.action.tool === "add_item_to_cart") {
+            const variantId = previous.action.args.variantId;
+            const card = previous.view?.catalogCards?.find(c => c.kind === "product" && c.choices.some(({ action: a }) =>
+              a.kind === "tool" && a.tool === "add_item_to_cart" && a.args.variantId === variantId));
+            const details = card?.choices.find(c => c.action.kind === "tool" && c.action.tool === "get_product_details")?.action;
+            const productId = details?.kind === "tool" ? details.args.productId : previous.view?.productContext?.productId;
+            if (typeof productId === "string" && typeof variantId === "string")
+              action = { kind: "tool", tool: "refresh_cart_product", args: { productId, variantId } };
+          }
           if (previous && !isServiceBookingView(previous.view) && !isServiceBookingView(previous.previousView) && isMetaReadNavigation(previous.action)) {
             action = previous.action;
             // Previously sent catalog controls now open the same current hub.
@@ -219,6 +233,11 @@ export class HandleMetaConversationUseCase {
           }
         }
         invalidSelection = !action;
+      } else if (pending && !input.metaMedia && state.stage === "store" && !state.expectsFreeInput
+        && pending.revision === state.revision && pending.expiresAt > Date.now() && /^sim[!.]*$/i.test(message.trim())) {
+        const add = state.view?.primaryAction?.action;
+        if (add?.kind === "tool" && add.tool === "add_item_to_cart" && add.args.variantId === pending.variantId
+          && add.args.quantity === 1) action = add;
       } else if (!state.expectsFreeInput && /^(0|voltar)$/i.test(message.trim()) && state.previousViews.length) action = { kind: "back" };
       else if (!state.expectsFreeInput && numeric >= 1 && numeric <= (state.numericSelections?.length ?? 0)) action = state.numericSelections?.[numeric - 1];
       else if (/^(menu|in[ií]cio)$/i.test(message.trim())) action = { kind: "menu" };
@@ -362,6 +381,11 @@ export class HandleMetaConversationUseCase {
         state = response.state;
         if (view) state = { ...state, previousViews: [...state.previousViews, view].slice(-6) };
         const nextView = buildMetaUiView(response);
+        const primary = nextView.primaryAction?.action;
+        if (response.confirmVariantId && primary?.kind === "tool" && primary.tool === "add_item_to_cart"
+          && primary.args.variantId === response.confirmVariantId) {
+          state.pendingAdd = { revision, variantId: response.confirmVariantId, expiresAt: Date.now() + 600_000 };
+        }
         view = isServiceBookingView(nextView) ? nextView : withMetaProductNavigation(nextView, view, state); state.page = 0;
       }
       const confirmed=this.humanIntake?.takeNotice();
