@@ -723,3 +723,43 @@ test("An onboarding outage still allows managing an already connected number", a
     page.getByRole("button", { name: "Conectar WhatsApp pela Meta" })
   ).toHaveCount(0);
 });
+
+test("WhatsApp authorization shows the real deadline and renews without disconnecting", async ({page}) => {
+  await page.addInitScript(() => {
+    Object.assign(window, { FB: {
+      init() {},
+      login(done: (r: unknown) => void) {
+        window.dispatchEvent(new MessageEvent("message", {
+          origin: "https://www.facebook.com",
+          data: {type:"WA_EMBEDDED_SIGNUP", event:"FINISH", data:{waba_id:"12345",phone_number_id:"23456"}},
+        }));
+        done({authResponse:{code:"local-only"}});
+      },
+    }});
+  });
+  let days = 6;
+  const writes: string[] = [];
+  await page.route("**/merchants/alpha/whatsapp/**", async r => {
+    const action = new URL(r.request().url()).pathname.split("/whatsapp/")[1];
+    if (action === "onboarding") return r.fulfill({json:{configured:true,appId:"123",configId:"321"}});
+    if (r.request().method() === "POST") writes.push(action);
+    if (action === "meta/connect") days = 60;
+    return r.fulfill({json:{
+      status:days < 0 ? "expired":"active", enabled:days >= 0, provider:"META_CLOUD",
+      whatsappNumber:"5511000000000", authorizationExpiresAt:new Date(Date.now()+days*86400000).toISOString(),
+    }});
+  });
+  await page.goto("/e2e/dashboard.html?whatsapp#whatsapp-seller");
+  for (const [width, start, button] of [[1280,6,"Renovar autorização"],[390,-1,"Reconectar WhatsApp"]] as const) {
+    days = start;
+    await page.setViewportSize({width,height:840});
+    await page.reload();
+    await expect(page.getByText(/Brasília/).first()).toBeVisible();
+    if (days < 0) await expect(page.getByText("WhatsApp Business ativo")).toHaveCount(0);
+    await capture(page, "prazo-" + width);
+    await page.getByRole("button",{name:button,exact:true}).click();
+    await expect(page.getByText(/Autorização válida até/)).toBeVisible();
+    await expect(page.getByText("WhatsApp Business ativo")).toBeVisible();
+  }
+  expect(writes).toEqual(["meta/connect","meta/connect"]);
+});

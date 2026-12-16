@@ -94,6 +94,37 @@ function Disconnect({
   );
 }
 
+function deadlineLabel(value?: string | null) {
+  if (!value || !Number.isFinite(Date.parse(value))) return null;
+  return new Date(value).toLocaleString("pt-BR", {
+    timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short",
+  }) + " (Brasília)";
+}
+
+function Authorization({ vm }: { vm: Connection }) {
+  const date = deadlineLabel(vm.config?.authorizationExpiresAt);
+  if (vm.config?.provider !== "META_CLOUD") return null;
+  if (!date) return <p>Prazo da autorização não informado pela Meta.</p>;
+  const busy = vm.awaitingAuthorization || vm.submitting || vm.confirmationUnknown;
+  const action = busy || !vm.settings?.configured ? setupView(vm).action : vm.sdkFailed ? "sdk" : "renew";
+  return (
+    <div className="wa-connect__authorization" data-due={vm.renewalDue}>
+      <strong>{vm.renewalDue ? "Renove até " : "Autorização válida até "}{date}</strong>
+      <p>A Meta limita o prazo de envio em nome da loja. Depois dessa data, as mensagens podem chegar sem que a Zyon consiga responder.</p>
+      {vm.renewalDue && <>
+        <p>{busy || !vm.settings?.configured ? setupView(vm).title : "Confirme a mesma empresa e o mesmo número na Meta. Não desconecte o WhatsApp antes de renovar."}</p>
+        <div className="wa-connect__actions">
+          {action === "renew" ? (
+            <Button onClick={vm.handleEmbeddedSignup} disabled={vm.saving || !vm.sdkReady} loading={!vm.sdkReady}>
+              Renovar autorização <ExternalLink size={16} aria-hidden="true" />
+            </Button>
+          ) : <SetupActions vm={vm} action={action} />}
+        </div>
+      </>}
+    </div>
+  );
+}
+
 function Connected({ vm, navigate, shop }: Props) {
   const { enabled, whatsappNumber } = vm.config!;
   const digits = whatsappNumber?.replace(/\D/g, "") ?? "";
@@ -125,6 +156,7 @@ function Connected({ vm, navigate, shop }: Props) {
               ? "As mensagens chegam por este número. Quando alguém pedir ajuda à equipe, a conversa aparecerá na fila de atendimento."
               : "O número continua conectado. Habilite o canal para voltar a receber novos atendimentos."}
           </p>
+          <Authorization vm={vm} />
           {vm.connectError && <p role="alert">{vm.connectError}</p>}
           <div className="wa-connect__actions">
             {enabled && navigate && (
@@ -189,7 +221,7 @@ function setupView(vm: Connection) {
   const config = vm.config!;
   const pending = isWhatsAppPending(config.status);
   const retry = ["inactive", "error"].includes(config.status);
-  const open = retry || config.status === "disconnected";
+  const open = retry || config.status === "disconnected" || config.status === "expired";
   const refresh = { action: "load", stage: null, copy: null } as const;
   if (vm.awaitingAuthorization)
     return {
@@ -236,6 +268,12 @@ function setupView(vm: Connection) {
       stage: "start",
       title: "A janela da Meta não carregou",
       copy: "Confira se o navegador permite carregar o Facebook e tente novamente.",
+    } as const;
+  if (config.status === "expired")
+    return {
+      action: "connect", stage: "start",
+      title: "Autorização do WhatsApp vencida",
+      copy: "A Meta exige uma nova autorização para enviar mensagens pela loja. Selecione a mesma empresa e o mesmo número para voltar a responder pela Zyon.",
     } as const;
   if (retry)
     return {
@@ -296,7 +334,7 @@ function SetupActions({
         >
           {vm.sdkReady ? (
             <>
-              Conectar WhatsApp pela Meta <ExternalLink size={16} />
+              {vm.config?.status === "expired" ? "Reconectar WhatsApp" : "Conectar WhatsApp pela Meta"} <ExternalLink size={16} />
             </>
           ) : (
             "Preparando conexão…"
@@ -336,6 +374,9 @@ function Setup({ vm, shop }: Props) {
           <h2>{title}</h2>
           {number && (action === "reconnect" || action === "pending") && (
             <strong>{number}</strong>
+          )}
+          {config.status === "expired" && deadlineLabel(config.authorizationExpiresAt) && (
+            <strong>Venceu em {deadlineLabel(config.authorizationExpiresAt)}</strong>
           )}
           {copy && <p>{copy}</p>}
           {vm.cancelled && (

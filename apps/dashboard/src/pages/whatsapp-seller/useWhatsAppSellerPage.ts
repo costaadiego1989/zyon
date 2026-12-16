@@ -5,6 +5,7 @@ import { showToast } from "../../components/Toast.js";
 import { EmbeddedSignupProviderError, launchEmbeddedSignup, loadFacebookSdk, type EmbeddedSignupSettings } from "./embedded-signup.js";
 
 export interface WhatsAppConfig {
+  authorizationExpiresAt?: string | null;
   enabled: boolean; provider: string; whatsappNumber?: string | null; connectedAt?: string | null;
   status: string; senderStatus?: string | null; onboardingError?: string | null; error?: string;
 }
@@ -90,8 +91,19 @@ export function useWhatsAppSellerPage({ me }: { me: MerchantProfile | null }) {
     return () => { scope.current++; signup.current?.abort(); };
   }, [load]);
 
+  const deadline = Date.parse(config?.authorizationExpiresAt ?? "");
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!Number.isFinite(deadline)) return;
+    const tick = () => setNow(Date.now());
+    tick();
+    const timer = window.setInterval(tick, 60_000);
+    return () => window.clearInterval(timer);
+  }, [deadline]);
+  const expired = config?.status === "expired" || (config?.status === "active" && deadline <= now);
+  const renewalDue = config?.status === "active" && deadline > now && deadline - now <= 7 * 86400_000;
   const needsSignup = Boolean(settings?.configured && config &&
-    ["disconnected", "error", "inactive"].includes(config.status) &&
+    (expired || renewalDue || ["disconnected", "error", "inactive"].includes(config.status)) &&
     config.onboardingError !== "WHATSAPP_CONNECTION_REVIEW_REQUIRED");
   useEffect(() => {
     let active = true;
@@ -168,6 +180,7 @@ export function useWhatsAppSellerPage({ me }: { me: MerchantProfile | null }) {
         return;
       }
       accept(confirmed);
+      if (response.error) setConnectError(onboardingErrorMessage(response.error) ?? "Não foi possível renovar. Tente novamente.");
       if (confirmed.status === "active" && !confirmed.onboardingError && !response.error && response.status === "active") {
         showToast("success", confirmed.enabled ? "WhatsApp conectado e atendimento ativo." : "WhatsApp conectado. O atendimento continua pausado.");
       }
@@ -187,7 +200,8 @@ export function useWhatsAppSellerPage({ me }: { me: MerchantProfile | null }) {
   }, [merchantId, settings, sdkReady, api, accept, needsSignup, confirmationUnknown]);
 
   return {
-    config, settings, loading, saving, sdkReady, connectError, connectErrorCode, sdkFailed, submitting, confirmationUnknown, cancelled,
+    config: expired && config ? { ...config, enabled: false, status: "expired" } : config,
+    renewalDue, settings, loading, saving, sdkReady, connectError, connectErrorCode, sdkFailed, submitting, confirmationUnknown, cancelled,
     load, refresh, handleEmbeddedSignup,
     retrySdk: () => setSdkAttempt(value => value + 1),
     cancelSignup: () => signup.current?.abort(),

@@ -180,3 +180,33 @@ test("signup and toggle DTOs reject malformed data", async () => {
   assert.ok((await validate(plainToInstance(WhatsAppToggleDto, { enabled: "false" }))).length);
   assert.equal((await validate(plainToInstance(WhatsAppSignupDto, input))).length, 0);
 });
+
+test("expired Meta authorization is not active, and a new grant replaces its deadline without unpausing", async t => {
+  const s = setup();
+  t.mock.method(s.useCase, "settings", () => ({configured:true,appId:"123",configId:"234"}));
+  const deadline = "2020-12-01T09:00:00.000Z";
+  const credentials = {...assets, registrationStatus:"REGISTERED", tokenExpiresAt:deadline};
+  s.setConfig({status:"ACTIVE",enabled:true,credentials,whatsappNumber:assets.whatsappNumber.slice(1)});
+  const expired = await s.useCase.connection(input.merchantId);
+  assert.equal(expired.status, "expired");
+  assert.equal(expired.enabled, false);
+  assert.equal(expired.authorizationExpiresAt,deadline);
+  assert.ok(!JSON.stringify(expired).includes(assets.accessToken));
+  s.setConfig({enabled:false});
+  await s.useCase.connectViaEmbeddedSignup(input);
+  assert.equal(s.config().credentials.tokenExpiresAt,undefined);
+  assert.equal(s.config().enabled,false);
+  assert.equal((await s.useCase.connection(input.merchantId)).status,"active");
+});
+
+test("a cancelled or rejected renewal preserves the existing valid grant",async t=>{
+  const s=setup();
+  t.mock.method(s.useCase,"settings",()=>({configured:true,appId:"123",configId:"234"}));
+  t.mock.method(s.authorization,"authorize",async()=>{throw new TwilioOnboardingError("META_AUTHORIZATION_FAILED");});
+  const credentials={...assets,registrationStatus:"REGISTERED",tokenExpiresAt:"2099-12-01T09:00:00.000Z"};
+  s.setConfig({status:"ACTIVE",enabled:true,credentials});
+  const result=await s.useCase.connectViaEmbeddedSignup(input);
+  assert.equal(result.status,"active");
+  assert.equal(s.config().enabled,true);
+  assert.deepEqual(s.config().credentials,credentials);
+});

@@ -271,3 +271,7 @@
     min-height: 44px;
   }
 }
+
+.wa-connect__authorization { display:grid; gap:6px; margin-top:16px; border-top:1px solid var(--color-border); padding-top:16px; }
+.wa-connect__authorization[data-due="true"] { border-inline-start:3px solid var(--color-warning, #bd8218); padding:12px 16px; background:var(--surface-2); border-radius:6px; }
+.wa-connect__authorization .wa-connect__actions { margin-top:8px; }

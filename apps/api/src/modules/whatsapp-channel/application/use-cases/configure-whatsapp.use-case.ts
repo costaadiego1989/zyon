@@ -6,6 +6,8 @@ import { WHATSAPP_SIGNUP_AUTHORIZATION, type MetaCloudAuthorizedAssets, type Wha
 import { randomInt } from "node:crypto";
 import { MetaNativeAssetsService } from "../services/meta-native-assets.service.js";
 
+import { authorizationDeadline } from "../../../../shared/whatsapp/authorization-deadline.js";
+
 export interface ConnectViaEmbeddedSignupInput {
   merchantId: string;
   code: string;
@@ -35,18 +37,22 @@ export class ConfigureWhatsAppUseCase {
   async connection(merchantId: string) { return this.view(await this.configRepo.findByMerchantId(merchantId)); }
 
   private view(config: WhatsAppChannelConfigEntity | null) {
+    const expiry = config?.provider === "META_CLOUD" && config.status === "ACTIVE"
+      ? authorizationDeadline(config.credentials.tokenExpiresAt) : null;
+    const expired = expiry !== null && expiry.getTime() <= Date.now();
     const missingRegistration = config?.provider === "META_CLOUD" && config.status === "ACTIVE" && config.credentials.registrationStatus !== "REGISTERED";
     return {
       provider: config?.provider ?? "META_CLOUD",
-      status: missingRegistration ? "provisioning" : config?.status.toLowerCase() ?? "disconnected",
-      enabled: missingRegistration ? false : config?.enabled ?? false,
+      ...(expiry ? { authorizationExpiresAt: expiry.toISOString() } : {}),
+      status: expired ? "expired" : missingRegistration ? "provisioning" : config?.status.toLowerCase() ?? "disconnected",
+      enabled: expired || missingRegistration ? false : config?.enabled ?? false,
       whatsappNumber: config?.whatsappNumber ?? null,
       connectedAt: config?.connectedAt ?? null,
       onboardingError: config?.credentials.onboardingError ?? null,
     };
   }
 
-  private async exclusive(merchantId: string, fn: (lease: OnboardingLease) => Promise<void>) {
+  private async exclusive(merchantId: string, fn: (lease: OnboardingLease) => Promise<void>, renewing = false) {
     const lease = await this.store.claim(merchantId);
     if (!lease) throw new ConflictException("whatsapp_onboarding_in_progress");
     try {
@@ -54,6 +60,10 @@ export class ConfigureWhatsAppUseCase {
       return this.view(lease.config);
     } catch (error) {
       if (!(error instanceof TwilioOnboardingError)) throw error;
+      if (renewing && lease.config.provider === "META_CLOUD" && lease.config.status === "ACTIVE") {
+        this.logger.warn("whatsapp_renewal_not_completed");
+        return { ...this.view(lease.config), error: error.code };
+      }
       await this.store.save(lease, {
         enabled: false,
         status: error.uncertain ? "PROVISIONING" : "ERROR",
@@ -88,17 +98,19 @@ export class ConfigureWhatsAppUseCase {
       }
       await this.persistAuthorizedConnection(lease, authorized);
       await this.subscribe(lease);
-    });
+    }, true);
   }
 
   private async persistAuthorizedConnection(lease: OnboardingLease, authorized: MetaCloudAuthorizedAssets) {
+    const { tokenExpiresAt: _priorDeadline, ...previous } = lease.config.credentials;
+    const desiredEnabled = lease.config.status === "ACTIVE" ? lease.config.enabled : true;
     await this.store.save(lease, {
       provider: "META_CLOUD",
       whatsappNumber: authorized.whatsappNumber.slice(1),
       status: "PROVISIONING",
       enabled: false,
       credentials: {
-        ...lease.config.credentials,
+        ...previous,
         onboardingVersion: 3,
         wabaId: authorized.wabaId,
         phoneNumberId: authorized.phoneNumberId,
@@ -106,7 +118,7 @@ export class ConfigureWhatsAppUseCase {
         ...(authorized.tokenExpiresAt ? { tokenExpiresAt: authorized.tokenExpiresAt.toISOString() } : {}),
         subscriptionStatus: "PENDING",
         registrationStatus: authorized.phoneRegistered ? "REGISTERED" : "PENDING",
-        desiredEnabled: true,
+        desiredEnabled,
         onboardingError: null,
       },
     });

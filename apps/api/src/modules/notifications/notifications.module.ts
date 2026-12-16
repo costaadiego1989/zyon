@@ -1,3 +1,5 @@
+import { WhatsAppRenewalJob } from "./application/services/whatsapp-renewal.job.js";
+import { PrismaWhatsAppRenewalRepository } from "./infrastructure/repositories/prisma-whatsapp-renewal.repository.js";
 import { ServiceAppointmentEventsConsumer } from "./application/service-appointment-events.consumer.js";
 import { MarketplaceOperationalAlertService } from "./application/services/marketplace-operational-alert.service.js";
 import { MarketplaceOperationalAlertJob } from "./application/services/marketplace-operational-alert.job.js";
@@ -100,6 +102,7 @@ import { SendPaidOrderReceiptCorrectionUseCase } from "./application/use-cases/s
     BudgetRequestNotificationJob,
     BillingAdminNoticeJob,
     PrismaReturnNoticeRepository, ReturnNoticeSender, ReturnNoticeJob,
+    WhatsAppRenewalJob, PrismaWhatsAppRenewalRepository,
     PlanNoticeJob, PlanNoticeSender, PrismaPlanNoticeRepository,
     { provide: MERCHANT_NOTIFICATION_INBOX_PORT, useClass: PrismaMerchantNotificationInboxRepository },
   ],
