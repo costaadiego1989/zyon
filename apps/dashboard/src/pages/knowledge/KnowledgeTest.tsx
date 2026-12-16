@@ -1,3 +1,6 @@
+import type { ReactNode } from "react";
+import { Database, Send } from "lucide-react";
+import "./knowledge-status.css";
 import { useEffect, useState, useRef } from "react";
 import type {
   KnowledgeStatusResponse,
@@ -17,7 +20,13 @@ const labels: Record<string, string> = {
   faq: "Pergunta frequente",
   config: "Configuração",
 };
-export function KnowledgeTest({ status }: { status: KnowledgeStatusResponse }) {
+export function KnowledgeTest({
+  status,
+  refreshAction,
+}: {
+  status: KnowledgeStatusResponse;
+  refreshAction?: ReactNode;
+}) {
   const api = useApi();
   const [question, setQuestion] = useState(""),
     [result, setResult] = useState<KnowledgeAnswer>(),
@@ -60,29 +69,54 @@ export function KnowledgeTest({ status }: { status: KnowledgeStatusResponse }) {
       if (!request.signal.aborted) setBusy(false);
     }
   }
+  const sources = [
+    ["Produtos", status.products],
+    ["Políticas", status.policies],
+    ["Perguntas frequentes", status.faq],
+    ["Configurações", status.config],
+  ] as const;
   return (
-    <section className="configuration-section" aria-label="Teste da base">
-      <h2>Indexação</h2>
-      <p>
-        {status.pending ?? "—"} fontes em processamento · {status.failed ?? "—"}{" "}
-        falhas · Última atualização{" "}
-        {status.lastIndexedAt ? local(status.lastIndexedAt) : "indisponível"}
-      </p>
+    <section className="knowledge-status" aria-label="Teste da base">
+      <aside className="knowledge-index" aria-label="Indexação">
+        <h2>
+          <Database size={18} aria-hidden="true" /> Conteúdo da base
+        </h2>
+        <p className="knowledge-total">
+          <strong>{status.total}</strong> trechos indexados
+        </p>
+        <p>Uma mesma fonte pode gerar vários trechos para consulta.</p>
+        <dl>
+          {sources.map(([name, count]) => (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd>{count ?? "—"}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="knowledge-sync">
+          <h3>Indexação</h3>
+          <p>
+            {status.pending ?? "—"} em processamento ·{" "}
+            <span data-error={!!status.failed}>
+              {status.failed ?? "—"} {status.failed === 1 ? "falha" : "falhas"}
+            </span>
+          </p>
+          <p>
+            Última atualização
+            <br />
+            {status.lastIndexedAt
+              ? local(status.lastIndexedAt) + " (Brasília)"
+              : "Indisponível"}
+          </p>
+          {refreshAction}
+        </div>
+      </aside>
       {quota && (
-        <>
+        <div className="knowledge-lab">
           <h2>Teste uma pergunta</h2>
           <p>
-            Confira os trechos que a IA encontra na base da loja. Os testes têm
-            franquia própria e ficam fora das conversas dos clientes.
-          </p>
-          <p role="status">
-            {quota.remaining
-              ? quota.remaining +
-                " de " +
-                quota.limit +
-                " perguntas disponíveis"
-              : "Franquia mensal esgotada"}
-            . Renovação em {local(quota.renewsAt)} (Brasília).
+            Veja como a IA responde com base no conteúdo da loja. O teste é
+            privado e não consome a cota de conversas dos clientes.
           </p>
           <form
             onSubmit={(e) => {
@@ -94,8 +128,8 @@ export function KnowledgeTest({ status }: { status: KnowledgeStatusResponse }) {
             <textarea
               id="knowledge-question"
               className="zyn-input"
-              rows={3}
-              style={{ display: "block", width: "100%", marginBlock: "12px" }}
+              rows={5}
+              aria-describedby="knowledge-quota"
               maxLength={500}
               value={question}
               placeholder="Como funciona a troca de produtos?"
@@ -107,16 +141,27 @@ export function KnowledgeTest({ status }: { status: KnowledgeStatusResponse }) {
                 setError("");
               }}
             />
-            <Button
-              type="submit"
-              disabled={busy || !quota.remaining || !question.trim()}
-            >
-              {busy ? "Consultando…" : "Testar pergunta"}
-            </Button>
+            <div className="knowledge-actions">
+              <div id="knowledge-quota" role="status">
+                <strong>
+                  {quota.remaining
+                    ? `${quota.remaining} de ${quota.limit} perguntas disponíveis`
+                    : "Franquia mensal esgotada"}
+                </strong>
+                <span>Renovação em {local(quota.renewsAt)} (Brasília)</span>
+              </div>
+              <Button
+                type="submit"
+                disabled={busy || !quota.remaining || !question.trim()}
+              >
+                <Send size={15} aria-hidden="true" />
+                {busy ? "Consultando…" : "Testar pergunta"}
+              </Button>
+            </div>
           </form>
           {error && <p role="alert">{error}</p>}
           {result && (
-            <div role="status" style={{ overflowWrap: "anywhere" }}>
+            <div className="knowledge-answer" role="status">
               {result.status === "insufficient" && (
                 <p>Não há evidência suficiente na base para responder.</p>
               )}
@@ -142,7 +187,7 @@ export function KnowledgeTest({ status }: { status: KnowledgeStatusResponse }) {
               )}
             </div>
           )}
-        </>
+        </div>
       )}
     </section>
   );

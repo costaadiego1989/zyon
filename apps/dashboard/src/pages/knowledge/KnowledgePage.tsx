@@ -1,12 +1,11 @@
 import { KnowledgeTest } from "./KnowledgeTest.js";
-import { Activity, BookOpen, Database, FileText, Loader2, RefreshCw } from "lucide-react";
+import { Activity, FileText, RefreshCw } from "lucide-react";
 import { PageLoader } from "../../components/PageLoader.js";
 import { PageHeader } from "../../components/PageHeader.js";
 import React from "react";
 
 import { TabBar } from "../../components/TabBar.js";
 import { Button } from "../../components/Button.js";
-import { StatCard } from "../overview/components/StatCard.js";
 import type { MerchantProfile } from "../../api-client.js";
 import { useKnowledgePage, type PolicyForm } from "./useKnowledgePage.js";
 
@@ -107,54 +106,17 @@ function StoreKnowledge(props: { apiBaseUrl: string; me: MerchantProfile | null 
       )}
 
       {activeTab === "status" && !vm.loadError && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "var(--page-section-gap, 24px)" }}>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-              gap: 14,
-            }}
-          >
-            <StatCard
-              label="Trechos indexados"
-              value={vm.status?.total ?? 0}
-              icon={<Database size={16} />}
-            />
-            <StatCard
-              label="Produtos"
-              value={vm.status?.products ?? 0}
-              icon={<BookOpen size={16} />}
-            />
-            <StatCard
-              label="Políticas"
-              value={vm.status?.policies ?? 0}
-              icon={<BookOpen size={16} />}
-            />
-            <StatCard
-              label="FAQ"
-              value={vm.status?.faq ?? 0}
-              icon={<BookOpen size={16} />}
-            />
-          </div>
-
-          <p className="ui-field-help">Os valores representam trechos disponíveis para consulta pelo agente, não documentos. Atualize a base para processar novamente os conteúdos da loja.</p>
-          {vm.status && <KnowledgeTest status={vm.status} />}
-          <div>
-            <Button onClick={vm.reindexAll} disabled={vm.reindexing}>
-              {vm.reindexing ? (
-                <>
-                  <Loader2 size={14} className="spin" style={{ marginRight: 6 }} />
-                  Atualizando base...
-                </>
-              ) : (
-                <>
-                  <RefreshCw size={14} style={{ marginRight: 6 }} />
-                  Atualizar base
-                </>
-              )}
-            </Button>
-          </div>
-        </div>
+        vm.status ? (
+          <KnowledgeTest
+            status={vm.status}
+            refreshAction={
+              <Button variant="outline" onClick={vm.reindexAll} disabled={vm.reindexing}>
+                <RefreshCw size={16} aria-hidden="true" className={vm.reindexing ? "spin" : undefined} />
+                {vm.reindexing ? "Atualizando base..." : "Atualizar base"}
+              </Button>
+            }
+          />
+        ) : <p role="status">Status indisponível.</p>
       )}
     </div>
   );
