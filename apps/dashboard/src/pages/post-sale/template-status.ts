@@ -13,3 +13,8 @@ export const MESSAGE_STATUS_LABELS: Record<string, string> = {
 export function messageStatusLabel(status?: string | null) {
   return status ? MESSAGE_STATUS_LABELS[status] ?? "Estado indisponível" : "Sem modelo configurado";
 }
+
+export function messageRejectionReason(status?: string | null, reason?: string | null) {
+  const text = reason?.trim();
+  return status === "rejected" && text && text.toUpperCase() !== "NONE" ? text : undefined;
+}

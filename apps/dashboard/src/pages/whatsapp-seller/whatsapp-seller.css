@@ -14,7 +14,7 @@
 .wa-order { container-type: inline-size; }
 .wa-order form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-block: 24px; max-width: 740px; }
 .wa-order form > :first-child { flex: 1 1 300px; margin: 0; min-width: 0; }
-.wa-order form .zyn-btn, .wa-order form input { min-height: 44px; }
+.wa-order form :is(.zyn-btn, .form-field input) { box-sizing: border-box; height: 44px; min-height: 44px; }
 .wa-order [role="alert"] { color: var(--color-error); margin-bottom: 20px; }
 .wa-order__result { display: grid; gap: 6px; padding: 20px 0; border-top: 1px solid var(--color-border); overflow-wrap: anywhere; }
 .wa-order__result [data-paid="true"] { color: var(--color-success); }

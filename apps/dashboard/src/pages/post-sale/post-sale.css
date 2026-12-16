@@ -169,7 +169,7 @@
 .message-variables p { margin-top:10px; overflow-wrap:anywhere; }
 .message-variables code { color:var(--color-text); }
 .message-ai-tools { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:12px 16px; align-items:end; padding-top:20px; border-top:1px solid var(--color-border); }
-.message-ai-tools > button { min-height:44px; }
+.message-ai-tools > .zyn-btn, .message-ai-tools .form-field select { box-sizing: border-box; height: 44px; min-height: 44px; }
 .message-ai-tools > p { grid-column:1/-1; }
 .message-saved-copy { white-space:pre-wrap; overflow-wrap:anywhere; }
 .post-sale-template-editor__feedback { overflow-wrap:anywhere; }

@@ -419,6 +419,7 @@ test("WhatsApp catalog, orders, costs and queue work through desktop tabs and mo
             channel: "whatsapp",
             type: "order_shipped",
             metaStatus: "rejected",
+            metaRejectionReason: " NONE ",
             body: "Olá, {{buyerName}}! Seu pedido saiu para entrega.",
             metaRevision: 1,
           },
@@ -524,6 +525,12 @@ test("WhatsApp catalog, orders, costs and queue work through desktop tabs and mo
   await expect(
     page.getByRole("dialog").getByLabel("Mensagem para aprovação")
   ).toHaveValue(/saiu para entrega/);
+  await expect(page.getByRole("dialog")).toHaveAccessibleName("Editar modelo · Pedido enviado");
+  const tone = await page.locator(".message-ai-tools select").boundingBox();
+  const generate = await page.locator(".message-ai-tools button").boundingBox();
+  expect(tone!.height).toBe(generate!.height);
+  expect(tone!.y).toBe(generate!.y);
+  await expect(page.getByRole("dialog")).not.toContainText(/Motivo informado|\bnone\b/i);
   await capture(page, "editar-modelo");
   await page.keyboard.press("Escape");
   await page.getByLabel("Estado dos modelos").selectOption("all");
@@ -532,7 +539,19 @@ test("WhatsApp catalog, orders, costs and queue work through desktop tabs and mo
     .fill("pedido especial");
   await expect(page.locator(".whatsapp-template-row")).toHaveCount(1);
   await page.getByRole("tab", { name: "Pedidos no WhatsApp" }).click();
-  await page.getByLabel("ID interno do pedido").fill("order-12");
+  const orderId = page.getByLabel("ID interno do pedido");
+  const lookup = page.getByRole("button", { name: "Consultar pedido" });
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 840 });
+    await expect(orderId).toBeVisible();
+    const field = (await orderId.boundingBox())!;
+    const button = (await lookup.boundingBox())!;
+    expect(field.height).toBe(button.height);
+    if (width === 1280) expect(field.y).toBe(button.y);
+    else expect(field.width).toBe(button.width);
+    await capture(page, "consulta-" + width);
+  }
+  await orderId.fill("order-12");
   await page.getByRole("button", { name: "Consultar pedido" }).click();
   await expect(page.getByText("Rastreio TESTE123")).toBeVisible();
   await screenSizes(page, "pedidos");

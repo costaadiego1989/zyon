@@ -1,3 +1,4 @@
+import { messageRejectionReason } from "../post-sale/template-status.js";
 import React, { useId } from "react";
 import { CheckCircle2, Mail, MessageCircle, RefreshCw, Sparkles } from "lucide-react";
 import { Button } from "../../components/Button.js";
@@ -12,9 +13,7 @@ export function RecoveryTemplatesPanel({ apiBaseUrl }: { apiBaseUrl: string }) {
   const validation = vm.draft ? validateTemplates(vm.draft) : null;
   const whatsappChanged = !!vm.draft && !!vm.saved && vm.draft.whatsapp.body !== vm.saved.whatsapp.body;
   const busy = vm.saving || vm.generating;
-  const rejection = vm.saved?.whatsapp.status === "rejected"
-    ? vm.saved.whatsapp.rejectionReason?.trim()
-    : undefined;
+  const rejection = messageRejectionReason(vm.saved?.whatsapp.status, vm.saved?.whatsapp.rejectionReason);
 
   return (
     <section className="panel recovery-templates" aria-label="Mensagens de recuperação" aria-busy={vm.loading || busy}>
@@ -49,7 +48,7 @@ export function RecoveryTemplatesPanel({ apiBaseUrl }: { apiBaseUrl: string }) {
             <p>{vm.saved.effectiveChannel === "whatsapp_template"
               ? "A recuperação pode usar o WhatsApp com a mensagem aprovada."
               : "O e-mail é a alternativa quando houver contato autorizado e serviço de envio configurado."}</p>
-            {rejection && rejection.toUpperCase() !== "NONE" && (
+            {rejection && (
               <p className="recovery-rejection">Motivo informado: {rejection}</p>
             )}
           </div>

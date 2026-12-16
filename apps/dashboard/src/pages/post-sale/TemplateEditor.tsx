@@ -7,7 +7,7 @@ import { FormField, FormSelect, FormTextarea } from "../../components/FormField.
 import { SectionHeader } from "../../components/SectionHeader.js";
 import { Modal } from "../../components/Modal.js";
 import { TEMPLATE_TYPES, type TemplateChannel, usePostSaleTemplates } from "./usePostSaleTemplates.js";
-import { messageStatusLabel } from "./template-status.js";
+import { messageRejectionReason, messageStatusLabel } from "./template-status.js";
 import "../../components/configuration-form.css";
 
 export function TemplateEditor(props: { me: MerchantProfile | null; initialType?: string; onClose?: () => void; definition?: { label: string; body: string } }) {
@@ -24,6 +24,7 @@ export function TemplateEditor(props: { me: MerchantProfile | null; initialType?
   const selected = useRef("");
   const key = `${type}:${channel}`;
   const stored = tpl.get(type, channel);
+  const rejection = messageRejectionReason(stored?.metaStatus, stored?.metaRejectionReason);
   const busy = Boolean(tpl.savingKey || tpl.generatingKey || tpl.refreshingKey);
   const conflict = dirty && (revision !== stored?.metaRevision || tpl.conflictKey === key);
   const canSubmit = channel === "whatsapp" && !!stored && ["draft", "rejected", "disabled"].includes(stored.metaStatus ?? "");
@@ -83,7 +84,7 @@ export function TemplateEditor(props: { me: MerchantProfile | null; initialType?
               <Button variant="ghost" size="sm" loading={!!tpl.refreshingKey} onClick={() => { void tpl.refreshMetaStatus(type, channel); }}><RefreshCw size={14} /> Atualizar estado</Button>
             </div>
             <p className="post-sale-template-editor__status-copy">Salve o texto antes de enviá-lo para análise. Uma alteração precisa de nova aprovação da Meta. O envio ao comprador exige conexão ativa e autorização para contato.</p>
-            {stored.metaRejectionReason && <p role="alert" className="post-sale-template-editor__feedback post-sale-template-editor__feedback--error">Motivo informado: {stored.metaRejectionReason}</p>}
+            {rejection && <p role="alert" className="post-sale-template-editor__feedback post-sale-template-editor__feedback--error">Motivo informado: {rejection}</p>}
           </div>}
           {channel === "email" && <FormField label="Assunto do e-mail" value={subject} maxLength={150} onChange={value => { setSubject(value); setDirty(true); }} hint="Até 150 caracteres. Use um assunto que identifique a finalidade do contato." />}
           <FormTextarea label={channel === "email" ? "Mensagem de e-mail" : "Mensagem para aprovação"} rows={9} value={body} maxLength={channel === "whatsapp" ? 1024 : 10000}
@@ -117,5 +118,5 @@ export function TemplateEditor(props: { me: MerchantProfile | null; initialType?
       {stored && !props.onClose && <div className="post-sale-template-editor__actions">{actions}</div>}
     </form>}
   </section>;
-  return props.onClose ? <Modal isOpen title={label} subtitle="Salve as alterações e envie a nova versão para análise da Meta." presentation="drawer" onClose={close} footer={actions}>{editor}</Modal> : editor;
+  return props.onClose ? <Modal isOpen title={"Editar modelo · " + label} subtitle="Salve as alterações e envie a nova versão para análise da Meta." presentation="drawer" onClose={close} footer={actions}>{editor}</Modal> : editor;
 }
