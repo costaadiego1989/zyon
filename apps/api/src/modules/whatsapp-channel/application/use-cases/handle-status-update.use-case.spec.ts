@@ -1,4 +1,5 @@
-﻿import test from 'node:test';
+import { FISCAL_DELIVERY_DISPATCH } from '../../../../shared/integrations/fiscal-delivery-dispatch.port.js';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import 'reflect-metadata';
 import { HandleStatusUpdateUseCase } from './handle-status-update.use-case.js';
@@ -53,7 +54,7 @@ test('ACAP-21 real webhook HTTP requires the Meta raw-body HMAC and routes the e
   try{
     process.env.META_APP_SECRET='local-campaign-webhook-secret';const delivery=new WhatsAppDeliveryService(f.prisma,{} as never);
     Reflect.defineMetadata('design:paramtypes',[Object,AcceptBubbleWhatsWebhookUseCase,WhatsAppDeliveryService,HandleStatusUpdateUseCase],WhatsAppWebhookController);
-    @Module({controllers:[WhatsAppWebhookController],providers:[{provide:WHATSAPP_CONFIG_REPOSITORY,useValue:{findByMetaPhoneNumberId:async(id:string)=>id==='987654321'?f.config:null}},{provide:AcceptBubbleWhatsWebhookUseCase,useValue:{}},{provide:WhatsAppDeliveryService,useValue:delivery},{provide:HandleStatusUpdateUseCase,useValue:f.uc}]})class HttpModule{}
+    @Module({controllers:[WhatsAppWebhookController],providers:[{provide:FISCAL_DELIVERY_DISPATCH,useValue:{fromMeta:async()=>{}}},{provide:WHATSAPP_CONFIG_REPOSITORY,useValue:{findByMetaPhoneNumberId:async(id:string)=>id==='987654321'?f.config:null}},{provide:AcceptBubbleWhatsWebhookUseCase,useValue:{}},{provide:WhatsAppDeliveryService,useValue:delivery},{provide:HandleStatusUpdateUseCase,useValue:f.uc}]})class HttpModule{}
     app=await NestFactory.create(HttpModule,{logger:false,rawBody:true});await app.listen(0,'127.0.0.1');const url=`${await app.getUrl()}/webhooks/whatsapp/meta`;
     const body=JSON.stringify({entry:[{changes:[{field:'messages',value:{metadata:{phone_number_id:'987654321'},statuses:[{id:f.input.messageId,status:'delivered',timestamp:f.input.timestamp,biz_opaque_callback_data:f.input.correlationId}]}}]}]});
     const denied=await localFetch(url,{method:'POST',headers:{'content-type':'application/json','x-hub-signature-256':'sha256=invalid'},body});assert.equal(denied.status,401);assert.equal((await f.read()).whatsappStatus,'accepted');
