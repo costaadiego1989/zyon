@@ -23,9 +23,13 @@ test("POS-04 duplicate and late replies keep one review per purchased item and o
       await db.productReview.deleteMany({ where: { merchantId } });
       await db.completedOrder.deleteMany({ where: { merchantId } });
       await db.checkoutSession.deleteMany({ where: { merchantId } });
+      await db.product.deleteMany({ where: { id: productId, merchantId } });
     } finally {
       await db.$disconnect();
     }
+  });
+  await db.product.create({
+    data: { id: productId, merchantId, name: "Produto de teste POS-04" },
   });
   let events = 0;
   const make = () =>
