@@ -1,5 +1,5 @@
 import { editCoupon } from "../../application/use-cases/edit-coupon.use-case.js";
-import { Controller, Get, Post, Patch, Delete, Body, Param, Req, UseGuards } from "@nestjs/common";
+import { Controller, Query, Get, Post, Patch, Delete, Body, Param, Req, UseGuards } from "@nestjs/common";
 import { PlanLimitGuard, RequirePlanLimit } from "../../../payment/domain/billing-plan-guard.js";
 import { Inject } from "@nestjs/common";
 import { AuthGuard, currentUser } from "../../../auth/presentation/auth.guard.js";
@@ -27,9 +27,9 @@ export class MerchantCouponsController {
   }
 
   @Get()
-  async list(@Req() req: unknown) {
+  async list(@Req() req: unknown, @Query("archived") archived?: string) {
     const { merchantId } = currentUser(req as { user?: unknown });
-    const entities = await this.repo.findAllByMerchant(merchantId);
+    const entities = await this.repo.findAllByMerchant(merchantId, archived === "true");
     return entities.map((c) => c.snapshot());
   }
 

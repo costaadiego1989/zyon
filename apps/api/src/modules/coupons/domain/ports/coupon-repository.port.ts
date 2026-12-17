@@ -7,6 +7,6 @@ export interface CouponRepository {
   save(coupon: CouponEntity): Promise<void>;
   findById(id: string, merchantId: string): Promise<CouponEntity | null>;
   findByCode(merchantId: string, code: string): Promise<CouponEntity | null>;
-  findAllByMerchant(merchantId: string): Promise<CouponEntity[]>;
+  findAllByMerchant(merchantId: string, archived?: boolean): Promise<CouponEntity[]>;
   updateActive(merchantId: string, id: string, isActive: boolean): Promise<void>;
 }

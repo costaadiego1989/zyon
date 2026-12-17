@@ -30,8 +30,8 @@ export class InMemoryCouponRepository implements CouponRepository {
     return null;
   }
 
-  async findAllByMerchant(merchantId: string): Promise<CouponEntity[]> {
-    return [...this.store.values()].filter((c) => c.merchant_id === merchantId);
+  async findAllByMerchant(merchantId: string, archived?: boolean): Promise<CouponEntity[]> {
+    return [...this.store.values()].filter((c) => c.merchant_id === merchantId && (c.status === "archived") === Boolean(archived));
   }
 
   async updateActive(merchantId: string, id: string, isActive: boolean): Promise<void> {

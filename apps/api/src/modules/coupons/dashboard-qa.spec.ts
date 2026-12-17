@@ -50,3 +50,12 @@ test("ZQA15 edits are tenant scoped and never overwrite a redemption", async () 
   await editCoupon(repo, "m", snap.id, { ...used, max_usages: 5 });
   assert.equal((await repo.findById(snap.id, "m"))!.snapshot().usages_count, 2);
 });
+
+test("ZQA17 archived coupons require explicit tenant scoped listing", async () => {
+  const repo = new InMemoryCouponRepository();
+  const snap = await new CreateCouponUseCase(repo).execute(base);
+  await repo.save(CouponEntity.rehydrate({ ...snap, status: "archived" }));
+  assert.equal((await repo.findAllByMerchant("m")).length, 0);
+  assert.equal((await repo.findAllByMerchant("other", true)).length, 0);
+  assert.equal((await repo.findAllByMerchant("m", true))[0].id, snap.id);
+});

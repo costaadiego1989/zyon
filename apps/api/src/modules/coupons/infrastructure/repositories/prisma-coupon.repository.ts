@@ -54,9 +54,9 @@ export class PrismaCouponRepository implements CouponRepository {
     return row ? toCouponEntity(row) : null;
   }
 
-  async findAllByMerchant(merchantId: string): Promise<CouponEntity[]> {
+  async findAllByMerchant(merchantId: string, archived?: boolean): Promise<CouponEntity[]> {
     const rows = await this.prisma.coupon.findMany({
-      where: { merchantId, status: { not: "archived" } },
+      where: { merchantId, status: archived ? "archived" : { not: "archived" } },
       orderBy: { createdAt: "desc" },
       include: { strategyIncentiveExecution: { select: { budgetId: true, startedAt: true, endsAt: true } } },
     });
