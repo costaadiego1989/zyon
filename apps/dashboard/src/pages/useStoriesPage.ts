@@ -29,6 +29,7 @@ const DEFAULT_TITLE_CONFIG: TitleConfig = {
 };
 
 export interface StoryEditorState {
+  internalName?: string;
   imageUrl: string;
   imagePreview: string;
   title: string;
@@ -38,7 +39,7 @@ export interface StoryEditorState {
 }
 
 export function storyEditorPatch(current: StoryEditorState, initial: StoryEditorState, hasSavedTitleConfig = true): Partial<CreateStoryInput> {
-  const persisted = (value: StoryEditorState) => ({ imageUrl: value.imageUrl,
+  const persisted = (value: StoryEditorState) => ({ imageUrl: value.imageUrl, internalName: value.internalName?.trim(),
     title: value.title, titleConfig: value.titleConfig, duration: value.duration });
   const patch = changedFields(persisted(current), persisted(initial));
   // The story API replaces titleConfig; unlike checkout policies it is not a
@@ -66,7 +67,7 @@ export function useStoriesPage(apiBaseUrl: string) {
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
   const [initialCategoryName, setInitialCategoryName] = useState("");
   const [editingStoryId, setEditingStoryId] = useState<string | null>(null);
-  const emptyEditor = (): StoryEditorState => ({ imageUrl: "", imagePreview: "", title: "", duration: 7, titleConfig: { ...DEFAULT_TITLE_CONFIG }, uploading: false });
+  const emptyEditor = (): StoryEditorState => ({ internalName: "", imageUrl: "", imagePreview: "", title: "", duration: 7, titleConfig: { ...DEFAULT_TITLE_CONFIG }, uploading: false });
   const [editor, setEditor] = useState<StoryEditorState>(emptyEditor);
   const [initialEditor, setInitialEditor] = useState<StoryEditorState>(emptyEditor);
   const [hasSavedTitleConfig, setHasSavedTitleConfig] = useState(true);
@@ -129,15 +130,21 @@ export function useStoriesPage(apiBaseUrl: string) {
     finally { uploading.current = false; setEditor(current => ({ ...current, uploading: false })); }
   };
   const resetEditor = () => { const next = emptyEditor(); setEditor(next); setInitialEditor(next); setEditingStoryId(null); setUploadError(null); setActionError(null); };
-  const handleCreateStory = async () => {
+  const editingDraft = stories.some(story => story.id === editingStoryId && story.isPublished === false);
+  const handleCreateStory = async (publish: boolean) => {
+    const internalName = editor.internalName?.trim();
+    if (!internalName || internalName.length > 160) return false;
     if (!selectedCategory || !editor.imageUrl || editor.uploading || editor.duration < 3 || editor.duration > 15) return false;
     if (editingStoryId) return mutate(async () => {
-      const updated = await updateStory(apiBaseUrl, editingStoryId, storyEditorPatch(editor, initialEditor, hasSavedTitleConfig));
+      const updated = await updateStory(apiBaseUrl, editingStoryId, {
+        ...storyEditorPatch(editor, initialEditor, hasSavedTitleConfig),
+        ...(editingDraft && publish && { isPublished: true }),
+      });
       storyRequest.current += 1; setStoriesLoading(false);
       setStories(current => current.map(story => story.id === updated.id ? updated : story));
       resetEditor(); setShowCreateStory(false); showToast("success", "Story atualizado.");
     }, "Não foi possível atualizar o story. Suas alterações foram preservadas para você tentar novamente.");
-    return mutate(async () => { const created = await createStory(apiBaseUrl, selectedCategory.id, { imageUrl: editor.imageUrl, title: editor.title.trim() || undefined, titleConfig: editor.title.trim() ? editor.titleConfig : undefined, duration: editor.duration }); storyRequest.current += 1; setStoriesLoading(false); setStories(current => [...current, created]); resetEditor(); setShowCreateStory(false); showToast("success", "Story criado."); }, "Não foi possível criar o story. Sua imagem e seu texto foram preservados. Confira a categoria e tente novamente.");
+    return mutate(async () => { const created = await createStory(apiBaseUrl, selectedCategory.id, { internalName, isPublished: publish, imageUrl: editor.imageUrl, title: editor.title.trim() || undefined, titleConfig: editor.title.trim() ? editor.titleConfig : undefined, duration: editor.duration }); storyRequest.current += 1; setStoriesLoading(false); setStories(current => [...current, created]); resetEditor(); setShowCreateStory(false); showToast("success", publish ? "Story publicado." : "Rascunho salvo."); }, "Não foi possível criar o story. Sua imagem e seu texto foram preservados. Confira a categoria e tente novamente.");
   };
   const openCreateStory = async () => {
     await mutate(async () => { const cats = await listStoryCategories(apiBaseUrl); setCategories(cats); const target = cats.find(cat => cat.id === selectedCategory?.id) ?? cats[0]; if (!target) { setSelectedCategory(null); setActionError("Crie uma categoria antes de adicionar um story."); return; } setSelectedCategory(target); resetEditor(); setShowCreateStory(true); }, "Não foi possível confirmar a categoria. Tente novamente.");
@@ -147,10 +154,10 @@ export function useStoriesPage(apiBaseUrl: string) {
   const openCreateCategory = () => { setEditingCategoryId(null); setNewCategoryName(""); setInitialCategoryName(""); setActionError(null); setShowCreateCategory(true); };
   const openEditCategory = (category: StoryCategoryDTO) => { setEditingCategoryId(category.id); setNewCategoryName(category.name); setInitialCategoryName(category.name); setActionError(null); setShowCreateCategory(true); };
   const openEditStory = (story: StoryDTO) => {
-    const next = { imageUrl: story.imageUrl, imagePreview: story.imageUrl, title: story.title ?? "", duration: story.duration,
+    const next = { internalName: story.internalName ?? story.title ?? "", imageUrl: story.imageUrl, imagePreview: story.imageUrl, title: story.title ?? "", duration: story.duration,
       titleConfig: { ...DEFAULT_TITLE_CONFIG, ...story.titleConfig }, uploading: false };
     setHasSavedTitleConfig(!!story.titleConfig);
     setEditingStoryId(story.id); setEditor(next); setInitialEditor(next); setUploadError(null); setActionError(null); setShowCreateStory(true);
   };
-  return { categories, selectedCategory, stories, loading, storiesLoading, loadError, storiesError, actionError, uploadError, busy, showCreateCategory, showCreateStory, newCategoryName, editor, editingCategoryId, editingStoryId, categoryDirty, storyDirty, openCreateCategory, openEditCategory, openEditStory, setSelectedCategory, setShowCreateCategory, setShowCreateStory, setNewCategoryName, updateEditorField, updateTitleConfig, handleCreateCategory, handleDeleteCategory, handleFileUpload, handleCreateStory, handleDeleteStory, openCreateStory, resetEditor, reload: loadCategories, reloadStories: loadStories, clearError: () => setActionError(null) };
+  return { categories, selectedCategory, stories, loading, storiesLoading, loadError, storiesError, actionError, uploadError, busy, showCreateCategory, showCreateStory, newCategoryName, editor, editingCategoryId, editingStoryId, categoryDirty, storyDirty, openCreateCategory, openEditCategory, openEditStory, setSelectedCategory, setShowCreateCategory, setShowCreateStory, setNewCategoryName, updateEditorField, updateTitleConfig, handleCreateCategory, handleDeleteCategory, handleFileUpload, editingDraft, handleCreateStory, handleDeleteStory, openCreateStory, resetEditor, reload: loadCategories, reloadStories: loadStories, clearError: () => setActionError(null) };
 }

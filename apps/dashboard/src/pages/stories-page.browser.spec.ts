@@ -9,7 +9,7 @@ it("centers story actions and lets the merchant cancel deletion", async () => {
     await page.route("https://fonts.googleapis.com/**", route => route.abort());
     await page.route("**/story-manager/categories", route => route.fulfill({ json: [{ id: "cat", name: "Verão" }] }));
     await page.route("**/story-manager/categories/cat/stories", route => route.fulfill({
-      json: [{ id: "item", title: "Oferta", duration: 7, imageUrl: "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" }],
+      json: [{ id: "item", internalName: "Campanha", isPublished: false, title: "Oferta", duration: 7, imageUrl: "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" }],
     }));
   }, async page => {
     const remove = page.getByRole("button", { name: /Remover story/ });
@@ -28,6 +28,20 @@ it("centers story actions and lets the merchant cancel deletion", async () => {
         expect(Math.max(...offsets.slice(3))).toBeLessThanOrEqual(1);
       }
     }
+    await page.route("**/story-manager/item", route => route.fulfill({
+      json: { id: "item", internalName: "Campanha", title: "Oferta", isPublished: true, duration: 7 },
+    }));
+    await page.getByRole("button", { name: "Editar story Campanha" }).click();
+    const publish = page.getByRole("button", { name: "Salvar e publicar" });
+    const name = page.getByLabel(/Nome interno/);
+    await name.fill(" ");
+    expect(await publish.isDisabled()).toBe(true);
+    await name.fill("Campanha");
+    const request = page.waitForRequest(req => req.method() === "PATCH");
+    await publish.click();
+    expect((await request).postDataJSON()).toEqual({ isPublished: true });
+    await publish.waitFor({ state: "hidden" });
+    expect(await page.getByText("Rascunho", { exact: true }).count()).toBe(0);
     await remove.click();
     await page.getByRole("button", { name: "Cancelar" }).click();
     expect(await remove.isVisible()).toBe(true);

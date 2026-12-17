@@ -12,6 +12,8 @@ export interface StoryCategoryDTO {
 }
 
 export interface StoryDTO {
+  internalName?: string | null;
+  isPublished?: boolean;
   id: string;
   categoryId: string;
   imageUrl: string;
@@ -40,6 +42,8 @@ export interface CreateStoryCategoryInput {
 }
 
 export interface CreateStoryInput {
+  internalName: string;
+  isPublished: boolean;
   imageUrl: string;
   title?: string;
   titleConfig?: TitleConfig;

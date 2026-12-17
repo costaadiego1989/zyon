@@ -85,7 +85,7 @@ export class PrismaStoryRepository implements StoryRepositoryPort {
   async createStory(
     merchantId: string,
     categoryId: string,
-    data: { imageUrl: string; title?: string; titleConfig?: any; duration?: number; sortOrder?: number },
+    data: { internalName?: string; isPublished?: boolean; imageUrl: string; title?: string; titleConfig?: any; duration?: number; sortOrder?: number },
   ): Promise<any> {
     return this.prisma.$transaction(async (tx) => {
       const category = await tx.storyCategory.findFirst({ where: { id: categoryId, merchantId, isArchived: false } });
@@ -94,6 +94,8 @@ export class PrismaStoryRepository implements StoryRepositoryPort {
         data: {
           merchantId,
           category: { connect: { id: categoryId, merchantId, isArchived: false } },
+          internalName: data.internalName,
+          isPublished: data.isPublished ?? true,
           imageUrl: data.imageUrl,
           title: data.title,
           titleConfig: data.titleConfig,
@@ -107,11 +109,13 @@ export class PrismaStoryRepository implements StoryRepositoryPort {
   async updateStory(
     merchantId: string,
     id: string,
-    data: Partial<{ imageUrl: string; title: string; titleConfig: any; duration: number; sortOrder: number; isArchived: boolean }>,
+    data: Partial<{ internalName?: string; isPublished?: boolean; imageUrl: string; title: string; titleConfig: any; duration: number; sortOrder: number; isArchived: boolean }>,
   ): Promise<any> {
     return this.requireOwned(this.prisma.story.update({
       where: { id, merchantId, category: { merchantId } },
       data: {
+        ...(data.internalName !== undefined && { internalName: data.internalName }),
+        ...(data.isPublished !== undefined && { isPublished: data.isPublished }),
         ...(data.imageUrl !== undefined && { imageUrl: data.imageUrl }),
         ...(data.title !== undefined && { title: data.title }),
         ...(data.titleConfig !== undefined && { titleConfig: data.titleConfig }),
@@ -159,7 +163,9 @@ export class PrismaStoryRepository implements StoryRepositoryPort {
       },
       include: {
         stories: {
+          omit: { internalName: true, isPublished: true },
           where: {
+            isPublished: true,
             isArchived: false,
             merchantId,
           },

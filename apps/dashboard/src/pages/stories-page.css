@@ -24,6 +24,8 @@
 
 .story-editor__color > .story-editor__color-label { grid-column: 1 / -1; font: 500 13px var(--font-sans); }
 
+.story-item { min-width: 0; }
+.story-item__name { margin-top: 8px; overflow-wrap: anywhere; }
 .stories-page .story-action {
   position: absolute;
   width: 44px;

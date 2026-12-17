@@ -65,6 +65,8 @@ export function StoriesPage({ apiBaseUrl, me }: StoriesPageProps) {
     if (success) setConfirmDelete(null);
   }
 
+  const missingStoryData = !vm.editor.imageUrl || !vm.editor.internalName?.trim();
+  const savingStory = vm.busy || vm.editor.uploading;
   if (vm.loading) {
     return <div className="page-container stories-page"><PageHeader title="Stories" description="Organize novidades e destaques visuais para os compradores." /><PageLoader /></div>;
   }
@@ -146,7 +148,7 @@ export function StoriesPage({ apiBaseUrl, me }: StoriesPageProps) {
               </div>
               {vm.storiesLoading ? <PageLoader /> : vm.storiesError ? <EmptyState icon={Image} title="Conteúdo indisponível" description={vm.storiesError} action={<Button variant="outline" onClick={() => void vm.reloadStories()}>Tentar novamente</Button>} /> : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: "16px" }}>
                 {vm.stories.map((story) => (
-                  <div key={story.id} style={{ position: "relative", aspectRatio: "9/16", borderRadius: "12px", overflow: "hidden", border: "1px solid var(--color-border)", background: "var(--surface-1)" }}>
+                  <div key={story.id} className="story-item"><div style={{ position: "relative", aspectRatio: "9/16", borderRadius: "12px", overflow: "hidden", border: "1px solid var(--color-border)", background: "var(--surface-1)" }}>
                     <img src={story.imageUrl} alt={story.title ?? ""} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                     {story.title && (
                       <div style={{
@@ -167,10 +169,13 @@ export function StoriesPage({ apiBaseUrl, me }: StoriesPageProps) {
                     <div style={{ position: "absolute", top: "8px", right: "8px", display: "flex", alignItems: "center", gap: "3px", padding: "3px 6px", borderRadius: "4px", background: "rgba(0,0,0,0.6)", color: "#fff", fontSize: "10px" }}>
                       <Clock size={10} /> {story.duration}s
                     </div>
-                    <button type="button" aria-label={"Editar story " + (story.title || "sem título")} disabled={vm.busy} onClick={() => vm.openEditStory(story)} className="ui-icon-button story-action story-action--edit"><Pencil size={16} /></button>
-                    <button type="button" aria-label={"Remover story " + (story.title || "sem título")} disabled={vm.busy} onClick={() => requestDeleteStory(story.id)} className="ui-icon-button story-action story-action--remove">
+                    <button type="button" aria-label={"Editar story " + (story.internalName || story.title || "sem título")} disabled={vm.busy} onClick={() => vm.openEditStory(story)} className="ui-icon-button story-action story-action--edit"><Pencil size={16} /></button>
+                    <button type="button" aria-label={"Remover story " + (story.internalName || story.title || "sem título")} disabled={vm.busy} onClick={() => requestDeleteStory(story.id)} className="ui-icon-button story-action story-action--remove">
                       <Trash2 size={16} />
                     </button>
+                  </div>
+                  <div className="story-item__name">{story.internalName || story.title || "Story"}</div>
+                  {story.isPublished === false && <small>Rascunho</small>}
                   </div>
                 ))}
                 {vm.stories.length === 0 && (
@@ -193,7 +198,20 @@ export function StoriesPage({ apiBaseUrl, me }: StoriesPageProps) {
       <Modal isOpen={vm.showCreateCategory} title={vm.editingCategoryId ? "Editar categoria" : "Nova categoria"} subtitle="Organize os stories por assunto para facilitar a navegação dos compradores." presentation="center" size="lg" onClose={() => closeEditor("category")} footer={discard === "category" ? <DiscardActions onContinue={() => setDiscard(null)} onDiscard={discardEditor} /> : <><Button variant="outline" disabled={vm.busy} onClick={() => closeEditor("category")}>Cancelar</Button><Button variant="primary" loading={vm.busy} disabled={vm.busy || !vm.newCategoryName.trim() || (!!vm.editingCategoryId && !vm.categoryDirty)} onClick={() => void vm.handleCreateCategory()}>{vm.editingCategoryId ? "Salvar categoria" : "Criar categoria"}</Button></>}>
         <div className="story-editor configuration-form">{vm.actionError && <div className="panel-error" role="alert">{vm.actionError}</div>}<FormField label="Nome da categoria" value={vm.newCategoryName} onChange={vm.setNewCategoryName} placeholder="Ex.: Novidades, Coleções ou Promoções" maxLength={100} disabled={vm.busy} hint="As categorias de stories são independentes das categorias de produtos." /></div>
       </Modal>
-      <Modal isOpen={vm.showCreateStory} title={vm.editingStoryId ? "Editar story" : "Novo story"} subtitle={"Categoria: " + vm.selectedCategory?.name} presentation="center" size="lg" onClose={() => closeEditor("story")} footer={discard === "story" ? <DiscardActions onContinue={() => setDiscard(null)} onDiscard={discardEditor} /> : <><Button variant="outline" disabled={vm.busy || vm.editor.uploading} onClick={() => closeEditor("story")}>Cancelar</Button><Button variant="primary" loading={vm.busy || vm.editor.uploading} disabled={vm.busy || !vm.editor.imageUrl || vm.editor.uploading || (!!vm.editingStoryId && !vm.storyDirty)} onClick={() => void vm.handleCreateStory()}>{vm.editingStoryId ? "Salvar story" : "Criar story"}</Button></>}>
+      <Modal isOpen={vm.showCreateStory} title={vm.editingStoryId ? "Editar story" : "Novo story"} subtitle={"Categoria: " + vm.selectedCategory?.name} presentation="center" size="lg" onClose={() => closeEditor("story")} footer={
+        discard === "story" ? <DiscardActions onContinue={() => setDiscard(null)} onDiscard={discardEditor} /> : <>
+          <Button variant="outline" disabled={savingStory} onClick={() => closeEditor("story")}>Cancelar</Button>
+          {(!vm.editingStoryId || vm.editingDraft) && (
+            <Button variant="outline" disabled={savingStory || missingStoryData || (vm.editingDraft && !vm.storyDirty)}
+              onClick={() => void vm.handleCreateStory(false)}>Salvar como rascunho</Button>
+          )}
+          <Button variant="primary" loading={savingStory}
+            disabled={savingStory || missingStoryData || (!!vm.editingStoryId && !vm.editingDraft && !vm.storyDirty)}
+            onClick={() => void vm.handleCreateStory(true)}>
+            {vm.editingStoryId && !vm.editingDraft ? "Salvar story" : "Salvar e publicar"}
+          </Button>
+        </>
+      }>
         {vm.showCreateStory && <StoryEditorContent vm={vm} />}
       </Modal>
       <link rel="stylesheet" href={GOOGLE_FONTS_URL} />
@@ -213,6 +231,9 @@ function StoryEditorContent({ vm }: { vm: ReturnType<typeof useStoriesPage> }) {
     {vm.actionError && <div className="panel-error" role="alert">{vm.actionError}</div>}
     <fieldset disabled={disabled} className="story-editor__fields">
       <legend>Imagem e mensagem</legend>
+      <FormField label="Nome interno (obrigatório)" value={editor.internalName ?? ""} maxLength={160}
+        onChange={value => updateEditorField("internalName", value)} disabled={disabled}
+        hint="Visível apenas no painel. Informe o nome e escolha uma imagem para salvar." />
       <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" aria-label="Selecionar imagem do story" disabled={disabled} onChange={event => { const file = event.target.files?.[0]; if (file) void vm.handleFileUpload(file); event.target.value = ""; }} hidden />
       <div className="story-editor__media">
         {editor.imagePreview ? <DraggablePreview editor={editor} updateTitleConfig={updateTitleConfig} onReplace={() => fileInputRef.current?.click()} /> : <Button variant="outline" className="story-editor__upload" disabled={disabled} onClick={() => fileInputRef.current?.click()}><Upload size={24} /> Selecionar imagem</Button>}

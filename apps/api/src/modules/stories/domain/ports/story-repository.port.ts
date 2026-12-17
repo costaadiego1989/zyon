@@ -8,8 +8,8 @@ export interface StoryRepositoryPort {
   reorderCategories(merchantId: string, items: { id: string; sortOrder: number }[]): Promise<void>;
 
   listStories(categoryId: string, merchantId: string): Promise<any[]>;
-  createStory(merchantId: string, categoryId: string, data: { imageUrl: string; title?: string; titleConfig?: any; duration?: number; sortOrder?: number }): Promise<any>;
-  updateStory(merchantId: string, id: string, data: Partial<{ imageUrl: string; title: string; titleConfig: any; duration: number; sortOrder: number; isArchived: boolean }>): Promise<any>;
+  createStory(merchantId: string, categoryId: string, data: { internalName?: string; isPublished?: boolean; imageUrl: string; title?: string; titleConfig?: any; duration?: number; sortOrder?: number }): Promise<any>;
+  updateStory(merchantId: string, id: string, data: Partial<{ internalName?: string; isPublished?: boolean; imageUrl: string; title: string; titleConfig: any; duration: number; sortOrder: number; isArchived: boolean }>): Promise<any>;
   archiveStory(merchantId: string, id: string): Promise<void>;
   reorderStories(merchantId: string, items: { id: string; sortOrder: number }[]): Promise<void>;
 

@@ -41,6 +41,20 @@ describe("stories tenant isolation (PostgreSQL)", { skip: !clientPath || !databa
     assert.deepEqual(await prisma.storyCategory.findUniqueOrThrow({ where: { id: categoryB.id } }), categoryBefore);
     assert.deepEqual(await prisma.story.findUniqueOrThrow({ where: { id: storyB.id } }), storyBefore);
   });
+  it("keeps drafts and internal names private across publication", async () => {
+    const draft = await repository.createStory(merchantA, categoryA.id, {
+      imageUrl: "https://example.invalid/draft.png", internalName: "Private label", isPublished: false,
+    });
+    const visible = async () => (await repository.listPublicStories(merchantA))
+      .flatMap(category => category.stories).find(story => story.id === draft.id);
+    assert.equal(await visible(), undefined);
+    await repository.updateStory(merchantA, draft.id, { isPublished: true });
+    const published = await visible();
+    assert.equal(published.title, null);
+    assert.equal("internalName" in published, false);
+    await repository.archiveStory(merchantA, draft.id);
+    assert.equal(await visible(), undefined);
+  });
   it("rejects a cross-merchant category association at creation", async () => {
     const count = await prisma.story.count({ where: { merchantId: merchantA } });
     await assert.rejects(repository.createStory(merchantA, categoryB.id, { imageUrl: "https://example.invalid/x.png" }), NotFoundException);

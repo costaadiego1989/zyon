@@ -113,7 +113,7 @@ export class StoriesController {
     @Param("categoryId") categoryId: string,
     @Body()
     dto: {
-      imageUrl: string;
+      internalName?: string; isPublished?: boolean; imageUrl: string;
       title?: string;
       titleConfig?: any;
       duration?: number;
@@ -131,7 +131,7 @@ export class StoriesController {
     @Param("id") id: string,
     @Body()
     dto: Partial<{
-      imageUrl: string;
+      internalName?: string; isPublished?: boolean; imageUrl: string;
       title: string;
       titleConfig: any;
       duration: number;

@@ -2573,6 +2573,8 @@ model StoryCategory {
 }
 
 model Story {
+  internalName String?  @map("internal_name")
+  isPublished  Boolean  @default(true) @map("is_published")
   id          String   @id @default(cuid())
   categoryId  String   @map("category_id")
   merchantId  String   @map("merchant_id")

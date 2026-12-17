@@ -59,7 +59,11 @@ export class PrismaStorefrontConfigQueryRepository implements StorefrontConfigQu
       this.prisma.merchantRule.findUnique({ where: { merchantId: merchant.id }, select: { quickReplies: true } }),
       this.prisma.storyCategory.findMany({
         where: { merchantId: merchant.id, isArchived: false },
-        include: { stories: { where: { isArchived: false }, orderBy: { sortOrder: "asc" } } },
+        include: { stories: {
+          where: { merchantId: merchant.id, isArchived: false, isPublished: true },
+          omit: { internalName: true, isPublished: true },
+          orderBy: { sortOrder: "asc" },
+        } },
         orderBy: { sortOrder: "asc" },
       }),
       this.prisma.checkoutSetting.findUnique({ where: { merchantId: merchant.id }, select: { mode: true } }),
