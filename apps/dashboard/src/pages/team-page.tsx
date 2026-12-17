@@ -8,6 +8,7 @@ import type { MerchantProfile } from "../api-client.js";
 import { PageHeader } from "../components/PageHeader.js";
 import { Button } from "../components/Button.js";
 import { StatCard } from "./overview/components/StatCard.js";
+import { ConfirmDialog } from "../components/ConfirmDialog.js";
 import { Modal } from "../components/Modal.js";
 import { EmptyState } from "../components/EmptyState.js";
 import { DataPanel } from "../components/DataPanel.js";
@@ -32,6 +33,7 @@ function TeamWorkspace(props: { apiBaseUrl: string; me: MerchantProfile | null }
   const vm = useTeamPage({ me: props.me });
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [roleChange, setRoleChange] = useState<{ member: TeamMember; role: MemberRole } | null>(null);
   const [removal, setRemoval] = useState<TeamMember | null>(null);
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState("members");
@@ -95,12 +97,12 @@ function TeamWorkspace(props: { apiBaseUrl: string; me: MerchantProfile | null }
       <DataPanel title="Membros ativos" page={currentPage} pageSize={10} total={filtered.length} onPageChange={setPage} isEmpty={!filtered.length} empty={{ icon: Users, title: vm.members.length ? "Nenhum membro com estes filtros" : "Sua equipe começa aqui", description: vm.members.length ? "Busque outro e-mail ou remova o filtro de função." : "Convide as pessoas que vão atender clientes e administrar sua loja.", action: vm.members.length ? <Button variant="outline" onClick={() => { setSearch(""); setRole("all"); }}>Limpar filtros</Button> : <Button onClick={openInvite}>Convidar membro</Button> }}>
         <div className="table-wrap"><table className="data-table team-roster"><thead><tr><th>E-mail</th><th>Função</th><th>Na equipe desde</th><th><span className="sr-only">Ações</span></th></tr></thead><tbody>
           {filtered.slice((currentPage - 1) * 10, currentPage * 10).map(m => <tr key={m.id}>
-            <td className="admin-email">{m.email}</td><td>{m.role === "OWNER" ? <span className="badge ok">{ROLE_LABELS[m.role]}</span> : <select className="admin-role-select" aria-label={`Função de ${m.email}`} value={m.role} disabled={busy} onChange={e => void vm.updateRole(m.userId, e.target.value as MemberRole)}><option value="ADMIN">Administrador</option><option value="SELLER">Vendedor</option><option value="STAFF">Agente</option></select>}</td>
+            <td className="admin-email">{m.email}</td><td>{m.role === "OWNER" ? <span className="badge ok">{ROLE_LABELS[m.role]}</span> : <select className="admin-role-select" aria-label={`Função de ${m.email}`} value={m.role} disabled={busy} onChange={e => setRoleChange({ member: m, role: e.target.value as MemberRole })}><option value="ADMIN">Administrador</option><option value="SELLER">Vendedor</option><option value="STAFF">Agente</option></select>}</td>
             <td className="admin-muted"><span className="team-since">Na equipe desde </span>{formatTeamJoinedAt(m.joinedAt)}</td><td>{m.role === "OWNER" ? <span className="admin-muted">Acesso protegido</span> : <Button className="admin-icon-action" variant="ghost" disabled={busy} aria-label={`Remover ${m.email}`} onClick={() => { vm.setMessage(null); setRemoval(m); }}><Trash2 size={16} /></Button>}</td>
           </tr>)}
         </tbody></table></div>
       </DataPanel>
-      <p className="admin-help" style={{ marginTop: 16, whiteSpace: "normal", display: "block", overflowWrap: "anywhere" }}>As mudanças de função são salvas ao selecionar uma opção. O acesso do proprietário não pode ser alterado nesta lista.</p>
+      <p className="admin-help" style={{ marginTop: 16, whiteSpace: "normal", display: "block", overflowWrap: "anywhere" }}>Confirme a mudança de função para atualizar as permissões. O acesso do proprietário não pode ser alterado nesta lista.</p>
       {vm.invites.length > 0 && <DataPanel title="Convites" trailing={<span className="admin-muted">O acesso começa após o aceite</span>}><div className="table-wrap"><table className="data-table"><thead><tr><th>E-mail</th><th>Função</th><th>Situação</th><th>Expira em</th></tr></thead><tbody>{vm.invites.map(inv => <tr key={inv.id}><td className="admin-email">{inv.email}</td><td>{ROLE_LABELS[inv.role]}</td><td><span className={`badge ${inv.status === "PENDING" ? "warn" : inv.status === "ACCEPTED" ? "ok" : "muted"}`}>{inv.status === "PENDING" ? "Aguardando aceite" : inv.status === "ACCEPTED" ? "Aceito" : "Expirado"}</span></td><td>{new Date(inv.expiresAt).toLocaleDateString("pt-BR")}</td></tr>)}</tbody></table></div></DataPanel>}
       </div>
     </>}
@@ -115,6 +117,14 @@ function TeamWorkspace(props: { apiBaseUrl: string; me: MerchantProfile | null }
         {vm.inviteError && <p role="alert" className="admin-feedback admin-feedback--error">{vm.inviteError}</p>}
       </form>
     </Modal>
+    <ConfirmDialog open={!!roleChange} title="Alterar função na loja?" variant="default"
+      description={roleChange ? roleChange.member.email + " passará de " + ROLE_LABELS[roleChange.member.role] + " para " + ROLE_LABELS[roleChange.role] + ". As permissões serão alteradas imediatamente." : undefined}
+      confirmLabel="Alterar função" onCancel={() => setRoleChange(null)} busy={busy}
+      onConfirm={() => {
+        if (!roleChange || busy) return;
+        setRoleChange(null);
+        void vm.updateRole(roleChange.member.userId, roleChange.role);
+      }} />
     <Modal isOpen={!!removal} title="Remover acesso à loja?" subtitle={removal?.email} presentation="center" size="md" onClose={() => { if (!vm.removingId) setRemoval(null); }} footer={<><Button variant="outline" disabled={!!vm.removingId} onClick={() => setRemoval(null)}>Manter acesso</Button><Button variant="danger" loading={!!vm.removingId} onClick={async () => { if (removal && await vm.removeMember(removal.userId)) setRemoval(null); }}>Remover acesso</Button></>}>
       <div className="administration-page"><p className="admin-help">Esta pessoa deixará de acessar a loja com sua função atual. Para voltar à equipe, ela precisará de um novo convite.</p>{vm.message?.kind === "error" && <p role="alert" className="admin-feedback admin-feedback--error">{vm.message.text}</p>}</div>
     </Modal>
