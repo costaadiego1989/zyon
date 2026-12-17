@@ -63,6 +63,11 @@ export class CreateCategoryUseCase {
         createdAt: true,
         updatedAt: true,
       },
+    }).catch((error: unknown) => {
+      if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
+        throw new ConflictException("category_slug_already_exists");
+      }
+      throw error;
     });
 
     return {

@@ -1,3 +1,4 @@
+import { CreateCategoryUseCase } from "./application/use-cases/create-category.use-case.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createPrismaClient } from "../../shared/persistence/prisma-client.js";
@@ -40,5 +41,15 @@ test("ZQA01 concurrent creation, own edit, another product and another merchant"
   } finally {
     await db.$executeRawUnsafe("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
     await db.$disconnect();
+  }
+});
+
+test("ZQA03 category conflict is stable even after the preflight lookup", async () => {
+  for (const existing of [null, { id: "old" }]) {
+    const useCase = new CreateCategoryUseCase({ productCategory: {
+      findUnique: async () => existing,
+      create: async () => { throw { code: "P2002" }; },
+    } } as never);
+    await assert.rejects(useCase.execute("m", { name: "Nova" }), /category_slug_already_exists/);
   }
 });
