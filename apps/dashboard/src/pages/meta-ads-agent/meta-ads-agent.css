@@ -67,7 +67,7 @@
 .meta-ads-agent button.mga-secondary:hover:not(:disabled) { background: var(--color-surface-raised); }
 .meta-ads-agent button:where(:not(.ui-pagination button)):disabled { opacity: .5; cursor: not-allowed; }
 .meta-ads-agent :is(button:not(.tab-bar__tab),input,select,textarea,summary):focus-visible { outline: 2px solid var(--color-brand); outline-offset: 3px; }
-.meta-ads-agent :is(input,select,textarea):where(:not(.period-filter input)) { min-width: 0; max-width: 100%; width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--color-border-strong); border-radius: 8px; background: var(--color-surface-alt); color: var(--color-text); font: 14px/1.5 var(--font-sans); }
+.meta-ads-agent :is(input,select,textarea):where(:not(.period-filter input, .ui-search input, .ui-filter-select)) { min-width: 0; max-width: 100%; width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--color-border-strong); border-radius: 8px; background: var(--color-surface-alt); color: var(--color-text); font: 14px/1.5 var(--font-sans); }
 .meta-ads-agent input::placeholder, .meta-ads-agent textarea::placeholder { color: var(--color-text-secondary); opacity: 1; }
 .meta-ads-agent textarea { min-height: 104px; resize: vertical; }
 .meta-ads-agent input[type="checkbox"] { flex: 0 0 20px; width: 20px; height: 20px; min-height: 20px; margin: 2px 10px 2px 0; padding: 0; accent-color: var(--color-brand); }

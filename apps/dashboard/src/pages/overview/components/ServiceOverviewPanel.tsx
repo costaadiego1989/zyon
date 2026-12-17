@@ -110,7 +110,7 @@ function PrivateServiceOverview({ me, initialQuery }: { me: MerchantProfile; ini
       actions={<Button variant="outline" loading={vm.loading} onClick={() => void vm.refresh()}>
         {!vm.loading && <RefreshCw size={15} aria-hidden="true" />}Atualizar indicadores</Button>} />
     <form className="service-overview-filters" aria-label="Filtros da visão geral" onSubmit={apply} noValidate>
-      <div className="service-overview-filter-fields">
+      <div className="service-overview-filter-fields ui-filter-fields">
         <FormField label="Data inicial" type="date" value={draft.fromDate} onChange={value => setDraft(current => ({ ...current, fromDate: value }))} />
         <FormField label="Data final" type="date" value={draft.toDate} onChange={value => setDraft(current => ({ ...current, toDate: value }))} />
         <FormSelect label="Profissional" value={draft.professionalId} disabled={options.status !== "ready"}

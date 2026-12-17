@@ -1,3 +1,4 @@
+import { FilterSelect } from "../../../components/FilterToolbar.js";
 import React from "react";
 import { CalendarDays } from "lucide-react";
 import { TabBar } from "../../../components/TabBar.js";
@@ -44,16 +45,8 @@ export function FunnelFilters({
         onTabChange={(next) => onPeriodChange(next as FunnelPeriod)}
       />
 
-      <select
-        className="funnel-breakdown-select"
-        value={breakdown}
-        onChange={(e) => onBreakdownChange(e.target.value as FunnelBreakdownDimension)}
-        aria-label="Segmentação"
-      >
-        {BREAKDOWNS.map((b) => (
-          <option key={b.value} value={b.value}>{b.label}</option>
-        ))}
-      </select>
+      <FilterSelect className="funnel-breakdown-select" ariaLabel="Segmentação" value={breakdown}
+        onChange={value => onBreakdownChange(value as FunnelBreakdownDimension)} options={BREAKDOWNS.map(({ value, label }) => ({ value, label }))} />
 
       <label className="funnel-compare-toggle" aria-label="Comparar com período anterior">
         <input

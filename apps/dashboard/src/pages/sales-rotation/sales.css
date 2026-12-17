@@ -78,7 +78,7 @@
 }
 .commission-view { container-type: inline-size; min-width: 0; }
 .commission-seller { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; max-width: 100%; }
-.commission-seller .ui-filter-select { max-width: 280px; min-height: 44px; flex: 1 1 240px; }
+.commission-seller .ui-filter-select { max-width: 280px; flex: 1 1 240px; }
 .commission-view .period-filter__range input[type=month] { width: 184px; }
 .commission-view .stat-card__note { color: var(--color-text-secondary); }
 .commission-view .sales-report .commission-table td { font-variant-numeric: tabular-nums; }
@@ -88,7 +88,7 @@
   .commission-view .stat-card-group { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .commission-view .stat-card { padding: 16px; }
   .commission-view .stat-card__value { font-size: 18px; }
-  .commission-view .period-filter__presets button { padding-inline: 12px; min-height: 44px; }
+  .commission-view .period-filter__presets button { padding-inline: 12px; }
   .commission-view .sales-report .commission-table, .commission-view .sales-report .commission-table tbody { width: 100%; display: block; min-width: 0; }
   .commission-view .sales-report .commission-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .commission-view .sales-report .commission-table tr { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; padding: 16px; border-top: 1px solid var(--color-border); }

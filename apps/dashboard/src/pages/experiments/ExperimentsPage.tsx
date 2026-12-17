@@ -40,7 +40,7 @@ export function ExperimentsPage(props: ExperimentsPageProps) {
       <EmptyState icon={Zap} title="Crie seu primeiro teste" description="Compare a abordagem atual com uma nova instrução. Comece por uma mudança que seja fácil de avaliar." action={<Button onClick={vm.openCreateForm}><Plus size={16} /> Criar teste</Button>} /> :
       <div className="experiments-workspace">
         <section className="experiments-list" aria-label="Lista de testes">
-          <div className="experiments-filters">
+          <div className="experiments-filters ui-filter-fields">
             <SearchInput value={vm.searchText} onChange={vm.setSearchText} placeholder="Buscar testes" width="100%" />
             <FilterSelect ariaLabel="Status dos testes" width="100%" value={vm.filterStatus} onChange={status => vm.setFilterStatus(status as typeof vm.filterStatus)} options={STATUSES} />
           </div>

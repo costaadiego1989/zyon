@@ -171,7 +171,7 @@ export function MarketplacePage({ me, apiBaseUrl }: MarketplacePageProps) {
             });
             return (
               <>
-<FilterToolbar
+<FilterToolbar edgeToEdge
                   tabs={[
                     { key: "all", label: "Todos", icon: <ListFilter size={16} /> },
                     { key: "pending", label: "Pendente", icon: <Clock size={16} /> },
@@ -269,7 +269,7 @@ export function MarketplacePage({ me, apiBaseUrl }: MarketplacePageProps) {
           });
           return (
           <>
-<FilterToolbar
+<FilterToolbar edgeToEdge
               tabs={[
                 { key: "all", label: "Todos", icon: <ListFilter size={16} /> },
                 { key: "awaiting_return_window", label: "Aguardando devolução", icon: <Clock size={16} /> },
@@ -358,7 +358,7 @@ export function MarketplacePage({ me, apiBaseUrl }: MarketplacePageProps) {
             </div>
 
             <>
-<FilterToolbar
+<FilterToolbar edgeToEdge
                 tabs={[{ key: "all", label: "Todas", icon: <ListFilter size={16} /> }]}
                 activeTab="all"
                 onTabChange={() => {}}
@@ -432,7 +432,7 @@ export function MarketplacePage({ me, apiBaseUrl }: MarketplacePageProps) {
             : chargebacks;
           return (
           <>
-<FilterToolbar
+<FilterToolbar edgeToEdge
                 tabs={[{ key: "all", label: "Todos", icon: <ListFilter size={16} /> }]}
                 activeTab="all"
                 onTabChange={() => {}}

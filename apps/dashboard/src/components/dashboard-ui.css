@@ -56,12 +56,29 @@
 .ui-search input { width: 100%; height: var(--control-height, 40px); padding: 0 40px 0 36px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--surface-1); font: 13px var(--font-sans); color: var(--color-text); box-sizing: border-box; }
 .ui-search input::-webkit-search-cancel-button { display: none; }
 .ui-search__clear { position: absolute; right: 4px; height: 32px; width: 32px; border: 0; }
-.ui-filter-select { max-width: 100%; min-height: var(--control-height, 40px); padding: 0 32px 0 12px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--surface-1); color: var(--color-text); font: 500 13px var(--font-sans); cursor: pointer; }
-.dashboard-ui .filter-toolbar { gap: 12px; margin: 0; align-items: center; }
-.dashboard-ui .filter-toolbar--flush { padding-inline: 0; flex-wrap: wrap; }
+.ui-filter-select { width: var(--filter-width, 200px); max-width: 100%; min-height: var(--control-height, 40px); padding: 0 32px 0 12px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--surface-1); color: var(--color-text); font: 500 13px var(--font-sans); cursor: pointer; }
+.dashboard-ui .filter-toolbar { gap: 12px; margin: 0; align-items: center; flex-wrap: wrap; min-width: 0; }
+.dashboard-ui .filter-toolbar--flush { padding-inline: 0; }
+.dashboard-ui .filter-toolbar__controls:only-child { flex: 1 1 100%; }
+.dashboard-ui .filter-toolbar__extra { min-width: 0; max-width: 100%; flex-wrap: wrap; gap: 12px; }
+.dashboard-ui .filter-toolbar__search { min-width: 0; max-width: 100%; margin-inline-start: auto; }
+.dashboard-ui .filter-toolbar__search:only-child { flex: 1 1 100%; }
+.dashboard-ui .filter-toolbar__search:only-child > .ui-search { width: 100%; }
+@media (max-width: 900px) {
+  .dashboard-ui .filter-toolbar__search > .ui-search { width: 100%; }
+}
+.dashboard-ui .filter-toolbar__controls > .tab-bar { min-width: 0; flex-wrap: wrap; }
+.dashboard-ui .ui-filter-fields { min-width: 0; gap: 12px; }
+.dashboard-ui .ui-filter-fields :is(input:not([type="checkbox"]):not([type="radio"]), select) {
+  box-sizing: border-box;
+  min-width: 0;
+  height: var(--control-height);
+  min-height: var(--control-height);
+}
 .dashboard-ui .filter-toolbar__controls { flex-wrap: wrap; gap: 12px; }
 .dashboard-ui .filter-toolbar .tab-bar { border: 0; padding: 0; background: transparent; gap: 4px; }
-.dashboard-ui .filter-toolbar .tab-bar__tab { min-height: 40px; padding: 8px 12px; }
+.dashboard-ui .filter-toolbar .tab-bar__icon:empty { display: none; }
+.dashboard-ui .filter-toolbar .tab-bar__tab { min-height: var(--control-height); padding: 8px 12px; }
 .dashboard-ui .tab-bar { max-width: 100%; }
 .dashboard-ui .tab-bar__tab { min-height: 40px; }
 .ui-dialog-backdrop { position: fixed; inset: 0; z-index: 1000; display: flex; justify-content: flex-end; align-items: stretch; background: oklch(8% .005 145 / .72); }
@@ -166,9 +183,11 @@
 @media (max-width: 1100px) { .configuration-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; } .configuration-aside { max-width: 72ch; } }
 @media (max-width: 640px) {
   .dashboard-ui { --control-height: 44px; }
-  .dashboard-ui .filter-toolbar--flush :is(.filter-toolbar__extra, .filter-toolbar__search) { flex-basis: 100%; min-width: 0; }
-  .dashboard-ui .filter-toolbar--flush .filter-toolbar__extra > .ui-filter-select { flex: 1 1 100%; }
-  .dashboard-ui .filter-toolbar--flush .ui-search,
+  .dashboard-ui .filter-toolbar :is(.filter-toolbar__controls, .filter-toolbar__extra, .filter-toolbar__search) { flex-basis: 100%; min-width: 0; }
+  .dashboard-ui .filter-toolbar .filter-toolbar__extra { width: 100%; }
+  .dashboard-ui .ui-filter-fields > :is(.ui-search,.ui-filter-select,.form-field),
+  .dashboard-ui .data-panel__header .ui-filter-select { width: 100%; max-width: 100%; }
+  .dashboard-ui .filter-toolbar .filter-toolbar__extra > .ui-filter-select { flex: 1 1 100%; min-width: 0; }
   .dashboard-ui .period-filter__range > .ui-search { width: 100%; }
   .console-content.dashboard-ui { padding: 24px 16px 40px !important; }
   .page-header h1 { font-size: 24px; }

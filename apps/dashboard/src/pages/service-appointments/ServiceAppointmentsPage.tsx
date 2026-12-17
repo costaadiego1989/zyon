@@ -51,7 +51,7 @@ function ManagedAppointments({ me }: { me: MerchantProfile }) {
     <PageHeader title="Agendamentos" description="Veja a agenda por etapa e acompanhe cada atendimento e seu pagamento."
       actions={<><Button variant="outline" disabled={busy} onClick={() => void list.refresh()}><RefreshCw size={14} aria-hidden="true" /> Atualizar</Button><Button disabled={vm.loadState.status === "loading"} onClick={() => { if (!expired.current) { mountManual(true); openManual(true); } }}>Novo agendamento</Button></>} />
     <div className="service-appointments-page__context"><span>Horário de Brasília</span><div><a href="#service-attendance">Configurar atendimento</a>{historyAllowed && <a href="#shipments">Histórico de pedidos</a>}</div></div>
-    <form className="service-appointments-page__filters" aria-label="Filtros de agendamentos" onSubmit={event => { event.preventDefault(); if (expired.current) return;
+    <form className="service-appointments-page__filters ui-filter-fields" aria-label="Filtros de agendamentos" onSubmit={event => { event.preventDefault(); if (expired.current) return;
       try { const value = appointmentReadQuery({ ...draft, cursor: undefined }); setQuery(value); setFilterError(null); window.history.pushState(null, "", appointmentPageHash(value)); }
       catch { setFilterError("Informe datas válidas em um período de até 31 dias e uma etapa de atendimento disponível."); }
     }}>

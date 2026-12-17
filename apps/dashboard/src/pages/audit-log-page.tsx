@@ -39,7 +39,7 @@ export function AuditLogPage(props: { apiBaseUrl: string; me: MerchantProfile | 
       ) : null}
 
 
-    <FilterToolbar tabs={[]} activeTab="" onTabChange={() => {}} extra={<>
+    <FilterToolbar edgeToEdge tabs={[]} activeTab="" onTabChange={() => {}} extra={<>
       <FilterSelect ariaLabel="Período" value={vm.filters.dateRange} onChange={v => vm.setFilters(f => ({ ...f, dateRange: v as AuditFilters["dateRange"] }))} options={[{value:"all",label:"Todo o período"},{value:"7d",label:"Últimos 7 dias"},{value:"30d",label:"Últimos 30 dias"},{value:"90d",label:"Últimos 90 dias"}]} />
       <FilterSelect ariaLabel="Tipo de ação" value={vm.filters.actionCategory} onChange={v => vm.setFilters(f => ({ ...f, actionCategory: v as AuditFilters["actionCategory"] }))} options={[{value:"all",label:"Todas as ações"},{value:"destructive",label:"Exclusões"},{value:"constructive",label:"Criações"},{value:"update",label:"Alterações"}]} />
       <FilterSelect ariaLabel="Autor da ação" value={vm.filters.actorType} onChange={v => vm.setFilters(f => ({ ...f, actorType: v as AuditFilters["actorType"] }))} options={[{value:"all",label:"Todos os autores"},{value:"human",label:"Pessoas"},{value:"service",label:"Sistema"}]} />

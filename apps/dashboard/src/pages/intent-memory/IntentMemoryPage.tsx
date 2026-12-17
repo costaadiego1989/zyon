@@ -232,7 +232,7 @@ export function IntentMemoryPage(props: IntentMemoryPageProps) {
             </>
           ) : (
             <>
-              <div className="intent-memory-filters">
+              <div className="intent-memory-filters ui-filter-fields">
                 <FilterSelect
                   value={filter}
                   onChange={(value) => {

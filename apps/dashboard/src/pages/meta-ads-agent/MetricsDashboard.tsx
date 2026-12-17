@@ -1,3 +1,4 @@
+import { FilterSelect } from "../../components/FilterToolbar.js";
 import {lazy,Suspense,useId,useMemo,useState} from 'react';
 import type uPlot from 'uplot';
 import type {MetaAdsDailyReport} from '@zyon/shared-types';
@@ -56,8 +57,8 @@ export function MetricsDashboard({reports,accountId,campaignNames,active=true,er
     <div className="mga-metrics-heading"><div><h2 id={`${id}-title`}>Desempenho dos anúncios</h2><p>{data.since&&data.until?`${day(data.since)} a ${day(data.until)}`:'Aguardando a primeira coleta'}</p></div>
       <button type="button" className="mga-secondary mga-metrics-refresh" aria-label="Atualizar métricas" disabled={loading||refreshing} onClick={()=>void refresh()}><RefreshCw size={15} aria-hidden="true"/>{refreshing?'Atualizando…':'Atualizar'}</button></div>
     <PeriodFilter presets={[{key:'1',label:'Último dia'},{key:'7',label:'Últimos 7 dias'},{key:'15',label:'Últimos 15 dias'},{key:'30',label:'Últimos 30 dias'}]} active={range?'custom':period} onPreset={key=>{setPeriod(key);setRange(null);}} from={data.since??''} to={data.until??''} onDate={changeDate}/>
-    <div className="mga-metrics-filters">
-      <label>Campanha<select aria-label="Campanha das métricas" value={campaignId} onChange={event=>setCampaignId(event.target.value)}><option value="">Todas</option>{campaigns.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label></div>
+    <div className="mga-metrics-filters ui-filter-fields">
+      <label>Campanha<FilterSelect ariaLabel="Campanha das métricas" width="100%" value={campaignId} onChange={setCampaignId} placeholder="Todas" options={campaigns.map(c=>({value:c.id,label:c.name}))}/></label></div>
     {(error||refreshError)&&<p className="mga-notice" role="alert">{error||refreshError}</p>}
     <div className="mga-metrics-status"><span>{data.hasData?(data.partial?`${data.daysWithData} de ${data.totalDays} dias com dados · coleta parcial`:'Coleta disponível'):'Sem métricas coletadas'}</span>{data.updatedAt&&<time dateTime={data.updatedAt}>Atualizado em {new Date(data.updatedAt).toLocaleString('pt-BR',{timeZone:data.timezone??'UTC'})}</time>}</div>
     {!accountId&&<button type="button" className="mga-secondary" onClick={onSettings}>Conectar Meta</button>}

@@ -1,3 +1,4 @@
+import { FilterToolbar } from "../../components/FilterToolbar.js";
 import { MarketingAccessGate } from "../marketing/MarketingAccessGate.js";
 import { ConversationsPage } from "../marketing/ConversationsPage.js";
 import React, { useEffect, useRef, useState } from "react";
@@ -79,10 +80,10 @@ export function WhatsAppConversationsTab(props: Props) {
       <span className="whatsapp-conversations__page-count">{!vm.queue.length && vm.loading ? "Buscando conversas…" : !vm.queue.length && vm.error ? "Fila indisponível" : vm.queue.length ? `${vm.queue.length} ${vm.queue.length === 1 ? "conversa carregada" : "conversas carregadas"} na fila humana` : context.role === "SELLER" ? "Fila de atendimento" : "Nenhuma conversa na fila humana"}</span>
       {vm.connected && <span className="whatsapp-conversations__connection">{context.role==="SELLER"?"Atualização automática":"Conectado ao atendimento"}</span>}
     </div>
-    {vm.queue.length > 0 && <div className="wa-queue-filters" role="group" aria-label="Filtrar conversas carregadas">
-      {filters.map(({ key, label }) => <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>
-        {label} <span>{queues[key].length}</span>
-      </button>)}
+    {vm.queue.length > 0 && <div className="wa-queue-filters">
+      <FilterToolbar label="Filtrar conversas carregadas"
+        tabs={filters.map(({ key, label }) => ({ key, label: label + " " + queues[key].length, icon: null }))}
+        activeTab={filter} onTabChange={value => setFilter(value as QueueFilter)} />
     </div>}
     {!vm.connected && <p className="whatsapp-conversations__notice" role="status"><WifiOff size={16} aria-hidden="true" />Reconectando ao atendimento. O histórico será atualizado quando a conexão voltar.</p>}
     {vm.error && <div className="whatsapp-conversations__error panel-error" role="alert"><p>{vm.error}</p><Button variant="outline" onClick={() => void vm.reload()}>Tentar novamente</Button></div>}

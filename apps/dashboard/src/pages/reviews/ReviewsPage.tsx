@@ -315,7 +315,7 @@ export function ReviewsPage({ apiBaseUrl, me }: ReviewsPageProps) {
             onTabChange={(next) => resetPage(() => setKind(next as ReviewKind))}
             label="Tipo de avaliação"
           />
-          <div className="reviews-filter-panel__controls">
+          <div className="reviews-filter-panel__controls ui-filter-fields">
             <FilterSelect
               ariaLabel="Status da moderação"
               width={150}

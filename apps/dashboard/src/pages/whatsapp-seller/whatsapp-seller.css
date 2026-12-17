@@ -155,14 +155,10 @@
   .whatsapp-conversations__list > li[aria-current="true"] { outline: 1px solid Highlight; outline-offset: -1px; }
 }
 
-.wa-queue-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 0 26px; padding: 0 24px; border-bottom: 1px solid var(--color-border); }
-.wa-queue-filters button { border-radius: 0; display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0; gap: 6px; border: 0; border-bottom: 2px solid transparent; color: var(--color-text-secondary); font: 500 13px/1.5 var(--font-sans); background: transparent; cursor: pointer; }
-.wa-queue-filters button[aria-pressed="true"] { color: var(--color-text); border-color: var(--color-brand); }
-.wa-queue-filters button:hover { color: var(--color-brand); }
-.wa-queue-filters span { font-variant-numeric: tabular-nums; color: var(--color-text-muted); }
+.wa-queue-filters .tab-bar { width: 100%; font-variant-numeric: tabular-nums; }
+.wa-queue-filters .tab-bar__tab { flex: 1 1 auto; justify-content: center; }
 @container conversations (max-width: 460px) {
-  .wa-queue-filters { padding-inline: 12px; justify-content: space-between; gap: 0 8px; }
-  .wa-queue-filters button { flex-direction: column; gap: 0; min-height: 60px; font-size: 12px; }
+  .wa-queue-filters .tab-bar__tab { white-space: normal; }
 }
 
 .whatsapp-conversations .wa-history {

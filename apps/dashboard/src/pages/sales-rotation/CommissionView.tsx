@@ -45,7 +45,7 @@ export function CommissionView({ base, merchantId, team, personal, initial }: Pr
       setPeriod({ preset: key, ...rangeFor(key) });
   }
   const filter = !personal && (
-    <div className="commission-seller">
+    <div className="commission-seller ui-filter-fields">
       <FilterSelect
         ariaLabel="Filtrar por vendedor"
         width="100%"

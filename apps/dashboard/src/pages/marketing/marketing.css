@@ -318,46 +318,7 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.marketing-contact-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 20px;
-  margin-bottom: 20px;
-}
-.marketing-contact-filters > .ui-search {
-  flex: 1 1 240px;
-  max-width: 360px;
-}
-.marketing-contact-filters .filter-toolbar {
-  flex: 0 1 auto;
-  padding: 0;
-  margin: 0;
-  border: 0;
-}
-.marketing-contact-filters .filter-toolbar__controls {
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.marketing-contact-filters .tab-bar {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  gap: 4px;
-}
-.marketing-contact-filters .ui-filter-select {
-  width: 180px !important;
-  min-height: 40px;
-  border-color: var(--color-border);
-  font-size: 12px;
-}
-.marketing-contact-filters .ui-search {
-  min-height: 40px;
-  border-color: var(--color-border);
-  background: transparent;
-  border-radius: 8px;
-}
+.marketing-contact-filters { margin-bottom: 20px; }
 .marketing-empty {
   display: flex;
   flex-direction: column;
@@ -631,15 +592,6 @@
   .marketing-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .marketing-contact-filters > .ui-search,
-  .marketing-contact-filters .filter-toolbar {
-    flex-basis: 100%;
-    max-width: none;
-  }
-  .marketing-contact-filters .filter-toolbar__controls {
-    justify-content: space-between;
-    width: 100%;
-  }
   .marketing-form-columns {
     grid-template-columns: 1fr;
   }
@@ -655,16 +607,6 @@
   .marketing-funnel {
     margin-bottom: 24px;
     padding-bottom: 20px;
-  }
-  .marketing-contact-filters .filter-toolbar__extra,
-  .marketing-contact-filters .ui-filter-select {
-    width: 100% !important;
-  }
-  .marketing-contact-filters .filter-toolbar__controls > .tab-bar {
-    flex: 1 1 auto;
-  }
-  .marketing-contact-filters .filter-toolbar__extra {
-    flex: 1 1 100%;
   }
   .marketing-contact-list .marketing-table-scroll table {
     min-width: 0;

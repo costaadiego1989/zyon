@@ -39,7 +39,7 @@ export function ServiceAttendancePage({ me, renderPanel }: ServiceAttendancePage
       actions={<Button variant="outline" loading={loading} disabled={vm.command.status === "saving"} onClick={() => void vm.refresh()}><RefreshCw size={14} aria-hidden="true" /> Atualizar</Button>} />
     <TabBar label="Seções do atendimento" tabs={tabs.map(tab => ({ ...tab, panelId: `service-attendance-${tab.key}` }))}
       activeTab={vm.filters.tab} onTabChange={tab => vm.setFilters({ tab: tab as ServiceAttendanceFilters["tab"] })} />
-    <fieldset style={{ margin: 0, padding: 0, border: 0, minWidth: 0 }}>
+    <fieldset className="ui-filter-fields" style={{ margin: 0, padding: 0, border: 0, minWidth: 0 }}>
       <legend className="sr-only">Filtrar atendimento</legend>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "end" }}>
         <label style={{ display: "grid", gap: 6, flex: "1 1 210px", minWidth: 0 }}>Profissional
@@ -50,7 +50,7 @@ export function ServiceAttendancePage({ me, renderPanel }: ServiceAttendancePage
         </label>
       </div>
     </fieldset>
-    <form key={`${vm.filters.fromDate}/${vm.filters.toDate}`} aria-label="Período do atendimento" onSubmit={event => {
+    <form className="ui-filter-fields" key={`${vm.filters.fromDate}/${vm.filters.toDate}`} aria-label="Período do atendimento" onSubmit={event => {
       event.preventDefault();
       const values = new FormData(event.currentTarget), fromDate = String(values.get("fromDate") ?? ""), toDate = String(values.get("toDate") ?? "");
       const period = parseServiceAttendanceFilters(`#service-attendance?fromDate=${encodeURIComponent(fromDate)}&toDate=${encodeURIComponent(toDate)}`);

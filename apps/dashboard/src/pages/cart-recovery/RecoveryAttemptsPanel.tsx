@@ -1,3 +1,4 @@
+import { FilterSelect } from "../../components/FilterToolbar.js";
 import React, { useEffect, useState } from "react";
 import { CheckCheck, ChevronRight, Mail, MessageCircle, RefreshCw, ShoppingCart } from "lucide-react";
 import { useApi } from "../../hooks/useApi.js";
@@ -75,10 +76,15 @@ export function RecoveryAttemptsPanel() {
       trailing={<Button variant="ghost" size="sm" onClick={() => setVersion(v => v + 1)} disabled={loading}><RefreshCw size={14} /> Atualizar</Button>}
       isEmpty={false}
       empty={{ icon: ShoppingCart, title: "Nenhuma tentativa encontrada", description: "As tentativas de recuperação aparecerão aqui. Revise os filtros para consultar outros resultados." }}>
-      <div className="recovery-attempt-filters">
-        <label>Status<select aria-label="Status" value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}><option value="">Todos os status</option>
-          <option value="sent">Enviados ao provedor</option><option value="recovered">Recuperados</option><option value="pending">Pendentes</option><option value="unknown">Aguardando confirmação</option><option value="failed">Falhas</option><option value="expired">Expirados</option></select></label>
-        <label>Canal<select aria-label="Canal" value={channel} onChange={e => { setChannel(e.target.value); setPage(1); }}><option value="">Todos os canais</option><option value="whatsapp_template">WhatsApp</option><option value="email">E-mail</option></select></label>
+      <div className="recovery-attempt-filters ui-filter-fields">
+        <label>Status<FilterSelect ariaLabel="Status" width="100%" value={status} onChange={value => { setStatus(value); setPage(1); }}
+          placeholder="Todos os status" options={[
+            { value: "sent", label: "Enviados ao provedor" }, { value: "recovered", label: "Recuperados" },
+            { value: "pending", label: "Pendentes" }, { value: "unknown", label: "Aguardando confirmação" },
+            { value: "failed", label: "Falhas" }, { value: "expired", label: "Expirados" },
+          ]} /></label>
+        <label>Canal<FilterSelect ariaLabel="Canal" width="100%" value={channel} onChange={value => { setChannel(value); setPage(1); }}
+          placeholder="Todos os canais" options={[{ value: "whatsapp_template", label: "WhatsApp" }, { value: "email", label: "E-mail" }]} /></label>
       </div>
       {loading ? <p role="status" className="recovery-attempt-feedback">Carregando tentativas…</p> : error ? <div role="alert" className="recovery-attempt-feedback">Não foi possível carregar as tentativas. <Button variant="outline" size="sm" onClick={() => setVersion(v => v + 1)}>Tentar novamente</Button></div> : data.total === 0 ? <p className="recovery-attempt-feedback">Nenhuma tentativa encontrada. As tentativas aparecerão aqui conforme os envios ocorrerem. Revise os filtros para consultar outros resultados.</p> : <div className="recovery-attempts-scroll"><table className="recovery-attempt-table">
         <thead><tr><th>Cliente</th><th>Contato</th><th>Canal e status</th><th>Data do envio</th><th aria-label="Detalhes"></th></tr></thead>

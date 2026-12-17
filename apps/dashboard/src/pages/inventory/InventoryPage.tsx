@@ -250,7 +250,7 @@ export function InventoryPage(props: InventoryPageProps) {
       {/* Tab: Visão Geral */}
       {tab === "overview" && (
         <>
-<FilterToolbar
+<FilterToolbar edgeToEdge
               tabs={[
                 { key: "all", label: "Todos", icon: <ListFilter size={16} /> },
                 { key: "in_stock", label: "Em estoque", icon: <PackageCheck size={16} /> },

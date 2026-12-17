@@ -25,7 +25,6 @@ import {
 } from "../../api/marketing.js";
 import { Button } from "../../components/Button.js";
 import { Pagination } from "../../components/Pagination.js";
-import { SearchInput } from "../../components/SearchInput.js";
 import { MarketingEmptyState } from "./MarketingEmptyState.js";
 import { FilterToolbar, FilterSelect } from "../../components/FilterToolbar.js";
 import {
@@ -354,13 +353,10 @@ export function ContactsPanel({
           </div>
         </header>
         <div className="marketing-contact-filters">
-          <SearchInput
-            value={query.search}
-            onChange={(value) => filter("search", value)}
-            placeholder="Nome, telefone ou e-mail"
-            width="100%"
-          />
-          <FilterToolbar
+          <FilterToolbar edgeToEdge
+            search={query.search}
+            onSearchChange={value => filter("search", value)}
+            searchPlaceholder="Nome, telefone ou e-mail"
             tabs={[
               {
                 key: "",

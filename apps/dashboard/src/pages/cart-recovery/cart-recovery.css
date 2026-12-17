@@ -32,7 +32,6 @@
 .recovery-attempts-scroll table { min-width:580px; }
 .recovery-attempt-filters { display:flex; flex-wrap:wrap; gap:16px; padding:0 20px 20px; }
 .recovery-attempt-filters label { display:grid; gap:6px; color:var(--color-text-muted); font:500 12px var(--font-sans); }
-.recovery-attempt-filters select { min-height:40px; max-width:100%; padding:8px 30px 8px 12px; border:1px solid var(--color-border); border-radius:var(--radius-sm); color:var(--color-text); background:var(--surface-1); font:13px var(--font-sans); }
 .recovery-attempt-table { width:100%; border-collapse:collapse; font:13px/1.5 var(--font-sans); color:var(--color-text); }
 .recovery-attempt-table th { text-align:left; padding:10px 20px; color:var(--color-text-muted); font-weight:500; font-size:12px; border-bottom:1px solid var(--color-border); }
 .recovery-attempt-table td { padding:16px 20px; border-bottom:1px solid var(--color-border); max-width:300px; overflow-wrap:anywhere; vertical-align:middle; }

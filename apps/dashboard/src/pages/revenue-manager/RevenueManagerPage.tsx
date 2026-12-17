@@ -122,7 +122,7 @@ export function RevenueManagerPage({ me }: RevenueManagerPageProps) {
       {/* Tabs */}
       <TabBar tabs={TABS} activeTab={tab} onTabChange={(k) => setTab(k as Tab)} />
 
-      {tab === "hypotheses" && <FilterToolbar tabs={[]} activeTab="" onTabChange={() => {}} search={search} onSearchChange={value => { setSearch(value); setHypPage(1); }} searchPlaceholder="Buscar sugestões" extra={<FilterSelect ariaLabel="Estado da sugestão" value={statusFilter} onChange={value => { setStatusFilter(value); setHypPage(1); }} placeholder="Todos os estados" options={Object.entries(STATUS_COLORS).map(([value,status]) => ({value,label:status.label}))} />} />}
+      {tab === "hypotheses" && <FilterToolbar edgeToEdge tabs={[]} activeTab="" onTabChange={() => {}} search={search} onSearchChange={value => { setSearch(value); setHypPage(1); }} searchPlaceholder="Buscar sugestões" extra={<FilterSelect ariaLabel="Estado da sugestão" value={statusFilter} onChange={value => { setStatusFilter(value); setHypPage(1); }} placeholder="Todos os estados" options={Object.entries(STATUS_COLORS).map(([value,status]) => ({value,label:status.label}))} />} />}
       {/* Sugestões */}
       {tab === "hypotheses" && (
         <DataPanel
