@@ -228,16 +228,19 @@ export function InventoryPage(props: InventoryPageProps) {
       {/* Tabs */}
       <TabBar
         tabs={[
-          { key: "overview", label: "Visão geral", icon: <LayoutDashboard size={16} /> },
-          { key: "movements", label: "Movimentações", icon: <ArrowLeftRight size={16} /> },
-          { key: "alerts", label: "Alertas", icon: <Bell size={16} /> },
-          { key: "erp", label: "Conectores ERP", icon: <Plug size={16} /> },
+          { key: "overview", panelId: "inventory-overview", label: "Visão geral", icon: <LayoutDashboard size={16} /> },
+          { key: "movements", panelId: "inventory-movements", label: "Movimentações", icon: <ArrowLeftRight size={16} /> },
+          { key: "alerts", panelId: "inventory-alerts", label: "Alertas", icon: <Bell size={16} /> },
+          { key: "erp", panelId: "inventory-erp", label: "Conectores ERP", icon: <Plug size={16} /> },
         ]}
         activeTab={tab}
         onTabChange={(k) => setTab(k as InventoryTab)}
       />
       </>}
 
+      <div {...(!props.connectorsOnly && {
+        role: "tabpanel", id: "inventory-" + tab, "aria-labelledby": "inventory-" + tab + "-tab", tabIndex: 0,
+      })}>
       {/* Tab: Visão Geral */}
       {tab === "overview" && (
         <>
@@ -543,6 +546,7 @@ export function InventoryPage(props: InventoryPageProps) {
         </div>
       )}
 
+      </div>
       {/* Item Detail SidePanel */}
       <SidePanel
         isOpen={selectedItem != null}

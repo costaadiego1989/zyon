@@ -128,15 +128,16 @@ export function CheckoutSettingsPage(props: {
           {/* Tabs */}
           <TabBar
             tabs={[
-              { key: "triggers", label: "Quando ajudar", icon: <Zap size={16} /> },
-              { key: "discounts", label: "Descontos", icon: <BadgePercent size={16} /> },
-              { key: "rules", label: "Regras avançadas", icon: <ListChecks size={16} /> },
+              { key: "triggers", panelId: "checkout-triggers", label: "Quando ajudar", icon: <Zap size={16} /> },
+              { key: "discounts", panelId: "checkout-discounts", label: "Descontos", icon: <BadgePercent size={16} /> },
+              { key: "rules", panelId: "checkout-rules", label: "Regras avançadas", icon: <ListChecks size={16} /> },
             ]}
             activeTab={vm.activeTab}
             onTabChange={(k) => vm.setActiveTab(k as "triggers" | "discounts" | "rules")}
           />
 
-          <div className="cfg-panel">
+          <div className="cfg-panel" role="tabpanel" tabIndex={0} id={"checkout-" + vm.activeTab}
+            aria-labelledby={"checkout-" + vm.activeTab + "-tab"}>
 
             {vm.activeTab === "triggers" && <>
             {/* 4 — Triggers */}
