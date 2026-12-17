@@ -1,3 +1,4 @@
+import { pageLabels } from "../../shell/page-labels.js";
 import { BellRing, CircleHelp, Headset } from "lucide-react";
 import "./support-settings.css";
 import { PageHeader } from "../../components/PageHeader.js";
@@ -29,7 +30,7 @@ export function SupportSettingsPage(props: { apiBaseUrl: string; me: MerchantMeP
   if (!props.me) {
     return (
       <div className="dashboard-content">
-        <PageHeader title="Atendimento" description="Login necessário para configurar o atendimento" />
+        <PageHeader title={pageLabels["support"]} description="Login necessário para configurar o atendimento" />
       </div>
     );
   }
@@ -39,7 +40,7 @@ export function SupportSettingsPage(props: { apiBaseUrl: string; me: MerchantMeP
   const current = !canManage && activeTab === "alerts" ? "tickets" : activeTab;
   return (
     <div className="page-container support-page">
-      <PageHeader title="Atendimento" description="Acompanhe os chamados dos compradores e prepare as respostas da sua equipe." />
+      <PageHeader title={pageLabels["support"]} description="Acompanhe os chamados dos compradores e prepare as respostas da sua equipe." />
 
       <TabBar tabs={tabs} activeTab={current} onTabChange={(k) => setActiveTab(k as Tab)} />
 

@@ -1,3 +1,4 @@
+import { pageLabels } from "./page-labels.js";
 import {
   BookOpenCheck,
   Activity,
@@ -153,7 +154,7 @@ const STORE = ["STORE_ONLY", "BOTH"] as MerchantPlan[];
 
 export const NAV_ITEMS: NavItem[] = [
   { key: "fiscal-invoices", label: "Notas fiscais", section: "sales", icon: BookOpenCheck, keywords: ["nf-e", "fiscal", "notas", "invoice"] },
-  { key: "fiscal-settings", label: "Emissão fiscal", section: "integrations", icon: BookOpenCheck, keywords: ["emissor", "focus", "nf-e", "fiscal", "contador"] },
+  { key: "fiscal-settings", label: pageLabels["fiscal-settings"], section: "integrations", icon: BookOpenCheck, keywords: ["emissor", "focus", "nf-e", "fiscal", "contador"] },
   // ─── Início (não numa seção — sempre no topo quando presente) ───
   { key: "onboarding", label: "Primeiros passos", section: "daily", icon: Rocket, keywords: ["onboarding", "começar", "setup", "início"] },
 
@@ -167,7 +168,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "conversations", label: "Conversas", section: "daily", icon: MessageSquare, keywords: ["conversas", "whatsapp", "site", "chat", "handoff", "atendimento humano"] },
   { key: "marketing", label: "Marketing", section: "sales", icon: UsersRound, keywords: ["marketing", "crm", "leads", "contatos", "campanhas", "promoções", "funil de relacionamento"] },
   { key: "cart-recovery", label: "Recuperação de carrinho", section: "daily", icon: ShoppingCart, requiredPlan: STORE, badgeKey: "cart-recovery", keywords: ["carrinho", "cart", "recovery", "abandonado", "recuperação"] },
-  { key: "support", label: "Suporte", section: "daily", icon: MessageSquare, badgeKey: "messages", keywords: ["suporte", "support", "atendimento", "chamados", "tickets", "mensagens"] },
+  { key: "support", label: pageLabels["support"], section: "daily", icon: MessageSquare, badgeKey: "messages", keywords: ["suporte", "support", "atendimento", "chamados", "tickets", "mensagens"] },
 
   // ─── VENDAS ─── otimização de conversão
   { key: "funnel", label: "Funil de conversão", section: "sales", icon: BarChart3, requiredPlan: STORE, keywords: ["funil", "funnel", "conversão", "conversion"] },
@@ -199,7 +200,7 @@ export const NAV_ITEMS: NavItem[] = [
   // ─── INTEGRAÇÕES ─── conexões técnicas
   { key: "payment-connections", label: "Pagamentos", section: "integrations", icon: CreditCard, keywords: ["pagamentos", "payments", "asaas", "stripe", "mercado pago", "gateway"] },
   { key: "integrations", label: "API e webhooks", section: "integrations", icon: Webhook, keywords: ["api", "webhooks", "chaves", "keys", "desenvolvedor", "integração", "shopify", "woocommerce", "vtex"] },
-  { key: "crm-integrations", label: "Integrações com CRM", section: "integrations", icon: Plug, keywords: ["crm", "marketing", "hubspot", "pipedrive", "rd station"] },
+  { key: "crm-integrations", label: pageLabels["crm-integrations"], section: "integrations", icon: Plug, keywords: ["crm", "marketing", "hubspot", "pipedrive", "rd station"] },
   { key: "erp-integrations", label: "ERP e marketplaces", section: "integrations", icon: Package, requiredPlan: STORE, keywords: ["erp", "estoque", "bling", "tiny", "omie", "mercado livre", "shopee", "tiktok shop"] },
 
   // ─── INTELIGÊNCIA IA ─── features avançadas/analytics
@@ -214,7 +215,7 @@ export const NAV_ITEMS: NavItem[] = [
   // ─── CONFIGURAÇÕES ─── raramente mexido
   { key: "account-settings", label: "Minha conta", section: "settings", icon: Settings, keywords: ["conta", "account", "perfil", "senha", "email"] },
   { key: "team", label: "Equipe", section: "settings", icon: Users, keywords: ["equipe", "team", "membros", "usuários", "convidar"] },
-  { key: "billing-plans", label: "Plano e assinatura", section: "settings", icon: Crown, keywords: ["planos", "plans", "faturamento", "billing", "assinatura", "upgrade"] },
+  { key: "billing-plans", label: pageLabels["billing-plans"], section: "settings", icon: Crown, keywords: ["planos", "plans", "faturamento", "billing", "assinatura", "upgrade"] },
   { key: "billing", label: "Histórico de cobranças", section: "settings", icon: CreditCard, keywords: ["cobrança", "faturas", "invoices", "histórico", "pagamento"] },
   { key: "chargebacks", label: "Contestações de pagamento", section: "sales", icon: AlertTriangle, keywords: ["chargebacks", "disputas", "contestações", "estornos"] },
   { key: "audit-log", label: "Histórico de atividades", section: "settings", icon: ShieldCheck, keywords: ["auditoria", "audit", "log", "histórico", "segurança"] },

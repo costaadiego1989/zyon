@@ -1,3 +1,4 @@
+import { pageLabels } from "../../shell/page-labels.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createDashboardApi } from "../../api-client.js";
 import { fiscalDashboardEnvironment } from "../../lib/fiscal-environment.js";
@@ -349,7 +350,7 @@ export function FiscalSettingsPage({
   return (
     <div className="fiscal-page">
       <PageHeader
-        title="Configuração fiscal"
+        title={pageLabels["fiscal-settings"]}
         description="Prepare sua empresa para emitir notas nas novas vendas pagas."
       />
       <SetupGuide title="Como preparar a emissão de notas" steps={[

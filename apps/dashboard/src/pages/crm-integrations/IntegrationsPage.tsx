@@ -1,3 +1,4 @@
+import { pageLabels } from "../../shell/page-labels.js";
 import { AlertCircle, ExternalLink, History, Plug, RefreshCw, Unplug } from "lucide-react";
 ﻿import "../../components/configuration-form.css";
 import React, { useEffect, useState } from "react";
@@ -94,10 +95,10 @@ export function IntegrationsPage(props: IntegrationsPageProps) {
     const settings = Object.fromEntries((provider.fields ?? []).map(field => [field.key, config[field.key].trim()]));
     if (await vm.connectCrm(provider.provider, { accessToken: token.trim(), config: settings })) finishClose();
   };
-  if (!props.me) return <PageHeader title="CRM e marketing" description="Faça login para configurar suas conexões." />;
+  if (!props.me) return <PageHeader title={pageLabels["crm-integrations"]} description="Faça login para configurar suas conexões." />;
 
   return <div className="page-container crm-integrations-page">
-    <PageHeader title="CRM e marketing" description="Conecte as contas da sua empresa e acompanhe o envio de contatos e negócios da sua loja."
+    <PageHeader title={pageLabels["crm-integrations"]} description="Conecte as contas da sua empresa e acompanhe o envio de contatos e negócios da sua loja."
       actions={<Button variant="outline" onClick={() => void vm.loadData()} disabled={vm.loading || vm.busy}><RefreshCw size={16} /> Atualizar</Button>} />
     <SetupGuide title="Como conectar seus provedores" steps={[
       { title: "Prepare o acesso", description: "Autorize sua conta ou gere a chave indicada pelo provedor. O plano e os limites são os da sua empresa." },

@@ -1,3 +1,4 @@
+import { pageLabels } from "../../shell/page-labels.js";
 import { PageHeader } from "../../components/PageHeader.js";
 import { BillingCycleSelector } from "./components/BillingCycleSelector.js";
 import { BillingPromotionField } from "./components/BillingPromotionField.js";
@@ -22,7 +23,7 @@ function getPlanIndex(plan: string | null): number {
 
 export function BillingPlansPage() {
   const vm = useBillingPlansPage();
-  const header = <PageHeader title="Planos e assinatura" description="Gerencie seu plano e acompanhe o uso dos recursos." />;
+  const header = <PageHeader title={pageLabels["billing-plans"]} description="Gerencie seu plano e acompanhe o uso dos recursos." />;
 
   if (vm.loading && !vm.subscription) {
     return (
