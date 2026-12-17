@@ -1,3 +1,4 @@
+import { assertAvailableSkus } from "../../../../shared/persistence/catalog-sku.js";
 import { enqueueCanonicalPublicBusinessSources } from "../../../graph-rag/infrastructure/public-business-write.js";
 import { BadRequestException, ConflictException, Injectable, Logger } from "@nestjs/common";
 import { PrismaClient, Prisma } from "@prisma/client";
@@ -53,8 +54,7 @@ export class PrismaProductRepository implements ProductRepositoryPort {
       await assertCatalogBusinessMode(tx, input.merchantId, input.type ?? "physical");
       const error = productInputError(input);
       if (error) throw new BadRequestException(error);
-      const existing = await tx.productVariant.findMany({ where: { sku: { in: input.variants.map(v => v.sku.trim()) }, product: { merchantId: input.merchantId } }, select: { sku: true } });
-      if (existing.length) throw new ConflictException(`sku_already_exists:${existing.map(v => v.sku).join(",")}`);
+      await assertAvailableSkus(tx, input.merchantId, input.variants.map(({ sku }) => ({ sku })));
       const p = await tx.product.create({
         data: {
           merchantId: input.merchantId,
@@ -355,7 +355,7 @@ export class PrismaProductRepository implements ProductRepositoryPort {
     await assertCatalogBusinessMode(tx, merchantId, product.type);
     const error = productInputError({ merchantId, name: product.name, type: product.type, metadata: (product.metadata ?? undefined) as Record<string, unknown> | undefined, variants: [variant] });
     if (error) throw new BadRequestException(error);
-    if (await tx.productVariant.findFirst({ where: { sku: variant.sku.trim(), product: { merchantId } } })) throw new ConflictException(`sku_already_exists:${variant.sku.trim()}`);
+    await assertAvailableSkus(tx, merchantId, [{ sku: variant.sku }]);
 
       const created = await tx.productVariant.create({
         data: {

@@ -9,8 +9,8 @@ export function productInputError(input: CreateProductInput): string | undefined
   const seen = new Set<string>();
   for (const variant of input.variants) {
     if (!variant || typeof variant.sku !== "string" || !variant.sku.trim()) return "variant_sku_required";
-    if (seen.has(variant.sku.trim())) return `duplicate_sku_in_product:${variant.sku.trim()}`;
-    seen.add(variant.sku.trim());
+    if (seen.has(variant.sku.trim().toLowerCase())) return `duplicate_sku_in_product:${variant.sku.trim()}`;
+    seen.add(variant.sku.trim().toLowerCase());
     if (!Number.isSafeInteger(variant.basePriceInCents) || variant.basePriceInCents <= 0 || variant.basePriceInCents > 2_147_483_647) return "price_must_be_positive";
     if (variant.costInCents !== undefined && (!Number.isSafeInteger(variant.costInCents) || variant.costInCents < 0 || variant.costInCents > 2_147_483_647)) return "invalid_cost";
     if (!variant.attributes || typeof variant.attributes !== "object" || Array.isArray(variant.attributes) || Object.entries(variant.attributes).some(([key, value]) => !key.trim() || typeof value !== "string")) return "invalid_variant_attributes";

@@ -1,3 +1,4 @@
+import { assertAvailableSkus } from "../../../../shared/persistence/catalog-sku.js";
 import { ErpProviderError, ERP_AUTH_ERROR_CODES, erpCooldownUntil, isErpAuthError, readOmieResponse } from "../../infrastructure/adapters/erp-provider-error.js";
 import { blingClientChanged, blingClientFingerprint } from "../../infrastructure/adapters/bling-token-identity.js";
 import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
@@ -587,6 +588,7 @@ export class ErpSyncService {
       await assertCatalogBusinessMode(tx, connection.merchantId, "physical");
 
       if (!variant) {
+        await assertAvailableSkus(tx, connection.merchantId, [{ sku: snapshot.sku }]);
         const product = await tx.product.create({ data: { merchantId: connection.merchantId, name: snapshot.productName, type: "physical", isActive: false } });
         variant = await tx.productVariant.create({
           data: { productId: product.id, sku: snapshot.sku },

@@ -1,3 +1,4 @@
+import { assertAvailableSkus } from "../../../../shared/persistence/catalog-sku.js";
 import { enqueueCanonicalPublicBusinessSources } from "../../../graph-rag/infrastructure/public-business-write.js";
 import { BadRequestException, ConflictException, Injectable, Inject, Logger, NotFoundException, Optional } from "@nestjs/common";
 import type { PrismaClient, Prisma } from "@prisma/client";
@@ -46,10 +47,7 @@ export class CatalogVariantService {
       if (error) throw new BadRequestException(error);
       const ids = variants.flatMap(v => v.id ? [v.id] : []);
       if (new Set(ids).size !== ids.length || ids.some(id => !product.variants.some(v => v.id === id && v.isActive))) throw new BadRequestException("invalid_variant_id");
-      const collisions = await tx.productVariant.findMany({ where: { sku: { in: variants.map(v => v.sku.trim()) }, id: { notIn: ids }, product: { merchantId } }, select: { sku: true } });
-      // A SKU cannot move to another ID: stock and reservations are attached to it.
-      for (const v of variants) if (product.variants.some(old => old.id !== v.id && old.sku === v.sku.trim())) collisions.push({ sku: v.sku.trim() });
-      if (collisions.length) throw new ConflictException(`sku_already_exists:${[...new Set(collisions.map(v => v.sku))].join(",")}`);
+      await assertAvailableSkus(tx, merchantId, variants);
       const retired = product.variants.filter(v => v.isActive && !ids.includes(v.id));
       if (retired.some(v => v.stock.some(s => s.reserved > 0))) throw new ConflictException("stock_reserved_variant_cannot_be_removed");
       if (changes?.type && changes.type !== product.type && product.variants.some(v => v.stock.some(s => s.reserved > 0))) throw new ConflictException("stock_reserved_type_cannot_be_changed");
