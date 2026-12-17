@@ -67,6 +67,13 @@ export function SignupWizard(props: SignupWizardProps) {
   const [localBusy, setLocalBusy] = useState(false);
   const [captchaAttempt, setCaptchaAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState<InvalidField>();
+  function fail(field: string, message: string) {
+    setInvalid({ field, message });
+  }
+  useEffect(() => {
+    if (invalid) document.getElementById(invalid.field)?.focus();
+  }, [invalid]);
   const [person, setPerson] = useState<PersonDraft>({ name: props.oauthProfile?.name ?? "", role: "" });
   const [business, setBusiness] = useState<BusinessDraft>(() => {
     let businessMode: SignupBusinessMode | "" = "";
@@ -76,7 +83,7 @@ export function SignupWizard(props: SignupWizardProps) {
   const [account, setAccount] = useState<AccountDraft>({ email: props.oauthProfile?.email ?? "", password: "", confirmPassword: "", phone: "" });
 
   const busy = props.busy || localBusy;
-  const hint = error ?? props.hint;
+  const hint = invalid ? null : error ?? props.hint;
   useEffect(() => { if (step > 1) titleRef.current?.focus({ preventScroll: true }); }, [step]);
   useEffect(() => {
     try {
@@ -86,17 +93,18 @@ export function SignupWizard(props: SignupWizardProps) {
 
   function goNext() {
     setError(null);
+    setInvalid(undefined);
     if (step === 1) {
-      if (!person.name.trim()) { setError("Informe seu nome completo."); return; }
-      if (!person.role) { setError("Selecione seu cargo."); return; }
+      if (!person.name.trim()) { fail("signup-name", "Informe seu nome completo."); return; }
+      if (!person.role) { fail("signup-role", "Selecione seu cargo."); return; }
       setStep(2);
       return;
     }
     if (step === 2) {
-      if (!business.businessMode) { setError("Escolha se sua empresa vende produtos ou serviços."); return; }
-      if (!business.name.trim()) { setError("Informe o nome da loja."); return; }
-      if (!business.taxId.trim()) { setError("Informe o CPF ou CNPJ."); return; }
-      if (!validateCpfCnpj(business.taxId)) { setError("CPF ou CNPJ inválido. Verifique os dígitos."); return; }
+      if (!business.businessMode) { fail("signup-mode", "Escolha se sua empresa vende produtos ou serviços."); return; }
+      if (!business.name.trim()) { fail("signup-store", "Informe o nome da loja."); return; }
+      if (!business.taxId.trim()) { fail("signup-tax", "Informe o CPF ou CNPJ."); return; }
+      if (!validateCpfCnpj(business.taxId)) { fail("signup-tax", "CPF ou CNPJ inválido. Verifique os dígitos."); return; }
       setStep(3);
       return;
     }
@@ -104,6 +112,7 @@ export function SignupWizard(props: SignupWizardProps) {
 
   function goBack() {
     setError(null);
+    setInvalid(undefined);
     if (step === 2) setStep(1);
     else if (step === 3) setStep(2);
   }
@@ -111,11 +120,12 @@ export function SignupWizard(props: SignupWizardProps) {
   async function handleSubmit() {
     if (busy) return;
     setError(null);
-    if (!business.businessMode) { setError("Escolha se sua empresa vende produtos ou serviços."); setStep(2); return; }
-    if (!account.email.trim() || (!isOAuth && !account.password)) { setError("Email e senha são obrigatórios."); return; }
-    if (!isOAuth && account.password.length < 8) { setError("Mínimo 8 caracteres, com letra e número."); return; }
-    if (!isOAuth && account.password !== account.confirmPassword) { setError("As senhas não coincidem."); return; }
-    if (!account.phone.trim() || account.phone.replace(/\D/g, "").length < 10) { setError("Informe um celular válido."); return; }
+    setInvalid(undefined);
+    if (!business.businessMode) { fail("signup-mode", "Escolha se sua empresa vende produtos ou serviços."); setStep(2); return; }
+    if (!account.email.trim() || (!isOAuth && !account.password)) { fail(!account.email.trim() ? "signup-email" : "signup-password", !account.email.trim() ? "Informe o e-mail." : "Informe a senha."); return; }
+    if (!isOAuth && account.password.length < 8) { fail("signup-password", "Mínimo 8 caracteres, com letra e número."); return; }
+    if (!isOAuth && account.password !== account.confirmPassword) { fail("signup-confirm-password", "As senhas não coincidem."); return; }
+    if (!account.phone.trim() || account.phone.replace(/\D/g, "").length < 10) { fail("signup-phone", "Informe um celular válido."); return; }
     if (!isOAuth && !accountCreated.current && !isAuthCaptchaReady(props.turnstileSiteKey, props.captchaToken, import.meta.env.PROD)) {
       setError("Confirme que você não é um robô.");
       return;
@@ -166,14 +176,18 @@ export function SignupWizard(props: SignupWizardProps) {
 
   return (
     <form className="auth-form" noValidate aria-busy={busy} onSubmit={(event) => { event.preventDefault(); if (!busy) { if (step < 3) goNext(); else void handleSubmit(); } }}>
-      <ProgressBar step={step} />
+      <ProgressBar step={step} busy={busy} onBack={target => {
+        setInvalid(undefined);
+        setError(null);
+        setStep(target);
+      }} />
 
       <div className="auth-form__header">
         <h2 ref={titleRef} tabIndex={-1} className="auth-form__title">{STEP_META[step - 1].label}</h2>
         <p className="auth-form__subtitle">
-          {step === 1 && "Vamos preparar sua loja autônoma. Comece por você."}
-          {step === 2 && "Apresente a empresa que a Zyon vai ajudar a vender."}
-          {step === 3 && "Suas credenciais de acesso ao painel."}
+          {step === 1 && "Vamos preparar sua loja autônoma. Preencha os dois campos obrigatórios."}
+          {step === 2 && "Informe o tipo de negócio, o nome e o documento da loja."}
+          {step === 3 && "Preencha todos os campos para acessar o painel."}
         </p>
       </div>
 
@@ -184,10 +198,12 @@ export function SignupWizard(props: SignupWizardProps) {
         </>
       )}
 
-      <div className="auth-form-fields" key={step}>
+      <div className="auth-form-fields" key={step} onChange={() => setInvalid(undefined)}>
+      <FieldErrorContext.Provider value={invalid}>
       {step === 1 && <PersonFields draft={person} onChange={setPerson} />}
       {step === 2 && <BusinessFields draft={business} onChange={setBusiness} />}
       {step === 3 && <AccountFields draft={account} onChange={setAccount} oauth={isOAuth} />}
+      </FieldErrorContext.Provider>
       </div>
 
       {step === 3 && !isOAuth && !accountCreated.current && captchaRequired ? (
@@ -235,7 +251,7 @@ export function SignupWizard(props: SignupWizardProps) {
   );
 }
 
-function ProgressBar({ step }: { step: 1 | 2 | 3 }) {
+function ProgressBar({ step, busy, onBack }: { step: 1 | 2 | 3; busy: boolean; onBack: (step: 1 | 2) => void }) {
   return (
     <div className="auth-progress" role="list" aria-label="Etapas do cadastro">
       {STEP_META.map((meta, idx) => {
@@ -248,10 +264,12 @@ function ProgressBar({ step }: { step: 1 | 2 | 3 }) {
         return (
           <div key={n} className="auth-progress__item" role="listitem" aria-current={isActive ? "step" : undefined}>
             <div className={`auth-progress__bar ${barCls}`} />
-            <span className={`auth-progress__label ${labelCls}`}>
-              {isCompleted ? <CheckCircle2 size={13} /> : <Icon size={13} />}
-              {meta.label}
-            </span>
+            {isCompleted ? (
+              <button type="button" className={`auth-progress__label ${labelCls}`}
+                disabled={busy} aria-label={`Voltar para ${meta.label}`} onClick={() => onBack(n === 1 ? 1 : 2)}>
+                <CheckCircle2 size={13} /> {meta.label}
+              </button>
+            ) : <span className={`auth-progress__label ${labelCls}`}><Icon size={13} /> {meta.label}</span>}
           </div>
         );
       })}
@@ -259,35 +277,56 @@ function ProgressBar({ step }: { step: 1 | 2 | 3 }) {
   );
 }
 
+type InvalidField = { field: string; message: string };
+const FieldErrorContext = React.createContext<InvalidField | undefined>(undefined);
+
+function fieldProps(id: string, invalid?: InvalidField) {
+  return {
+    id, required: true,
+    "aria-invalid": invalid?.field === id || undefined,
+    "aria-describedby": invalid?.field === id ? id + "-error" : undefined,
+  };
+}
+
+function FieldError({ id }: { id: string }) {
+  const invalid = React.useContext(FieldErrorContext);
+  return invalid?.field === id ? <span role="alert" id={id + "-error"} className="auth-hint">{invalid.message}</span> : null;
+}
+
 function PersonFields({ draft, onChange }: { draft: PersonDraft; onChange: (d: PersonDraft) => void }) {
+  const invalid = React.useContext(FieldErrorContext);
   return (
     <>
       <div className="auth-field">
         <label className="auth-field__label" htmlFor="signup-name">Nome completo</label>
-        <input id="signup-name" autoComplete="name" value={draft.name} onChange={(e) => onChange({ ...draft, name: e.target.value })} placeholder="Ana Souza" className="auth-field__input" />
+        <input {...fieldProps("signup-name", invalid)} autoComplete="name" value={draft.name} onChange={(e) => onChange({ ...draft, name: e.target.value })} placeholder="Ana Souza" className="auth-field__input" />
+        <FieldError id="signup-name" />
       </div>
       <div className="auth-field">
         <label className="auth-field__label" htmlFor="signup-role">Cargo / papel na empresa</label>
-        <select id="signup-role" value={draft.role} onChange={(e) => onChange({ ...draft, role: e.target.value })} className="auth-field__select">
+        <select {...fieldProps("signup-role", invalid)} value={draft.role} onChange={(e) => onChange({ ...draft, role: e.target.value })} className="auth-field__select">
           <option value="">Selecione seu cargo</option>
           {ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
         </select>
+        <FieldError id="signup-role" />
       </div>
     </>
   );
 }
 
 function BusinessFields({ draft, onChange }: { draft: BusinessDraft; onChange: (d: BusinessDraft) => void }) {
+  const invalid = React.useContext(FieldErrorContext);
   return (
     <>
       <BusinessModeChoice value={draft.businessMode} onChange={businessMode => onChange({ ...draft, businessMode })} />
       <div className="auth-field">
         <label className="auth-field__label" htmlFor="signup-store">Nome da loja</label>
-        <input id="signup-store" autoComplete="organization" value={draft.name} onChange={(e) => onChange({ ...draft, name: e.target.value })} placeholder="Loja Aurora" className="auth-field__input" />
+        <input {...fieldProps("signup-store", invalid)} autoComplete="organization" value={draft.name} onChange={(e) => onChange({ ...draft, name: e.target.value })} placeholder="Loja Aurora" className="auth-field__input" />
+        <FieldError id="signup-store" />
       </div>
       <div className="auth-business-row">
         <div className="auth-field">
-          <label className="auth-field__label">Segmento</label>
+          <label className="auth-field__label">Segmento (opcional)</label>
           <SegmentSelect
             value={draft.segment}
             onChange={(v) => onChange({ ...draft, segment: v })}
@@ -296,7 +335,7 @@ function BusinessFields({ draft, onChange }: { draft: BusinessDraft; onChange: (
           />
         </div>
         <div className="auth-field">
-          <label className="auth-field__label" htmlFor="signup-volume">Volume mensal</label>
+          <label className="auth-field__label" htmlFor="signup-volume">Volume mensal (opcional)</label>
           <select id="signup-volume" value={draft.volume} onChange={(e) => onChange({ ...draft, volume: e.target.value })} className="auth-field__select">
             <option value="">Selecione</option>
             {VOLUMES.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
@@ -306,48 +345,58 @@ function BusinessFields({ draft, onChange }: { draft: BusinessDraft; onChange: (
       <div className="auth-field">
         <label className="auth-field__label" htmlFor="signup-tax">CPF ou CNPJ</label>
         <input
-          id="signup-tax" inputMode="numeric" value={draft.taxId}
+          {...fieldProps("signup-tax", invalid)} inputMode="numeric" value={draft.taxId}
           onChange={(e) => onChange({ ...draft, taxId: maskCpfCnpj(e.target.value) })}
           placeholder="CPF ou CNPJ"
           maxLength={18}
           className="auth-field__input"
         />
+        <FieldError id="signup-tax" />
       </div>
     </>
   );
 }
 
 export function BusinessModeChoice({ value, onChange }: { value: SignupBusinessMode | ""; onChange: (mode: SignupBusinessMode) => void }) {
+  const invalid = React.useContext(FieldErrorContext);
   return <fieldset className="auth-business-mode" aria-describedby="signup-business-mode-hint">
     <legend className="auth-field__label">O que sua empresa vende?</legend>
     <p id="signup-business-mode-hint">Escolha uma modalidade. O segmento e o plano são definidos separadamente.</p>
     <div className="auth-business-mode__options">
       {(["products", "services"] as const).map(mode => <label key={mode}>
-        <input type="radio" name="signup-business-mode" value={mode} checked={value === mode} onChange={() => onChange(mode)} required />
+        <input type="radio" id={mode === "products" ? "signup-mode" : undefined}
+          aria-describedby={invalid?.field === "signup-mode" ? "signup-mode-error" : undefined}
+          aria-invalid={invalid?.field === "signup-mode" || undefined} name="signup-business-mode" value={mode} checked={value === mode} onChange={() => onChange(mode)} required />
         <span><strong>{mode === "products" ? "Produtos" : "Serviços"}</strong><small>{mode === "products" ? "Catálogo, carrinho e vendas" : "Profissionais e agendamentos"}</small></span>
       </label>)}
     </div>
+    <FieldError id="signup-mode" />
   </fieldset>;
 }
 
 function AccountFields({ draft, onChange, oauth = false }: { draft: AccountDraft; onChange: (d: AccountDraft) => void; oauth?: boolean }) {
+  const invalid = React.useContext(FieldErrorContext);
   return (
     <>
       <div className="auth-field">
         <label className="auth-field__label" htmlFor="signup-email">E-mail corporativo</label>
-        <input id="signup-email" type="email" value={draft.email} onChange={(e) => onChange({ ...draft, email: e.target.value })} autoComplete="username" placeholder="voce@sualoja.com.br" className="auth-field__input" readOnly={oauth} />
+        <input {...fieldProps("signup-email", invalid)} type="email" value={draft.email} onChange={(e) => onChange({ ...draft, email: e.target.value })} autoComplete="username" placeholder="voce@sualoja.com.br" className="auth-field__input" readOnly={oauth} />
+        <FieldError id="signup-email" />
       </div>
       {!oauth && <><div className="auth-field">
         <label className="auth-field__label" htmlFor="signup-password">Senha</label>
-        <input id="signup-password" type="password" value={draft.password} onChange={(e) => onChange({ ...draft, password: e.target.value })} autoComplete="new-password" placeholder="Mínimo 8 caracteres, com letra e número" minLength={8} className="auth-field__input" />
+        <input {...fieldProps("signup-password", invalid)} type="password" value={draft.password} onChange={(e) => onChange({ ...draft, password: e.target.value })} autoComplete="new-password" placeholder="Mínimo 8 caracteres, com letra e número" minLength={8} className="auth-field__input" />
+        <FieldError id="signup-password" />
       </div>
       <div className="auth-field">
         <label className="auth-field__label" htmlFor="signup-confirm-password">Confirmar senha</label>
-        <input id="signup-confirm-password" type="password" value={draft.confirmPassword} onChange={(e) => onChange({ ...draft, confirmPassword: e.target.value })} autoComplete="new-password" placeholder="Repita a senha" minLength={8} className="auth-field__input" />
+        <input {...fieldProps("signup-confirm-password", invalid)} type="password" value={draft.confirmPassword} onChange={(e) => onChange({ ...draft, confirmPassword: e.target.value })} autoComplete="new-password" placeholder="Repita a senha" minLength={8} className="auth-field__input" />
+        <FieldError id="signup-confirm-password" />
       </div></>}
       <div className="auth-field">
         <label className="auth-field__label" htmlFor="signup-phone">Celular</label>
-        <input id="signup-phone" autoComplete="tel-national" type="tel" value={draft.phone} onChange={(e) => onChange({ ...draft, phone: maskPhone(e.target.value) })} placeholder="(11) 99999-9999" maxLength={15} className="auth-field__input" />
+        <input {...fieldProps("signup-phone", invalid)} autoComplete="tel-national" type="tel" value={draft.phone} onChange={(e) => onChange({ ...draft, phone: maskPhone(e.target.value) })} placeholder="(11) 99999-9999" maxLength={15} className="auth-field__input" />
+        <FieldError id="signup-phone" />
       </div>
     </>
   );

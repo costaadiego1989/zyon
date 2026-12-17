@@ -140,7 +140,7 @@ export function Turnstile(props: TurnstileProps) {
     <div className={props.className ?? "auth-verification"} style={{ minWidth: 0, maxWidth: "100%" }}>
       <div ref={containerRef} data-testid="cf-turnstile" />
       <p className="auth-verification__status" role="status" aria-live="polite" style={{ fontSize: 14, lineHeight: 1.5, color: "inherit" }}>
-        {status === "loading" ? "Carregando verificação de segurança…" : status === "verifying" ? "Conclua a verificação de segurança para continuar." : status === "ready" ? "Verificação concluída." : message}
+        {status === "loading" ? "Carregando verificação de segurança…" : status === "verifying" ? "Aguarde a verificação de segurança. Se aparecer uma caixa, marque-a para confirmar que você é uma pessoa." : status === "ready" ? "Verificação concluída." : message}
       </p>
       {status === "error" && <button type="button" className="auth-btn-secondary" onClick={() => setAttempt(value => value + 1)}>Tentar verificação novamente</button>}
     </div>

@@ -109,3 +109,8 @@
 .signup-experience .auth-business-mode__options strong { display:block; font-size:14px; color:var(--signup-ink); }
 .signup-experience .auth-business-mode__options small { display:block; font-size:12px; color:#495953; margin-top:3px; }
 @media(prefers-reduced-motion:reduce) { .signup-experience .auth-business-mode__options label { transition:none; } }
+
+.auth-progress__item button.auth-progress__label {
+  padding: 0; border: 0; background: transparent; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 3px;
+}

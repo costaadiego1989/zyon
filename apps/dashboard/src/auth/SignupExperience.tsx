@@ -28,7 +28,7 @@ export function AuthExperience({ mode, busy, onSwitchMode, children }: AuthExper
     <div className="signup-experience__layout">
       <section className="signup-story" aria-labelledby="signup-story-title">
         <header className="signup-story__brand"><a href="https://www.zyon-payments.com.br/" aria-label="Zyon, voltar ao site"><img src="/logo-zyon.png" alt="Zyon" /></a><span>Sua loja autônoma com IA</span></header>
-        <div className="signup-story__copy"><span className="signup-story__eyebrow">Seu próximo capítulo começa aqui</span><h1 id="signup-story-title">Sua loja,<br /><em>em ação.</em><br />Você, no comando.</h1><p>Do primeiro “olá” ao próximo pedido. A Zyon conecta atendimento, catálogo e compra, com as regras do seu negócio.</p></div>
+        <div className="signup-story__copy"><span className="signup-story__eyebrow">Seu próximo capítulo começa aqui</span><h1 id="signup-story-title">Sua loja, <br /><em>em ação.</em> <br />Você, no comando.</h1><p>Do primeiro “olá” ao próximo pedido. A Zyon conecta atendimento, catálogo e compra, com as regras do seu negócio.</p></div>
         <figure className="signup-story__product"><div><span><i></i> Seu centro de operação</span><ArrowUpRight size={16} /></div><img src="/signup-dashboard.webp" alt="Visão geral do dashboard Zyon, com pedidos e gráficos. Dados ilustrativos." width="2160" height="1440" /><figcaption>Interface real · Dados ilustrativos</figcaption></figure>
         <div className="signup-story__offer"><Check size={18} /><p><strong>Comece no Free por {FREE_TRIAL_DAYS} dias.</strong><span>Após o cadastro, escolha seu plano e confira as condições.</span></p></div>
       </section>
