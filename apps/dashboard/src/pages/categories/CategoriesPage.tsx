@@ -155,6 +155,7 @@ export function CategoriesPage(props: CategoriesPageProps) {
 
       {vm.showForm ? (
         <CategoryForm
+          allowDraft
           mode={vm.formMode}
           category={vm.editingCategory}
           parentOptions={vm.parentOptions}

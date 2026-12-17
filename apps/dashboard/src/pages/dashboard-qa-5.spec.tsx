@@ -1,29 +1,29 @@
 import { CouponForm } from "./coupons/CouponForm.js";
 // @vitest-environment jsdom
 import React, { act } from "react";
-import { useCategoriesPage } from "./categories/useCategoriesPage.js";
+import { CategoriesPage } from "./categories/CategoriesPage.js";
 import { expect, it, vi } from "vitest";
-import { CategoryForm } from "./categories/components/CategoryForm.js";
 import { useCouponsPage } from "./coupons/useCouponsPage.js";
 import { ui } from "./meta-ads-agent/test-helpers.js";
 const api = { listCategories: vi.fn().mockResolvedValue([]), createCategory: vi.fn(), createCoupon: vi.fn(), listCoupons: vi.fn().mockResolvedValue([]), editCoupon: vi.fn() };
 vi.mock("../hooks/useApi.js", () => ({ useApi: () => api }));
 it("ZQA12 category actions send the chosen status", async () => {
   const view = ui();
-  function Probe() {
-    const vm = useCategoriesPage({ merchantId: "shop" });
-    return <CategoryForm mode="create" category={null} parentOptions={[]} saving={vm.saving}
-      onSave={data => void vm.createCategory(data as Parameters<typeof vm.createCategory>[0])} onCancel={vm.cancelForm} />;
-  }
+  const click = async (label: string) => act(async () => {
+    const button = Array.from(document.querySelectorAll("button")).find(el => el.textContent?.trim() === label);
+    expect(button, label).toBeDefined();
+    button!.click();
+  });
   try {
-    await view.render(<Probe />);
-    const name = document.querySelector<HTMLInputElement>("form input")!;
-    await act(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "Nova");
-      name.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    await view.render(<CategoriesPage apiBaseUrl="" me={{ id: "shop" } as never} />);
     for (const label of ["Salvar como rascunho", "Salvar e publicar"]) {
-      await act(async () => Array.from(document.querySelectorAll("button")).find(el => el.textContent === label)!.click());
+      await click("Nova categoria");
+      const name = document.querySelector<HTMLInputElement>('input[placeholder="Ex.: Camisetas"]')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "Nova");
+        name.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await click(label);
     }
     expect(api.createCategory.mock.calls.map(([shop, data]) => [shop, data.slug, data.is_active]))
       .toEqual([["shop", "nova", false], ["shop", "nova", true]]);
