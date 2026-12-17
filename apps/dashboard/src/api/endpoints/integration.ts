@@ -1,3 +1,4 @@
+import { couponInstant } from "../../pages/coupons/coupon-dates.js";
 import { dashboardJson } from "../http/client.js";
 import type {
   MerchantApiKey,
@@ -69,7 +70,7 @@ export function integrationEndpoints(base: string, f: typeof fetch) {
         code: payload.code,
         discount_type,
         discount_value: payload.discount_value,
-        starts_at: payload.starts_at,
+        starts_at: payload.starts_at && couponInstant(payload.starts_at),
         is_active: payload.is_active,
       };
       if (payload.min_cart_value !== undefined) body.min_cart_total = payload.min_cart_value;
@@ -77,9 +78,7 @@ export function integrationEndpoints(base: string, f: typeof fetch) {
       // The dashboard uses date-only fields. A validity end date must include
       // the whole selected day rather than expiring at 00:00:00.
       if (payload.expires_at !== undefined) {
-        body.ends_at = /^\d{4}-\d{2}-\d{2}$/.test(payload.expires_at)
-          ? `${payload.expires_at}T23:59:59.999Z`
-          : payload.expires_at;
+        body.ends_at = couponInstant(payload.expires_at, true);
       }
       // NOTE: product_id / category_id restrictions are NOT yet supported by the
       // coupon API (it exposes allowed_skus/allowed_regions only, and a product id
