@@ -151,11 +151,15 @@ export function useProductDetailPage(options: UseProductDetailPageOptions) {
     return errors;
   }, [businessModeError, form.name, form.productType, form.metadata, form.optionGroups, variantErrors, variantManager.variants, variantManager.hasVariants, conflictingSkus]);
 
-  const canSave = Object.keys(formErrors).length === 0 && !saving && loaded && !loading && !loadError;
+  const [submitted, setSubmitted] = useState(false);
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const onFieldBlur = (key: string) => setTouched(previous => ({ ...previous, [key]: true }));
+  const canSave = !businessModeError && (!isEditing || Object.keys(formErrors).length === 0) && !saving && loaded && !loading && !loadError;
 
   // Save handler
   async function handleSave() {
     if (!mounted.current || !merchantId || saving || !loaded || loadError) return;
+    setSubmitted(true);
     if (Object.keys(formErrors).length > 0) {
       setSaveResult("error");
       setSaveErrorMsg(businessModeError ?? "Corrija os erros antes de salvar");
@@ -379,7 +383,8 @@ export function useProductDetailPage(options: UseProductDetailPageOptions) {
     loaded,
     categories,
     createdProductId,
-    formErrors,
+    onFieldBlur,
+    formErrors: visibleProductErrors(formErrors, touched, submitted || isEditing),
     canSave,
 
     // Pending promo/rules (create mode)
@@ -396,4 +401,8 @@ export function useProductDetailPage(options: UseProductDetailPageOptions) {
     generateDescription,
     createCategory,
   };
+}
+
+export function visibleProductErrors(errors: Record<string, string>, touched: Record<string, boolean>, showAll: boolean) {
+  return showAll ? errors : Object.fromEntries(Object.entries(errors).filter(([key]) => touched[key]));
 }

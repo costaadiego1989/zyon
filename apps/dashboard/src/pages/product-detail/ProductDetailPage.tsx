@@ -131,7 +131,7 @@ function ProductDetailEditor(props: ProductDetailPageProps) {
             onCreateCategory={page.createCategory}
             generatingDesc={page.form.generatingDesc}
             onGenerateDescription={page.generateDescription}
-            formErrors={page.formErrors}
+            formErrors={page.formErrors} onFieldBlur={page.onFieldBlur}
             optionGroups={page.form.optionGroups}
             onOptionGroupsChange={page.form.setOptionGroups}
           />
@@ -155,7 +155,7 @@ function ProductDetailEditor(props: ProductDetailPageProps) {
             hasVariants={page.variantManager.hasVariants}
             variantRequired={page.variantManager.variantRequired}
             productType={page.form.productType}
-            formErrors={page.formErrors}
+            formErrors={page.formErrors} onFieldBlur={page.onFieldBlur}
             onUpdateVariant={page.variantManager.updateVariant}
             onAddVariant={page.variantManager.addVariant}
             onRemoveVariant={page.variantManager.removeVariant}

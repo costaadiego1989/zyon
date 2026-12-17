@@ -30,6 +30,7 @@ export interface ProductFormProps {
   onCreateCategory: (name: string) => Promise<{ id: string; name: string }>;
   generatingDesc: boolean;
   onGenerateDescription: () => void;
+  onFieldBlur?: (field: string) => void;
   formErrors: Record<string, string>;
   optionGroups: FoodOptionGroupDraft[];
   onOptionGroupsChange: (v: FoodOptionGroupDraft[]) => void;
@@ -63,6 +64,7 @@ export function ProductForm(props: ProductFormProps) {
     onCreateCategory,
     generatingDesc,
     onGenerateDescription,
+    onFieldBlur,
     formErrors,
     optionGroups,
     onOptionGroupsChange,
@@ -118,6 +120,7 @@ export function ProductForm(props: ProductFormProps) {
           <span style={{ font: "600 12px var(--font-sans)", color: "var(--color-text)", display: "block", marginBottom: 4 }}>Nome *</span>
           <input
             value={name}
+            onBlur={() => onFieldBlur?.("name")}
             aria-invalid={Boolean(formErrors.name)} aria-describedby={formErrors.name ? nameErrorId : undefined}
             onChange={(e) => onNameChange(e.target.value)}
             placeholder={productType === "service" ? "Ex: Consulta inicial" : "Ex: Camiseta preta M"}

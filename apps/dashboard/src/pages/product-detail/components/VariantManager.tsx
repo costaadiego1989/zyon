@@ -9,6 +9,7 @@ export interface VariantManagerProps {
   hasVariants: boolean;
   variantRequired: boolean;
   productType: "physical" | "digital" | "service" | "food";
+  onFieldBlur?: (field: string) => void;
   formErrors: Record<string, string>;
   onUpdateVariant: (index: number, patch: Partial<ProductVariantDraft>) => void;
   onAddVariant: () => void;
@@ -26,6 +27,7 @@ export function VariantManager(props: VariantManagerProps) {
     hasVariants,
     variantRequired,
     productType,
+    onFieldBlur,
     formErrors,
     onUpdateVariant,
     onAddVariant,
@@ -46,11 +48,11 @@ export function VariantManager(props: VariantManagerProps) {
             {productType === "physical" || productType === "food" ? "Preço e estoque" : "Preço"}
           </h3>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 12 }}>
-            <Field label="SKU *" value={variants[0].sku} onChange={(val) => onUpdateVariant(0, { sku: val })} error={formErrors["simple_sku"]} placeholder="Auto-gerado do nome se vazio" />
-            <PrefixInput prefix="R$" label="Preço *" value={variants[0].basePriceInput} onChange={(val) => onUpdateVariant(0, { basePriceInput: val })} error={formErrors["simple_price"]} placeholder="0,00" />
-            <PrefixInput prefix="R$" label="Custo unitário" value={variants[0].costInput} onChange={(val) => onUpdateVariant(0, { costInput: val })} error={formErrors["simple_cost"]} placeholder="Não informado" />
+            <Field label="SKU *" value={variants[0].sku} onChange={(val) => onUpdateVariant(0, { sku: val })} onBlur={() => onFieldBlur?.("simple_sku")} error={formErrors["simple_sku"]} placeholder="Auto-gerado do nome se vazio" />
+            <PrefixInput prefix="R$" label="Preço *" value={variants[0].basePriceInput} onChange={(val) => onUpdateVariant(0, { basePriceInput: val })} onBlur={() => onFieldBlur?.("simple_price")} error={formErrors["simple_price"]} placeholder="0,00" />
+            <PrefixInput prefix="R$" label="Custo unitário" value={variants[0].costInput} onChange={(val) => onUpdateVariant(0, { costInput: val })} onBlur={() => onFieldBlur?.("simple_cost")} error={formErrors["simple_cost"]} placeholder="Não informado" />
             {(productType === "physical" || productType === "food") && (
-              <Field label="Estoque" value={variants[0].stockInput} onChange={(val) => onUpdateVariant(0, { stockInput: val })} error={formErrors["simple_stock"]} placeholder="0" />
+              <Field label="Estoque" value={variants[0].stockInput} onChange={(val) => onUpdateVariant(0, { stockInput: val })} onBlur={() => onFieldBlur?.("simple_stock")} error={formErrors["simple_stock"]} placeholder="0" />
             )}
           </div>
           <p style={{ font: "11px var(--font-sans)", color: "var(--color-text-faint)", marginTop: 10, lineHeight: 1.5 }}>
@@ -64,7 +66,7 @@ export function VariantManager(props: VariantManagerProps) {
         <section style={{ background: "var(--surface-2)", border: "1px solid var(--color-border)", borderRadius: 14, padding: "20px 22px" }}>
           <h3 style={{ font: "600 12px var(--font-mono)", color: "var(--color-text-faint)", letterSpacing: "0.05em", marginBottom: 14 }}>Dimensões</h3>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 12 }}>
-            <PrefixInput prefix="g" label="Peso" value={variants[0].weightInput} onChange={(val) => onUpdateVariant(0, { weightInput: val })} error={formErrors["simple_weight"]} placeholder="300" />
+            <PrefixInput prefix="g" label="Peso" value={variants[0].weightInput} onChange={(val) => onUpdateVariant(0, { weightInput: val })} onBlur={() => onFieldBlur?.("simple_weight")} error={formErrors["simple_weight"]} placeholder="300" />
             <PrefixInput prefix="cm" label="Comprimento" value={variants[0].lengthInput} onChange={(val) => onUpdateVariant(0, { lengthInput: val })} placeholder="20" />
             <PrefixInput prefix="cm" label="Largura" value={variants[0].widthInput} onChange={(val) => onUpdateVariant(0, { widthInput: val })} placeholder="15" />
             <PrefixInput prefix="cm" label="Altura" value={variants[0].heightInput} onChange={(val) => onUpdateVariant(0, { heightInput: val })} placeholder="5" />
@@ -129,11 +131,11 @@ export function VariantManager(props: VariantManagerProps) {
                   ) : null}
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 12 }}>
-                  <Field label="SKU *" value={v.sku} onChange={(val) => onUpdateVariant(idx, { sku: val })} error={formErrors[`variant_${idx}_sku`]} placeholder="SKU-001" />
-                  <PrefixInput prefix="R$" label="Preço *" value={v.basePriceInput} onChange={(val) => onUpdateVariant(idx, { basePriceInput: val })} error={formErrors[`variant_${idx}_price`]} placeholder="0,00" />
-                  <PrefixInput prefix="R$" label="Custo unitário" value={v.costInput} onChange={(val) => onUpdateVariant(idx, { costInput: val })} error={formErrors[`variant_${idx}_cost`]} placeholder="Não informado" />
-                  {(productType === "physical" || productType === "food") && <Field label="Estoque" value={v.stockInput} onChange={(val) => onUpdateVariant(idx, { stockInput: val })} error={formErrors[`variant_${idx}_stock`]} placeholder="0" />}
-                  {productType === "physical" && <PrefixInput prefix="g" label="Peso" value={v.weightInput} onChange={(val) => onUpdateVariant(idx, { weightInput: val })} error={formErrors[`variant_${idx}_weight`]} placeholder="300" />}
+                  <Field label="SKU *" value={v.sku} onChange={(val) => onUpdateVariant(idx, { sku: val })} onBlur={() => onFieldBlur?.(`variant_${idx}_sku`)} error={formErrors[`variant_${idx}_sku`]} placeholder="SKU-001" />
+                  <PrefixInput prefix="R$" label="Preço *" value={v.basePriceInput} onChange={(val) => onUpdateVariant(idx, { basePriceInput: val })} onBlur={() => onFieldBlur?.(`variant_${idx}_price`)} error={formErrors[`variant_${idx}_price`]} placeholder="0,00" />
+                  <PrefixInput prefix="R$" label="Custo unitário" value={v.costInput} onChange={(val) => onUpdateVariant(idx, { costInput: val })} onBlur={() => onFieldBlur?.(`variant_${idx}_cost`)} error={formErrors[`variant_${idx}_cost`]} placeholder="Não informado" />
+                  {(productType === "physical" || productType === "food") && <Field label="Estoque" value={v.stockInput} onChange={(val) => onUpdateVariant(idx, { stockInput: val })} onBlur={() => onFieldBlur?.(`variant_${idx}_stock`)} error={formErrors[`variant_${idx}_stock`]} placeholder="0" />}
+                  {productType === "physical" && <PrefixInput prefix="g" label="Peso" value={v.weightInput} onChange={(val) => onUpdateVariant(idx, { weightInput: val })} onBlur={() => onFieldBlur?.(`variant_${idx}_weight`)} error={formErrors[`variant_${idx}_weight`]} placeholder="300" />}
                   {productType === "physical" && <PrefixInput prefix="cm" label="Comprimento" value={v.lengthInput} onChange={(val) => onUpdateVariant(idx, { lengthInput: val })} placeholder="20" />}
                   {productType === "physical" && <PrefixInput prefix="cm" label="Largura" value={v.widthInput} onChange={(val) => onUpdateVariant(idx, { widthInput: val })} placeholder="15" />}
                   {productType === "physical" && <PrefixInput prefix="cm" label="Altura" value={v.heightInput} onChange={(val) => onUpdateVariant(idx, { heightInput: val })} placeholder="5" />}
@@ -191,13 +193,14 @@ export function VariantManager(props: VariantManagerProps) {
   );
 }
 
-function Field(props: { label: string; value: string; onChange: (v: string) => void; error?: string; placeholder?: string }) {
+function Field(props: { onBlur?: () => void; label: string; value: string; onChange: (v: string) => void; error?: string; placeholder?: string }) {
   const id = React.useId();
   return (
     <label style={{ display: "block" }}>
       <span id={id} style={{ font: "600 11px var(--font-sans)", color: "var(--color-text)", display: "block", marginBottom: 4 }}>{props.label}</span>
       <input
         aria-labelledby={id} aria-invalid={Boolean(props.error)} aria-describedby={props.error ? `${id}-error` : undefined}
+        onBlur={props.onBlur}
         value={props.value}
         onChange={(e) => props.onChange(e.target.value)}
         placeholder={props.placeholder}
