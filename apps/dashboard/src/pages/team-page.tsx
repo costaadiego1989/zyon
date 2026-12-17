@@ -85,7 +85,7 @@ function TeamWorkspace(props: { apiBaseUrl: string; me: MerchantProfile | null }
           />
         </div>
       ) : null}
-      <FilterToolbar tabs={[]} activeTab={role} onTabChange={setRole}
+      <FilterToolbar edgeToEdge tabs={[]} activeTab={role} onTabChange={setRole}
         extra={<FilterSelect ariaLabel="Filtrar por função" value={role} onChange={setRole} options={[
           { value: "all", label: "Todas as funções" }, { value: "OWNER", label: "Proprietários" },
           { value: "ADMIN", label: "Administradores" }, { value: "SELLER", label: "Vendedores" },

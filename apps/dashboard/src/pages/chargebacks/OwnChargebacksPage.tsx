@@ -100,7 +100,7 @@ function ChargebackList(props: {apiBaseUrl:string;me:MerchantProfile|null}) {
             }}
             action={<Button variant="outline" onClick={clear}>Limpar filtros</Button>}
           />
-          <FilterToolbar
+          <FilterToolbar edgeToEdge
             tabs={[
               { key: "all", label: "Todas", icon: <ListFilter size={16} /> },
               { key: "pending", label: "Em análise", icon: <Clock size={16} /> },

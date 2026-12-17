@@ -296,7 +296,7 @@ export function ConversationsPage({
         title="Conversas"
         description="Atenda pelo site e WhatsApp e acompanhe o trabalho da IA."
       />}
-      <FilterToolbar
+      <FilterToolbar edgeToEdge
         tabs={embedded ? [] : [
           { key: "", label: "Todos os canais", icon: <MessagesSquare size={16} /> },
           { key: "whatsapp", label: "WhatsApp", icon: <MessageCircle size={16} /> },

@@ -58,6 +58,7 @@
 .ui-search__clear { position: absolute; right: 4px; height: 32px; width: 32px; border: 0; }
 .ui-filter-select { max-width: 100%; min-height: var(--control-height, 40px); padding: 0 32px 0 12px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--surface-1); color: var(--color-text); font: 500 13px var(--font-sans); cursor: pointer; }
 .dashboard-ui .filter-toolbar { gap: 12px; margin: 0; align-items: center; }
+.dashboard-ui .filter-toolbar--flush { padding-inline: 0; flex-wrap: wrap; }
 .dashboard-ui .filter-toolbar__controls { flex-wrap: wrap; gap: 12px; }
 .dashboard-ui .filter-toolbar .tab-bar { border: 0; padding: 0; background: transparent; gap: 4px; }
 .dashboard-ui .filter-toolbar .tab-bar__tab { min-height: 40px; padding: 8px 12px; }
@@ -165,6 +166,10 @@
 @media (max-width: 1100px) { .configuration-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; } .configuration-aside { max-width: 72ch; } }
 @media (max-width: 640px) {
   .dashboard-ui { --control-height: 44px; }
+  .dashboard-ui .filter-toolbar--flush :is(.filter-toolbar__extra, .filter-toolbar__search) { flex-basis: 100%; min-width: 0; }
+  .dashboard-ui .filter-toolbar--flush .filter-toolbar__extra > .ui-filter-select { flex: 1 1 100%; }
+  .dashboard-ui .filter-toolbar--flush .ui-search,
+  .dashboard-ui .period-filter__range > .ui-search { width: 100%; }
   .console-content.dashboard-ui { padding: 24px 16px 40px !important; }
   .page-header h1 { font-size: 24px; }
   .page-header__copy { flex-basis: 100%; }

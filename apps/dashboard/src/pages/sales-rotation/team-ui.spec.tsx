@@ -65,6 +65,14 @@ it("SALES-16 Tela de equipe", async () => {
       await role.waitFor();
       expect(await page.locator(".filter-toolbar").evaluate((el) => el.clientHeight)).toBeLessThan(140);
       await filter.selectOption("all");
+      for (const [width, expectedHeight] of [[1280, 40], [390, 44]] as const) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect.poll(() => page.locator(".filter-toolbar").evaluate(bar => {
+          const search = bar.querySelector(".ui-search")!.getBoundingClientRect();
+          const select = bar.querySelector("select")!.getBoundingClientRect();
+          return [select.height, search.height, bar.getBoundingClientRect().right - search.right];
+        })).toEqual([expectedHeight, expectedHeight, 0]);
+      }
       await page.setViewportSize({ width: 1280, height: 900 });
       await role.selectOption("STAFF");
       await page.locator('.admin-role-select:has(option[value="STAFF"]:checked)').waitFor();

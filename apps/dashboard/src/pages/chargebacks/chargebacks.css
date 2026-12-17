@@ -1,13 +1,6 @@
 .own-chargebacks-page {
   min-width: 0;
 }
-.own-chargebacks-page .filter-toolbar {
-  padding-inline: 0;
-  flex-wrap: wrap;
-}
-.own-chargebacks-page .filter-toolbar__controls {
-  flex-wrap: wrap;
-}
 .own-chargebacks-page .data-table {
   min-width: 840px;
 }

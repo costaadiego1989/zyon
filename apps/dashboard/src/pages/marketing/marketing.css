@@ -762,10 +762,6 @@
   .marketing-analytics__origins { padding: 24px 0 0; border-left: 0; border-top: 1px solid var(--color-border); }
 }
 
-.conversations-page > .filter-toolbar {
-  padding-inline: 0;
-  flex-wrap: wrap;
-}
 .conversations-page .filter-toolbar__controls,
 .conversations-page .filter-toolbar__extra {
   display: contents;

@@ -11,6 +11,7 @@ export interface FilterToolbarProps {
   search?: string;
   onSearchChange?: (value: string) => void;
   searchPlaceholder?: string;
+  edgeToEdge?: boolean;
   searchWidth?: number | string;
   /** Extra element between tabs and search (e.g. a select dropdown) */
   extra?: React.ReactNode;
@@ -23,11 +24,12 @@ export function FilterToolbar({
   search,
   onSearchChange,
   searchPlaceholder = "Buscar...",
+  edgeToEdge = false,
   searchWidth = 260,
   extra,
 }: FilterToolbarProps) {
   return (
-    <div className="filter-toolbar">
+    <div className={edgeToEdge ? "filter-toolbar filter-toolbar--flush" : "filter-toolbar"}>
       <div className="filter-toolbar__controls">
         {tabs.length > 0 && <TabBar tabs={tabs} activeTab={activeTab} onTabChange={onTabChange} role="group" label="Filtrar resultados" />}
         {extra ? <div className="filter-toolbar__extra">{extra}</div> : null}
