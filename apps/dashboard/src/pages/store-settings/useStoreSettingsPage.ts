@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { useApi } from "../../hooks/useApi.js";
 import { reportError } from "../../hooks/useErrorReporter.js";
 import { lookupViaCep } from "../../api/external/via-cep.js";
-import { showToast } from "../../components/Toast.js";
 import { normalizeBudgetSettings, readBudgetSettings, validateBudgetSettings, type BudgetErrors } from "./budget-settings.js";
 
 export interface StoreSettingsState {
@@ -100,6 +99,7 @@ const EMPTY_BUSINESS_HOURS: BusinessHour[] = [
 export function useStoreSettingsPage() {
   const api = useApi();
   const working = useRef(false);
+  const [savedSections, setSavedSections] = useState<Partial<Record<StoreSettingsState["activeTab"], string>>>({});
   const companyBaseline = useRef<CompanyForm>(EMPTY_COMPANY);
   const hoursBaseline = useRef(EMPTY_BUSINESS_HOURS);
   const logoBaseline = useRef("");
@@ -146,7 +146,7 @@ export function useStoreSettingsPage() {
 
         if (cancelled) return;
         const budget = readBudgetSettings(settings);
-        const businessMode = profile.businessMode === "services" ? "services" : "products";
+        const businessMode: StoreSettingsState["businessMode"] = profile.businessMode === "services" ? "services" : "products";
         const company: CompanyForm = settings?.company ? {
           serviceNames: businessMode === "services" && Array.isArray(settings.company.serviceNames) ? settings.company.serviceNames.filter((name: unknown): name is string => typeof name === "string") : [],
           description: typeof settings.company.description === "string" ? settings.company.description : "",
@@ -158,8 +158,7 @@ export function useStoreSettingsPage() {
         companyBaseline.current = company;
         hoursBaseline.current = settings?.businessHours ?? EMPTY_BUSINESS_HOURS;
         logoBaseline.current = loadedLogoUrl;
-        setState((prev) => ({
-          ...prev,
+        const loaded = {
           company,
           businessMode,
           policies: settings?.policies ? { ...EMPTY_POLICIES, ...settings.policies } : EMPTY_POLICIES,
@@ -179,8 +178,14 @@ export function useStoreSettingsPage() {
           budgetWhatsapp: budget?.whatsapp ?? "",
           budgetAvailable: budget !== null,
           budgetErrors: {},
-          loading: false,
-        }));
+        };
+        setSavedSections({
+          policies: JSON.stringify(loaded.policies),
+          social: JSON.stringify(loaded.social),
+          styles: JSON.stringify(loaded.styles),
+          budget: JSON.stringify([loaded.budgetMode, loaded.budgetEmail, loaded.budgetWhatsapp]),
+        });
+        setState(prev => ({ ...prev, ...loaded, loading: false }));
       } catch {
         if (!cancelled) setState((p) => ({ ...p, loading: false, loadError: "Não foi possível carregar as configurações atuais da loja." }));
       }
@@ -241,6 +246,7 @@ export function useStoreSettingsPage() {
         if (!saved || saved.enabled !== requested.enabled || saved.email !== requested.email || saved.whatsapp !== requested.whatsapp) {
           throw new Error("budget_settings_not_confirmed");
         }
+        setSavedSections(prev => ({ ...prev, budget: JSON.stringify([saved.enabled, saved.email, saved.whatsapp]) }));
         setState(p => ({ ...p, budgetMode: saved.enabled, budgetEmail: saved.email, budgetWhatsapp: saved.whatsapp, budgetErrors: {} }));
       } else if (state.activeTab === "styles") {
         // Save theme
@@ -282,13 +288,15 @@ export function useStoreSettingsPage() {
           setState(p => ({ ...p, company: { ...p.company, description, serviceNames } }));
         }
       }
+      const section = state.activeTab;
+      if (section === "styles" || section === "policies" || section === "social") {
+        setSavedSections(prev => ({ ...prev, [section]: JSON.stringify(state[section]) }));
+      }
       setState((p) => ({ ...p, saveResult: "success", saving: false }));
-      showToast("success", isBudget ? "Configurações de orçamento salvas." : "Configurações salvas com sucesso");
     } catch (e) {
       reportError({ source: "dashboard.store-settings.save", error: e });
       const msg = isBudget ? "Não foi possível confirmar o salvamento do orçamento. Seus dados foram mantidos; tente novamente." : settingsSaved ? "As configurações foram salvas, mas o nome da loja não foi atualizado. Seus dados foram mantidos; tente salvar novamente." : "Não foi possível salvar. Suas alterações foram mantidas; tente novamente.";
       setState((p) => ({ ...p, saveResult: "error", saveError: msg, saving: false }));
-      showToast("error", msg || "Erro ao salvar configurações");
     } finally { working.current = false; }
   }
 
@@ -315,7 +323,17 @@ export function useStoreSettingsPage() {
     } finally { working.current = false; }
   }
 
+  const dirty = {
+    company: JSON.stringify(state.company) !== JSON.stringify(companyBaseline.current)
+      || JSON.stringify(state.businessHours) !== JSON.stringify(hoursBaseline.current)
+      || state.logoUrl !== logoBaseline.current,
+    policies: savedSections.policies !== JSON.stringify(state.policies),
+    social: savedSections.social !== JSON.stringify(state.social),
+    styles: savedSections.styles !== JSON.stringify(state.styles),
+    budget: savedSections.budget !== JSON.stringify([state.budgetMode, state.budgetEmail, state.budgetWhatsapp]),
+  };
   return {
+    dirty,
     state,
     reload: () => setReloadTick(n => n + 1),
     setState,

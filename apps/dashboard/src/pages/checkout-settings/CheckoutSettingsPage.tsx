@@ -1,3 +1,4 @@
+import { useUnsavedChanges } from "../../components/UnsavedChanges.js";
 import { Activity, AlertTriangle, BadgePercent, Bell, CheckCircle2, ListChecks, MessageCircle, RotateCcw, Save, Timer, Zap } from "lucide-react";
 import { SetupGuide } from "../../components/SetupGuide.js";
 import { PageHeader } from "../../components/PageHeader.js";
@@ -52,6 +53,7 @@ export function CheckoutSettingsPage(props: {
   me: MerchantMeProfile | null;
 }) {
   const vm = useCheckoutSettingsPage({ me: props.me });
+  useUnsavedChanges(vm.dirty, vm.busy);
   const [editingTrigger, setEditingTrigger] = useState<import("@zyon/shared-types").CheckoutTriggerName | null>(null);
 
   const [confirmation, setConfirmation] = useState<"reload" | "defaults" | "discard" | null>(null);

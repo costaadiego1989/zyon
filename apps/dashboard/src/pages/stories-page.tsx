@@ -1,3 +1,4 @@
+import { useUnsavedChanges } from "../components/UnsavedChanges.js";
 import { Modal } from "../components/Modal.js";
 import { PageLoader } from "../components/PageLoader.js";
 import "./stories-page.css";
@@ -40,6 +41,7 @@ const GOOGLE_FONTS_URL = "https://fonts.googleapis.com/css2?family=Inter:wght@60
 
 export function StoriesPage({ apiBaseUrl, me }: StoriesPageProps) {
   const vm = useStoriesPage(apiBaseUrl);
+  useUnsavedChanges((vm.showCreateStory && vm.storyDirty) || (vm.showCreateCategory && vm.categoryDirty), vm.busy);
   const [confirmDelete, setConfirmDelete] = useState<{ type: "category" | "story"; id: string; name: string } | null>(null);
 
   const [discard, setDiscard] = useState<"category" | "story" | null>(null);

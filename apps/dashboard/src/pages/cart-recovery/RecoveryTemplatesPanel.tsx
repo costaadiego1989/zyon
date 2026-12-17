@@ -1,3 +1,4 @@
+import { useUnsavedChanges } from "../../components/UnsavedChanges.js";
 import { messageRejectionReason } from "../post-sale/template-status.js";
 import React, { useId } from "react";
 import { CheckCircle2, Mail, MessageCircle, RefreshCw, Sparkles } from "lucide-react";
@@ -13,6 +14,7 @@ export function RecoveryTemplatesPanel({ apiBaseUrl }: { apiBaseUrl: string }) {
   const validation = vm.draft ? validateTemplates(vm.draft) : null;
   const whatsappChanged = !!vm.draft && !!vm.saved && vm.draft.whatsapp.body !== vm.saved.whatsapp.body;
   const busy = vm.saving || vm.generating;
+  useUnsavedChanges(vm.dirty, busy);
   const rejection = messageRejectionReason(vm.saved?.whatsapp.status, vm.saved?.whatsapp.rejectionReason);
 
   return (

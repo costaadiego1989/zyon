@@ -2,6 +2,7 @@ import { mapInboxNotification, campaignReviewHash, campaignReviewLocation } from
 import "../components/dashboard-ui.css";
 import "./dashboard-responsive.css";
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { UnsavedChanges } from "../components/UnsavedChanges.js";
 import { useDialogLayer } from "../components/useDialogLayer.js";
 import { Menu, LogOut, ExternalLink, ChevronDown, Search, X, CalendarDays } from "lucide-react";
 import { PageErrorBoundary } from "./PageErrorBoundary.js";
@@ -419,6 +420,7 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
     <AccessModalProvider>
     <PlanProvider merchantPlan={me.plan}>
       <ShellImportProgressProvider suspended={subscriptionRequired}>
+      <UnsavedChanges register={conversationNavigation?.register}>
       <div className="merchant-console" style={{ "--ink": "oklch(96% 0.002 145)", "--muted": "oklch(70% 0.006 145)", "--faint": "oklch(52% 0.006 145)", "--border": "oklch(27% 0.006 145)", "--bg": "oklch(13% 0.002 145)", "--card": "oklch(18.5% 0.004 145)", "--accent": "oklch(74% 0.19 149)", "--accent-dark": "oklch(60% 0.17 149)", "--accent-soft": "oklch(26% 0.05 149)", "--accent-line": "oklch(42% 0.1 149)", "--warn": "oklch(76% 0.15 80)", "--warn-soft": "oklch(26% 0.05 80)", "--good": "oklch(74% 0.17 149)", "--good-soft": "oklch(26% 0.05 149)", "--danger": "oklch(68% 0.18 25)", "--danger-soft": "oklch(28% 0.06 25)", "--sidebar-bg": "oklch(8% 0.002 145)", "--sidebar-border": "oklch(20% 0.006 145)", "--sidebar-text": "oklch(96% 0.002 145)", "--sidebar-muted": "oklch(58% 0.008 145)", "--sidebar-active": "oklch(23% 0.045 149)", "--serif": "'Source Serif 4', Georgia, 'Times New Roman', serif", "--mono": "'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace", "--sans": "'Manrope', -apple-system, BlinkMacSystemFont, sans-serif", display: "flex", width: "100%", minWidth: 0, height: "100dvh", minHeight: 0, background: "var(--bg)", fontFamily: "var(--sans)", color: "var(--ink)", letterSpacing: "-0.001em" } as React.CSSProperties}>
       {/* ── SIDEBAR ── */}
       {menuOpen && <div className="console-menu-backdrop" aria-hidden="true" onClick={closeMenu} />}
@@ -672,7 +674,15 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
               onClickNotification={async (n) => {
                 if(n.type==='campaign_ready'){
                   const hash=campaignReviewHash(n,me.id,me.role??'');
-                  if(hash){setCampaignReview(campaignReviewLocation(hash,me.id,me.role??''));setTab('meta-ads-agent');window.location.hash=hash;}
+                  if (hash) {
+                    const commit = () => {
+                      setCampaignReview(campaignReviewLocation(hash, me.id, me.role ?? ""));
+                      setTab("meta-ads-agent");
+                      window.location.hash = hash;
+                    };
+                    if (conversationNavigation) conversationNavigation.request(hash, commit);
+                    else commit();
+                  }
                 }
                 if (n.hypothesisId) setReviewStrategyId(n.hypothesisId);
                 if (n.type === "inventory_alert") { setInventoryNotice({ id: n.id, itemId: n.inventoryItemId, alertId: n.inventoryAlertId }); changeTab("inventory"); }
@@ -735,7 +745,7 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
             {tab === "settings" ? <RouteGuard me={me} require="settings"><CheckoutSettingsPage apiBaseUrl={API_BASE_URL} me={me} /></RouteGuard> : null}
             {tab === "support" ? <RouteGuard me={me} require="support"><SupportSettingsPage apiBaseUrl={API_BASE_URL} me={me} /></RouteGuard> : null}
             {(tab === "integrations" || tab === "integrations-api") ? <RouteGuard me={me} require="integrations"><IntegrationsPage apiBaseUrl={API_BASE_URL} me={me} /></RouteGuard> : null}
-            {tab === "erp-integrations" ? <RouteGuard me={me} require="erp-integrations"><InventoryPage apiBaseUrl={API_BASE_URL} me={me} connectorsOnly /></RouteGuard> : null}
+            {tab === "erp-integrations" ? <RouteGuard me={me} require="erp-integrations"><InventoryPage key={me.id} apiBaseUrl={API_BASE_URL} me={me} connectorsOnly /></RouteGuard> : null}
             {tab === "fiscal-settings" ? <RouteGuard me={me} require="fiscal-settings"><FiscalSettingsPage key={`${me.id}:${fiscalNavigation.environment}`} apiBaseUrl={API_BASE_URL} merchantId={me.id} initialEnvironment={fiscalNavigation.environment} intentId={fiscalNavigation.intentId ?? undefined} /></RouteGuard> : null}
             {tab === "fiscal-invoices" ? <RouteGuard me={me} require="fiscal-invoices"><FiscalInvoicesPage key={`${me.id}:${fiscalNavigation.environment}`} apiBaseUrl={API_BASE_URL} merchantId={me.id} initialEnvironment={fiscalNavigation.environment} onOpen={(id, environment) => navigateFiscal("fiscal-detail", environment, id)} onSettings={() => navigateFiscal("fiscal-settings", fiscalNavigation.environment)} /></RouteGuard> : null}
             {tab === "fiscal-detail" ? <RouteGuard me={me} require="fiscal-detail">{fiscalNavigation.intentId ? <FiscalInvoiceDetail key={`${me.id}:${fiscalNavigation.environment}:${fiscalNavigation.intentId}`} apiBaseUrl={API_BASE_URL} merchantId={me.id} intentId={fiscalNavigation.intentId} environment={fiscalNavigation.environment} onBack={() => navigateFiscal("fiscal-invoices", fiscalNavigation.environment)} onSettings={() => navigateFiscal("fiscal-settings", fiscalNavigation.environment, fiscalNavigation.intentId!)} /> : <p role="alert">Selecione uma nota na área fiscal.</p>}</RouteGuard> : null}
@@ -821,7 +831,7 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
             {tab === "cross-sell-checkout" ? <RouteGuard me={me} require="cross-sell-checkout"><CrossSellPage context="checkout" /></RouteGuard> : null}
             {tab === "agent-config" ? <RouteGuard me={me} require="agent-config"><AgentConfigPage apiBaseUrl={API_BASE_URL} me={me} context="storefront" /></RouteGuard> : null}
             {tab === "agent-config-checkout" ? <RouteGuard me={me} require="agent-config-checkout"><AgentConfigPage apiBaseUrl={API_BASE_URL} me={me} context="checkout" /></RouteGuard> : null}
-            {tab === "stories" ? <RouteGuard me={me} require="stories"><StoriesPage apiBaseUrl={API_BASE_URL} me={me} /></RouteGuard> : null}
+            {tab === "stories" ? <RouteGuard me={me} require="stories"><StoriesPage key={me.id} apiBaseUrl={API_BASE_URL} me={me} /></RouteGuard> : null}
             {tab === "team" ? <RouteGuard me={me} require="team"><TeamPage apiBaseUrl={API_BASE_URL} me={me} /></RouteGuard> : null}
             {tab === "account-settings" ? <RouteGuard me={me} require="account-settings"><AccountSettingsPage apiBaseUrl={API_BASE_URL} me={me} /></RouteGuard> : null}
             {tab === "marketplace" ? (
@@ -880,7 +890,7 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
                 </PremiumFeatureGate>
               </RouteGuard>
             ) : null}
-            {tab === "inventory" ? <RouteGuard me={me} require="inventory"><InventoryPage apiBaseUrl={API_BASE_URL} me={me} notificationTarget={inventoryNotice} /></RouteGuard> : null}
+            {tab === "inventory" ? <RouteGuard me={me} require="inventory"><InventoryPage key={me.id} apiBaseUrl={API_BASE_URL} me={me} notificationTarget={inventoryNotice} /></RouteGuard> : null}
             {tab === "negotiation-policy" ? (
               <RouteGuard me={me} require="negotiation-policy">
                 <NegotiationPolicyPage apiBaseUrl={API_BASE_URL} me={me} />
@@ -935,6 +945,7 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
       <ToastContainer />
       {!subscriptionRequired && <ImportProgressBanner />}
       </div>
+      </UnsavedChanges>
       </ShellImportProgressProvider>
     </PlanProvider>
     <RestrictedAccessModal />

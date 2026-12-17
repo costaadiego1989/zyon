@@ -1,3 +1,4 @@
+import { useUnsavedChanges } from "../../components/UnsavedChanges.js";
 import { CouponPicker } from "../checkout-settings/components/CouponPicker.js";
 import React, { useId, useRef, useState } from "react";
 import { Check, Save } from "lucide-react";
@@ -55,6 +56,7 @@ function CrossSellChoice({ type, name, checked, title, description, onChange }: 
 export function CrossSellPage({ context }: { context: CrossSellContext }) {
   const vm = useCrossSellPage(context);
   const { config, loading, saving } = vm.state;
+  useUnsavedChanges(vm.dirty, saving);
   const id = useId(); const formRef = useRef<HTMLFormElement>(null);
   const [submitted, setSubmitted] = useState(false);
   const error = (key: string) => submitted ? vm.fieldErrors[key] : undefined;

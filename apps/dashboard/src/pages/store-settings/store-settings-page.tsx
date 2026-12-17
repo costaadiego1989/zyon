@@ -1,3 +1,4 @@
+import { useUnsavedChanges } from "../../components/UnsavedChanges.js";
 import { Building2, Facebook, FileText, Instagram, Linkedin, MapPin, Palette, Save, Search, Settings, Share2, Sparkles, Trash2, Upload, Wallet, Youtube } from "lucide-react";
 import { EmptyState } from "../../components/EmptyState.js";
 import { SectionHeader } from "../../components/SectionHeader.js";
@@ -31,17 +32,21 @@ export function StoreSettingsPage() {
   const { state: seoState, setSeo, setGtm, setSlug, handleSave: handleSeoSave, handleGenerate, handleApplySuggestion, openGeneratorModal, closeGeneratorModal, toggleSection } = seoVm;
 
   const busy = state.saving || seoState.saving || !!state.generatingPolicy || seoState.generatingAi;
+  const activeDirty = state.activeTab === "seo-gtm" ? seoVm.dirty : vm.dirty[state.activeTab];
+  const dirty = !state.loading && !state.loadError && (seoVm.dirty || Object.values(vm.dirty).some(Boolean));
+  useUnsavedChanges(dirty, busy);
   if (state.loading) return <div className="administration-page"><PageHeader title="Configurações da loja" description="Organize os dados e as informações que seus clientes consultam." /><section className="panel admin-skeleton" aria-label="Carregando configurações" aria-busy="true">{[1,2,3].map(n => <div className="skeleton-cell" key={n} />)}</section></div>;
   if (state.loadError) return <div><PageHeader title="Configurações da loja" /><section className="panel"><EmptyState icon={Settings} title="Configurações indisponíveis" description="Não foi possível carregar os dados atuais. Tente novamente antes de editar." action={<Button variant="outline" onClick={vm.reload}>Tentar novamente</Button>} /></section></div>;
 
   return (
     <div className="page-container administration-page store-settings-page">
       <PageHeader title="Configurações da loja" description="Organize os dados e as informações que seus clientes consultam." actions={<>
-<Button variant="primary" size="sm" arrow onClick={state.activeTab === "seo-gtm" ? handleSeoSave : handleSave} disabled={busy || (state.activeTab === "budget" && !state.budgetAvailable) || (state.activeTab === "seo-gtm" && (seoState.loading || !!seoState.loadError))} loading={state.saving || seoState.saving}>
+<Button variant="primary" size="sm" arrow onClick={state.activeTab === "seo-gtm" ? handleSeoSave : handleSave} disabled={!activeDirty || busy || (state.activeTab === "budget" && !state.budgetAvailable) || (state.activeTab === "seo-gtm" && (seoState.loading || !!seoState.loadError))} loading={state.saving || seoState.saving}>
           <Save size={14} /> Salvar configurações
         </Button>
 </>} />
 
+      {!busy && <p className="field-hint" role="status">{activeDirty ? "Alterações não salvas nesta aba." : dirty ? "Há alterações não salvas em outra aba." : "Altere um campo para habilitar o salvamento."}</p>}
       {/* Card container */}
       <TabBar
         tabs={[
@@ -56,7 +61,7 @@ export function StoreSettingsPage() {
       />
 
       {(state.activeTab === "seo-gtm" ? seoState.actionError : state.saveError) && <p role="alert" className="admin-feedback admin-feedback--error">{state.activeTab === "seo-gtm" ? seoState.actionError : state.saveError}</p>}
-      {(state.activeTab === "seo-gtm" ? seoState.saveMessage : state.saveResult === "success") && <p role="status" className="admin-feedback admin-feedback--ok">{state.activeTab === "seo-gtm" ? seoState.saveMessage : state.activeTab === "budget" ? "Configurações de orçamento salvas." : "Dados da loja salvos."}</p>}
+      {!activeDirty && (state.activeTab === "seo-gtm" ? seoState.saveMessage : state.saveResult === "success") && <p role="status" className="admin-feedback admin-feedback--ok">{state.activeTab === "seo-gtm" ? seoState.saveMessage : state.activeTab === "budget" ? "Configurações de orçamento salvas." : "Dados da loja salvos."}</p>}
       <div className="panel configuration-form store-settings-content">
 
         {/* Content */}

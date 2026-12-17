@@ -1,3 +1,4 @@
+import { useUnsavedChanges } from "../../../components/UnsavedChanges.js";
 import React from "react";
 import { MessageSquare, Plus, Save } from "lucide-react";
 import { EmptyState } from "../../../components/EmptyState.js";
@@ -9,6 +10,7 @@ import { FaqEditor } from "../components/FaqEditor.js";
 type DashboardApi = ReturnType<typeof import("../../../api-client.js").createDashboardApi>;
 export function SupportFaqTab({ api }: { api: DashboardApi }) {
   const vm = useSupportFaq(api);
+  useUnsavedChanges(vm.dirty, vm.saving);
   return <section className="panel support-faq configuration-form">
     <SectionHeader title="Perguntas frequentes" subtitle="Prepare respostas sobre entrega, trocas e seus produtos para orientar o atendimento automático no checkout." trailing={<span className="badge muted">{vm.items.length} de 20 perguntas</span>} />
     {vm.loading ? <PageLoader /> : vm.loadError ? <EmptyState icon={MessageSquare} title="Perguntas indisponíveis" description={vm.loadError} action={<Button variant="outline" onClick={() => void vm.reload()}>Tentar novamente</Button>} /> : <>

@@ -25,6 +25,7 @@ const EMPTY_GTM: GtmSettings = { dataLayerEnabled: true };
 export function useSeoSettingsTab() {
   const api = useApi();
   const working = useRef(false);
+  const [baseline, setBaseline] = useState("");
   const [reloadTick, setReloadTick] = useState(0);
 
   const [state, setState] = useState<SeoGtmTabState>({
@@ -53,6 +54,7 @@ export function useSeoSettingsTab() {
           api.getStoreSettings(),
         ]);
         if (cancelled) return;
+        setBaseline(JSON.stringify([seoResult.seo ?? EMPTY_SEO, seoResult.gtm ?? EMPTY_GTM, (storeResult as any)?.slug ?? ""]));
         setState((p) => ({
           ...p,
           seo: seoResult.seo ?? EMPTY_SEO,
@@ -106,7 +108,7 @@ export function useSeoSettingsTab() {
       seoSaved = true;
       await api.putStoreSettings({ slug: state.slug });
       setState((p) => ({ ...p, saving: false, saveMessage: "Configurações de busca e rastreamento salvas." }));
-      showToast("success", "Configurações de SEO salvas com sucesso");
+      setBaseline(JSON.stringify([state.seo, state.gtm, state.slug]));
     } catch (e) {
       setState((p) => ({ ...p, saving: false, actionError: seoSaved ? "As configurações de busca foram salvas, mas o endereço da loja não foi atualizado. Seu rascunho foi mantido; tente salvar novamente." : "Não foi possível salvar. Suas alterações foram mantidas; tente novamente." }));
     } finally { working.current = false; }
@@ -142,6 +144,7 @@ export function useSeoSettingsTab() {
   const toggleSection = useCallback((section: "og" | "pixels") => setState((p) => ({ ...p, expandedSections: { ...p.expandedSections, [section]: !p.expandedSections[section] } })), []);
 
   return {
+    dirty: !!baseline && baseline !== JSON.stringify([state.seo, state.gtm, state.slug]),
     state,
     reload: () => setReloadTick(n => n + 1),
     setSeo,
