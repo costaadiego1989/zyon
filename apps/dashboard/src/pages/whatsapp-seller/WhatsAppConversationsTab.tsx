@@ -76,7 +76,7 @@ export function WhatsAppConversationsTab(props: Props) {
       <Button variant="outline" disabled={vm.loading} onClick={() => { setHistoryRevision(value => value + 1); void vm.reload(); }}><RefreshCw size={15} aria-hidden="true" />Atualizar conversas</Button>
     </div>
     <div className="whatsapp-conversations__summary">
-      <span className="whatsapp-conversations__page-count">{!vm.queue.length && vm.loading ? "Buscando conversas…" : !vm.queue.length && vm.error ? "Fila indisponível" : `${vm.queue.length} ${vm.queue.length === 1 ? "conversa carregada" : "conversas carregadas"}`}</span>
+      <span className="whatsapp-conversations__page-count">{!vm.queue.length && vm.loading ? "Buscando conversas…" : !vm.queue.length && vm.error ? "Fila indisponível" : vm.queue.length ? `${vm.queue.length} ${vm.queue.length === 1 ? "conversa carregada" : "conversas carregadas"} na fila humana` : context.role === "SELLER" ? "Fila de atendimento" : "Nenhuma conversa na fila humana"}</span>
       {vm.connected && <span className="whatsapp-conversations__connection">{context.role==="SELLER"?"Atualização automática":"Conectado ao atendimento"}</span>}
     </div>
     {vm.queue.length > 0 && <div className="wa-queue-filters" role="group" aria-label="Filtrar conversas carregadas">
@@ -88,7 +88,7 @@ export function WhatsAppConversationsTab(props: Props) {
     {vm.error && <div className="whatsapp-conversations__error panel-error" role="alert"><p>{vm.error}</p><Button variant="outline" onClick={() => void vm.reload()}>Tentar novamente</Button></div>}
     {vm.loading && <p className="whatsapp-conversations__loading" role="status">Carregando conversas…</p>}
     {vm.loading && vm.queue.length === 0 && <div className="whatsapp-conversations__skeleton" aria-hidden="true">{[0, 1, 2].map(row => <div key={row}><span /><span /></div>)}</div>}
-    {!vm.loading && !vm.error && vm.queue.length === 0 && <div className="whatsapp-conversations__empty">
+    {!vm.loading && !vm.error && vm.queue.length === 0 && context.role === "SELLER" && <div className="whatsapp-conversations__empty">
       <MessageSquareText size={28} strokeWidth={1.5} aria-hidden="true" /><h3>Nenhuma conversa na fila de atendimento humano</h3>
       <p>Quando alguém pedir para falar com a equipe, o pedido aparecerá aqui.</p>
     </div>}

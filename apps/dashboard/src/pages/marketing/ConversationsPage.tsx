@@ -23,6 +23,14 @@ import {
 } from "./marketing-format.js";
 import "./marketing.css";
 
+function conversationTitle(item: MarketingConversation) {
+  if (item.contactName) return item.contactName;
+  if (item.phoneTail) return "Contato • " + item.phoneTail;
+  if (item.channel === "whatsapp") return "Contato do WhatsApp";
+  if (item.channel === "unknown") return "Contato sem identificação";
+  return item.contactId ? "Contato do site" : "Sessão anônima do site";
+}
+
 function mergeMessages(
   current: MarketingMessage[],
   incoming: MarketingMessage[]
@@ -375,9 +383,7 @@ export function ConversationsPage({
                       item.channel === "site" ? <Globe size={18} /> : <MessageSquare size={18} />}
                   </span>
                   <strong>
-                    {item.contactName || (item.phoneTail
-                      ? `Contato • ${item.phoneTail}`
-                      : item.contactId ? "Contato do site" : "Sessão anônima do site")}
+                    {conversationTitle(item)}
                   </strong>
                   <span className="marketing-thread-preview">
                     {item.preview?.trim() || "Sem prévia disponível"}
@@ -434,7 +440,7 @@ export function ConversationsPage({
                       <h2>
                         {detail.contact
                           ? contactName(detail.contact)
-                          : "Sessão anônima do site"}
+                          : conversationTitle(detail.conversation)}
                       </h2>
                       <p>
                         {originLabel(detail.conversation.channel)} ·{" "}
