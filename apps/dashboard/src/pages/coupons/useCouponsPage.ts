@@ -99,7 +99,7 @@ export function useCouponsPage(onCreated?: (code: string) => void) {
           code: form.code.trim().toUpperCase(), discount_type: form.discountType === "free_shipping" ? "shipping_free" : form.discountType,
           discount_value: form.discountType === "free_shipping" ? 0 : discount,
           min_cart_total: form.minCartValue ? Number(form.minCartValue) : null, max_usages: form.maxUses ? Number(form.maxUses) : null,
-          starts_at: form.startsAt === original.startsAt ? editing.startsAt : couponInstant(form.startsAt || todayDate()),
+          starts_at: editing.startsAt && form.startsAt === original.startsAt ? editing.startsAt : couponInstant(form.startsAt || todayDate()),
           ends_at: form.expiresAt === original.expiresAt ? editing.expiresAt ?? null : form.expiresAt ? couponInstant(form.expiresAt, true) : null,
           updated_at: editing.updatedAt,
         });

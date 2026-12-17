@@ -74,7 +74,7 @@ export function CategoriesPage(props: CategoriesPageProps) {
   const filtered = Boolean(search || activeOnly);
   if (!props.me) return <PageHeader title="Categorias" description="Faça login para organizar seu catálogo." />;
   return (
-    <div className="page-container">
+    <div className="page-container categories-page">
       <ConfirmDialog
         open={!!confirmDeleteId}
         title="Excluir categoria"
