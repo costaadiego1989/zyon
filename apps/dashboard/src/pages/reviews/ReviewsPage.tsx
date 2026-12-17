@@ -123,6 +123,8 @@ export function ReviewsPage({ apiBaseUrl, me }: ReviewsPageProps) {
   const [kind, setKind] = useState<ReviewKind>("testimonial");
   const [status, setStatus] = useState<ModerationStatus>("pending");
   const [productId, setProductId] = useState("");
+  const [productQuery, setProductQuery] = useState("");
+  const productListId = React.useId();
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [period, setPeriod] = useState<ReviewPeriod>("all");
@@ -270,7 +272,14 @@ export function ReviewsPage({ apiBaseUrl, me }: ReviewsPageProps) {
 
   const panelTitle = selected?.kind === "video" ? "Avaliação em vídeo" : "Avaliação escrita";
   const currentProducts = useMemo(
-    () => products.slice().sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
+    () => {
+      const counts = new Map<string, number>();
+      products.forEach(item => counts.set(item.name, (counts.get(item.name) ?? 0) + 1));
+      return products.map((item, index) => ({
+        id: item.id,
+        label: counts.get(item.name) === 1 ? item.name : item.name + " · " + (item.variants?.[0]?.sku || "Opção " + (index + 1)),
+      })).sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+    },
     [products],
   );
 
@@ -329,15 +338,19 @@ export function ReviewsPage({ apiBaseUrl, me }: ReviewsPageProps) {
                 { value: "rejected", label: "Rejeitadas" },
               ]}
             />
-            <FilterSelect
-              ariaLabel="Produto"
-              width={210}
-              size="md"
-              value={productId}
-              onChange={(next) => resetPage(() => setProductId(next))}
-              options={currentProducts.map((product) => ({ value: product.id, label: product.name }))}
-              placeholder={productsLoading ? "Carregando produtos..." : "Todos os produtos"}
-            />
+            <input type="search" list={productListId} aria-label="Produto" className="zyn-input"
+              style={{ width: 260, maxWidth: "100%", minWidth: 0 }}
+              placeholder={productsLoading ? "Carregando produtos..." : "Buscar produto"}
+              value={productQuery}
+              onChange={event => {
+                const text = event.target.value;
+                setProductQuery(text);
+                const selected = currentProducts.find(product => product.label === text);
+                if (selected || productId) resetPage(() => setProductId(selected?.id ?? ""));
+              }} />
+            <datalist id={productListId}>
+              {currentProducts.map(product => <option key={product.id} value={product.label} />)}
+            </datalist>
           </div>
         </div>
         {productsError && <div className="reviews-products-error" role="alert"><span>Não foi possível carregar os produtos para o filtro. As avaliações continuam disponíveis.</span><Button variant="outline" size="sm" onClick={() => setProductsReload(value => value + 1)}>Atualizar produtos</Button></div>}
@@ -365,7 +378,7 @@ export function ReviewsPage({ apiBaseUrl, me }: ReviewsPageProps) {
             <EmptyState
               icon={kind === "video" ? FileVideo : MessageSquare}
               title={status === "pending" ? "Nenhuma avaliação pendente" : "Nenhuma avaliação encontrada"}
-              action={productId || dateFrom || dateTo || status !== "pending" ? <Button variant="outline" onClick={() => { setStatus("pending"); setProductId(""); setReviewPeriod("all"); }}>Limpar filtros</Button> : undefined}
+              action={productQuery || dateFrom || dateTo || status !== "pending" ? <Button variant="outline" onClick={() => { setStatus("pending"); setProductId(""); setProductQuery(""); setReviewPeriod("all"); }}>Limpar filtros</Button> : undefined}
               description={status === "pending"
                 ? "Quando um cliente enviar uma avaliação, ela aparecerá aqui para sua decisão."
                 : "Ajuste os filtros para consultar outras avaliações."}

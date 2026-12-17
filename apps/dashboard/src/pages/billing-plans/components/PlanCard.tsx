@@ -54,7 +54,7 @@ export function PlanCard({
         {insufficientCapacity ? "Capacidade insuficiente neste mês" : actionLabel ?? (isCurrent
           ? "Seu plano"
           : isDowngrade
-            ? "Downgrade"
+            ? "Mudar para este plano"
             : "Fazer upgrade")}
       </Button>
     </PlanTile>

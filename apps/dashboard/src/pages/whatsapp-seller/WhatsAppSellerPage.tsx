@@ -27,10 +27,7 @@ function WhatsAppNavigation({ tab, onChange }: {
   return <div className="wa-navigation">
     <TabBar tabs={WHATSAPP_TABS} activeTab={tab} label="WhatsApp"
       onTabChange={key => onChange(key as WhatsAppTab)} />
-    <select aria-label="Seção do WhatsApp" className="zyn-input"
-      value={tab} onChange={event => onChange(event.target.value as WhatsAppTab)}>
-      {WHATSAPP_TABS.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
-    </select>
+
   </div>;
 }
 

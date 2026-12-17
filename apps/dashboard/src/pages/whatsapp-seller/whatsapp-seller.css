@@ -1,9 +1,7 @@
-.wa-navigation { container-type: inline-size; width: 100%; min-width: 0; }
-.wa-navigation > select.zyn-input { display: none; }
-@container (max-width: 850px) {
-  .wa-navigation > .tab-bar { display: none; }
-  .wa-navigation > select.zyn-input { display: block; width: 100%; min-height: 44px; }
-}
+.wa-navigation { width: 100%; min-width: 0; }
+.wa-navigation > .tab-bar { flex-wrap: wrap; box-sizing: border-box; }
+.wa-navigation .tab-bar__tab { white-space: normal; max-width: 100%; }
+.wa-connect .wa-connect__main .wa-connected-number { font: 600 18px/1.4 var(--font-sans); color: var(--color-text); }
 .whatsapp-seller__content { display: grid; gap: var(--page-section-gap, 24px); }
 .whatsapp-seller__panel { padding: clamp(20px, 3vw, 32px); }
 .whatsapp-seller__panel h2 { margin: 0 0 8px; color: var(--color-text); font: 600 18px/1.35 var(--font-sans); }

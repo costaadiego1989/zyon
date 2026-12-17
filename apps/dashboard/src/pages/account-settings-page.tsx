@@ -13,6 +13,9 @@ import "./administration-pages.css";
 
 export function AccountSettingsPage(props: { apiBaseUrl: string; me: MerchantProfile | null }) {
   const vm = useAccountSettingsPage({ me: props.me });
+  const password = vm.passwordForm.newPassword;
+  const variety = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^a-zA-Z0-9]/].filter(pattern => pattern.test(password)).length;
+  const strength = password.length < 8 ? "Muito curta" : password.length >= 16 && variety >= 3 ? "Forte" : password.length >= 12 ? "Moderada" : "Fraca";
   const [code, setCode] = useState("");
   const [cooldown, setCooldown] = useState(0);
   const otpOpen = vm.otpStep === "confirm";
@@ -35,10 +38,9 @@ export function AccountSettingsPage(props: { apiBaseUrl: string; me: MerchantPro
       </form>
       <form className="panel configuration-form admin-section" onSubmit={e => { e.preventDefault(); void vm.changePassword(); }}>
         <SectionHeader title="Alterar senha" variant="secondary" />
-        <p className="admin-help">Use pelo menos 8 caracteres e escolha uma senha exclusiva para sua conta.</p>
         <fieldset disabled={vm.savingPassword} className="admin-fields">
           <div className="admin-field-wide"><FormField label="Senha atual" type="password" value={vm.passwordForm.currentPassword} onChange={currentPassword => vm.setPasswordForm(f => ({ ...f, currentPassword }))} inputProps={{ required: true, autoComplete: "current-password" }} /></div>
-          <FormField label="Nova senha" type="password" value={vm.passwordForm.newPassword} onChange={newPassword => vm.setPasswordForm(f => ({ ...f, newPassword }))} inputProps={{ required: true, minLength: 8, autoComplete: "new-password" }} />
+          <FormField label="Nova senha" type="password" hint={"Use pelo menos 8 caracteres. Prefira uma senha longa e exclusiva." + (password ? " Força estimada: " + strength + "." : "")} value={vm.passwordForm.newPassword} onChange={newPassword => vm.setPasswordForm(f => ({ ...f, newPassword }))} inputProps={{ required: true, minLength: 8, autoComplete: "new-password" }} />
           <FormField label="Confirmar nova senha" type="password" value={vm.passwordForm.confirmPassword} onChange={confirmPassword => vm.setPasswordForm(f => ({ ...f, confirmPassword }))} inputProps={{ required: true, autoComplete: "new-password" }} />
         </fieldset>
         {vm.passwordMessage && <p className={`admin-feedback admin-feedback--${vm.passwordMessage.kind}`} role={vm.passwordMessage.kind === "error" ? "alert" : "status"}>{vm.passwordMessage.text}</p>}

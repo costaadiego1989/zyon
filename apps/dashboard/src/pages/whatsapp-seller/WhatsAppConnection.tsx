@@ -150,7 +150,7 @@ function Connected({ vm, navigate, shop }: Props) {
               </span>
             </div>
           </div>
-          <h2>{phone || "Número conectado"}</h2>
+          <p className="wa-connected-number">{phone || "Número conectado"}</p>
           <p>
             {enabled
               ? "As mensagens chegam por este número. Quando alguém pedir ajuda à equipe, a conversa aparecerá na fila de atendimento."

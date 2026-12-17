@@ -150,7 +150,7 @@ function OrdersShipmentsView({ me,apiBaseUrl }: { me: MerchantProfile;apiBaseUrl
         onDate={(field, value) => { setDateRange(range => ({ ...range, [field]: value })); setPeriod("all"); }}
       />
 
-      <div className="orders-toolbar ui-filter-fields"><p>Selecione um tipo para acompanhar cada item. Arraste para uma etapa disponível ou abra o pedido para registrar o atendimento.</p><SearchInput value={search} onChange={setSearch} placeholder="Buscar pedido, cliente ou rastreio" width={320} /></div>
+      <div className="orders-toolbar ui-filter-fields"><p>{visibleOrders.length ? "Arraste para uma etapa disponível ou abra o pedido para registrar o atendimento." : "Consulte os pedidos por tipo, período ou cliente."}</p><SearchInput value={search} onChange={setSearch} placeholder="Buscar pedido, cliente ou rastreio" width={320} /></div>
       <nav className="orders-views" aria-label="Tipo de atendimento">{(["all", "physical", "service", "digital", "food"] as const).map(type => <Button key={type} size="sm" variant={view === type ? "primary" : "outline"} aria-pressed={view === type} onClick={() => setView(type)}>{type === "all" ? "Todos os pedidos" : TYPE_LABELS[type]}</Button>)}</nav>
       {/* Kanban Board */}
       {!vm.hasLoaded && vm.message ? null : !vm.hasLoaded ? (
