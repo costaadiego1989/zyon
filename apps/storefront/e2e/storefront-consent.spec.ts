@@ -194,3 +194,20 @@ test("checkout has no contact-consent block below its input", async ({ page }) =
   await expect(page.getByText("Preferências de contato desta loja", { exact: true })).toHaveCount(0);
   await screenshot(page, "mobile-checkout.png");
 });
+
+test("short screens keep consent choices accessible without blocking the shop", async ({ page }) => {
+  await setup(page);
+  await expect(page.getByText("Antes de começar", { exact: true })).toHaveCount(0);
+  const dialog = page.getByRole("dialog", { name: "Sua privacidade nesta loja" });
+  for (const width of [360, 631, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 420 });
+    await expect(dialog).toBeVisible();
+    expect(await dialog.evaluate(el => el.matches(":modal"))).toBe(false);
+    for (const name of ["Personalizar", "Não aceito", "Aceitar seleção"]) {
+      await expect(dialog.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
+    }
+  }
+  await dialog.getByRole("button", { name: "Personalizar" }).click();
+  await expect(dialog.getByRole("link", { name: "Política de cookies" })).toBeVisible();
+  expect(await readChoice(page)).toBeNull();
+});

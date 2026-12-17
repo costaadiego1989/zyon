@@ -1,15 +1,15 @@
 // Local browser fixture only. No provider, sandbox, database or payment calls.
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
 
 const merchantId = "consent-preview-store";
 const conversationId = "consent-preview-cart";
 const token = `${Buffer.from(JSON.stringify({ expiresAt: Date.now() / 1000 + 3600 })).toString("base64url")}.fixture`;
-const logo = await readFile(new URL("../../../web/assets/zyon-logo-new.png", import.meta.url));
+// Keep the isolated preview independent of the marketing website's assets.
+const logo = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ZkAAAAASUVORK5CYII=", "base64");
 const cart = { cartId: conversationId, items: [{ variantId: "preview-sku", productName: "Produto de demonstração", quantity: 1, price: 129.9, subtotal: 129.9 }], itemCount: 1, total: 129.9, discount: 0 };
 const config = {
   merchantId, name: "Zyon Demo Store", logo: `data:image/png;base64,${logo.toString("base64")}`, agentName: "Zyon",
-  agentGreeting: "Olá! Como posso ajudar na sua compra?", stories: [], showBranding: true, voiceCheckoutEnabled: false,
+  agentGreeting: "Olá! Como posso ajudar na sua compra?", stories: [], marketingCrmEnabled: true, showBranding: true, voiceCheckoutEnabled: false,
   theme: { mode: "light", accentColor: "#0f766e", backgroundColor: "#f4f6f8", textColor: "#202832", fontFamily: "system-ui, sans-serif" },
   storeSettings: { gtm: { gtmId: "GTM-TEST123", pixelIds: { facebook: "123456789012345", tiktok: "TEST1234567890" } } },
 };

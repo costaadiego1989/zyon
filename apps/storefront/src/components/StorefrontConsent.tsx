@@ -27,7 +27,7 @@ export function StorefrontConsent({ storeKey, merchantId, storeName, storeSlug, 
   const [syncing, setSyncing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [expanded, setExpanded] = useState(false);
   const hasTrackers = Boolean(gtmId || fbPixelId || tiktokPixelId);
   const adRevokers = useRef(new Set<() => Promise<void>>());
   const registerAdRevoker = useCallback((revoke: () => Promise<void>) => { adRevokers.current.add(revoke); return () => { adRevokers.current.delete(revoke); }; }, []);
@@ -46,6 +46,7 @@ export function StorefrontConsent({ storeKey, merchantId, storeName, storeSlug, 
     setChannels([]);
     setSavedChannels([]);
     reviewingSavedChoiceRef.current = false;
+    setExpanded(false);
     setOpen(!saved);
     setReady(true);
     document.documentElement.dataset.consentStore = storeKey;
@@ -122,19 +123,13 @@ export function StorefrontConsent({ storeKey, merchantId, storeName, storeSlug, 
     return () => controller.abort();
   }, [ready, merchantId, buyer?.token, choice?.decidedAt, retry, storeKey]);
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
-  }, [open, ready]);
-
   const edit = () => {
     reviewingSavedChoiceRef.current = true;
     const current = choiceRef.current;
     setOptionalCookies(current?.optionalCookies ?? false);
     setChannels(current && (!current.buyerId || current.buyerId === buyer?.globalUserId) && current.pendingContactSync
       ? current.channels : savedChannelsBuyerRef.current === buyer?.globalUserId ? savedChannels : []);
+    setExpanded(true);
     setOpen(true);
   };
 
@@ -165,31 +160,32 @@ export function StorefrontConsent({ storeKey, merchantId, storeName, storeSlug, 
     </>}
     <MetaAdsConsentContext.Provider value={adConsent}>{children}</MetaAdsConsentContext.Provider>
     <nav className={styles.footer} aria-label="Privacidade e consentimento">
-      <button type="button" onClick={edit}>Cookies e contato</button>
+      <button type="button" disabled={!ready} onClick={edit}>Cookies e contato</button>
       {storeSlug && <a href={`/store/${encodeURIComponent(storeSlug)}/politicas`} target="_blank" rel="noopener noreferrer">Políticas da loja</a>}
       <a href="/politicas/privacidade" target="_blank" rel="noopener noreferrer">Privacidade</a>
       <a href="/politicas/termos" target="_blank" rel="noopener noreferrer">Termos</a>
     </nav>
     {notice && <div className={styles.notice} role="status">{notice} <button type="button" onClick={() => setRetry((value) => value + 1)}>Tentar novamente</button></div>}
-    {ready && <dialog ref={dialogRef} className={styles.dialog} data-neu="overlay" aria-labelledby="storefront-consent-title"
-      onCancel={(event) => event.preventDefault()}>
-      <div className={styles.handle} aria-hidden="true"><span /></div>
+    {ready && open && <dialog open className={styles.dialog} aria-labelledby="storefront-consent-title">
       <div className={styles.heading}>
         <h2 id="storefront-consent-title">Sua privacidade nesta loja</h2>
+        <button type="button" aria-expanded={expanded} aria-controls="storefront-options"
+          onClick={() => setExpanded(value => !value)}>{expanded ? "Recolher" : "Personalizar"}</button>
       </div>
       <div className={styles.body}>
-        <p>Escolha o que autoriza em <strong>{storeName}</strong>. Recusar as opções abaixo não impede sua compra.</p>
-        <section className={styles.essential} aria-label="Armazenamento necessário">
-          <h3>Sessão e carrinho <span>Sempre necessários</span></h3>
-          <p>Usamos cookies e armazenamento do navegador para acesso, segurança, carrinho e para lembrar esta escolha.</p>
-        </section>
+        <div id="storefront-options" hidden={!expanded}>
+          <p>Em <strong>{storeName}</strong>, usamos armazenamento necessário para acesso, segurança e carrinho. Você pode comprar sem aceitar opcionais.</p>
+          <p>Escolha como receber ofertas, novidades e lembretes de carrinho. Os avisos de pedido continuam separados. Altere suas escolhas em Cookies e contato.</p>
+          {hasTrackers && <p>Ferramentas de medição e publicidade: {[gtmId && "Google Tag Manager", fbPixelId && "Meta Pixel", tiktokPixelId && "TikTok Pixel"].filter(Boolean).join(", ")}.</p>}
+          <div className={styles.links}><a href="/politicas/cookies" target="_blank" rel="noopener noreferrer">Política de cookies</a><a href="/politicas/privacidade" target="_blank" rel="noopener noreferrer">Como usamos seus dados</a></div>
+        </div>
+        <div className={styles.options}>
         {hasTrackers && <label className={styles.option}>
           <input type="checkbox" checked={optionalCookies} onChange={(event) => setOptionalCookies(event.target.checked)} />
-          <span><strong>Cookies de medição e publicidade</strong><small>Permitir os serviços configurados pela loja: {[gtmId && "Google Tag Manager", fbPixelId && "Meta Pixel", tiktokPixelId && "TikTok Pixel"].filter(Boolean).join(", ")}.</small></span>
+          <span>Cookies de medição e publicidade</span>
         </label>}
         <fieldset className={styles.channels} disabled={syncing && Boolean(buyer)}>
-          <legend>Ofertas, novidades e lembretes de carrinho</legend>
-          <p>Autorize separadamente cada canal. Avisos necessários de compra, pagamento e entrega seguem o fluxo do pedido, sem conteúdo promocional.</p>
+          <legend>Receber ofertas e lembretes por</legend>
           <div className={styles.channelOptions}>
             {(["whatsapp", "email"] as const).map((channel) => <label className={styles.option} key={channel}>
               <input type="checkbox" checked={channels.includes(channel)} onChange={(event) => setChannels((current) => event.target.checked ? [...current, channel] : current.filter((value) => value !== channel))} />
@@ -197,8 +193,7 @@ export function StorefrontConsent({ storeKey, merchantId, storeName, storeSlug, 
             </label>)}
           </div>
         </fieldset>
-        <p className={styles.storage}>A escolha fica neste navegador. Ao entrar na conta, as permissões de contato são registradas no servidor por loja e canal. Você pode alterá-las em “Cookies e contato”.</p>
-        <div className={styles.links}><a href="/politicas/cookies" target="_blank" rel="noopener noreferrer">Política de cookies</a><a href="/politicas/privacidade" target="_blank" rel="noopener noreferrer">Como usamos seus dados</a></div>
+        </div>
       </div>
       <div className={styles.actions}>
         <button type="button" onClick={() => save(false)}>Não aceito</button>
