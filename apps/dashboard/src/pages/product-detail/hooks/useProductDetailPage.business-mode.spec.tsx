@@ -19,7 +19,7 @@ function product(type: string, name = "Item histórico"): Product {
     createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z", variants: [{ id: "old-variant", sku: "original", attributes: {}, isActive: true, basePriceInCents: 1234, currency: "BRL", taxPercent: 0, stockQuantity: 3, stockReserved: 0, media: [], weightGrams: 100 }] };
 }
 
-async function fixture(me: MerchantProfile, existing?: Product, hookOnly = false) {
+async function fixture(me: MerchantProfile, existing?: Product, hookOnly = false, conflictSku?: string) {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const writes: Array<{ path: string; method: string; body: Record<string, unknown> }> = [], records: Product[] = [];
   let release: (() => void) | undefined, holdCreate = false, vm!: ReturnType<typeof useProductDetailPage>, saved = 0;
@@ -32,6 +32,8 @@ async function fixture(me: MerchantProfile, existing?: Product, hookOnly = false
     if (path.endsWith("/products/historical") && existing) return Response.json(existing);
     if (path.endsWith("/products") && method === "POST") {
       const body = JSON.parse(String(init?.body)); writes.push({ path, method, body });
+      if (conflictSku && body.variants[0].sku.toUpperCase() === conflictSku)
+        return Response.json({ code: "sku_already_exists", detail: "sku_already_exists:" + conflictSku }, { status: 409 });
       if (holdCreate) await new Promise<void>(resolve => { release = resolve; });
       const created = { ...product(String(body.type), body.name), id: "created-" + writes.length, merchantId: path.split("/")[3], description: body.description, metadata: body.metadata,
         variants: body.variants.map((variant: object, index: number) => ({ ...product("physical").variants[0], ...variant, id: "variant-" + index })) };
@@ -141,4 +143,20 @@ it("ZQA10 saves an inactive product once even on double click", async () => {
   await act(async () => { draft.click(); draft.click(); });
   expect(f.writes).toHaveLength(1);
   expect(f.writes[0].body.isActive).toBe(false);
+});
+
+it("ZQA02 attributes the API conflict to the matching SKU and keeps the form for retry", async () => {
+  const f = await fixture(profile("products"), undefined, false, "ITEM-LOCAL");
+  await fill(f.host, false);
+  await act(async () => button(f.host, "Salvar e publicar").click());
+  expect(f.host.textContent).toContain("Este SKU já está cadastrado");
+  expect(input(f.host, "Ex: Camiseta preta M").value).toBe("Produto local");
+  expect(input(f.host, "0,00").value).toContain("12,34");
+  const sku = input(f.host, "Auto-gerado do nome se vazio");
+  expect(sku.getAttribute("aria-invalid")).toBe("true");
+  await type(sku, "outro");
+  expect(sku.getAttribute("aria-invalid")).not.toBe("true");
+  await act(async () => button(f.host, "Salvar e publicar").click());
+  expect(f.records).toHaveLength(1);
+  expect(f.writes[1].body.variants).toMatchObject([{ sku: "outro" }]);
 });
