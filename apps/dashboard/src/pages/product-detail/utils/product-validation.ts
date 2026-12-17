@@ -29,8 +29,8 @@ export function validateVariants(variants: ProductVariantDraft[], productType?: 
   const seenSkus = new Set<string>();
   variants.forEach((v, idx) => {
     if (!v.sku.trim()) errors[`variant_${idx}_sku`] = "SKU obrigatório";
-    else if (seenSkus.has(v.sku.trim())) errors[`variant_${idx}_sku`] = "SKU duplicado";
-    else seenSkus.add(v.sku.trim());
+    else if (seenSkus.has(v.sku.trim().toLowerCase())) errors[`variant_${idx}_sku`] = "SKU duplicado";
+    else seenSkus.add(v.sku.trim().toLowerCase());
 
     const price = reaisToCents(v.basePriceInput);
     if (!validMoneyInput(v.basePriceInput) || price <= 0) errors[`variant_${idx}_price`] = "Preço inválido";

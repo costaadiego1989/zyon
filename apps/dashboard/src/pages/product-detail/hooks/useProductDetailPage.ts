@@ -146,7 +146,7 @@ export function useProductDetailPage(options: UseProductDetailPageOptions) {
     Object.assign(errors, validateProductMetadata(form.productType, { ...(form.metadata as Record<string, unknown>),
       ...(form.productType === "food" ? { optionGroups: form.optionGroups } : {}) }));
     variantManager.variants.forEach((variant, index) => {
-      if (conflictingSkus.includes(variant.sku.trim())) errors[variantManager.hasVariants ? `variant_${index}_sku` : "simple_sku"] = "Este SKU já está cadastrado";
+      if (conflictingSkus.some(sku => sku.trim().toLowerCase() === variant.sku.trim().toLowerCase())) errors[variantManager.hasVariants ? `variant_${index}_sku` : "simple_sku"] = "Este SKU já está cadastrado";
     });
     return errors;
   }, [businessModeError, form.name, form.productType, form.metadata, form.optionGroups, variantErrors, variantManager.variants, variantManager.hasVariants, conflictingSkus]);
