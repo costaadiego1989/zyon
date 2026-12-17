@@ -3,7 +3,7 @@ export function validWebhook(value: string) {
   if (!/^https:\/\//i.test(raw) || /[\s\\]/.test(raw)) return false;
   try {
     const url = new URL(raw);
-    return !url.port && !url.username && !url.password && validDomain(url.hostname);
+    return url.hostname !== "localhost" && !url.hostname.replace(/\.$/, "").endsWith(".localhost") && !url.port && !url.username && !url.password && validDomain(url.hostname);
   } catch { return false; }
 }
 
