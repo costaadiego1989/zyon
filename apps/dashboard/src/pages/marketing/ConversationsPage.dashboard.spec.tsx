@@ -107,3 +107,20 @@ it("CON-04 back and heading are separate and spaced", async () => {
     host.remove();
   }
 });
+
+it("CON-05 keeps the reply divider and textarea at full thread width", async () => {
+  await click(".marketing-thread");
+  const style = document.createElement("style");
+  style.textContent = css;
+  document.head.append(style);
+  document.body.append(host);
+  try {
+    const reply = host.querySelector(".marketing-reply")!;
+    expect(getComputedStyle(reply).maxWidth).toBe("none");
+    expect(getComputedStyle(reply).width).toBe("100%");
+    expect(getComputedStyle(reply.querySelector("textarea")!).width).toBe("100%");
+  } finally {
+    style.remove();
+    host.remove();
+  }
+});
