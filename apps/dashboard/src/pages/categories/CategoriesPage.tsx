@@ -3,13 +3,14 @@ import { PageHeader } from "../../components/PageHeader.js";
 import React, { useEffect, useMemo, useState } from "react";
 
 import type { MerchantProfile } from "../../api-client.js";
-import { useCategoriesPage } from "./useCategoriesPage.js";
+import { getDescendantIds, useCategoriesPage } from "./useCategoriesPage.js";
 import { CategoryTree } from "./components/CategoryTree.js";
 import { CategoryForm } from "./components/CategoryForm.js";
 import { StatCard } from "../overview/components/StatCard.js";
 import { DataPanel } from "../../components/DataPanel.js";
 import { FilterToolbar } from "../../components/FilterToolbar.js";
-import { ConfirmDialog } from "../../components/ConfirmDialog.js";
+import { Modal } from "../../components/Modal.js";
+import { FormSelect } from "../../components/FormField.js";
 import { EmptyState } from "../../components/EmptyState.js";
 import "./categories.css";
 import type { CreateCategoryInput, UpdateCategoryInput } from "../../api/endpoints/catalog.js";
@@ -29,7 +30,19 @@ export function CategoriesPage(props: CategoriesPageProps) {
 
   const vm = useCategoriesPage({ merchantId: props.me?.id ?? "" });
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const confirmCatName = vm.categories.find((c) => c.id === confirmDeleteId)?.name ?? "esta categoria";
+  const [destination, setDestination] = useState("");
+  const source = vm.categories.find(c => c.id === confirmDeleteId);
+  const childCount = vm.categories.filter(c => c.parent_id === confirmDeleteId).length;
+  const transfer = Boolean(source && (source.product_count || childCount));
+  const destinations = useMemo(() => {
+    if (!confirmDeleteId) return [];
+    const descendants = getDescendantIds(vm.categories, confirmDeleteId);
+    return vm.categories.filter(c => c.id !== confirmDeleteId && !descendants.has(c.id))
+      .map(c => ({ label: c.name, value: c.id }));
+  }, [vm.categories, confirmDeleteId]);
+  function closeDelete() {
+    if (!vm.mutating) { setConfirmDeleteId(null); setDestination(""); }
+  }
 
   const filteredTree = useMemo(() => {
     if (!search && !activeOnly) return vm.tree;
@@ -75,17 +88,23 @@ export function CategoriesPage(props: CategoriesPageProps) {
   if (!props.me) return <PageHeader title="Categorias" description="Faça login para organizar seu catálogo." />;
   return (
     <div className="page-container categories-page">
-      <ConfirmDialog
-        open={!!confirmDeleteId}
-        title="Excluir categoria"
-        description={`Tem certeza que deseja excluir "${confirmCatName}"? Produtos vinculados ficarão sem categoria.`}
-        confirmLabel="Excluir"
-        variant="danger"
-        busy={vm.mutating}
-        error={vm.actionError}
-        onConfirm={async () => { if (confirmDeleteId && await vm.deleteCategory(confirmDeleteId)) setConfirmDeleteId(null); }}
-        onCancel={() => { if (!vm.mutating) setConfirmDeleteId(null); }}
-      />
+      {source && <Modal isOpen title="Excluir categoria" presentation="center" size="sm" onClose={closeDelete}
+        footer={<>
+          <Button variant="outline" disabled={vm.mutating} onClick={closeDelete}>Cancelar</Button>
+          <Button variant="danger" loading={vm.mutating}
+            disabled={vm.mutating || (transfer && !destination)}
+            onClick={async () => { await vm.deleteCategory(source, destination); closeDelete(); }}>
+            {transfer ? "Transferir e excluir" : "Excluir"}
+          </Button>
+        </>}>
+        <p>Excluir <strong>{source.name}</strong>?</p>
+        <p>Produtos vinculados: {source.product_count}. Subcategorias diretas: {childCount}.</p>
+        {transfer && (destinations.length ? <FormSelect label="Categoria de destino" value={destination}
+          onChange={setDestination} disabled={vm.mutating}
+          options={[{ label: "Selecione uma categoria", value: "" }, ...destinations]}
+          hint="Os produtos e as subcategorias serão transferidos. A organização das subcategorias será mantida." />
+          : <p role="status">Crie outra categoria fora deste grupo para receber os vínculos antes de excluir.</p>)}
+      </Modal>}
       <PageHeader title="Categorias" description="Organize os produtos da sua loja em categorias" actions={<>
 <Button variant="primary" size="sm" arrow disabled={vm.loading || !!vm.error || vm.mutating} onClick={() => vm.startCreate()}>
           <Plus size={14} /> Nova categoria

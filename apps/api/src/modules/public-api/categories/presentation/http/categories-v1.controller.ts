@@ -127,9 +127,9 @@ export class CategoriesV1Controller {
   @RequireTenantAccess({ serviceScopes: ['catalog:read'] })
   @ApiOperation({ summary: 'Delete a category' })
   @ApiOkResponse({ description: 'Category deleted' })
-  async remove(@Req() req: any, @Param('categoryId') categoryId: string) {
+  async remove(@Req() req: any, @Param('categoryId') categoryId: string, @Body() confirmation?: { destination_id?: string; impact?: string }) {
     const merchantId = req.tenantPrincipal?.tenantId;
-    await this.deleteCategoryUseCase.execute(merchantId, categoryId);
+    await this.deleteCategoryUseCase.execute(merchantId, categoryId, confirmation);
     return { deleted: true, category_id: categoryId };
   }
 

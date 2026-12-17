@@ -1,3 +1,4 @@
+import { deletionImpact } from "./category-deletion.js";
 import { Injectable, Inject , Logger} from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
@@ -15,6 +16,7 @@ export interface CategoryDTO {
   created_at: string;
   updated_at: string;
   product_count: number;
+  deletion_impact: string;
 }
 
 @Injectable()
@@ -28,9 +30,8 @@ export class ListCategoriesUseCase {
       where: { merchantId },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
       include: {
-        _count: {
-          select: { products: true },
-        },
+        products: { where: { merchantId, deletedAt: null }, select: { id: true } },
+        children: { where: { merchantId }, select: { id: true } },
       },
     });
 
@@ -45,7 +46,8 @@ export class ListCategoriesUseCase {
       sort_order: c.sortOrder,
       created_at: c.createdAt.toISOString(),
       updated_at: c.updatedAt.toISOString(),
-      product_count: c._count.products,
+      product_count: c.products.length,
+      deletion_impact: deletionImpact(c.id, c.children, c.products),
     }));
   }
 }

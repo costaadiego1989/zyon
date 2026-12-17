@@ -28,7 +28,7 @@ function buildTree(flat: ProductCategoryDTO[]): CategoryTreeNode[] {
   return roots;
 }
 
-function getDescendantIds(categories: ProductCategoryDTO[], id: string): Set<string> {
+export function getDescendantIds(categories: ProductCategoryDTO[], id: string): Set<string> {
   const ids = new Set<string>();
   const queue = [id];
   while (queue.length) {
@@ -118,7 +118,16 @@ export function useCategoriesPage(props: { merchantId: string }) {
   }
   const createCategory = (data: CreateCategoryInput) => mutate(() => api.createCategory(props.merchantId, data), "form", "Categoria criada");
   const updateCategory = (id: string, data: UpdateCategoryInput) => mutate(() => api.updateCategory(props.merchantId, id, data), "form", "Categoria salva");
-  const deleteCategory = (id: string) => mutate(() => api.deleteCategory(props.merchantId, id), "list", "Categoria excluída");
+  const deleteCategory = async (category: ProductCategoryDTO, destination?: string) => {
+    const deleted = await mutate(() => api.deleteCategory(props.merchantId, category.id, {
+      impact: category.deletion_impact, destination_id: destination || undefined,
+    }), "list", "Categoria excluída");
+    if (!deleted) {
+      await fetchCategories();
+      setActionError("Não foi possível excluir. Confira os vínculos atualizados e tente novamente.");
+    }
+    return deleted;
+  };
   const toggleActive = (id: string, active: boolean) => mutate(() => api.updateCategory(props.merchantId, id, { is_active: !active }), "list", active ? "Categoria pausada" : "Categoria ativada");
   async function reparentCategory(id: string, parentId: string | null) {
     if (id === parentId || (parentId && getDescendantIds(categories, id).has(parentId))) return;

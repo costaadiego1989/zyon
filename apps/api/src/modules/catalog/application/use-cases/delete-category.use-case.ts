@@ -1,24 +1,29 @@
 import { lockCatalogMerchant } from "../../../../shared/persistence/catalog-stock-ledger.js";
 import { enqueueCanonicalPublicBusinessSources } from "../../../graph-rag/infrastructure/public-business-write.js";
-import { Injectable, Inject , Logger} from "@nestjs/common";
+import { transferDestination, type CategoryDeletion } from "./category-deletion.js";
+import { Injectable, Inject, NotFoundException } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
-import { CorrelationIdStorage } from "../../../../shared/logger/correlation-id.storage.js";
 
 @Injectable()
 export class DeleteCategoryUseCase {
-  private readonly logger = new Logger(DeleteCategoryUseCase.name);
 
   constructor(@Inject(PRISMA_CLIENT) private readonly prisma: PrismaClient) {}
 
-  async execute(merchantId: string, categoryId: string): Promise<void> {
+  async execute(merchantId: string, categoryId: string, confirmation?: CategoryDeletion): Promise<void> {
     await this.prisma.$transaction(async tx => {
       await lockCatalogMerchant(tx, merchantId);
-      const category = await tx.productCategory.findFirst({ where: { id: categoryId, merchantId } });
-      if (!category) throw new Error("category_not_found");
-      const affected = await tx.product.findMany({ where: { merchantId, categoryId, type: "service" }, select: { id: true } });
-      await tx.productCategory.updateMany({ where: { merchantId, parentId: categoryId }, data: { parentId: null } });
-      await tx.product.updateMany({ where: { merchantId, categoryId }, data: { categoryId: null } });
+      // Serialize foreign-key assignments to this parent while validating the confirmed impact.
+      await tx.$queryRaw`SELECT id FROM product_categories WHERE id = ${categoryId} AND merchant_id = ${merchantId} FOR UPDATE`;
+      const tree = await tx.productCategory.findMany({ where: { merchantId }, select: { id: true, parentId: true } });
+      if (!tree.some(item => item.id === categoryId)) throw new NotFoundException("category_not_found");
+      const products = await tx.product.findMany({
+        where: { merchantId, categoryId, deletedAt: null }, select: { id: true, type: true },
+      });
+      const destination = transferDestination(categoryId, tree, products, confirmation);
+      const affected = products.filter(product => product.type === "service");
+      await tx.productCategory.updateMany({ where: { merchantId, parentId: categoryId }, data: { parentId: destination } });
+      await tx.product.updateMany({ where: { merchantId, categoryId, deletedAt: null }, data: { categoryId: destination } });
       await tx.productCategory.delete({ where: { id: categoryId, merchantId } });
       await enqueueCanonicalPublicBusinessSources(tx, merchantId, affected.map(row => ({ sourceType: "service", sourceId: row.id })));
     });

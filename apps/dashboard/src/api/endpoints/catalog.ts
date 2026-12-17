@@ -11,6 +11,7 @@ export interface ProductCategoryDTO {
   is_active: boolean;
   sort_order: number;
   product_count: number;
+  deletion_impact?: string;
   created_at: string;
   updated_at: string;
 }
@@ -316,11 +317,11 @@ export function catalogEndpoints(base: string, f: typeof fetch) {
         f,
       );
     },
-    deleteCategory(merchantId: string, id: string): Promise<void> {
+    deleteCategory(merchantId: string, id: string, confirmation?: { destination_id?: string; impact?: string }): Promise<void> {
       return dashboardJson<void>(
         base,
         `/merchants/${encodeURIComponent(merchantId)}/categories/${encodeURIComponent(id)}`,
-        { method: "DELETE" },
+        { method: "DELETE", jsonBody: confirmation },
         f,
       );
     },

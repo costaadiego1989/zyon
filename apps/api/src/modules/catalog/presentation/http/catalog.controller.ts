@@ -299,8 +299,9 @@ export class StoreBuilderCatalogController {
   async deleteCat(
     @Param("mid") merchantId: string,
     @Param("cid") categoryId: string,
+    @Body() confirmation?: { destination_id?: string; impact?: string },
   ) {
-    await this.deleteCategory.execute(merchantId, categoryId);
+    await this.deleteCategory.execute(merchantId, categoryId, confirmation);
     return { deleted: true };
   }
 
