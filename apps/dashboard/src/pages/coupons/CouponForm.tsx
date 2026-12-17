@@ -11,8 +11,10 @@ export function CouponForm({ vm, presentation = "center" }: { vm: ReturnType<typ
     if (vm.validationAttempt) document.getElementById(formId)?.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus();
   }, [vm.validationAttempt, formId]);
   return <Modal isOpen={vm.showForm} title="Criar cupom" subtitle="Escolha o benefício e as condições para usar o código no checkout." presentation={presentation} size="lg" onClose={vm.closeForm}
-    footer={<><Button variant="outline" disabled={vm.creating} onClick={vm.closeForm}>Cancelar</Button><Button type="submit" form={formId} loading={vm.creating} disabled={vm.creating}>Criar cupom</Button></>}>
-    <form id={formId} noValidate onSubmit={event => { event.preventDefault(); void vm.handleCreate(); }}>
+    footer={<><Button variant="outline" disabled={vm.creating} onClick={vm.closeForm}>Cancelar</Button>
+      {vm.allowDraft && <Button type="submit" variant="outline" form={formId} value="draft" disabled={vm.creating}>Salvar como rascunho</Button>}
+      <Button type="submit" form={formId} loading={vm.creating} disabled={vm.creating}>{vm.allowDraft ? "Salvar e publicar" : "Criar cupom"}</Button></>}>
+    <form id={formId} noValidate onSubmit={event => { event.preventDefault(); void vm.handleCreate((event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") !== "draft"); }}>
       <fieldset className="configuration-form" disabled={vm.creating}>
         <section className="configuration-form__section">
           <h3>Código e benefício</h3>

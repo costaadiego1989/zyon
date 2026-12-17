@@ -50,7 +50,7 @@ export function useCouponsPage(onCreated?: (code: string) => void) {
     for (let i = 0; i < 8; i++) code += chars[Math.floor(Math.random() * chars.length)];
     patch({ code });
   }
-  async function handleCreate() {
+  async function handleCreate(publish = true) {
     if (creating) return;
     const errors: Partial<Record<keyof CreateCouponForm, string>> = {};
     if (!form.code.trim()) errors.code = "Informe um código para o cupom.";
@@ -72,7 +72,7 @@ export function useCouponsPage(onCreated?: (code: string) => void) {
         discount_value: form.discountType === "free_shipping" ? 0 : discount,
         min_cart_value: form.minCartValue ? Number(form.minCartValue) : undefined,
         max_uses: form.maxUses ? Number(form.maxUses) : undefined,
-        starts_at: form.startsAt || todayDate(), expires_at: form.expiresAt || undefined, is_active: true });
+        starts_at: form.startsAt || todayDate(), expires_at: form.expiresAt || undefined, is_active: publish });
       showToast("success", `Cupom ${form.code.toUpperCase().trim()} criado`);
       setForm(defaultForm());
       setShowForm(false);
@@ -107,7 +107,7 @@ export function useCouponsPage(onCreated?: (code: string) => void) {
     } catch { showToast("error", "Não foi possível alterar o status do cupom. Tente novamente."); }
     finally { setMutatingId(null); }
   }
-  return { coupons, loading, loadError, reload: loadCoupons, creating, showForm, form, fieldErrors, validationAttempt, formError, patch, generateCode,
+  return { allowDraft: !onCreated, coupons, loading, loadError, reload: loadCoupons, creating, showForm, form, fieldErrors, validationAttempt, formError, patch, generateCode,
     openForm: () => { setFormError(null); setFieldErrors({}); setShowForm(true); }, closeForm: () => { if (!creating) setShowForm(false); },
     mutatingId, deleteError, clearDeleteError: () => setDeleteError(null), handleCreate, handleDelete, handleToggleActive };
 }
