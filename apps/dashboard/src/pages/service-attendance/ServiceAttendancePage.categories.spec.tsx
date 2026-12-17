@@ -39,7 +39,7 @@ async function fixture(options: { refresh?: ReturnType<typeof deferred<Response>
   }) as typeof fetch });
   const host = document.createElement("div"); document.body.append(host); const root = createRoot(host); mounts.push({ root, host });
   const render = async (current: MerchantProfile) => { await act(async () => root.render(<ApiContext.Provider value={api}><ServiceAttendancePage me={current} /></ApiContext.Provider>)); };
-  const renderProductForm = async (onSave: (value: CreateCategoryInput | UpdateCategoryInput) => void) => { await act(async () => root.render(<ApiContext.Provider value={api}><CategoryForm mode="create" category={null} parentOptions={[]} saving={false} onSave={onSave} onCancel={() => {}} /></ApiContext.Provider>)); };
+  const renderProductForm = async (onSave: (value: CreateCategoryInput | UpdateCategoryInput) => void, allowDraft = false) => { await act(async () => root.render(<ApiContext.Provider value={api}><CategoryForm allowDraft={allowDraft} mode="create" category={null} parentOptions={[]} saving={false} onSave={onSave} onCancel={() => {}} /></ApiContext.Provider>)); };
   await render(me); return { host, calls, render, renderProductForm, rows: () => rows };
 }
 function button(label: string) { return Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(node => node.textContent?.trim() === label)!; }
@@ -86,11 +86,15 @@ describe("T77 actual category Page composition and product form compatibility", 
     expect(f.calls.filter(call => call.method === "DELETE")).toEqual([{ path: "/v1/merchants/merchant-a/categories/category-a", method: "DELETE", body: {} }]);
   });
 
-  it("preserves the default product CategoryForm copy and original category payload", async () => {
+  it.each([
+    { allowDraft: false, action: "Criar categoria", status: {} },
+    { allowDraft: true, action: "Salvar e publicar", status: { is_active: true } },
+    { allowDraft: true, action: "Salvar como rascunho", status: { is_active: false } },
+  ])("preserves product category copy and payload for $action", async ({ allowDraft, action, status }) => {
     const f = await fixture(); let saved: CreateCategoryInput | UpdateCategoryInput | null = null;
-    await f.renderProductForm(value => { saved = value; }); expect(document.body.textContent).toContain("Agrupe produtos"); expect(document.body.textContent).not.toContain("Agrupe serviços");
-    expect(document.querySelector<HTMLInputElement>('input[placeholder="Ex.: Camisetas"]')).not.toBeNull(); await enterName("Camisetas"); await click("Criar categoria");
-    expect(saved).toEqual({ name: "Camisetas", slug: "camisetas", description: "", image_url: "", parent_id: undefined }); expect(f.calls.filter(call => call.method !== "GET")).toEqual([]);
+    await f.renderProductForm(value => { saved = value; }, allowDraft); expect(document.body.textContent).toContain("Agrupe produtos"); expect(document.body.textContent).not.toContain("Agrupe serviços");
+    expect(document.querySelector<HTMLInputElement>('input[placeholder="Ex.: Camisetas"]')).not.toBeNull(); await enterName("Camisetas"); await click(action);
+    expect(saved).toEqual({ ...status, name: "Camisetas", slug: "camisetas", description: "", image_url: "", parent_id: undefined }); expect(f.calls.filter(call => call.method !== "GET")).toEqual([]);
   });
 
   it("discards a pending focused category read on tenant change without refetching unrelated old-context resources", async () => {
