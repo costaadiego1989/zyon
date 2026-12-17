@@ -14,7 +14,7 @@ it("ZQA04 shows conflict on slug and keeps the category name", async () => {
   });
   try {
     await act(() => root.render(<CategoryForm {...props} />));
-    const [name, slug] = document.querySelectorAll<HTMLInputElement>("form input");
+    const [name, slug] = Array.from(document.querySelectorAll<HTMLInputElement>("form input"));
     await change(name, "Nova");
     await act(() => document.querySelector("form")!.requestSubmit());
     await act(() => root.render(<CategoryForm {...props} saveError="category_slug_already_exists" />));
