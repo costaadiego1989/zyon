@@ -6,6 +6,12 @@ import type { CouponRepository } from "../../domain/ports/coupon-repository.port
 export class InMemoryCouponRepository implements CouponRepository {
   private readonly store = new Map<string, CouponEntity>();
 
+  async edit(before: CouponEntity, after: CouponEntity): Promise<boolean> {
+    if (this.store.get(before.id) !== before) return false;
+    this.store.set(before.id, after);
+    return true;
+  }
+
   async save(coupon: CouponEntity): Promise<void> {
     this.store.set(coupon.id, coupon);
   }

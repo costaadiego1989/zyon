@@ -1,3 +1,5 @@
+import { editCoupon } from "./application/use-cases/edit-coupon.use-case.js";
+import { CouponEntity } from "./domain/entities/coupon.entity.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { checkCouponDates, CreateCouponUseCase } from "./application/use-cases/create-coupon.use-case.js";
@@ -30,4 +32,21 @@ test("ZQA13 an inactive coupon cannot redeem and activation checks subscription"
   const toggle = new ToggleCouponActiveUseCase(repo, { assertAllowed: async () => { throw new Error("limit"); } } as never);
   await assert.rejects(toggle.execute({ id: draft.id, merchant_id: "m", is_active: true }), /limit/);
   assert.equal((await repo.findById(draft.id, "m"))?.status, "paused");
+});
+
+test("ZQA15 edits are tenant scoped and never overwrite a redemption", async () => {
+  const repo = new InMemoryCouponRepository();
+  const snap = await new CreateCouponUseCase(repo).execute(base);
+  const terms = { code: "NEW", discount_type: "percent", discount_value: 12, min_cart_total: null,
+    max_usages: 10, starts_at: base.starts_at, ends_at: null, updated_at: snap.updated_at };
+  await assert.rejects(editCoupon(repo, "other", snap.id, terms), /coupon_not_found/);
+  await editCoupon(repo, "m", snap.id, terms);
+  const updated = (await repo.findById(snap.id, "m"))!.snapshot();
+  assert.equal(updated.code, "NEW");
+  await repo.save(CouponEntity.rehydrate({ ...updated, usages_count: 2 }));
+  const used = { ...terms, updated_at: updated.updated_at };
+  await assert.rejects(editCoupon(repo, "m", snap.id, { ...used, code: "OTHER" }), /coupon_already_used/);
+  await assert.rejects(editCoupon(repo, "m", snap.id, { ...used, max_usages: 1 }), /coupon_limit/);
+  await editCoupon(repo, "m", snap.id, { ...used, max_usages: 5 });
+  assert.equal((await repo.findById(snap.id, "m"))!.snapshot().usages_count, 2);
 });

@@ -11,6 +11,24 @@ import { presentStrategyCoupon } from "../../domain/policies/strategy-coupon-pre
 export class PrismaCouponRepository implements CouponRepository {
   constructor(private readonly prisma: PrismaClient | Prisma.TransactionClient) {}
 
+  async edit(before: CouponEntity, after: CouponEntity): Promise<boolean> {
+    const original = before.snapshot();
+    const next = after.snapshot();
+    try {
+      const result = await this.prisma.coupon.updateMany({
+        where: { id: original.id, merchantId: original.merchant_id, status: original.status,
+          strategyIncentiveExecutionId: null, updatedAt: new Date(original.updated_at), usagesCount: original.usages_count },
+        data: { code: next.code, discountType: next.discount_type, discountValue: next.discount_value,
+          minCartTotal: next.min_cart_total, maxUsages: next.max_usages, status: next.status,
+          startsAt: new Date(next.starts_at), endsAt: next.ends_at ? new Date(next.ends_at) : null },
+      });
+      return result.count === 1;
+    } catch (error) {
+      if (error && typeof error === "object" && "code" in error && error.code === "P2002") throw new ConflictException("coupon_code_already_exists");
+      throw error;
+    }
+  }
+
   async save(coupon: CouponEntity): Promise<void> {
     if (coupon.snapshot().strategy_incentive_execution_id) {
       throw new ConflictException("COUPON_MANAGED_BY_STRATEGY");

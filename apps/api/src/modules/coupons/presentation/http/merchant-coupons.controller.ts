@@ -1,3 +1,4 @@
+import { editCoupon } from "../../application/use-cases/edit-coupon.use-case.js";
 import { Controller, Get, Post, Patch, Delete, Body, Param, Req, UseGuards } from "@nestjs/common";
 import { PlanLimitGuard, RequirePlanLimit } from "../../../payment/domain/billing-plan-guard.js";
 import { Inject } from "@nestjs/common";
@@ -30,6 +31,13 @@ export class MerchantCouponsController {
     const { merchantId } = currentUser(req as { user?: unknown });
     const entities = await this.repo.findAllByMerchant(merchantId);
     return entities.map((c) => c.snapshot());
+  }
+
+  @Patch(":id/terms")
+  async edit(@Req() req: unknown, @Param("id") id: string, @Body() body: unknown) {
+    const { merchantId } = currentUser(req as { user?: unknown });
+    await editCoupon(this.repo, merchantId, id, body);
+    return { updated: true };
   }
 
   @Patch(":id")
