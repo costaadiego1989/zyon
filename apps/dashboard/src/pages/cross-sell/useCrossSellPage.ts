@@ -69,7 +69,15 @@ export function useCrossSellPage(context: CrossSellContext) {
     if (Object.keys(fieldErrors).length) { setSaveError("Revise os campos indicados antes de salvar."); return; }
     savingRef.current = true; setSaveError(null); setState(p => ({ ...p, saving: true }));
     try {
-      const saved = normalize(await api.putCrossSellConfig(config));
+      let saved = normalize(await api.putCrossSellConfig(config));
+      if (saved.limits.maxSuggestionsPerSession !== config.limits.maxSuggestionsPerSession) {
+        // A divergent response must not replace the draft with an unconfirmed limit.
+        saved = normalize(await api.getCrossSellConfig());
+        if (saved.limits.maxSuggestionsPerSession !== config.limits.maxSuggestionsPerSession) {
+          setSaveError("O limite de sugestões salvo é diferente. Confira o valor e tente novamente.");
+          return;
+        }
+      }
       setSavedConfig(saved); setState(p => ({ ...p, config: saved }));
       showToast("success", "Configurações de produtos complementares salvas");
      } catch (error) {
