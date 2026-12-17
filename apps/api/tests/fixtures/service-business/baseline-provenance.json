@@ -249,7 +249,8 @@
     "20261118020000_service_order_authority",
     "20261201130000_strategy_semantic_review_budget",
     "20261215150000_sales_rotation",
-    "20261215180000_knowledge_test_quota"
+    "20261215180000_knowledge_test_quota",
+    "20261217190000_story_drafts"
   ],
   "actualAppliedEvidence": {
     "sandbox": "read-only all metadata 2026-11-27T20:42Z",
