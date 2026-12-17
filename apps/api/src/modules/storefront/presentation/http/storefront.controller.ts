@@ -134,6 +134,7 @@ export class StorefrontController {
   }
 
   @Get("catalog/:merchantId/products")
+  @Header("Cache-Control", "no-store")
   async listPublicCatalog(
     @Param("merchantId") merchantId: string,
     @Query("query") query?: string,
@@ -152,6 +153,7 @@ export class StorefrontController {
   }
 
   @Get("catalog/:merchantId/products/:productId")
+  @Header("Cache-Control", "no-store")
   async getPublicCatalogProduct(
     @Param("merchantId") merchantId: string,
     @Param("productId") productId: string,

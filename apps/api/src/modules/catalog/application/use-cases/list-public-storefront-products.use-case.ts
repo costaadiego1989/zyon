@@ -59,14 +59,14 @@ export class ListPublicStorefrontProductsUseCase {
 
     const rules = (await this.settings?.get(input.merchantId))?.advancedRules ?? [];
     return {
-      products: await Promise.all(page.products.map((product) => this.toPublicProduct(product, rules as AdvancedRule[]))),
+      products: await Promise.all(page.products.filter(product => product.isActive && product.merchantId === input.merchantId).map((product) => this.toPublicProduct(product, rules as AdvancedRule[]))),
       nextCursor: page.nextCursor,
     };
   }
 
   async get(merchantId: string, productId: string): Promise<PublicStorefrontProduct> {
     const product = await this.products.findById(merchantId, productId);
-    if (!product || !product.isActive) throw new NotFoundException("storefront_product_not_found");
+    if (!product || !product.isActive || product.merchantId !== merchantId) throw new NotFoundException("storefront_product_not_found");
     const rules = (await this.settings?.get(merchantId))?.advancedRules ?? [];
     return this.toPublicProduct(product, rules as AdvancedRule[]);
   }

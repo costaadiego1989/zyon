@@ -1,4 +1,5 @@
 import { Injectable, Inject, Logger, Optional } from "@nestjs/common";
+import { CatalogCacheService } from "../../infrastructure/cache/catalog-cache.service.js";
 import { randomUUID } from "node:crypto";
 import { ProductRepositoryPort } from "../../domain/ports/product-repository.port.js";
 import { CorrelationIdStorage } from "../../../../shared/logger/correlation-id.storage.js";
@@ -11,10 +12,13 @@ export class DeleteProductUseCase {
   constructor(
     @Inject("ProductRepositoryPort") private readonly productRepo: ProductRepositoryPort,
     @Optional() @Inject(DOMAIN_EVENT_BUS) private readonly eventBus?: DomainEventBus,
+    @Optional() @Inject(CatalogCacheService) private readonly cache?: CatalogCacheService,
   ) {}
 
   async execute(merchantId: string, productId: string): Promise<void> {
     await this.productRepo.softDelete(merchantId, productId);
+
+    await this.cache?.invalidateMerchant(merchantId);
 
     // Emit domain event for marketplace sync (remove from federated index)
     this.eventBus?.publish({

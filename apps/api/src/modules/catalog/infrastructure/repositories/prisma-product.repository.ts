@@ -118,7 +118,7 @@ export class PrismaProductRepository implements ProductRepositoryPort {
 
   async findById(merchantId: string, productId: string): Promise<ProductEntity | null> {
     const product = await this.prisma.product.findFirst({
-      where: { id: productId, merchantId },
+      where: { id: productId, merchantId, deletedAt: null },
       include: {
         variants: { include: { price: true, stock: true, media: true } },
         reviews: { where: { approved: true }, select: { rating: true } },
