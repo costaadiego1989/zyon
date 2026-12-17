@@ -126,3 +126,20 @@ it("ZQA27 blocks excessive thresholds and submits the corrected limit", async ()
   await submit("50000,00");
   expect(h.api.updateShippingWalletAlert).toHaveBeenCalledWith(expect.objectContaining({ thresholdCents: 5000000 }));
 });
+
+it("allows retry after a wallet refresh does not respond", async () => {
+  const { host, api } = await mount();
+  vi.useFakeTimers();
+  try {
+    api.getShippingWallet.mockImplementationOnce(() => new Promise<ShippingWallet>(() => {}));
+    const refresh = host.querySelector<HTMLButtonElement>('[aria-label="Atualizar saldo do Melhor Envio"]')!;
+    await click(refresh);
+    await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
+    expect(host.textContent).toContain("Não foi possível consultar o saldo");
+    expect(refresh.disabled).toBe(false);
+    await click(refresh);
+    expect(host.textContent).not.toContain("Não foi possível consultar o saldo");
+  } finally {
+    vi.useRealTimers();
+  }
+});

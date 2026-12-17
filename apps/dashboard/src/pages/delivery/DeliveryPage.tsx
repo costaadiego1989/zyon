@@ -39,6 +39,11 @@ const SHIPMENT_STATUS_LABELS: Record<string, string> = Object.fromEntries(
   SHIPMENT_STATUSES.filter((status) => status.value !== "all").map((status) => [status.value, status.label]),
 );
 
+function commercialReference(value?: string) {
+  if (!value || /^(?:pi_|ch_|pay_|cs_|txn_|pm_|payment[_-]|pix[_-])/i.test(value)) return null;
+  return value;
+}
+
 function shipmentStatusLabel(status: string): string {
   return SHIPMENT_STATUS_LABELS[status] ?? status.replaceAll("_", " ");
 }
@@ -103,7 +108,7 @@ export function DeliveryPage(props: DeliveryPageProps) {
       {vm.shipmentsLoading ? <p className="delivery-state" role="status">Carregando entregas…</p> : vm.shipmentsError ? <EmptyState icon={Package} title="Não foi possível carregar as entregas" description="Tente novamente para consultar os envios da loja." action={<Button variant="outline" onClick={vm.reloadShipments}>Tentar novamente</Button>} /> : <div className="delivery-table-scroll" tabIndex={0} role="region" aria-label="Lista de entregas">
         <table className="delivery-table"><thead><tr>{["Pedido", "Transportadora", "Rastreio", "Status", "Ação"].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
           <tbody>{vm.shipments.map(shipment => <tr key={shipment.id}>
-            <td><Button variant="ghost" size="sm" onClick={() => setSelected(shipment)} aria-label={"Ver detalhes do envio " + shipment.id}><span className="delivery-order-reference">#{shipment.externalOrderId ?? shipment.orderId ?? shipment.id}</span></Button></td>
+            <td><Button variant="ghost" size="sm" onClick={() => setSelected(shipment)} aria-label={"Ver detalhes do envio " + (commercialReference(shipment.externalOrderId) ?? new Date(shipment.createdAt).toLocaleDateString("pt-BR"))}><span className="delivery-order-reference">{commercialReference(shipment.externalOrderId) ? "#" + shipment.externalOrderId : "Ver pedido"}</span></Button></td>
             <td>{carrierLabel(shipment.carrier)}</td><td>{isRealTrackingCode(shipment.trackingCode) ? shipment.trackingCode : "—"}</td>
             <td><span style={{ color: shipmentStatusColor(shipment.status) }}>{shipmentStatusLabel(shipment.status)}</span></td>
             <td>{isRealTrackingCode(shipment.trackingCode) ? <Button variant="outline" size="sm" onClick={() => void copyTracking(shipment.trackingCode!)} aria-label={"Copiar rastreio " + shipment.trackingCode}><Link2 size={14} /> Copiar</Button> : <span>{isCarrierShipment(shipment.carrier) ? "Aguardando rastreio" : "Entrega própria"}</span>}</td>
@@ -114,7 +119,7 @@ export function DeliveryPage(props: DeliveryPageProps) {
       {selected && <dl className="delivery-detail">
         <div><dt>Envio</dt><dd>{selected.id}</dd></div>
         <div><dt>Pedido da loja</dt><dd>{selected.orderId ?? "Não informado"}</dd></div>
-        <div><dt>Referência externa</dt><dd>{selected.externalOrderId ?? "Não informada"}</dd></div>
+        <div><dt>Referência externa</dt><dd>{commercialReference(selected.externalOrderId) ?? "Não informada"}</dd></div>
         <div><dt>Transportadora</dt><dd>{carrierLabel(selected.carrier)}</dd></div>
         <div><dt>Status do envio</dt><dd>{shipmentStatusLabel(selected.status)}</dd></div>
         <div><dt>Rastreio</dt><dd>{isRealTrackingCode(selected.trackingCode) ? selected.trackingCode : "Aguardando rastreio"}</dd></div>

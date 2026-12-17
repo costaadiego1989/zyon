@@ -29,11 +29,17 @@ export function MelhorEnvioWalletPanel({ onReconnect }: { onReconnect: () => voi
   const load = useCallback(async (refresh = false) => {
     if (busy.current) return;
     const requestGeneration = generation.current;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
     busy.current = true;
     lastRequest.current = Date.now();
     setLoading(true);
     try {
-      const result = await api.getShippingWallet(refresh);
+      const result = await Promise.race([
+        api.getShippingWallet(refresh),
+        new Promise<never>((_, reject) => {
+          timeout = setTimeout(() => reject(new Error("wallet_timeout")), 15000);
+        }),
+      ]);
       if (!mounted.current || requestGeneration !== generation.current) return;
       setWallet(result); setLoadError(false); setAccessDenied(false);
       if (!initialized.current) {
@@ -43,7 +49,7 @@ export function MelhorEnvioWalletPanel({ onReconnect }: { onReconnect: () => voi
         initialized.current = true;
       }
     } catch (error) { if (mounted.current && requestGeneration === generation.current) { setLoadError(true); setAccessDenied(!!error && typeof error === "object" && "status" in error && error.status === 403); } }
-    finally { if (requestGeneration === generation.current) { busy.current = false; if (mounted.current) setLoading(false); } }
+    finally { clearTimeout(timeout); if (requestGeneration === generation.current) { busy.current = false; if (mounted.current) setLoading(false); } }
   }, [api]);
 
   useEffect(() => {
