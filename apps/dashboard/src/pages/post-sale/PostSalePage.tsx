@@ -48,8 +48,8 @@ export function PostSalePage(props: PostSalePageProps) {
         />
         <StatCard
           icon={<Star size={16} />}
-          value={vm.stats?.totalReviewsReceived ?? 0}
-          label="Reviews recebidos"
+          value={vm.reviewsTotal}
+          label="Avaliações recebidas"
         />
         <StatCard
           icon={<ThumbsUp size={16} />}

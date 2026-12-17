@@ -49,7 +49,7 @@ export class GetPostSaleDashboardUseCase {
     ] = await Promise.all([
       this.messages.countByStatus(merchantId, "sent"),
       this.messages.countAll(merchantId),
-      this.reviews.countByProduct(merchantId, ""),
+      this.reviews.list({ merchantId, page: 1, pageSize: 1 }).then(result => result.total),
       this.nps.averageScore(merchantId),
       this.nps.countByClassification(merchantId, "promoter"),
       this.nps.countByClassification(merchantId, "passive"),
