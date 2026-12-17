@@ -167,9 +167,9 @@ export function StoriesPage({ apiBaseUrl, me }: StoriesPageProps) {
                     <div style={{ position: "absolute", top: "8px", right: "8px", display: "flex", alignItems: "center", gap: "3px", padding: "3px 6px", borderRadius: "4px", background: "rgba(0,0,0,0.6)", color: "#fff", fontSize: "10px" }}>
                       <Clock size={10} /> {story.duration}s
                     </div>
-                    <button type="button" aria-label={"Editar story " + (story.title || "sem título")} disabled={vm.busy} onClick={() => vm.openEditStory(story)} style={{ position: "absolute", bottom: 8, right: 8, width: 44, height: 44, borderRadius: 4, border: "none", background: "rgba(0,0,0,0.8)", color: "#fff", cursor: "pointer" }}><Pencil size={16} /></button>
-                    <button type="button" aria-label={"Remover story " + (story.title || "sem título")} disabled={vm.busy} onClick={() => requestDeleteStory(story.id)} style={{ position: "absolute", top: "8px", left: "8px", width: 44, height: 44, padding: "4px", borderRadius: "4px", border: "none", background: "rgba(0,0,0,0.6)", color: "#fff", cursor: "pointer" }}>
-                      <Trash2 size={12} />
+                    <button type="button" aria-label={"Editar story " + (story.title || "sem título")} disabled={vm.busy} onClick={() => vm.openEditStory(story)} className="ui-icon-button story-action story-action--edit"><Pencil size={16} /></button>
+                    <button type="button" aria-label={"Remover story " + (story.title || "sem título")} disabled={vm.busy} onClick={() => requestDeleteStory(story.id)} className="ui-icon-button story-action story-action--remove">
+                      <Trash2 size={16} />
                     </button>
                   </div>
                 ))}
