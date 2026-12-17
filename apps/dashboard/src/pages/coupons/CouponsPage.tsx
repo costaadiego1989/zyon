@@ -83,6 +83,7 @@ export function CouponsPage(_props: CouponsPageProps) {
         {paginatedCoupons.map(coupon => <article key={coupon.id} className="coupon-row" aria-label={"Cupom " + coupon.code}>
           <div className="coupon-row__heading"><div className="coupon-row__identity"><h2>{coupon.code}</h2><span className="coupon-row__status" data-active={couponState(coupon, now) === "active"}>{labels[couponState(coupon, now)]}</span></div>
             <div className="coupon-row__actions">
+              {!coupon.managed && <Button variant="outline" size="sm" disabled={!!vm.mutatingId} onClick={() => vm.openEditor(coupon)}>Editar</Button>}
               <Button variant="outline" size="sm" disabled={!!vm.mutatingId || couponState(coupon, now) === "expired"} loading={vm.mutatingId === coupon.id} onClick={() => void vm.handleToggleActive(coupon.id, coupon.isActive)} aria-label={(coupon.isActive ? "Pausar cupom " : "Ativar cupom ") + coupon.code}>{coupon.isActive ? <Pause size={14} /> : <Play size={14} />}{coupon.isActive ? "Pausar" : "Ativar"}</Button>
               <Button variant="ghost" size="sm" onClick={() => void copyCode(coupon.code)} aria-label={"Copiar código " + coupon.code}><Copy size={14} /> Copiar</Button>
               <Button variant="ghost" size="sm" disabled={!!vm.mutatingId} onClick={() => { vm.clearDeleteError(); setDeleteTarget({ id: coupon.id, code: coupon.code }); }} aria-label={"Arquivar cupom " + coupon.code}><Trash2 size={14} /> Arquivar</Button>

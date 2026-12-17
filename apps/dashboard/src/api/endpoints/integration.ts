@@ -40,6 +40,8 @@ export function integrationEndpoints(base: string, f: typeof fetch) {
         return {
           id: c.id,
           status: c.status,
+          updatedAt: c.updated_at,
+          managed: Boolean(c.strategy_incentive_execution_id),
           code: c.code,
           discountType: API_TO_UI_TYPE[apiType] ?? apiType,
           discountValue: c.discount_value ?? c.discountValue ?? c.value ?? 0,
@@ -85,6 +87,9 @@ export function integrationEndpoints(base: string, f: typeof fetch) {
       // coupon API (it exposes allowed_skus/allowed_regions only, and a product id
       // is not a sku). Dropping them here rather than mapping to the wrong field.
       return dashboardJson(base, "/merchant/coupons", { method: "POST", jsonBody: body }, f);
+    },
+    editCoupon(id: string, terms: Record<string, unknown>): Promise<unknown> {
+      return dashboardJson(base, `/merchant/coupons/${encodeURIComponent(id)}/terms`, { method: "PATCH", jsonBody: terms }, f);
     },
     deleteCoupon(id: string): Promise<unknown> {
       return dashboardJson(base, `/merchant/coupons/${encodeURIComponent(id)}`, { method: "DELETE" }, f);
