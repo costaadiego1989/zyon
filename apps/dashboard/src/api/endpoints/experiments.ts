@@ -51,7 +51,7 @@ export function experimentsEndpoints(base: string, f: typeof fetch) {
         variants: payload.variants.map((v, idx) => ({
           name: v.name,
           system_prompt: v.description || `Variante ${v.name}`,
-          weight: weights[idx],
+          weight: payload.variants?.reduce((sum, item) => sum + (item.weight ?? 0), 0) === 100 && payload.variants.every(item => item.weight != null) ? v.weight : weights[idx],
           is_control: v.is_control ?? idx === 0,
         })),
       };
@@ -67,7 +67,7 @@ export function experimentsEndpoints(base: string, f: typeof fetch) {
         apiPayload.variants = payload.variants.map((v, idx) => ({
           name: v.name,
           system_prompt: v.description || `Variante ${v.name}`,
-          weight: weights[idx],
+          weight: payload.variants?.reduce((sum, item) => sum + (item.weight ?? 0), 0) === 100 && payload.variants.every(item => item.weight != null) ? v.weight : weights[idx],
           is_control: v.is_control ?? idx === 0,
         }));
       }

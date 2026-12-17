@@ -8,6 +8,7 @@ import "../../../components/configuration-form.css";
 import "../experiments.css";
 
 interface ExperimentFormProps {
+  editing?: boolean;
   form: ExperimentForm;
   errors: Record<string, string>;
   loading: boolean;
@@ -21,7 +22,7 @@ interface ExperimentFormProps {
   onGenerateVariants?: () => void | Promise<unknown>;
   generatingVariants?: boolean;
 }
-export function ExperimentForm({ form, errors, loading, saveError, onClose, onSave, patch, addVariant, removeVariant, updateVariant, onGenerateVariants, generatingVariants }: ExperimentFormProps) {
+export function ExperimentForm({ editing, form, errors, loading, saveError, onClose, onSave, patch, addVariant, removeVariant, updateVariant, onGenerateVariants, generatingVariants }: ExperimentFormProps) {
   const id = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -35,9 +36,9 @@ export function ExperimentForm({ form, errors, loading, saveError, onClose, onSa
     }
     onSave();
   }
-  return <Modal isOpen presentation="center" size="lg" title="Novo teste A/B" subtitle="Compare uma mudança por vez nas instruções do agente."
+  return <Modal isOpen presentation="center" size="lg" title={editing ? "Editar teste A/B" : "Novo teste A/B"} subtitle="Compare uma mudança por vez nas instruções do agente."
     onClose={() => { if (!busy) onClose(); }}
-    footer={<><Button variant="outline" onClick={onClose} disabled={busy}>Cancelar</Button><Button form={id} type="submit" loading={loading} disabled={busy}>Criar teste</Button></>}>
+    footer={<><Button variant="outline" onClick={onClose} disabled={busy}>Cancelar</Button><Button form={id} type="submit" loading={loading} disabled={busy}>{editing ? "Salvar alterações" : "Criar teste"}</Button></>}>
     <form id={id} ref={formRef} onSubmit={submit} noValidate>
       <fieldset className="configuration-form" disabled={busy} aria-busy={busy}>
         {saveError && <p role="alert" className="form-field-error">{saveError}</p>}

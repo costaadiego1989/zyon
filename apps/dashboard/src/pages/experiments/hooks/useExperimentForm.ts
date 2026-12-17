@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { showToast } from "../../../components/Toast.js";
-import type { ExperimentForm, Variant } from "../types.js";
+import type { Experiment, ExperimentForm, Variant } from "../types.js";
 
 const DEFAULT_FORM: ExperimentForm = {
   name: "",
@@ -21,6 +21,14 @@ export function validateExperimentForm(form: ExperimentForm): Record<string, str
   if (form.variants.some((v) => !v.name.trim())) errors.variants = "Todas as variantes precisam de um nome";
   if (form.sample_size < 10 || form.sample_size > 1000000) errors.sample_size = "Entre 10 e 1.000.000";
   return errors;
+}
+
+export function experimentValues(source: Experiment): ExperimentForm {
+  return {
+    name: source.name, description: source.description ?? "", sample_size: source.sample_size ?? 100,
+    variants: source.variants.map(v => ({ name: v.name, description: v.system_prompt ?? v.description ?? "",
+      weight: v.weight, is_control: v.is_control })),
+  };
 }
 
 export function useExperimentForm() {
@@ -84,6 +92,11 @@ export function useExperimentForm() {
     removeVariant,
     updateVariant,
     openCreateForm,
+    editDraft(source: Experiment) {
+      if (source.status !== "draft") return;
+      setForm(experimentValues(source));
+      setFormMode("edit");
+    },
     closeForm,
     resetForm,
   };

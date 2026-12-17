@@ -49,6 +49,7 @@ export function ExperimentsPage(props: ExperimentsPageProps) {
             <div className="experiments-items">{vm.experiments.map(exp => <ExperimentCard key={exp.id} experiment={exp} metrics={vm.selectedResults?.experiment_id === exp.id ? vm.selectedResults.metrics : exp.metrics} selected={vm.selectedId === exp.id} onSelect={() => vm.setSelectedId(exp.id)} />)}</div>}
         </section>
         <section className="experiments-detail" aria-label="Detalhes do teste">
+          {vm.selectedExperiment?.status === "draft" && <Button variant="outline" disabled={vm.saving} onClick={vm.editDraft}>Editar rascunho</Button>}
           {vm.selectedExperiment && vm.experiments.some(exp => exp.id === vm.selectedId) ? <ExperimentDetail experiment={vm.selectedExperiment} results={vm.selectedResults} loading={vm.resultsLoading} saving={vm.saving}
             resultsError={vm.resultsError} onRetryResults={vm.reloadResults}
             onStart={() => setActivationId(vm.selectedId!)} onStop={() => vm.handleStopExperiment(vm.selectedId!)}
@@ -56,7 +57,7 @@ export function ExperimentsPage(props: ExperimentsPageProps) {
             <EmptyState icon={Zap} title="Selecione um teste" description="Escolha um item da lista para consultar versões, resultados e próximas ações." />}
         </section>
       </div>}
-    {vm.formMode && <ExperimentForm form={vm.form} errors={vm.errors} loading={vm.saving} saveError={vm.formError}
+    {vm.formMode && <ExperimentForm editing={vm.formMode === "edit"} form={vm.form} errors={vm.errors} loading={vm.saving} saveError={vm.formError}
       onClose={vm.closeForm} onSave={vm.handleCreateExperiment} patch={vm.patch} addVariant={vm.addVariant} removeVariant={vm.removeVariant}
       updateVariant={vm.updateVariant} onGenerateVariants={vm.handleGenerateVariants} generatingVariants={vm.generatingVariants} />}
     <ConfirmDialog open={vm.archiveConfirmId !== null} title="Arquivar teste?" description="O teste será movido para Arquivados. Arquivar um rascunho não inicia o teste."

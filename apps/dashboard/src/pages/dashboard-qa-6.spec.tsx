@@ -1,3 +1,4 @@
+import { experimentValues } from "./experiments/hooks/useExperimentForm.js";
 import { it, expect } from "vitest";
 import { couponFormValues, copyCoupon } from "./coupons/useCouponsPage.js";
 const original = { id: "1", createdAt: "", code: "ABC", discountType: "fixed" as const, discountValue: 12,
@@ -12,4 +13,10 @@ it("ZQA18 archived copy needs a new code and carries no historic uses", () => {
   expect(copy).not.toHaveProperty("usedCount");
   expect(copy.maxUses).toBe("8");
   expect(original.usedCount).toBe(4);
+});
+
+const experiment = { id: "e", name: "A/B", description: "Objetivo", status: "draft" as const, sample_size: 100,
+  created_at: "", control_variant_id: "a", variants: [{ id: "a", name: "A", system_prompt: "Olá", weight: 60, is_control: true }] };
+it("ZQA20 reopens the actual instructions and control weights", () => {
+  expect(experimentValues(experiment).variants[0]).toEqual({ name: "A", description: "Olá", weight: 60, is_control: true });
 });

@@ -1,4 +1,5 @@
 export interface Variant {
+  system_prompt?: string;
   id: string;
   name: string;
   description?: string;
@@ -7,6 +8,7 @@ export interface Variant {
 }
 
 export interface Experiment {
+  description?: string;
   id: string;
   name: string;
   status: "draft" | "running" | "paused" | "completed" | "archived";

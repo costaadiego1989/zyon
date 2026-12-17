@@ -168,6 +168,15 @@ export function useExperimentsPage(props: { me: MerchantProfile | null }) {
     formBusy.current = true; setFormError(null);
     setSaving(true);
     try {
+      if (formState.formMode === "edit" && selectedExperiment?.status === "draft") {
+        const updated = await api.updateExperiment(selectedExperiment.id, formState.form);
+        setExperiments(prev => prev.map(item => item.id === updated.id ? updated : item));
+        setSelectedExperiment(updated);
+        formState.resetForm();
+        showToast("success", "Rascunho atualizado");
+        return;
+      }
+      if (formState.formMode === "edit") throw new Error("EXPERIMENT_STATE_CHANGED");
       const newExp = (await api.createExperiment?.(formState.form)) as Experiment | undefined;
       if (newExp) {
         setExperiments((prev) => [newExp, ...prev]);
@@ -175,7 +184,7 @@ export function useExperimentsPage(props: { me: MerchantProfile | null }) {
         showToast("success", "Experimento criado com sucesso");
       }
     } catch (e) {
-      reportError({ source: "experiments.create", error: e });
+      reportError({ source: formState.formMode === "edit" ? "experiments.edit" : "experiments.create", error: e });
       setFormError(humanizeExperimentError(e) + " Seus dados foram mantidos.");
     } finally {
       formBusy.current = false; setSaving(false);
@@ -360,6 +369,7 @@ export function useExperimentsPage(props: { me: MerchantProfile | null }) {
     hasErrors: formState.hasErrors,
     saving,
     formMode: formState.formMode,
+    editDraft: () => { if (selectedExperiment) { setFormError(null); formState.editDraft(selectedExperiment); } },
     openCreateForm: () => { setFormError(null); formState.openCreateForm(); },
     closeForm: () => { if (!formBusy.current) formState.closeForm(); },
     handleCreateExperiment,
