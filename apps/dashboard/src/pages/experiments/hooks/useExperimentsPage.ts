@@ -26,7 +26,7 @@ export function useExperimentsPage(props: { me: MerchantProfile | null }) {
   const [autoEnabled, setAutoEnabled] = useState(true);
   const [autoToggleBusy, setAutoToggleBusy] = useState(false);
   const [searchText, setSearchText] = useState("");
-  const [filterStatus, setFilterStatus] = useState<Experiment["status"] | "all">("all");
+  const [filterStatus, setFilterStatus] = useState<Experiment["status"] | "all" | "unarchived">("unarchived");
   const [sortBy, setSortBy] = useState<"name" | "created" | "status">("created");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedExperiment, setSelectedExperiment] = useState<Experiment | null>(null);
@@ -37,7 +37,9 @@ export function useExperimentsPage(props: { me: MerchantProfile | null }) {
 
   const filteredExperiments = useMemo(() => {
     let result = [...experiments];
-    if (filterStatus !== "all") {
+    if (filterStatus === "unarchived") {
+      result = result.filter(e => e.status !== "archived");
+    } else if (filterStatus !== "all") {
       result = result.filter((e) => e.status === filterStatus);
     }
     if (searchText) {
@@ -67,7 +69,7 @@ export function useExperimentsPage(props: { me: MerchantProfile | null }) {
         setExperiments(data ?? []);
         if (!selectedId && data && data.length > 0) {
           const running = data.find(e => e.status === "running");
-          setSelectedId(running?.id ?? data[0].id);
+          setSelectedId(running?.id ?? data.find(e => e.status !== "archived")?.id ?? null);
         }
       } catch (e) {
         reportError({ source: "experiments.load", error: e });
@@ -122,9 +124,16 @@ export function useExperimentsPage(props: { me: MerchantProfile | null }) {
     }
   }
 
+  // Never leave details of an archived experiment in the default view.
+  const selectedVisible = filteredExperiments.some(item => item.id === selectedId);
+  useEffect(() => {
+    if (selectedId && !selectedVisible) setSelectedId(null);
+  }, [selectedId, selectedVisible]);
+
   // Load results when selecting experiment
   useEffect(() => {
     if (!selectedId) {
+      setResultsLoading(false);
       setSelectedExperiment(null);
       setSelectedResults(null);
       return;

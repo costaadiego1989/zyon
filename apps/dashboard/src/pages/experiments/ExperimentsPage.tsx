@@ -16,7 +16,7 @@ import { ExperimentActivationReview } from "./components/ExperimentActivationRev
 import { ConfirmDialog } from "../../components/ConfirmDialog.js";
 import "./experiments.css";
 export interface ExperimentsPageProps { apiBaseUrl: string; me: MerchantProfile | null; }
-const STATUSES = [{ value: "all", label: "Todos os status" }, { value: "draft", label: "Rascunhos" }, { value: "running", label: "Em execução" }, { value: "paused", label: "Pausados" }, { value: "completed", label: "Concluídos" }, { value: "archived", label: "Arquivados" }];
+const STATUSES = [{ value: "unarchived", label: "Não arquivados" }, { value: "all", label: "Todos os status" }, { value: "draft", label: "Rascunhos" }, { value: "running", label: "Em execução" }, { value: "paused", label: "Pausados" }, { value: "completed", label: "Concluídos" }, { value: "archived", label: "Arquivados" }];
 export function ExperimentsPage(props: ExperimentsPageProps) {
   const vm = useExperimentsPage({ me: props.me });
   const [activationId, setActivationId] = useState<string | null>(null);
@@ -45,7 +45,7 @@ export function ExperimentsPage(props: ExperimentsPageProps) {
             <FilterSelect ariaLabel="Status dos testes" width="100%" value={vm.filterStatus} onChange={status => vm.setFilterStatus(status as typeof vm.filterStatus)} options={STATUSES} />
           </div>
           <p className="experiments-count" role="status">{vm.experiments.length} {vm.experiments.length === 1 ? "teste encontrado" : "testes encontrados"}</p>
-          {vm.experiments.length === 0 ? <EmptyState title="Nenhum teste com estes filtros" description="Busque outro nome ou remova os filtros." action={<Button variant="outline" onClick={() => { vm.setSearchText(''); vm.setFilterStatus('all'); }}>Limpar filtros</Button>} /> :
+          {vm.experiments.length === 0 ? <EmptyState title="Nenhum teste com estes filtros" description="Busque outro nome ou selecione Arquivados para consultar o histórico." action={<Button variant="outline" onClick={() => { vm.setSearchText(''); vm.setFilterStatus('unarchived'); }}>Limpar filtros</Button>} /> :
             <div className="experiments-items">{vm.experiments.map(exp => <ExperimentCard key={exp.id} experiment={exp} metrics={vm.selectedResults?.experiment_id === exp.id ? vm.selectedResults.metrics : exp.metrics} selected={vm.selectedId === exp.id} onSelect={() => vm.setSelectedId(exp.id)} />)}</div>}
         </section>
         <section className="experiments-detail" aria-label="Detalhes do teste">
@@ -62,7 +62,7 @@ export function ExperimentsPage(props: ExperimentsPageProps) {
     {vm.formMode && <ExperimentForm editing={vm.formMode === "edit"} form={vm.form} errors={vm.errors} loading={vm.saving} saveError={vm.formError}
       onClose={vm.closeForm} onSave={vm.handleCreateExperiment} patch={vm.patch} addVariant={vm.addVariant} removeVariant={vm.removeVariant}
       updateVariant={vm.updateVariant} onGenerateVariants={vm.handleGenerateVariants} generatingVariants={vm.generatingVariants} />}
-    <ConfirmDialog open={vm.archiveConfirmId !== null} title="Arquivar teste?" description="O teste será movido para Arquivados. Arquivar um rascunho não inicia o teste."
+    <ConfirmDialog open={vm.archiveConfirmId !== null} title="Arquivar teste?" description={`“${vm.allExperiments.find(item => item.id === vm.archiveConfirmId)?.name ?? "Este teste"}” será movido para Arquivados. O histórico será preservado. Arquivar um rascunho não inicia o teste.`}
       confirmLabel="Arquivar teste" variant="danger" busy={vm.saving} error={vm.archiveError} onConfirm={vm.confirmArchive} onCancel={vm.cancelArchive} />
     {activationId && <ExperimentActivationReview experimentId={activationId} onClose={() => setActivationId(null)} onActivated={vm.applyActivatedExperiment} />}
   </div>;
