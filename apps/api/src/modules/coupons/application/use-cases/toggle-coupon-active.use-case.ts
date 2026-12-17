@@ -13,6 +13,10 @@ export class ToggleCouponActiveUseCase {
     const coupon = await this.repo.findById(input.id, input.merchant_id);
     // An archived coupon cannot be revived to bypass a downgrade.
     if (!coupon || coupon.status === "archived") return;
+    const end = coupon.snapshot().ends_at;
+    if (input.is_active && (coupon.status === "expired" || (end && Date.parse(end) <= Date.now()))) {
+      throw new ConflictException("coupon_expired");
+    }
     if (input.is_active && coupon.status !== "active") {
       await this.billing.assertAllowed(input.merchant_id, { kind: "limit", key: "activeCoupons" });
     }
