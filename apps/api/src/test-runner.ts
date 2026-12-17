@@ -1,3 +1,4 @@
+import "./modules/experiments/dashboard-qa.spec.js";
 import "./modules/coupons/dashboard-qa.spec.js";
 import "./modules/catalog/dashboard-qa.spec.js";
 import "./modules/auth/infrastructure/oauth-provider.adapter.spec.js";
