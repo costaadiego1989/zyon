@@ -16,6 +16,7 @@ export interface ProductCategoryDTO {
 }
 
 export interface CreateCategoryInput {
+  is_active?: boolean;
   name: string;
   slug?: string;
   parent_id?: string;

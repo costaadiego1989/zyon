@@ -73,16 +73,19 @@ export function CategoryForm({ mode, category, parentOptions, defaultParentId, s
       requestAnimationFrame(() => formRef.current?.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus());
       return;
     }
+    const publish = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") !== "draft";
     const data = { name: name.trim(), description: description.trim(), image_url: imageUrl };
     setSubmittedSlug(finalSlug);
-    onSave(mode === "create" ? { ...data, slug: finalSlug, parent_id: parentId || undefined } : { ...data, parent_id: parentId || null });
+    onSave(mode === "create" ? { ...data, is_active: publish, slug: finalSlug, parent_id: parentId || undefined } : { ...data, parent_id: parentId || null });
   }
 
   return (
     <Modal isOpen presentation="center" size="lg" title={mode === "edit" ? "Editar categoria" : "Nova categoria"}
       subtitle={offeringKind === "services" ? "Agrupe serviços para ajudar seus clientes a encontrar o que procuram." : "Agrupe produtos para ajudar seus clientes a encontrar o que procuram."}
       onClose={() => { if (!busy) onCancel(); }}
-      footer={<><Button variant="outline" onClick={onCancel} disabled={busy}>Cancelar</Button><Button type="submit" form={formId} loading={saving} disabled={busy}>{mode === "edit" ? "Salvar categoria" : "Criar categoria"}</Button></>}>
+      footer={<><Button variant="outline" onClick={onCancel} disabled={busy}>Cancelar</Button>
+        {mode === "create" && offeringKind === "products" && <Button variant="outline" type="submit" form={formId} value="draft" disabled={busy}>Salvar como rascunho</Button>}
+        <Button type="submit" form={formId} loading={saving} disabled={busy}>{mode === "edit" ? "Salvar categoria" : offeringKind === "services" ? "Criar categoria" : "Salvar e publicar"}</Button></>}>
       <form id={formId} ref={formRef} onSubmit={submit} noValidate>
         <fieldset className="configuration-form" disabled={busy} aria-busy={busy}>
           {saveError && !duplicate && <p className="form-field-error" role="alert">{saveError}</p>}
