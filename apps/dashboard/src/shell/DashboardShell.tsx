@@ -2,7 +2,8 @@ import { mapInboxNotification, campaignReviewHash, campaignReviewLocation } from
 import "../components/dashboard-ui.css";
 import "./dashboard-responsive.css";
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { LogOut, ExternalLink, ChevronDown, Search, X, CalendarDays } from "lucide-react";
+import { useDialogLayer } from "../components/useDialogLayer.js";
+import { Menu, LogOut, ExternalLink, ChevronDown, Search, X, CalendarDays } from "lucide-react";
 import { PageErrorBoundary } from "./PageErrorBoundary.js";
 import { NAV_ITEMS, NAV_SECTIONS, visibleItemsForPlan, navigationForBusiness, type TabKey } from "./nav-config.js";
 import { resolveDashboardApiBaseUrl, type MerchantProfile as MerchantDashboardProfile } from "../api-client.js";
@@ -206,6 +207,27 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
 
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = React.useRef<HTMLInputElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [mobileCollapsed, setMobileCollapsed] = useState<Set<string>>(new Set());
+  const menuRef = React.useRef<HTMLElement>(null);
+  const pageRef = React.useRef<HTMLElement>(null);
+  const closeMenu = useCallback(() => {
+    setMenuOpen(false);
+    setMobileCollapsed(new Set());
+    setSearchQuery("");
+  }, []);
+  useDialogLayer(menuOpen, menuRef, closeMenu, searchInputRef);
+  useEffect(() => {
+    if (!menuOpen || !window.matchMedia) return;
+    const desktop = window.matchMedia("(min-width: 901px)");
+    const onResize = () => { if (desktop.matches) closeMenu(); };
+    desktop.addEventListener("change", onResize);
+    return () => desktop.removeEventListener("change", onResize);
+  }, [menuOpen, closeMenu]);
+  useEffect(() => {
+    if (pageRef.current) pageRef.current.scrollTop = 0;
+    closeMenu();
+  }, [tab, closeMenu]);
 
   useEffect(() => {
     const onHashChange = () => {
@@ -265,7 +287,8 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
-        searchInputRef.current?.focus();
+        if (window.matchMedia?.("(max-width: 900px)").matches) setMenuOpen(true);
+        else searchInputRef.current?.focus();
       }
       if (e.key === "Escape" && searchQuery) {
         setSearchQuery("");
@@ -296,7 +319,7 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
   }, [conversationNavigation]);
 
   const toggleSectionCollapse = useCallback((sectionId: string) => {
-    setCollapsedSections((prev) => {
+    (menuOpen ? setMobileCollapsed : setCollapsedSections)((prev) => {
       const next = new Set(prev);
       if (next.has(sectionId)) {
         next.delete(sectionId);
@@ -305,7 +328,7 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
       }
       return next;
     });
-  }, []);
+  }, [menuOpen]);
 
   const socket = useSupportSocket(API_BASE_URL, subscriptionRequired ? undefined : me.id, me.name || undefined);
   const { counts: navCounts, markViewed: markBadgeViewed } = useNavCounts(!subscriptionRequired);
@@ -355,26 +378,25 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
     return () => { stopped = true; clearInterval(timer); window.removeEventListener(STRATEGY_CHANGED_EVENT, reload); };
   }, [me.id, subscriptionRequired]);
 
-  const visibleNavItems = useMemo(
+  const allowedNavItems = useMemo(
     () => {
       let items = hideOnboarding ? NAV_ITEMS.filter((item) => item.key !== "onboarding") : NAV_ITEMS;
       items = navigationForBusiness(items, me);
       items = visibleItemsForPlan(items, me.plan ?? "BOTH");
       items = filterNavByRole(items, me.role);
 
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        items = items.filter((item) => {
-          const matches =
-            item.label.toLowerCase().includes(q) ||
-            (item.keywords?.some((kw) => kw.toLowerCase().includes(q)) ?? false);
-          return matches;
-        });
-      }
       return items;
     },
-    [hideOnboarding, me.id, me.user_id, me.businessMode, me.businessModeSelectionState, me.plan, me.role, searchQuery, subscriptionRequired]
+    [hideOnboarding, me.id, me.user_id, me.businessMode, me.businessModeSelectionState, me.plan, me.role, subscriptionRequired]
   );
+
+  const visibleNavItems = useMemo(() => {
+    const normalize = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const query = normalize(searchQuery.trim());
+    return query ? allowedNavItems.filter(item =>
+      [item.label, ...(item.keywords ?? [])].some(text => normalize(text).includes(query))
+    ) : allowedNavItems;
+  }, [allowedNavItems, searchQuery]);
 
   const visibleSectionIds = useMemo(
     () => new Set(visibleNavItems.map((item) => item.section)),
@@ -388,7 +410,7 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
   );
 
   const navigationTab = tab === "product-detail" ? "catalog" : tab === "fiscal-detail" ? "fiscal-invoices" : tab;
-  const activeItem = visibleNavItems.find((item) => item.key === navigationTab) ?? NAV_ITEMS[0]!;
+  const activeItem = allowedNavItems.find((item) => item.key === navigationTab) ?? NAV_ITEMS[0]!;
   const ActiveIcon = activeItem.icon;
   const activeSection = NAV_SECTIONS.find(section => section.id === activeItem.section)?.label ?? activeItem.section;
 
@@ -399,7 +421,11 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
       <ShellImportProgressProvider suspended={subscriptionRequired}>
       <div className="merchant-console" style={{ "--ink": "oklch(96% 0.002 145)", "--muted": "oklch(70% 0.006 145)", "--faint": "oklch(52% 0.006 145)", "--border": "oklch(27% 0.006 145)", "--bg": "oklch(13% 0.002 145)", "--card": "oklch(18.5% 0.004 145)", "--accent": "oklch(74% 0.19 149)", "--accent-dark": "oklch(60% 0.17 149)", "--accent-soft": "oklch(26% 0.05 149)", "--accent-line": "oklch(42% 0.1 149)", "--warn": "oklch(76% 0.15 80)", "--warn-soft": "oklch(26% 0.05 80)", "--good": "oklch(74% 0.17 149)", "--good-soft": "oklch(26% 0.05 149)", "--danger": "oklch(68% 0.18 25)", "--danger-soft": "oklch(28% 0.06 25)", "--sidebar-bg": "oklch(8% 0.002 145)", "--sidebar-border": "oklch(20% 0.006 145)", "--sidebar-text": "oklch(96% 0.002 145)", "--sidebar-muted": "oklch(58% 0.008 145)", "--sidebar-active": "oklch(23% 0.045 149)", "--serif": "'Source Serif 4', Georgia, 'Times New Roman', serif", "--mono": "'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace", "--sans": "'Manrope', -apple-system, BlinkMacSystemFont, sans-serif", display: "flex", width: "100%", minWidth: 0, height: "100dvh", minHeight: 0, background: "var(--bg)", fontFamily: "var(--sans)", color: "var(--ink)", letterSpacing: "-0.001em" } as React.CSSProperties}>
       {/* ── SIDEBAR ── */}
-      <aside style={{ width: 252, flex: "none", background: "var(--sidebar-bg)", display: "flex", flexDirection: "column", padding: "20px 14px", overflowY: "auto" }}>
+      {menuOpen && <div className="console-menu-backdrop" aria-hidden="true" onClick={closeMenu} />}
+      <aside ref={menuRef} id="dashboard-menu" className={menuOpen ? "console-menu-open" : undefined}
+        role={menuOpen ? "dialog" : undefined} aria-modal={menuOpen || undefined} aria-label="Menu do painel"
+        style={{ width: 252, flex: "none", background: "var(--sidebar-bg)", display: "flex", flexDirection: "column", padding: "20px 14px", overflowY: "auto" }}>
+        {menuOpen && <button type="button" className="ui-icon-button console-menu-close" onClick={closeMenu} aria-label="Fechar menu"><X size={18} /></button>}
         <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 8px 18px", borderBottom: "1px solid var(--sidebar-border)", marginBottom: 14 }}>
           <img src="/zyon-z.png" alt="Zyon" width="44" height="33" style={{ width: 44, height: 33, objectFit: "contain", flex: "none" }} />
           <div style={{ minWidth: 0 }}>
@@ -420,6 +446,7 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
           <Search size={14} color="var(--sidebar-muted)" style={{ flex: "none" }} />
           <input
             ref={searchInputRef}
+            aria-label="Buscar no menu"
             type="text"
             placeholder="Cmd+K"
             value={searchQuery}
@@ -454,9 +481,10 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
 
         {/* Sections */}
         <nav style={{ flex: 1 }} aria-label="Módulos do painel">
+          {!visibleNavItems.length && <p role="status">Nenhuma página encontrada.</p>}
           {orderedSections.map((section) => {
             const sectionItems = visibleNavItems.filter((item) => item.section === section.id);
-            const isCollapsed = collapsedSections.has(section.id);
+            const isCollapsed = (menuOpen ? mobileCollapsed : collapsedSections).has(section.id);
             const isSearchActive = searchQuery.trim().length > 0;
             const SectionIcon = section.icon;
 
@@ -465,6 +493,8 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
                 {/* Section header */}
                 <button
                   type="button"
+                  aria-expanded={!isCollapsed || isSearchActive}
+                  disabled={isSearchActive}
                   onClick={() => toggleSectionCollapse(section.id)}
                   style={{
                     width: "100%",
@@ -525,11 +555,13 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
                       return (
                         <button
                           key={item.key}
+                          aria-current={active ? "page" : undefined}
                           type="button"
                           onClick={() => {
                             if (item.badgeKey && rawCount > 0) {
                               markBadgeViewed(item.badgeKey);
                             }
+                            closeMenu();
                             changeTab(item.key);
                           }}
                           style={{
@@ -609,15 +641,15 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
       {/* ── MAIN ── */}
       <main className="dashboard-main" style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, overflow: "hidden", position: "relative", padding: 0 }}>
         <div className="console-topbar" style={{ flex: "none", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 32px", borderBottom: "1px solid var(--color-border)", background: "var(--surface-2)" }}>
-          <select className="console-mobile-nav" aria-label="Navegar no dashboard" value={navigationTab} onChange={event => event.target.value === "logout" ? onLogout() : changeTab(event.target.value as TabKey)}>
-            {visibleNavItems.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
-            <option value="logout">Sair da conta</option>
-          </select>
+          <button className="console-mobile-nav" type="button" aria-label="Abrir menu" aria-controls="dashboard-menu"
+            aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>
+            <Menu size={20} aria-hidden="true" /><span>{activeItem.label}</span>
+          </button>
           <div className="console-desktop-heading" style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <div className="ui-breadcrumb"><ActiveIcon size={17} aria-hidden="true" /><span>{activeSection}</span><span aria-hidden="true">/</span><span className="ui-breadcrumb__current">{activeItem.label}</span></div>
           </div>
           <div className="console-topbar-actions" style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            {!subscriptionRequired && tab === "cashback" && <PlatformFeedbackFab key={me.id} apiBaseUrl={API_BASE_URL} merchantId={me.id} presentation="inline" />}
+            {!subscriptionRequired && <PlatformFeedbackFab key={me.id} apiBaseUrl={API_BASE_URL} merchantId={me.id} presentation="inline" />}
             {!subscriptionRequired && (me.plan === "STORE_ONLY" || me.plan === "BOTH") && storefrontHref && (
               <a
                 href={storefrontHref}
@@ -657,7 +689,7 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
             {!subscriptionRequired && <MerchantStoreSwitcher currentStoreId={me.id} currentStoreName={me.name || me.id} />}
           </div>
         </div>
-        <section className={"console-content" + (tab === "overview" ? "" : " dashboard-ui")} data-dashboard-page={tab} onClick={followServiceLink} style={{ flex: 1, overflowY: "auto", padding: "48px 32px 60px", scrollbarWidth: "thin", scrollbarColor: "rgba(255,255,255,0.06) transparent" }}>
+        <section ref={pageRef} className={"console-content" + (tab === "overview" ? "" : " dashboard-ui")} data-dashboard-page={tab} onClick={followServiceLink} style={{ flex: 1, overflowY: "auto", padding: "48px 32px 60px", scrollbarWidth: "thin", scrollbarColor: "rgba(255,255,255,0.06) transparent" }}>
           {!subscriptionRequired && reviewStrategyId && <StrategyReviewModal key={me.id + reviewStrategyId} hypothesisId={reviewStrategyId} merchantId={me.id} onClose={() => setReviewStrategyId(null)} />}
           {subscriptionRequired ? <>
             <aside className="free-trial-notice" role="status">
@@ -899,7 +931,6 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
           </PageErrorBoundary>
         </section>
       </main>
-      {!subscriptionRequired && tab !== "cashback" && <PlatformFeedbackFab key={me.id} apiBaseUrl={API_BASE_URL} merchantId={me.id} />}
       <ToastContainer />
       {!subscriptionRequired && <ImportProgressBanner />}
       </div>

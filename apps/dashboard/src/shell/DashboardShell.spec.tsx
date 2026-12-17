@@ -40,3 +40,17 @@ test("staff cannot reach the module through its direct hash route", async () => 
   expect(screen.container.querySelector('[data-module="meta-ads"]')).toBeNull();
   expect(screen.container.textContent).toContain("Acesso restrito");
 });
+
+test("mobile menu uses authorized groups and accent-insensitive search without changing the current page", async () => {
+  await screen.render(<DashboardShell me={merchant} initialTab="overview" onLogout={vi.fn()} onboardingCompleted/>);
+  const page = screen.container.querySelector<HTMLElement>(".console-content")!;
+  page.scrollTop = 120;
+  await screen.click("Abrir menu");
+  expect(screen.container.querySelector('[role="dialog"] nav [aria-current="page"]')).not.toBeNull();
+  await screen.change("Buscar no menu", "anuncios com ia");
+  expect(page.scrollTop).toBe(120);
+  await screen.click("Anúncios com IA");
+  expect(screen.container.querySelector("#dashboard-menu")?.getAttribute("role")).toBeNull();
+  expect(screen.container.querySelector('[aria-current="page"]')?.textContent).toContain("Anúncios com IA");
+  expect(page.scrollTop).toBe(0);
+});
