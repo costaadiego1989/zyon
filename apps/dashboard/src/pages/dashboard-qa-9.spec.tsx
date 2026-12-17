@@ -18,3 +18,4 @@ async function checkNotice(key: string) {
   } finally { await view.close(); }
 }
 it("ZQA32 agent settings replace their previous confirmation", () => checkNotice("agent-settings"));
+it("ZQA33 intent-memory replaces its previous confirmation", () => checkNotice("intent-memory"));

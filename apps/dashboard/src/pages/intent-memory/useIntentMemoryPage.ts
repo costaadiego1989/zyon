@@ -102,7 +102,7 @@ export function useIntentMemoryPage(props: { me: MerchantProfile | null }) {
         intentMemory: { intent_tracking_enabled: enabled },
       });
       setConfig(settingsConfig(settings));
-      showToast("success", "Configuração da memória de intenção salva");
+      showToast("success", "Configuração da memória de intenção salva", "intent-memory");
     } catch (error) {
       reportError({ source: "intent-memory.toggle", error });
       setSaveError(
