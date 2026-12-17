@@ -369,6 +369,7 @@ export function useExperimentsPage(props: { me: MerchantProfile | null }) {
     hasErrors: formState.hasErrors,
     saving,
     formMode: formState.formMode,
+    duplicate: () => { if (selectedExperiment) { setFormError(null); formState.duplicate(selectedExperiment); } },
     editDraft: () => { if (selectedExperiment) { setFormError(null); formState.editDraft(selectedExperiment); } },
     openCreateForm: () => { setFormError(null); formState.openCreateForm(); },
     closeForm: () => { if (!formBusy.current) formState.closeForm(); },

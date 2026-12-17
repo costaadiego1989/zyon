@@ -92,6 +92,11 @@ export function useExperimentForm() {
     removeVariant,
     updateVariant,
     openCreateForm,
+    duplicate(source: Experiment) {
+      if (!["running", "paused", "completed"].includes(source.status)) return;
+      setForm({ ...experimentValues(source), name: ("Cópia de " + source.name).slice(0, 255) });
+      setFormMode("create");
+    },
     editDraft(source: Experiment) {
       if (source.status !== "draft") return;
       setForm(experimentValues(source));

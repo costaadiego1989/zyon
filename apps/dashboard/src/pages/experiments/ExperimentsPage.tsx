@@ -49,6 +49,8 @@ export function ExperimentsPage(props: ExperimentsPageProps) {
             <div className="experiments-items">{vm.experiments.map(exp => <ExperimentCard key={exp.id} experiment={exp} metrics={vm.selectedResults?.experiment_id === exp.id ? vm.selectedResults.metrics : exp.metrics} selected={vm.selectedId === exp.id} onSelect={() => vm.setSelectedId(exp.id)} />)}</div>}
         </section>
         <section className="experiments-detail" aria-label="Detalhes do teste">
+          {vm.selectedExperiment && ["running", "paused", "completed"].includes(vm.selectedExperiment.status) &&
+            <Button variant="outline" disabled={vm.saving} onClick={vm.duplicate}>Duplicar como rascunho</Button>}
           {vm.selectedExperiment?.status === "draft" && <Button variant="outline" disabled={vm.saving} onClick={vm.editDraft}>Editar rascunho</Button>}
           {vm.selectedExperiment && vm.experiments.some(exp => exp.id === vm.selectedId) ? <ExperimentDetail experiment={vm.selectedExperiment} results={vm.selectedResults} loading={vm.resultsLoading} saving={vm.saving}
             resultsError={vm.resultsError} onRetryResults={vm.reloadResults}

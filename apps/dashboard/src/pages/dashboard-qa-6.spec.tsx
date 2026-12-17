@@ -20,3 +20,11 @@ const experiment = { id: "e", name: "A/B", description: "Objetivo", status: "dra
 it("ZQA20 reopens the actual instructions and control weights", () => {
   expect(experimentValues(experiment).variants[0]).toEqual({ name: "A", description: "Olá", weight: 60, is_control: true });
 });
+
+it.each(["running", "paused", "completed"] as const)("ZQA21 %s copy omits identities and results", status => {
+  const copy = experimentValues({ ...experiment, status, winner_variant_id: "a", metrics: [] });
+  expect(copy).not.toHaveProperty("winner_variant_id");
+  expect(copy).not.toHaveProperty("metrics");
+  expect(copy.variants[0]).not.toHaveProperty("id");
+  expect(experiment.variants[0].id).toBe("a");
+});
