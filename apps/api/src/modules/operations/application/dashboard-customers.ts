@@ -36,7 +36,7 @@ function filter(user: TenantPrincipal, query: Query): CustomerFilter {
   const until = boundary(query.to, true);
   if (
     Object.keys(query).some(
-      (k) => !["term", "sort", "dir", "period", "page", "from", "to"].includes(k)
+      (k) => !["term", "sort", "dir", "period", "page", "pageSize", "from", "to"].includes(k)
     ) ||
     (from && until && from >= until) ||
     ((from || until) && period !== "all") ||
@@ -78,7 +78,10 @@ export class DashboardCustomers {
     const { page = "1" } = query;
     if (typeof page !== "string" || !/^[1-9]\d{0,7}$/.test(page))
       throw new BadRequestException("invalid_customer_query");
-    const limit = 10;
+    const { pageSize = "10" } = query;
+    if (typeof pageSize !== "string" || !["10", "20", "50"].includes(pageSize))
+      throw new BadRequestException("invalid_customer_query");
+    const limit = Number(pageSize);
     const result = await this.directory.page({
       ...scope,
       limit,

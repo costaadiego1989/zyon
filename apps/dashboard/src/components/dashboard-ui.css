@@ -266,3 +266,9 @@
   flex-wrap: wrap;
   overflow: visible;
 }
+
+.ui-pagination__size { display: inline-flex; align-items: center; gap: 8px; }
+.ui-pagination__size select {
+  min-height: 44px; padding-inline: 10px; color: var(--color-text);
+  background: var(--surface-2); border: 1px solid var(--color-border); border-radius: var(--radius-sm);
+}

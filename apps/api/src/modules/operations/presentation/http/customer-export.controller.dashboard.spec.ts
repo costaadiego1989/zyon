@@ -63,3 +63,22 @@ test("CLI-07 filtered CSV exports every batch once without restricted fields or 
     "",
   ]);
 });
+
+test("customer paging scopes reads and accepts only supported sizes", async () => {
+  const calls: number[][] = [];
+  const service = new DashboardCustomers({
+    async page(input) {
+      assert.equal(input.merchantId, "m");
+      calls.push([input.limit, input.offset]);
+      return { rows: [], total: 0 };
+    },
+    async exportRows() { throw Error("unexpected export"); },
+  }, { async getCustomer() { return undefined; } });
+  const user = { kind: "human", tenantId: "m", role: "owner", userId: "u", email: "" } as const;
+  await service.list(user, { page: "2" });
+  for (const pageSize of ["20", "50"]) await service.list(user, { page: "3", pageSize });
+  for (const pageSize of ["0", "1000", "20.5", 50]) {
+    await assert.rejects(service.list(user, { pageSize }), /invalid_customer_query/);
+  }
+  assert.deepEqual(calls, [[10, 10], [20, 40], [50, 100]]);
+});

@@ -1,7 +1,7 @@
 import React from "react";
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
-export interface PaginationProps { page: number; pageSize: number; total: number; onChange: (page: number) => void; disabled?: boolean; }
-export function Pagination({ page, pageSize, total, onChange, disabled }: PaginationProps) {
+export interface PaginationProps { page: number; pageSize: number; total: number; onChange: (page: number) => void; disabled?: boolean; onPageSizeChange?: (size: number) => void; }
+export function Pagination({ page, pageSize, total, onChange, disabled, onPageSizeChange }: PaginationProps) {
   const count = Math.max(0, total);
   const size = Math.max(1, pageSize);
   const totalPages = Math.max(1, Math.ceil(count / size));
@@ -10,6 +10,12 @@ export function Pagination({ page, pageSize, total, onChange, disabled }: Pagina
   const end = Math.min(current * size, count);
   return <nav aria-label="Paginação" className="ui-pagination">
     <span className="ui-pagination__range" aria-live="polite">{count ? start.toLocaleString("pt-BR") + "–" + end.toLocaleString("pt-BR") + " de " + count.toLocaleString("pt-BR") : "Nenhum item"}</span>
+    {onPageSizeChange && <label className="ui-pagination__size">
+      Por página
+      <select value={size} disabled={disabled} onChange={event => onPageSizeChange(Number(event.target.value))}>
+        {[10, 20, 50].map(value => <option key={value} value={value}>{value}</option>)}
+      </select>
+    </label>}
     <div className="ui-pagination__controls">
       {totalPages > 5 && <button type="button" className="ui-icon-button" disabled={current === 1 || disabled} onClick={() => onChange(1)} aria-label="Primeira página"><ChevronsLeft size={16} aria-hidden="true" /></button>}
       <button type="button" className="ui-icon-button" disabled={current === 1 || disabled} onClick={() => onChange(current - 1)} aria-label="Página anterior"><ChevronLeft size={16} aria-hidden="true" /></button>

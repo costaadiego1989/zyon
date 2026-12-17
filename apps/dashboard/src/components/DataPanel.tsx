@@ -20,6 +20,7 @@ export interface DataPanelProps {
   page?: number;
   pageSize?: number;
   total?: number;
+  onPageSizeChange?: (size: number) => void;
   onPageChange?: (page: number) => void;
   empty?: { icon: LucideIcon; title: string; description: string; action?: ReactNode };
   isEmpty?: boolean;
@@ -33,6 +34,7 @@ export function DataPanel({
   pageSize,
   total,
   onPageChange,
+  onPageSizeChange,
   empty,
   isEmpty,
 }: DataPanelProps) {
@@ -59,7 +61,7 @@ export function DataPanel({
 
       {/* Pagination */}
       {showPagination && !showEmpty && (
-        <Pagination page={page} pageSize={pageSize} total={total} onChange={onPageChange} />
+        <Pagination page={page} pageSize={pageSize} total={total} onChange={onPageChange} onPageSizeChange={onPageSizeChange} />
       )}
     </div>
   );

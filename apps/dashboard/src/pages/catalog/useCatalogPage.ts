@@ -44,6 +44,7 @@ export interface CatalogPageVM {
   page: number;
   setPage: (v: number) => void;
   pageSize: number;
+  setPageSize: (size: number) => void;
   // ui
   hoveredRow: string | null;
   setHoveredRow: (v: string | null) => void;
@@ -61,7 +62,6 @@ export interface CatalogPageVM {
   aiImportEnabled: boolean;
 }
 
-const PAGE_SIZE = 20;
 
 export function useCatalogPage({ me }: UseCatalogPageArgs): CatalogPageVM {
   const catalog = useCatalogApi();
@@ -81,6 +81,7 @@ export function useCatalogPage({ me }: UseCatalogPageArgs): CatalogPageVM {
   const [categoryFilter, setCategoryFilter] = useState<string>("");
 
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [items, setItems] = useState<Product[]>([]);
   const [total, setTotal] = useState(0);
   const [totals, setTotals] = useState({ total: 0, inStock: 0, inactive: 0 });
@@ -105,8 +106,8 @@ export function useCatalogPage({ me }: UseCatalogPageArgs): CatalogPageVM {
         query: search.trim() || undefined,
         status: statusFilter,
         categoryId: categoryFilter || undefined,
-        limit: PAGE_SIZE,
-        offset: (page - 1) * PAGE_SIZE,
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
       });
       if (generation !== loadGeneration.current) return;
       setItems(result.products);
@@ -121,7 +122,7 @@ export function useCatalogPage({ me }: UseCatalogPageArgs): CatalogPageVM {
     } finally {
       if (generation === loadGeneration.current) setLoading(false);
     }
-  }, [catalog, merchantId, search, categoryFilter, statusFilter, page]);
+  }, [catalog, merchantId, search, categoryFilter, statusFilter, page, pageSize]);
 
   useEffect(() => {
     void load();
@@ -257,7 +258,8 @@ export function useCatalogPage({ me }: UseCatalogPageArgs): CatalogPageVM {
     setCategoryFilter: (value) => { setPage(1); setCategoryFilter(value); },
     page,
     setPage,
-    pageSize: PAGE_SIZE,
+    pageSize,
+    setPageSize: (size: number) => { setPageSize(size); setPage(1); },
     hoveredRow,
     setHoveredRow,
     showCsvModal,

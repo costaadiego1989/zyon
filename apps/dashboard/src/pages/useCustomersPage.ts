@@ -12,7 +12,6 @@ export type CustomerKpis = {
   repeatRateLast7Days: number | null;
 };
 
-const PAGE_SIZE = 10;
 const CUSTOMER_METRICS_START = "1970-01-01";
 
 export function customerMetricPeriods(now = new Date()): {
@@ -66,6 +65,7 @@ export function useCustomersPage(props: {
   const shop = props.me?.id;
   const [query, setQuery] = useState(initial);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [revision, retry] = useState(0);
   const [metrics, setMetrics] = useState<CustomerKpis | null>(null);
   const [result, setResult] = useState<{
@@ -117,10 +117,10 @@ export function useCustomersPage(props: {
     const timer = setTimeout(
       () => {
         api
-          .searchCustomers(query, page)
+          .searchCustomers({ ...query, pageSize: String(pageSize) }, page)
           .then(({ data, total }) => {
             if (current !== generation.current) return;
-            const last = Math.max(1, Math.ceil(total / PAGE_SIZE));
+            const last = Math.max(1, Math.ceil(total / pageSize));
             if (page > last) {
               setPage(last);
               return;
@@ -148,7 +148,7 @@ export function useCustomersPage(props: {
       generation.current++;
       clearTimeout(timer);
     };
-  }, [api, shop, query, page, revision, invalid]);
+  }, [api, shop, query, page, pageSize, revision, invalid]);
 
   useEffect(() => {
     let active = true;
@@ -209,7 +209,8 @@ export function useCustomersPage(props: {
   return {
     page,
     setPage,
-    pageSize: PAGE_SIZE,
+    pageSize,
+    setPageSize: (size: number) => { setPageSize(size); setPage(1); },
     metrics,
     rows: result?.rows ?? [],
     total: result?.total ?? 0,

@@ -22,7 +22,7 @@ export interface CustomerQuery {
 
 export function customerEndpoints(base: string, f: typeof fetch) {
   return {
-    searchCustomers(query: CustomerQuery, page: number) {
+    searchCustomers(query: CustomerQuery & { pageSize?: string }, page: number) {
       return dashboardJson<{ data: TenantCustomer[]; total: number }>(
         base, "/dashboard/customers/search", { method: "POST", jsonBody: { ...query, page: String(page) } }, f,
       );

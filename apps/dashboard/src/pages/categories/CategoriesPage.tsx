@@ -16,7 +16,6 @@ import "./categories.css";
 import type { CreateCategoryInput, UpdateCategoryInput } from "../../api/endpoints/catalog.js";
 import { Button } from "../../components/Button.js";
 
-const PAGE_SIZE = 20;
 
 export interface CategoriesPageProps {
   apiBaseUrl: string;
@@ -27,6 +26,7 @@ export function CategoriesPage(props: CategoriesPageProps) {
   const [search, setSearch] = useState("");
   const [activeOnly, setActiveOnly] = useState(false);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
 
   const vm = useCategoriesPage({ merchantId: props.me?.id ?? "" });
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -75,15 +75,15 @@ export function CategoriesPage(props: CategoriesPageProps) {
 
   // Paginate root nodes (children follow parent)
   const paginatedTree = useMemo(() => {
-    const validPage = Math.min(page, Math.max(1, Math.ceil(filteredTree.length / PAGE_SIZE)));
-    const start = (validPage - 1) * PAGE_SIZE;
-    return filteredTree.slice(start, start + PAGE_SIZE);
-  }, [filteredTree, page]);
+    const validPage = Math.min(page, Math.max(1, Math.ceil(filteredTree.length / pageSize)));
+    const start = (validPage - 1) * pageSize;
+    return filteredTree.slice(start, start + pageSize);
+  }, [filteredTree, page, pageSize]);
 
   // Reset page on filter change
   useEffect(() => { setPage(1); }, [search, activeOnly]);
 
-  useEffect(() => { setPage(current => Math.min(current, Math.max(1, Math.ceil(filteredTree.length / PAGE_SIZE)))); }, [filteredTree.length]);
+  useEffect(() => { setPage(current => Math.min(current, Math.max(1, Math.ceil(filteredTree.length / pageSize)))); }, [filteredTree.length, pageSize]);
   const filtered = Boolean(search || activeOnly);
   if (!props.me) return <PageHeader title="Categorias" description="Faça login para organizar seu catálogo." />;
   return (
@@ -149,7 +149,8 @@ export function CategoriesPage(props: CategoriesPageProps) {
         <DataPanel
           title="Categorias raiz e suas subcategorias"
           page={page}
-          pageSize={PAGE_SIZE}
+          pageSize={pageSize}
+          onPageSizeChange={size => { setPageSize(size); setPage(1); }}
           total={filteredTree.length}
           trailing={<span className="field-hint">Paginação por categorias raiz; subcategorias acompanham o grupo.</span>}
           onPageChange={setPage}

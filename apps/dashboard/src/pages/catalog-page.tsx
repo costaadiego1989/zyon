@@ -129,7 +129,7 @@ export function CatalogPage(props: CatalogPageProps) {
         <DataPanel
           title={services ? "Lista de serviços" : "Lista de produtos"}
           page={vm.page}
-          pageSize={vm.pageSize}
+          pageSize={vm.pageSize} onPageSizeChange={vm.setPageSize}
           total={vm.total}
           onPageChange={vm.setPage}
           isEmpty={vm.filteredItems.length === 0 && !vm.loading}
