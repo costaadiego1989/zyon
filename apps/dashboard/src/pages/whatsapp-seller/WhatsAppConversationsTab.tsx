@@ -1,3 +1,5 @@
+import { MarketingAccessGate } from "../marketing/MarketingAccessGate.js";
+import { ConversationsPage } from "../marketing/ConversationsPage.js";
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowRight, MessageSquareText, RefreshCw, WifiOff } from "lucide-react";
 import { Button } from "../../components/Button.js";
@@ -45,6 +47,7 @@ export function WhatsAppConversationsTab(props: Props) {
   const candidate = props.context !== undefined ? props.context : verified && verified.merchantId === props.expectedMerchantId ? verified.context : null;
   const context = candidate && canUseWhatsAppConversations(candidate.role) && candidate.merchant_id && candidate.user_id ? candidate : null;
   const socket = useSupportSocket(props.apiBaseUrl, context?.role==="SELLER"?undefined:context?.merchant_id);
+  const [historyRevision, setHistoryRevision] = useState(0);
   const vm = useWhatsAppConversations({ context, api, socket });
   const close = useRef(vm.closeDrawer); close.current = vm.closeDrawer;
   const scope = context ? JSON.stringify([context.merchant_id, context.user_id]) : "";
@@ -69,8 +72,8 @@ export function WhatsAppConversationsTab(props: Props) {
   const filters = [{key: "all", label: "Todas"}, {key: "waiting", label: "Aguardando"}, {key: "mine", label: "Comigo"}] as const;
   return <section id="whatsapp-conversations" role="tabpanel" aria-labelledby="whatsapp-conversations-tab" className="whatsapp-conversations" aria-busy={vm.loading}>
     <div className="whatsapp-conversations__heading">
-      <div className="whatsapp-conversations__intro"><h2>Fila de atendimento</h2><p>Abra uma conversa em espera e assuma o atendimento para responder no WhatsApp.</p></div>
-      <Button variant="outline" disabled={vm.loading} onClick={() => void vm.reload()}><RefreshCw size={15} aria-hidden="true" />Atualizar conversas</Button>
+      <div className="whatsapp-conversations__intro"><h2>Fila de atendimento humano</h2><p>Abra uma conversa em espera e assuma o atendimento para responder no WhatsApp.</p></div>
+      <Button variant="outline" disabled={vm.loading} onClick={() => { setHistoryRevision(value => value + 1); void vm.reload(); }}><RefreshCw size={15} aria-hidden="true" />Atualizar conversas</Button>
     </div>
     <div className="whatsapp-conversations__summary">
       <span className="whatsapp-conversations__page-count">{!vm.queue.length && vm.loading ? "Buscando conversas…" : !vm.queue.length && vm.error ? "Fila indisponível" : `${vm.queue.length} ${vm.queue.length === 1 ? "conversa carregada" : "conversas carregadas"}`}</span>
@@ -86,8 +89,8 @@ export function WhatsAppConversationsTab(props: Props) {
     {vm.loading && <p className="whatsapp-conversations__loading" role="status">Carregando conversas…</p>}
     {vm.loading && vm.queue.length === 0 && <div className="whatsapp-conversations__skeleton" aria-hidden="true">{[0, 1, 2].map(row => <div key={row}><span /><span /></div>)}</div>}
     {!vm.loading && !vm.error && vm.queue.length === 0 && <div className="whatsapp-conversations__empty">
-      <MessageSquareText size={28} strokeWidth={1.5} aria-hidden="true" /><h3>Nenhuma conversa na fila</h3>
-      <p>Quando um cliente solicitar atendimento humano pelo WhatsApp, a conversa aparecerá aqui.</p>
+      <MessageSquareText size={28} strokeWidth={1.5} aria-hidden="true" /><h3>Nenhuma conversa na fila de atendimento humano</h3>
+      <p>Quando alguém pedir para falar com a equipe, o pedido aparecerá aqui.</p>
     </div>}
     {!vm.loading && !vm.error && vm.queue.length > 0 && !visible.length &&
       <div className="whatsapp-conversations__empty" role="status">
@@ -107,6 +110,9 @@ export function WhatsAppConversationsTab(props: Props) {
       </li>)}</ul>
     </>}
     {vm.cursor && <div className="whatsapp-conversations__pagination"><Button variant="outline" disabled={vm.loading} onClick={() => void vm.loadMore()}>Carregar mais conversas</Button></div>}
+    {context.role !== "SELLER" && <MarketingAccessGate key={scope} apiBaseUrl={props.apiBaseUrl} canUpgrade={context.role === "OWNER"}>
+      <ConversationsPage apiBaseUrl={props.apiBaseUrl} me={context} whatsappQueueRevision={historyRevision} />
+    </MarketingAccessGate>}
     <WhatsAppConversationDrawer context={context} api={api} vm={vm} ticketId={props.ticketId ?? undefined} onClose={props.onCloseTicket} registerNavigationGuard={props.navigation?.register} />
   </section>;
 }

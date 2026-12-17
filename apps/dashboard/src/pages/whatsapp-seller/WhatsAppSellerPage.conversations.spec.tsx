@@ -10,6 +10,12 @@ import type { ConversationContext } from "./conversation-types.js";
 const port = vi.hoisted(() => ({ connected: true, scopes: [] as Array<string | undefined>, joinTicket: () => {}, leaveTicket: () => {},
   onNewMessage: () => () => {}, onCaseUpdated: () => () => {}, onConnected: () => () => {} }));
 vi.mock("../../hooks/useSupportSocket.js", () => ({ useSupportSocket: (_base: string, merchantId: string | undefined) => { port.scopes.push(merchantId); return port; } }));
+const historyApi = vi.hoisted(() => ({
+  access: vi.fn(async () => ({ enabled: true })),
+  conversations: vi.fn(async () => ({ total: 1, items: [{ id: "ai-id", contactName: "Cliente da loja", channel: "whatsapp",
+    mode: "ai", preview: "Adicionar combo sem fio", updatedAt: "2026-12-16T23:10:31Z" }] })),
+}));
+vi.mock("../../api/marketing.js", () => ({ marketingApi: () => historyApi }));
 const mounts: Array<{ root: Root; host: HTMLElement }> = [];
 beforeEach(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); port.connected = true; port.scopes.length = 0; });
 afterEach(async () => { for (const item of mounts.splice(0)) { await act(async () => item.root.unmount()); item.host.remove(); } });
@@ -123,4 +129,15 @@ describe("T62 readable queue presentation keeps selection and counts canonical",
     expect(f.calls[1]!.path).toContain("cursor=opaque-next-page");
     expect(f.calls.every(call => call.method === "GET")).toBe(true);
   });
+});
+
+it("shows AI history even with no human tickets and reloads both lists", async () => {
+  historyApi.conversations.mockClear();
+  await fixture({ empty: true });
+  expect(document.body.textContent).toContain("Adicionar combo sem fio");
+  expect(historyApi.conversations).toHaveBeenCalledWith(expect.objectContaining({ channel: "whatsapp" }));
+  expect(document.body.textContent).not.toContain("Todos os canais");
+  const refresh = Array.from(document.querySelectorAll("button")).find(b => b.textContent?.includes("Atualizar conversas"))!;
+  await act(async () => refresh.click());
+  expect(historyApi.conversations).toHaveBeenCalledTimes(2);
 });

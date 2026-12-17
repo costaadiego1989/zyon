@@ -51,18 +51,21 @@ export function ConversationsPage({
   apiBaseUrl,
   me,
   initialConversationId,
+  whatsappQueueRevision,
   onContact,
   onMarketing,
 }: {
   apiBaseUrl: string;
-  me: MerchantProfile | null;
+  me: Pick<MerchantProfile, "user_id"> | null;
+  whatsappQueueRevision?: number;
   initialConversationId?: string;
   onContact?: (id: string) => void;
   onMarketing?: () => void;
 }) {
+  const embedded = whatsappQueueRevision !== undefined;
   const api = useMemo(() => marketingApi(apiBaseUrl), [apiBaseUrl]);
   const [filters, setFilters] = useState({
-    channel: "",
+    channel: embedded ? "whatsapp" : "",
     mode: "",
     assignment: "",
     search: "",
@@ -81,6 +84,7 @@ export function ConversationsPage({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [older, setOlder] = useState(false);
+  const [listError, setListError] = useState("");
   const [error, setError] = useState("");
   const [text, setText] = useState("");
   const [notice, setNotice] = useState("");
@@ -93,27 +97,36 @@ export function ConversationsPage({
   }, [initialConversationId]);
   useEffect(() => {
     let active = true;
+    let pending = false;
     setLoading(true);
-    const timer = setTimeout(
-      () =>
-        void api
-          .conversations({ ...filters, limit: 25 })
-          .then((value) => {
-            if (active) setPage(value);
-          })
-          .catch((error) => {
-            if (active) setError(marketingError(error));
-          })
-          .finally(() => {
-            if (active) setLoading(false);
-          }),
-      filters.search ? 250 : 0
-    );
+    const read = async () => {
+      if (pending) return;
+      pending = true;
+      try {
+        const value = await api.conversations({ ...filters, limit: 25 });
+        if (active) {
+          setPage(value);
+          setListError("");
+        }
+      } catch (error) {
+        if (active) setListError(marketingError(error));
+      } finally {
+        pending = false;
+        if (active) setLoading(false);
+      }
+    };
+    const timer = filters.search ? setTimeout(read, 250) : undefined;
+    if (!filters.search) void read();
+    const refresh = () => { if (!document.hidden) void read(); };
+    const interval = setInterval(refresh, 10000);
+    document.addEventListener("visibilitychange", refresh);
     return () => {
       active = false;
       clearTimeout(timer);
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", refresh);
     };
-  }, [api, filters, revision]);
+  }, [api, filters, revision, whatsappQueueRevision]);
   useEffect(() => {
     setDetail(null);
     setText("");
@@ -270,13 +283,13 @@ export function ConversationsPage({
     conversation?.channel === "whatsapp" &&
     Date.now() - Date.parse(conversation.lastInboundAt) >= 86400000;
   return (
-    <div className="page-container marketing-page conversations-page">
-      <PageHeader
+    <div className={embedded ? "marketing-page conversations-page wa-history" : "page-container marketing-page conversations-page"}>
+      {embedded ? <h2>Conversas do WhatsApp</h2> : <PageHeader
         title="Conversas"
         description="Atenda pelo site e WhatsApp e acompanhe o trabalho da IA."
-      />
+      />}
       <FilterToolbar
-        tabs={[
+        tabs={embedded ? [] : [
           { key: "", label: "Todos os canais", icon: <MessagesSquare size={16} /> },
           { key: "whatsapp", label: "WhatsApp", icon: <MessageCircle size={16} /> },
           { key: "site", label: "Site", icon: <Globe size={16} /> },
@@ -312,9 +325,9 @@ export function ConversationsPage({
           </>
         }
       />
-      {error && (
+      {(listError || error) && (
         <div role="alert" className="marketing-notice">
-          {error}
+          {listError || error}
           <Button
             variant="outline"
             onClick={() => {
@@ -344,7 +357,7 @@ export function ConversationsPage({
         <aside className="marketing-threads" aria-label="Lista de conversas">
           {loading ? (
             <PageLoader variant="section" />
-          ) : page.items.length ? (
+          ) : listError && !page.items.length ? null : page.items.length ? (
             <>
               <p className="marketing-thread-count">
                 {page.total.toLocaleString("pt-BR")} {page.total === 1 ? "conversa" : "conversas"}
@@ -395,7 +408,7 @@ export function ConversationsPage({
             <EmptyState
               icon={MessageSquare}
               title="Nenhuma conversa neste filtro"
-              description="Novos atendimentos do site e WhatsApp aparecerão aqui."
+              description={embedded ? "As mensagens recebidas pelo WhatsApp aparecerão aqui." : "Novos atendimentos do site e WhatsApp aparecerão aqui."}
             />
           )}
         </aside>
