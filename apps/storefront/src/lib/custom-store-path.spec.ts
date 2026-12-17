@@ -13,3 +13,11 @@ test("policy links retain their suffix and invalid store identifiers cannot prod
   }
   for (const slug of ["", null, undefined, "../demo", "a/b"]) assert.equal(customStorePath("/", slug), null);
 });
+
+test("verified custom domains keep global legal documents on their actual routes", () => {
+  for (const path of ["/privacidade", "/politicas/privacidade", "/politicas/termos", "/politicas/cookies"]) {
+    assert.equal(customStorePath(path, "athom"), path);
+    assert.equal(customStorePath(path, "../demo"), null);
+  }
+  assert.equal(customStorePath("/politicas", "athom"), "/store/athom/politicas");
+});
