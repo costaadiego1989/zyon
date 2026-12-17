@@ -14,6 +14,17 @@ it("centers story actions and lets the merchant cancel deletion", async () => {
   }, async page => {
     const remove = page.getByRole("button", { name: /Remover story/ });
     await remove.waitFor({ timeout: 8000 });
+    expect(await page.getByRole("heading", { level: 1 }).allTextContents()).toEqual(["Stories"]);
+    expect(await page.getByRole("heading", { level: 2 }).allTextContents()).toEqual(["Categorias (1)", "Verão"]);
+    await remove.focus();
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Excluir story" });
+    await dialog.waitFor({ timeout: 5000 });
+    await page.keyboard.press("Tab");
+    expect(await dialog.evaluate(node => node.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden", timeout: 5000 });
+    await expect.poll(() => remove.evaluate(node => node === document.activeElement)).toBe(true);
     for (const width of [360, 631, 1024, 1440]) {
       await page.setViewportSize({ width, height: 800 });
       for (const button of [remove, page.getByRole("button", { name: /Editar story/ })]) {

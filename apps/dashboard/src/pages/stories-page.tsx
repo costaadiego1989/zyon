@@ -122,9 +122,9 @@ export function StoriesPage({ apiBaseUrl, me }: StoriesPageProps) {
       <div className="stories-layout">
         {/* Categories sidebar */}
         <div style={{ background: "var(--surface-2)", border: "1px solid var(--color-border)", borderRadius: "var(--radius-sm)", padding: 16, display: "flex", flexDirection: "column", gap: 8 }}>
-          <h3 style={{ font: "600 14px var(--font-sans)", color: "var(--color-brand)", margin: "0 0 8px" }}>
+          <h2 style={{ font: "600 14px var(--font-sans)", color: "var(--color-brand)", margin: "0 0 8px" }}>
             Categorias ({vm.categories.length})
-          </h3>
+          </h2>
           {vm.categories.map(cat => <div key={cat.id} className="stories-category" data-selected={vm.selectedCategory?.id === cat.id}>
             <button type="button" className="stories-category__select" aria-pressed={vm.selectedCategory?.id === cat.id} disabled={vm.busy} onClick={() => vm.setSelectedCategory(cat)}>
               {cat.coverImage ? <img src={cat.coverImage} alt="" /> : <FolderOpen size={18} aria-hidden="true" />}
@@ -143,7 +143,7 @@ export function StoriesPage({ apiBaseUrl, me }: StoriesPageProps) {
           {vm.selectedCategory ? (
             <>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: "16px" }}>
-                <h3 style={{ font: "600 14px var(--font-sans)", margin: 0, color: "var(--color-brand)" }}>{vm.selectedCategory.name}</h3>
+                <h2 style={{ font: "600 14px var(--font-sans)", margin: 0, color: "var(--color-brand)" }}>{vm.selectedCategory.name}</h2>
                 <Button variant="outline" disabled={vm.busy} onClick={() => void vm.openCreateStory()}>
                   <Plus size={14} /> Adicionar story
                 </Button>
