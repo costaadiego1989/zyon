@@ -79,15 +79,19 @@ export function useConversationViewModel(
   const [isLoading, setIsLoading] = useState(false);
   const [humanHandoff,setHumanHandoff]=useState(false);
   const [marketingChoice,setMarketingChoice]=useState<"granted"|"declined"|null>(null);
-  const marketingChoiceRequired=props.marketingCrmEnabled===true&&marketingChoice===null;
+  // Keep CRM handoff and history polling independent from promotional consent.
+  const conversationConsent = props.marketingCrmEnabled === true && props.contactConsentOwner !== "storefront";
+  const marketingChoiceRequired = conversationConsent && marketingChoice === null;
   const chooseMarketing=useCallback((choice:"granted"|"declined")=>{
+    if (!conversationConsent) return;
     setMarketingChoice(choice);
     try{sessionStorage.setItem(`zyon_marketing_choice_${merchantId}`,choice);}catch{}
-  },[merchantId]);
+  },[merchantId, conversationConsent]);
   useEffect(()=>{
     setMarketingChoice(null);
+    if (!conversationConsent) return;
     try{const saved=sessionStorage.getItem(`zyon_marketing_choice_${merchantId}`);if(saved==="granted"||saved==="declined")setMarketingChoice(saved);}catch{}
-  },[merchantId]);
+  },[merchantId, conversationConsent]);
   const marketingPollRevision=useRef(0);
   const [conversationId, setConversationIdState] = useState<string | null>(null);
   const conversationIdRef = useRef<string | null>(null);
@@ -311,7 +315,7 @@ export function useConversationViewModel(
           attachment,
           uiAction,
           voiceTurnToken,
-          marketingConsent:props.marketingCrmEnabled ? marketingChoice ?? undefined : undefined,
+          marketingConsent: conversationConsent ? marketingChoice ?? undefined : undefined,
           onHandoff:setHumanHandoff,
           conversationId: conversationIdRef.current,
           setConversationId: (id) => {
@@ -351,7 +355,7 @@ export function useConversationViewModel(
         }
       }
     },
-    [merchantId, history, experimentVM, initConversation, setConversationId, clearCart, updateFromBlocks, captureConversationCartProjection, conversationOwner, marketingChoiceRequired, marketingChoice, props.marketingCrmEnabled],
+    [merchantId, history, experimentVM, initConversation, setConversationId, clearCart, updateFromBlocks, captureConversationCartProjection, conversationOwner, marketingChoiceRequired, marketingChoice, conversationConsent],
   );
 
   useEffect(()=>{

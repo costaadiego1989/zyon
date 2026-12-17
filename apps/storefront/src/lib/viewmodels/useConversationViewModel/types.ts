@@ -52,6 +52,7 @@ export interface ConversationViewModelProps {
   agentMode?: "silent_until_trigger" | "proactive" | "manual_only";
   agentInitialDelaySeconds?: number;
   marketingCrmEnabled?:boolean;
+  contactConsentOwner?: "storefront" | "conversation";
 }
 
 export interface ConversationViewModelState {

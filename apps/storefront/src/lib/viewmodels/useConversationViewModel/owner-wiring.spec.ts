@@ -15,7 +15,7 @@ const source = ts.transpileModule(fs.readFileSync(path.join(directory, 'hook.ts'
 }).outputText;
 class Expired extends Error {}
 
-function fixture(initial: Record<string, string> = {}, idleSeconds?: number) {
+function fixture(initial: Record<string, string> = {}, idleSeconds?: number, options: Record<string, unknown> = {}) {
   const values = new Map(Object.entries(initial));
   let denyWrites = false;
   const storage = { getItem: (key: string) => values.get(key) ?? null,
@@ -43,6 +43,7 @@ function fixture(initial: Record<string, string> = {}, idleSeconds?: number) {
     if (name.endsWith('cart-store')) return { useCart: () => ({ cart: { cartId: null, itemCount: 0 },
       updateFromBlocks: noop, updateItemQuantity: noop, clearCart: () => calls.push(['clear']),
       captureConversationCartProjection: (scope: any) => { calls.push(['captureProjection', scope]); return () => true; } }) };
+    if (name.endsWith('buyer-auth')) return { getValidBuyer: () => null };
     if (name.endsWith('api-client')) return { checkoutApi: { create: async () => {
       creates++; calls.push(['create']); return { conversation_id: 'created-' + creates, merchant_id: 'store', experiment: { variant_id: 'variant-' + creates } };
     } } };
@@ -61,7 +62,7 @@ function fixture(initial: Record<string, string> = {}, idleSeconds?: number) {
     if (name.endsWith('useCheckoutExperiment')) return { useCheckoutExperiment: () => experiment };
     throw Error('Unexpected dependency ' + name);
   }, module, module.exports);
-  const vm = module.exports.useConversationViewModel({ storeName: 'Store', merchantId: 'store' });
+  const vm = module.exports.useConversationViewModel({ storeName: 'Store', merchantId: 'store', ...options });
   return { vm, values, calls, state, creates: () => creates, denyStorageWrites: () => { denyWrites = true; }, access: (next: typeof preflight) => { preflight = next; },
     dispatch: (next: typeof dispatch) => { dispatch = next; }, cleanup: () => {
       if (previousStorage) Object.defineProperty(globalThis, 'sessionStorage', previousStorage); else Reflect.deleteProperty(globalThis, 'sessionStorage');
@@ -133,5 +134,19 @@ test('uncertain command protection does not depend on writable browser storage',
     assert.equal(await f.vm.sendMessage('outra solicitação'), null);
     assert.equal(f.creates(), 1);
     assert.equal(f.calls.filter(call => call[0] === 'dispatch').length, 1);
+  } finally { f.cleanup(); }
+});
+
+test('storefront CRM delivers the first question without prompting or inferring WhatsApp contact consent', async () => {
+  const key = 'zyon_marketing_choice_store';
+  const f = fixture({ [key]: 'granted' }, undefined, { marketingCrmEnabled: true, contactConsentOwner: 'storefront' });
+  try {
+    assert.equal(f.vm.marketingChoiceRequired, false);
+    f.vm.chooseMarketing('declined');
+    assert.equal(f.values.get(key), 'granted');
+    await f.vm.sendMessage('Quero ver produtos');
+    const sent = f.calls.find(call => call[0] === 'dispatch')[1];
+    assert.equal(sent.trimmed, 'Quero ver produtos');
+    assert.equal(sent.marketingConsent, undefined);
   } finally { f.cleanup(); }
 });
