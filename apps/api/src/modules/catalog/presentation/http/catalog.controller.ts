@@ -247,6 +247,7 @@ export class StoreBuilderCatalogController {
     @Body() body: {
       name: string;
       slug?: string;
+      is_active?: boolean;
       parentId?: string;
       parent_id?: string;
       description?: string;
@@ -257,6 +258,7 @@ export class StoreBuilderCatalogController {
     return this.createCategory.execute(merchantId, {
       name: body.name,
       slug: body.slug,
+      isActive: body.is_active,
       parentId: body.parentId ?? body.parent_id,
       description: body.description,
       imageUrl: body.imageUrl ?? body.image_url,

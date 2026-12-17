@@ -70,3 +70,13 @@ test("ZQA09 draft status reaches storage and product event on first write", asyn
     assert.deepEqual(writes, [isActive, isActive]);
   }
 });
+
+test("ZQA11 category persists inactive or active immediately", async () => {
+  const create = new CreateCategoryUseCase({ productCategory: {
+    findUnique: async () => null,
+    create: async ({ data }: { data: object }) => ({ ...data, createdAt: new Date(), updatedAt: new Date() }),
+  } } as never);
+  for (const isActive of [false, true]) {
+    assert.equal((await create.execute("a", { name: "Books", isActive })).is_active, isActive);
+  }
+});

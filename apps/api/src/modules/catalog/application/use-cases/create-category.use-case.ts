@@ -14,6 +14,7 @@ export class CreateCategoryUseCase {
     data: {
       name: string;
       slug?: string;
+      isActive?: boolean;
       parentId?: string;
       description?: string;
       imageUrl?: string;
@@ -23,6 +24,7 @@ export class CreateCategoryUseCase {
       throw new ConflictException("category_name_required");
     }
 
+    if (data.isActive !== undefined && typeof data.isActive !== "boolean") throw new ConflictException("invalid_category_status");
     const slug = data.slug ?? this.generateSlug(data.name);
 
     const existing = await this.prisma.productCategory.findUnique({
@@ -46,6 +48,7 @@ export class CreateCategoryUseCase {
       data: {
         merchantId,
         name: data.name.trim(),
+        isActive: data.isActive ?? true,
         slug,
         parentId: data.parentId,
         description: data.description,
