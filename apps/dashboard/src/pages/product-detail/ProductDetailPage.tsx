@@ -100,7 +100,9 @@ function ProductDetailEditor(props: ProductDetailPageProps) {
       {page.saveErrorMsg && <p role="alert" style={{ color: "var(--color-error)" }}>{page.saveErrorMsg}</p>}
       <div className="product-detail__header">
         <Button variant="ghost" size="sm" onClick={() => props.onBack?.()}><ArrowLeft size={14} /> {page.businessMode === "services" ? "Voltar para Serviços" : "Voltar para Produtos"}</Button>
-        <PageHeader title={page.isEditing ? (page.form.name || (isService ? "Editar serviço" : "Editar produto")) : (page.businessMode === "services" ? "Novo serviço" : "Novo produto")} description={isService ? "Preencha as informações, defina o preço e configure o atendimento." : "Preencha as informações, defina preço e estoque e adicione as imagens."} actions={<Button variant="primary" loading={page.saving} disabled={!page.canSave} onClick={() => void page.handleSave()}><Save size={14} /> {page.isEditing ? "Salvar alterações" : (page.businessMode === "services" ? "Criar serviço" : "Criar produto")}</Button>} />
+        <PageHeader title={page.isEditing ? (page.form.name || (isService ? "Editar serviço" : "Editar produto")) : (page.businessMode === "services" ? "Novo serviço" : "Novo produto")} description={isService ? "Preencha as informações, defina o preço e configure o atendimento." : "Preencha as informações, defina preço e estoque e adicione as imagens."} actions={<>
+          {!page.isEditing && page.businessMode === "products" && <Button variant="outline" disabled={!page.canSave} onClick={() => void page.handleSave(false)}>Salvar como rascunho</Button>}
+          <Button variant="primary" loading={page.saving} disabled={!page.canSave} onClick={() => void page.handleSave()}><Save size={14} /> {page.isEditing ? "Salvar alterações" : (page.businessMode === "services" ? "Criar serviço" : "Salvar e publicar")}</Button></>} />
       </div>
       {page.businessMode !== null && page.businessModeError && <p role="alert">{page.businessModeError}</p>}
       {page.loading ? (

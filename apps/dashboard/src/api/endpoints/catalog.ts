@@ -83,6 +83,7 @@ export interface ProductSearchResult {
 }
 
 export interface CreateProductPayload {
+  isActive?: boolean;
   name: string;
   description?: string;
   type?: string;

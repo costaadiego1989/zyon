@@ -157,7 +157,9 @@ export function useProductDetailPage(options: UseProductDetailPageOptions) {
   const canSave = !businessModeError && (!isEditing || Object.keys(formErrors).length === 0) && !saving && loaded && !loading && !loadError;
 
   // Save handler
-  async function handleSave() {
+  const writing = useRef(false);
+  async function handleSave(publish = true) {
+    if (writing.current) return;
     if (!mounted.current || !merchantId || saving || !loaded || loadError) return;
     setSubmitted(true);
     if (Object.keys(formErrors).length > 0) {
@@ -165,6 +167,7 @@ export function useProductDetailPage(options: UseProductDetailPageOptions) {
       setSaveErrorMsg(businessModeError ?? "Corrija os erros antes de salvar");
       return;
     }
+    writing.current = true;
     setSaving(true);
     setSaveResult(null);
     setSaveErrorMsg(null);
@@ -231,6 +234,7 @@ export function useProductDetailPage(options: UseProductDetailPageOptions) {
         if (!mounted.current) return;
       } else {
         const created = await api.createProduct(merchantId, {
+          ...(businessMode === "services" ? {} : { isActive: publish }),
           name: form.name.trim(),
           description: form.description.trim() || undefined,
           type: form.productType,
@@ -241,6 +245,7 @@ export function useProductDetailPage(options: UseProductDetailPageOptions) {
         if (!mounted.current) return;
         savedProductId = created.id;
         savedVariants = created.variants;
+        form.setIsActive(publish);
         setCreatedProductId(created.id);
         window.history.replaceState(null, "", `#${productEditorHash(created.id)}`);
       }
@@ -307,6 +312,7 @@ export function useProductDetailPage(options: UseProductDetailPageOptions) {
       setConflictingSkus(failure.conflictingSkus);
       reportError({ source: "ProductDetailPage.save", error: e });
     } finally {
+      writing.current = false;
       if (mounted.current) setSaving(false);
     }
   }

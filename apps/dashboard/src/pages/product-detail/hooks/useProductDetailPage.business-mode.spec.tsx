@@ -79,15 +79,15 @@ describe("T98 actual editor mode and payload", () => {
     const controls = Array.from(f.host.querySelectorAll<HTMLButtonElement>("button[aria-pressed]"));
     expect(controls.map(control => control.textContent)).toEqual(["Físico", "Digital", "Alimentação"]);
     await act(async () => controls[{ physical: 0, digital: 1, food: 2 }[typeValue]].click()); await fill(f.host, false);
-    await act(async () => button(f.host, "Criar produto").click());
+    await act(async () => button(f.host, "Salvar e publicar").click());
     expect(f.writes).toHaveLength(1); expect(f.writes[0].path).toBe("/v1/merchants/merchant-a/products");
-    expect(f.writes[0].body).toMatchObject({ name: "Produto local", type: typeValue, variants: [{ sku: "item-local", basePriceInCents: 1234 }] });
+    expect(f.writes[0].body).toMatchObject({ isActive: true, name: "Produto local", type: typeValue, variants: [{ sku: "item-local", basePriceInCents: 1234 }] });
     expect(f.records[0].type).toBe(typeValue);
   });
 
   it("blocks unresolved and review-required profiles without guessing a creation type", async () => {
     const f = await fixture(profile());
-    expect(f.host.querySelector<HTMLFieldSetElement>("fieldset")?.disabled).toBe(true); expect(button(f.host, "Criar produto").disabled).toBe(true);
+    expect(f.host.querySelector<HTMLFieldSetElement>("fieldset")?.disabled).toBe(true); expect(button(f.host, "Salvar e publicar").disabled).toBe(true);
     expect(f.host.querySelectorAll("button[aria-pressed]")).toHaveLength(0);
     await f.render({ ...profile("services"), businessModeSelectionState: "review_required" });
     expect(f.host.querySelector<HTMLFieldSetElement>("fieldset")?.disabled).toBe(true); expect(f.host.textContent).toContain("Confirme a modalidade"); expect(f.writes).toEqual([]);
@@ -131,4 +131,14 @@ describe("T98 actual editor mode and payload", () => {
     await act(async () => { f.vm().form.setName("Tentativa"); f.vm().form.setProductType("digital"); f.vm().variantManager.updateVariant(0, { sku: "attempt", basePriceInput: "10,00" }); });
     expect(f.vm().canSave).toBe(false); await act(async () => f.vm().handleSave()); expect(f.writes).toEqual([]); expect(f.vm().saveErrorMsg).toContain("não corresponde");
   });
+});
+
+it("ZQA10 saves an inactive product once even on double click", async () => {
+  const f = await fixture(profile("products"));
+  expect(f.host.querySelectorAll('[aria-invalid="true"]')).toHaveLength(0);
+  await fill(f.host, false);
+  const draft = button(f.host, "Salvar como rascunho");
+  await act(async () => { draft.click(); draft.click(); });
+  expect(f.writes).toHaveLength(1);
+  expect(f.writes[0].body.isActive).toBe(false);
 });
