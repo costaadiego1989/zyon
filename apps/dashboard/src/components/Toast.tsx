@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, XCircle, X } from "lucide-react";
 import "./toast.css";
-export interface ToastMessage { id: string; type: "success" | "error"; text: string }
+export interface ToastMessage { id: string; type: "success" | "error"; text: string; replaceKey?: string }
 const listeners = new Set<(message: ToastMessage) => void>();
-export function showToast(type: ToastMessage["type"], text: string) {
-  const message = { id: `${Date.now()}-${Math.random()}`, type, text };
+export function showToast(type: ToastMessage["type"], text: string, replaceKey?: string) {
+  const message = { id: `${Date.now()}-${Math.random()}`, type, text, replaceKey };
   listeners.forEach(listener => listener(message));
 }
 function ToastRow({ message, dismiss }: { message: ToastMessage; dismiss: (id: string) => void }) {
@@ -27,7 +27,10 @@ export function ToastContainer() {
   const [messages, setMessages] = useState<ToastMessage[]>([]);
   const dismiss = useCallback((id: string) => setMessages(previous => previous.filter(message => message.id !== id)), []);
   useEffect(() => {
-    const listener = (message: ToastMessage) => setMessages(previous => [...previous, message].slice(-5));
+    const listener = (message: ToastMessage) => setMessages(previous => {
+      const retained = message.replaceKey ? previous.filter(item => item.replaceKey !== message.replaceKey) : previous;
+      return [...retained, message].slice(-5);
+    });
     listeners.add(listener);
     return () => { listeners.delete(listener); };
   }, []);

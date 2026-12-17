@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "../hooks/useApi.js";
 import { showToast } from "../components/Toast.js";
 import type { StageQuickReplies, AgentTone, AgentMode } from "@zyon/shared-types";
@@ -221,7 +221,9 @@ export function useAgentConfigPage(props: { me: MerchantProfile | null }) {
     setForm((prev) => ({ ...prev, ...p }));
   }
 
+  const writing = useRef(false);
   async function handleSave() {
+    if (writing.current) return;
     if (!props.me || !initialForm || loading || saving) return;
     if (loadError) {
       showToast("error", "Recarregue a configuração antes de salvar");
@@ -231,6 +233,7 @@ export function useAgentConfigPage(props: { me: MerchantProfile | null }) {
       showToast("error", "Corrija os erros antes de salvar");
       return;
     }
+    writing.current = true;
     setSaving(true);
     let writesCompleted = 0;
     try {
@@ -256,13 +259,14 @@ export function useAgentConfigPage(props: { me: MerchantProfile | null }) {
       }
       setInitialForm(form);
 
-      showToast("success", "Configurações do agente salvas com sucesso");
+      showToast("success", "Configurações do agente salvas com sucesso", "agent-settings");
     } catch (e) {
       if (writesCompleted) {
         setLoadError("Parte da configuração foi salva. Recarregue os dados atuais antes de continuar.");
       }
       showToast("error", "Não foi possível concluir o salvamento. Confira os dados atuais e tente novamente.");
     } finally {
+      writing.current = false;
       setSaving(false);
     }
   }
