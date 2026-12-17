@@ -1,3 +1,4 @@
+import { parseCashbackForm, cashbackFormFromRules } from "./cashback/cashback-form.js";
 import { parseWalletThreshold } from "./delivery/components/MelhorEnvioWalletPanel.js";
 import { expect, it } from "vitest";
 import { validWebhook, validDomain } from "./address-validation.js";
@@ -14,4 +15,10 @@ it("ZQA25 validates domain labels and suffix", () => {
 it("ZQA27 checks wallet boundaries", () => {
   expect(["-1","0","0,001","50000,01",""].map(parseWalletThreshold)).toEqual([null,null,null,null,null]);
   expect(["0,01","50000"].map(parseWalletThreshold)).toEqual([1,5000000]);
+});
+
+it("ZQA29 draft rate error clears at the inclusive limit", () => {
+  const form = cashbackFormFromRules(null);
+  expect(parseCashbackForm({ ...form, earnRatePercent: "150" }, false).errors.earnRatePercent).toBeTruthy();
+  expect(parseCashbackForm({ ...form, earnRatePercent: "100" }, false).errors.earnRatePercent).toBeUndefined();
 });

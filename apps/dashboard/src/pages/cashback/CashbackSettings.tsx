@@ -144,8 +144,10 @@ export function CashbackSettings({ program, busy, onSave, onPublish, onReview, r
   function select(key: SettingsField, label: string, value: string, onChange: (value: string) => void, options: Array<{value:string;label:string}>) {
     return <div key={key} data-cashback-field={key}><FormSelect label={label} value={value} onChange={onChange} options={options} disabled={!!busy || needsReconciliation} error={errors[key]} inputProps={{name:key}}/></div>;
   }
+  const rateError = parseCashbackForm(form, false).errors.earnRatePercent
+    ? "Informe um percentual de 0,01% a 100%, com até duas casas decimais." : undefined;
   function text(key: keyof CashbackForm, label: string, mode: "decimal" | "numeric" = "decimal") {
-    return <div key={key} data-cashback-field={key}><FormField label={label} value={form[key]} onChange={value=>update(key,value as never)} disabled={!!busy || needsReconciliation} error={errors[key]} inputProps={{name:key,inputMode:mode,autoComplete:'off'}}/></div>;
+    return <div key={key} data-cashback-field={key}><FormField label={label} value={form[key]} onChange={value=>update(key,value as never)} disabled={!!busy || needsReconciliation} error={key === "earnRatePercent" ? rateError ?? errors[key] : errors[key]} inputProps={{name:key,inputMode:mode,autoComplete:'off'}}/></div>;
   }
   function optionalLimit(choice: keyof CashbackForm, amount: keyof CashbackForm, label: string) {
     return <div className="cashback-limit" key={choice}>
@@ -207,7 +209,7 @@ export function CashbackSettings({ program, busy, onSave, onPublish, onReview, r
         <div data-cashback-field="terms"><FormTextarea label="Condições do cashback" value={form.terms} rows={5} maxLength={10000} error={errors.terms} onChange={value=>update('terms',value)} disabled={!!busy || needsReconciliation} inputProps={{name:'terms'}}/></div>
         <details className="cashback-disclosure"><summary>Sobre o regulamento</summary><p>Explique ganho, liberação, uso, validade e devoluções. O crédito é financiado pela loja para compras futuras nesta mesma loja. Publicar novas regras não altera créditos anteriores.</p></details>
       </fieldset>
-      <div className="cashback-form-actions"><Button variant={dirty?'primary':'outline'} aria-label="Salvar rascunho" loading={busy === "save"} disabled={!!busy || needsReconciliation} onClick={() => void save()}><Save size={16} aria-hidden="true"/>Salvar rascunho</Button><Button type="submit" variant={dirty?'outline':'primary'} aria-label="Revisar regras salvas" disabled={!!busy || dirty || needsReconciliation}>Revisar regras salvas<ArrowRight size={16} aria-hidden="true"/></Button></div>
+      <div className="cashback-form-actions"><Button variant={dirty?'primary':'outline'} aria-label="Salvar rascunho" loading={busy === "save"} disabled={!!busy || needsReconciliation || !!rateError} onClick={() => void save()}><Save size={16} aria-hidden="true"/>Salvar rascunho</Button><Button type="submit" variant={dirty?'outline':'primary'} aria-label="Revisar regras salvas" disabled={!!busy || dirty || needsReconciliation}>Revisar regras salvas<ArrowRight size={16} aria-hidden="true"/></Button></div>
     </form>
     </div>
     {review && <div ref={reviewPanel} className="cashback-review" aria-label="Revisão da publicação" tabIndex={-1}>
