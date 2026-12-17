@@ -7,10 +7,43 @@ import { erpErrorMessage } from "./erp-connection-feedback.js";
 
 export function useInventoryPage(options: {
   me: MerchantProfile | null;
+  search?: string;
+  status?: string;
+  page?: number;
+  pageSize?: number;
 }) {
   const api = useApi();
   const [summary, setSummary] = useState<any>(null);
   const [items, setItems] = useState<any[]>([]);
+  const [itemTotal, setItemTotal] = useState(0);
+  const [itemsLoading, setItemsLoading] = useState(true);
+  const [itemsError, setItemsError] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const refreshItems = useCallback(() => setRevision(value => value + 1), []);
+  const { search, status, page, pageSize: limit } = options;
+  const merchantId = options.me?.id;
+
+  useEffect(() => {
+    if (!merchantId) return;
+    let active = true;
+    setItemsLoading(true);
+    setItemsError(false);
+    setItems([]);
+    const timer = setTimeout(async () => {
+      try {
+        const result = await api.listInventoryItems(merchantId, { search, status, page, pageSize: limit ?? 10 });
+        if (!active) return;
+        setItems(result.items);
+        setItemTotal(result.total);
+      } catch {
+        if (active) { setItemsError(true); setItemTotal(0); }
+      } finally {
+        if (active) setItemsLoading(false);
+      }
+    }, search ? 250 : 0);
+    return () => { active = false; clearTimeout(timer); };
+  }, [api, merchantId, search, status, page, limit, revision]);
+
   const [movements, setMovements] = useState<any[]>([]);
   const [alerts, setAlerts] = useState<any[]>([]);
   const [locations, setLocations] = useState<any[]>([]);
@@ -33,9 +66,8 @@ export function useInventoryPage(options: {
     setLoading(true);
     setError(null);
     try {
-      const [sum, itemList, moveList, alertList, locList, erpList, crmList] = await Promise.all([
+      const [sum, moveList, alertList, locList, erpList, crmList] = await Promise.all([
         api.getInventorySummary(options.me.id).catch(() => null),
-        api.listInventoryItems(options.me.id, { pageSize: 50 }).catch(() => null),
         api.listMovements(options.me.id, { pageSize: 50 }).catch(() => null),
         api.listAlerts(options.me.id, false).catch(() => null),
         api.listLocations(options.me.id).catch(() => null),
@@ -44,7 +76,6 @@ export function useInventoryPage(options: {
       ]);
 
       setSummary(sum ?? null);
-      setItems(Array.isArray(itemList) ? itemList : itemList?.items ?? []);
       setMovements(Array.isArray(moveList) ? moveList : moveList?.movements ?? []);
       setAlerts(Array.isArray(alertList) ? alertList : []);
       setLocations(Array.isArray(locList) ? locList : []);
@@ -56,6 +87,11 @@ export function useInventoryPage(options: {
       setLoading(false);
     }
   }, [api, options.me]);
+
+  const reload = useCallback(async () => {
+    refreshItems();
+    await loadData();
+  }, [loadData, refreshItems]);
 
   useEffect(() => {
     loadData();
@@ -105,12 +141,12 @@ export function useInventoryPage(options: {
         reason: input.reason,
       });
       showToast("success", "Movimentação registrada");
-      await loadData();
+      await reload();
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : "Erro ao registrar movimentação");
       throw err;
     }
-  }, [api, options.me, loadData]);
+  }, [api, options.me, reload]);
 
   const connectErp = useCallback(async (provider: string, credentials?: Record<string, string>) => {
     if (!options.me) return false;
@@ -155,12 +191,12 @@ export function useInventoryPage(options: {
     if (!options.me) return;
     try {
       const job = await api.syncErp(options.me.id, connectionId);
-      await loadData();
+      await reload();
       showToast("success", job.message);
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : "Erro ao sincronizar");
     }
-  }, [api, options.me]);
+  }, [api, options.me, reload]);
 
   const connectCrm = useCallback(async (provider: string, credentials?: Record<string, string>) => {
     if (!options.me) return;
@@ -196,19 +232,19 @@ export function useInventoryPage(options: {
     if (!options.me) return;
     try {
       const newItem = await api.createItem(options.me.id, input);
-      setItems((prev) => [newItem, ...prev]);
+      refreshItems();
       showToast("success", "Item criado com sucesso");
       return newItem;
     } catch (err) {
       showToast("error", err instanceof Error ? err.message : "Erro ao criar item");
       throw err;
     }
-  }, [api, options.me]);
+  }, [api, options.me, refreshItems]);
 
   return {
     api,
     summary,
-    items,
+    items, itemTotal, itemsLoading, itemsError, refreshItems,
     movements,
     alerts,
     locations,
@@ -216,7 +252,7 @@ export function useInventoryPage(options: {
     crmConnections,
     loading,
     error,
-    loadData,
+    loadData: reload,
     // Pagination
     itemPage,
     setItemPage,

@@ -1,7 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import type { PrismaClient, InventoryMovementKind } from "@prisma/client";
 import { INVENTORY_REPOSITORY, type InventoryRepositoryPort, type InventoryItemRow, type InventoryListFilter, type InventorySummary } from "../../domain/ports/inventory-repository.port.js";
-import { computeStockStatus } from "../../domain/values/stock-status.js";
 import { lockCatalogMerchant } from "../../../../shared/persistence/catalog-stock-ledger.js";
 import { reconcileStockAlert } from "./reconcile-stock-alert.js";
 
@@ -52,14 +51,36 @@ export class PrismaInventoryRepository implements InventoryRepositoryPort {
       ];
     }
 
+    // Bound the list of IDs before hydrating locations, even on very large catalogs.
+    let statusTotal: number | undefined;
+    if (filter.status) {
+      const search = filter.search?.trim() ?? "";
+      const location = filter.locationId || null;
+      const [matches] = await this.prisma.$queryRaw<{ ids: string[]; total: number }[]>`
+        WITH matching AS (
+          SELECT id, created_at FROM inventory_items
+          WHERE merchant_id = ${filter.merchantId}
+            AND (${location}::text IS NULL OR location_id = ${location})
+            AND (strpos(lower(sku), lower(${search})) > 0 OR strpos(lower(product_name), lower(${search})) > 0)
+            AND CASE WHEN quantity <= reserved THEN 'out_of_stock'
+                     WHEN quantity - reserved <= low_stock_threshold THEN 'low_stock'
+                     ELSE 'in_stock' END = ${filter.status}
+        )
+        SELECT COUNT(*)::integer AS total,
+          ARRAY(SELECT id FROM matching ORDER BY created_at DESC, id LIMIT ${take} OFFSET ${skip}) AS ids
+        FROM matching`;
+      statusTotal = matches!.total;
+      whereClause.id = { in: matches!.ids };
+    }
     const items = await this.prisma.inventoryItem.findMany({
       where: whereClause,
       include: { location: true },
-      skip,
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+      skip: filter.status ? 0 : skip,
       take,
     });
 
-    const total = await this.prisma.inventoryItem.count({ where: whereClause });
+    const total = statusTotal ?? await this.prisma.inventoryItem.count({ where: whereClause });
 
     const mapped = items
       .map((item) => ({
@@ -78,12 +99,7 @@ export class PrismaInventoryRepository implements InventoryRepositoryPort {
         salePriceCents: item.salePriceCents ?? null,
         createdAt: item.createdAt,
         updatedAt: item.updatedAt,
-      }))
-      .filter((item) => {
-        if (!filter.status) return true;
-        const status = computeStockStatus(item.quantity, item.reserved, item.lowStockThreshold);
-        return status === filter.status;
-      });
+      }));
 
     return { items: mapped, total };
   }

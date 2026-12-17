@@ -3,7 +3,7 @@ import { Modal } from "../../components/Modal.js";
 import { FormField } from "../../components/FormField.js";
 import { SetupGuide } from "../../components/SetupGuide.js";
 import { PageHeader } from "../../components/PageHeader.js";
-import React, { useState, useMemo } from "react";
+import React, { useState } from "react";
 
 import type { MerchantProfile } from "../../api-client.js";
 import type { ErpConnectionDTO } from "../../api/endpoints/inventory.js";
@@ -84,13 +84,21 @@ function formatCurrency(cents: number | undefined): string {
 const PAGE_SIZE = 10;
 
 export function InventoryPage(props: InventoryPageProps) {
-  const vm = useInventoryPage({ me: props.me });
   const [tab, setTab] = useState<InventoryTab>(props.connectorsOnly ? "erp" : props.notificationTarget ? "alerts" : "overview");
   React.useEffect(() => { if (props.notificationTarget) setTab("alerts"); }, [props.notificationTarget]);
   const [itemPage, setItemPage] = useState(1);
   const [movementPage, setMovementPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<"all" | "in_stock" | "low_stock" | "out_of_stock">("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const vm = useInventoryPage({
+    me: props.me, search: searchQuery.trim(), page: itemPage, pageSize: PAGE_SIZE,
+    status: statusFilter === "all" ? undefined : statusFilter,
+  });
+  React.useEffect(() => {
+    if (!vm.itemsLoading && !vm.itemsError && itemPage > 1 && vm.itemTotal <= (itemPage - 1) * PAGE_SIZE) {
+      setItemPage(Math.max(1, Math.ceil(vm.itemTotal / PAGE_SIZE)));
+    }
+  }, [itemPage, vm.itemTotal, vm.itemsLoading, vm.itemsError]);
   const [selectedItem, setSelectedItem] = useState<any | null>(null);
   const [productDetail, setProductDetail] = useState<any | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
@@ -159,24 +167,7 @@ export function InventoryPage(props: InventoryPageProps) {
   const outOfStockCount = summary.outOfStockCount ?? summary.out_of_stock_count ?? 0;
   const totalInventoryValue = summary.totalValueCents ?? summary.total_inventory_value_cents ?? 0;
 
-  const filteredItems = useMemo(() => {
-    return vm.items.filter((item: any) => {
-      const available = (item.quantity ?? 0) - (item.reserved ?? 0);
-      const threshold = item.lowStockThreshold ?? item.low_stock_threshold ?? 0;
-      const itemStatus = available <= 0 ? "out_of_stock" : (threshold > 0 && available <= threshold ? "low_stock" : "in_stock");
-      if (statusFilter !== "all" && itemStatus !== statusFilter) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.trim().toLowerCase();
-        const name = (item.productName ?? item.product_name ?? "").toLowerCase();
-        const sku = (item.sku ?? "").toLowerCase();
-        if (!name.includes(q) && !sku.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [vm.items, statusFilter, searchQuery]);
-
-  const itemStartIdx = (itemPage - 1) * PAGE_SIZE;
-  const paginatedItems = filteredItems.slice(itemStartIdx, itemStartIdx + PAGE_SIZE);
+  const paginatedItems = vm.items;
   const movementStartIdx = (movementPage - 1) * PAGE_SIZE;
   const paginatedMovements = vm.movements.slice(movementStartIdx, movementStartIdx + PAGE_SIZE);
 
@@ -267,9 +258,9 @@ export function InventoryPage(props: InventoryPageProps) {
             title="Produtos em estoque"
             page={itemPage}
             pageSize={PAGE_SIZE}
-            total={filteredItems.length}
+            total={vm.itemTotal}
             onPageChange={setItemPage}
-            isEmpty={filteredItems.length === 0}
+            isEmpty={!vm.itemsLoading && !vm.itemsError && !paginatedItems.length}
             empty={{
               icon: Package,
               title: searchQuery || statusFilter !== "all" ? "Nenhum produto com estes filtros" : "Nenhum item de estoque ainda",
@@ -278,7 +269,9 @@ export function InventoryPage(props: InventoryPageProps) {
             }}
           >
 
-            {filteredItems.length > 0 && (
+            {vm.itemsLoading && <p role="status">Consultando estoque…</p>}
+            {vm.itemsError && <p role="alert">Não foi possível consultar o estoque. <Button variant="outline" onClick={vm.refreshItems}>Tentar novamente</Button></p>}
+            {paginatedItems.length > 0 && (
               <div style={{ overflowX: "auto" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse" }}>
                   <thead>
