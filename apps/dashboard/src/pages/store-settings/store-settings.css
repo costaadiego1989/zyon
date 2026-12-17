@@ -38,3 +38,6 @@
  .store-hour-row > input { grid-row: 2; }
 }
 @media (max-width: 700px) { .store-settings-content { padding: 20px 16px; } }
+
+.store-settings-page > .tab-bar { flex-wrap: wrap; box-sizing: border-box; }
+.store-settings-page > .tab-bar .tab-bar__tab { max-width: 100%; white-space: normal; }

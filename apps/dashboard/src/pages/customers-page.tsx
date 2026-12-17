@@ -1,3 +1,4 @@
+import { ScrollableListing } from "./ScrollableListing.js";
 import { ArrowDown, ArrowUp, Download, Repeat, ShoppingBag, UserPlus, UsersRound } from "lucide-react";
 import { PageHeader } from "../components/PageHeader.js";
 import React from "react";
@@ -145,7 +146,7 @@ function StoreCustomers(props: { apiBaseUrl: string; me: MerchantProfile | null 
       {vm.exportError && <p role="alert">{vm.exportError}</p>}
       {vm.message && <div className="panel-error operations-feedback" role="alert"><span>{vm.message}</span><Button variant="outline" size="sm" onClick={vm.reload}>Tentar novamente</Button></div>}
       {!vm.message && !vm.invalid ? <DataPanel title="Lista de clientes" page={vm.page} pageSize={vm.pageSize} total={vm.loading ? 0 : vm.total} onPageChange={vm.setPage} isEmpty={!vm.loading && vm.total === 0} empty={{ icon: UsersRound, title: hasFilters ? "Nenhum cliente com estes filtros" : "Sua lista de clientes começa aqui", description: hasFilters ? "Altere a busca ou o período da última atividade para encontrar o cliente." : "Os clientes aparecem após interagirem com a loja ou pelo WhatsApp.", action: hasFilters ? <Button variant="outline" onClick={clearFilters}>Limpar filtros</Button> : undefined }}>
-        {vm.loading ? <PageLoader /> : <div className="table-wrap"><table className="data-table"><caption className="sr-only">Clientes e última atividade na loja</caption><thead><tr>
+        {vm.loading ? <PageLoader /> : <ScrollableListing label="Clientes"><table className="data-table"><caption className="sr-only">Clientes e última atividade na loja</caption><thead><tr>
           <th aria-label="Avatar" />
           {([{ label: "Nome", key: "name" }, { label: "E-mail", key: "email" }] as const).map(col => <th key={col.key} aria-sort={vm.sortCol === col.key ? vm.sortDir === "asc" ? "ascending" : "descending" : "none"}><button className="customers-sort" onClick={() => vm.toggleSort(col.key)}>{col.label}{vm.sortCol === col.key && (vm.sortDir === "asc" ? <ArrowUp size={14} /> : <ArrowDown size={14} />)}</button></th>)}
           <th>Telefone</th><th>Primeira visita</th><th aria-sort={vm.sortCol === "lastSeen" ? vm.sortDir === "asc" ? "ascending" : "descending" : "none"}><button className="customers-sort" onClick={() => vm.toggleSort("lastSeen")}>Última atividade{vm.sortCol === "lastSeen" && (vm.sortDir === "asc" ? <ArrowUp size={14} /> : <ArrowDown size={14} />)}</button></th>
@@ -153,7 +154,7 @@ function StoreCustomers(props: { apiBaseUrl: string; me: MerchantProfile | null 
           <td><span className="customer-avatar" aria-hidden="true">{row.initials}</span></td>
           <td><button className="customer-name" onClick={event => { event.stopPropagation(); vm.openCustomerDetail(row.globalUserId); }}>{row.name}</button></td>
           <td>{row.email}</td><td><CustomerPhone phone={row.phone} /></td><td>{formatDate(row.firstSeen)}</td><td>{formatDate(row.lastSeen)}</td>
-        </tr>)}</tbody></table></div>}
+        </tr>)}</tbody></table></ScrollableListing>}
       </DataPanel> : null}
     </SectionErrorBoundary>
     {vm.selectedCustomerId && <CustomerDetailModal customer={vm.customerDetail} row={vm.rows.find(row => row.globalUserId === vm.selectedCustomerId) ?? null} loading={vm.loadingDetail} error={vm.detailError} onRetry={vm.retryDetail} onClose={vm.closeCustomerDetail} />}

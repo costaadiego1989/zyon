@@ -1,3 +1,4 @@
+import { ScrollableListing } from "./ScrollableListing.js";
 import { CircleCheck, CircleOff, ListFilter, Package, Pause, Pencil, Play, Plus, ShoppingBag, Sparkles, Trash2, Upload } from "lucide-react";
 import { RowActionMenu } from "../components/RowActionMenu.js";
 import { PageHeader } from "../components/PageHeader.js";
@@ -68,7 +69,7 @@ export function CatalogPage(props: CatalogPageProps) {
   return (
     <div>
       <PageHeader title={services ? "Serviços" : "Produtos"} description={services ? "Organize os serviços, preços e disponibilidade da sua empresa." : "Organize os produtos, preços e disponibilidade da sua loja."} actions={<>
-<div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+<div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           {vm.aiImportEnabled ? (
             <Button variant="outline" size="sm" onClick={() => vm.setShowCsvModal(true)}>
               <Sparkles size={14} /> Importar planilha (IA)
@@ -94,7 +95,7 @@ export function CatalogPage(props: CatalogPageProps) {
 
       {vm.importNotice ? <div role="status" style={{ padding: "12px 16px", borderRadius: 8, background: "var(--color-surface)", border: "1px solid var(--color-border)", font: "13px var(--font-sans)", color: "var(--color-text)", marginBottom: 16 }}>{vm.importNotice}</div> : null}
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 16, marginBottom: 20 }}>
+      <div className="catalog-summary">
         <StatCard label={services ? "Serviços" : "Produtos"} value={vm.totals.total} icon={<Package size={16} />} />
         <StatCard label="Em estoque" value={vm.totals.inStock} icon={<ShoppingBag size={16} />} accent="var(--color-success)" />
         <StatCard label="Inativos" value={vm.totals.inactive} icon={<Pause size={16} />} accent="var(--color-text-faint)" />
@@ -137,6 +138,7 @@ export function CatalogPage(props: CatalogPageProps) {
           {vm.loading ? (
             <div style={{ padding: "40px 22px", textAlign: "center", color: "var(--color-text-faint)", font: "13px var(--font-sans)" }}>Carregando produtos...</div>
           ) : (
+            <ScrollableListing label={services ? "Serviços" : "Produtos"}>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead>
                 <tr>
@@ -176,6 +178,7 @@ export function CatalogPage(props: CatalogPageProps) {
                 })}
               </tbody>
             </table>
+            </ScrollableListing>
           )}
         </DataPanel>
       </div>

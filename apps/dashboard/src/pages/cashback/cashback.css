@@ -129,11 +129,12 @@ fieldset > .cashback-help { padding-bottom: 16px; }
 @media (max-width: 700px) {
   .console-content.dashboard-ui > .cashback-page { --page-section-gap: 16px; gap: 16px; }
   .console-content.dashboard-ui:has(> .cashback-page[data-tab="settings"]) { padding-top: 16px !important; }
-  .cashback-page .page-header { flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 12px; padding-bottom: 16px; }
+  .cashback-page .page-header { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 12px; padding-bottom: 16px; }
   .cashback-page .page-header__copy { min-width: 0; flex: 1; }
   .cashback-page .page-header__actions { width: auto; flex-wrap: nowrap; flex-shrink: 0; }
-  .cashback-page .cashback-header-action, .cashback-page .cashback-program-configure { min-width: 44px; width: 44px; height: 44px; padding: 10px; }
-  .cashback-header-action .zyn-btn__label > span, .cashback-program-configure .zyn-btn__label > span { display: none; }
+  .cashback-page .cashback-program-configure { width: auto; min-height: 44px; max-width: 100%; }
+  .cashback-page .cashback-header-action { min-width: 44px; width: 44px; height: 44px; padding: 10px; }
+  .cashback-header-action .zyn-btn__label > span { display: none; }
   .cashback-page[data-tab="settings"] .cashback-program-note { display: none; }
   .cashback-settings[data-compact="true"] .cashback-settings-layout { padding-top: 0; border-top: 0; }
   .cashback-settings[data-compact="true"] .cashback-section-lead { display: none; }

@@ -1,0 +1,5 @@
+.listing-scroll { min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+.listing-scroll:focus-visible { outline: 2px solid var(--color-brand); outline-offset: -2px; }
+.listing-scroll > table { min-width: 760px; }
+.listing-scroll-hint { margin: 0; padding: 10px 16px; font-size: 13px; color: var(--color-text-muted); background: var(--surface-2); }
+.catalog-summary { display: grid; gap: 16px; margin-bottom: 20px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); }
