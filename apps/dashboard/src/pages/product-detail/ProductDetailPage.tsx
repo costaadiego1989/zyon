@@ -1,6 +1,8 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useLayoutEffect, useState } from "react";
 import { ArrowLeft, Save } from "lucide-react";
 import type { MerchantProfile } from "../../api-client.js";
+import type { ConversationNavigation } from "../whatsapp-seller/useConversationNavigation.js";
+import { ConfirmDialog } from "../../components/ConfirmDialog.js";
 import { showToast } from "../../components/Toast.js";
 import { Button } from "../../components/Button.js";
 import { PageHeader } from "../../components/PageHeader.js";
@@ -38,6 +40,7 @@ export interface ProductDetailPageProps {
   apiBaseUrl: string;
   me: MerchantProfile | null;
   productId: string | null;
+  registerNavigationGuard?: ConversationNavigation["register"];
   onBack?: () => void;
   onSaved?: () => void;
 }
@@ -54,8 +57,31 @@ function ProductDetailEditor(props: ProductDetailPageProps) {
   const page = useProductDetailPage({
     me: props.me,
     productId: props.productId,
-    onSaved: props.onSaved,
+    onSaved: () => {
+      // The shell may navigate synchronously before React commits the clean form.
+      props.registerNavigationGuard?.(null);
+      props.onSaved?.();
+    },
   });
+
+  const [pendingExit, setPendingExit] = useState<(() => void) | null>(null);
+  const register = props.registerNavigationGuard;
+  useLayoutEffect(() => {
+    if (!page.dirty && !page.saving) return;
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", beforeUnload);
+    register?.(proceed => {
+      if (!page.saving) setPendingExit(() => proceed);
+      return true;
+    });
+    return () => {
+      window.removeEventListener("beforeunload", beforeUnload);
+      register?.(null);
+    };
+  }, [page.dirty, page.saving, register]);
 
   const { hasFeature } = usePlanFeatures();
   const showAdvancedLayout = hasFeature("advancedProductLayout");
@@ -98,12 +124,31 @@ function ProductDetailEditor(props: ProductDetailPageProps) {
   return (
     <div className="page-container product-detail">
       {page.saveErrorMsg && <p role="alert" style={{ color: "var(--color-error)" }}>{page.saveErrorMsg}</p>}
+      <ConfirmDialog open={!!pendingExit} title="Descartar alterações?"
+        description="Se sair agora, as alterações não salvas serão perdidas."
+        cancelLabel="Continuar editando" confirmLabel="Descartar e sair"
+        onCancel={() => setPendingExit(null)}
+        onConfirm={() => {
+          register?.(null);
+          setPendingExit(null);
+          pendingExit?.();
+        }} />
       <div className="product-detail__header">
-        <Button variant="ghost" size="sm" onClick={() => props.onBack?.()}><ArrowLeft size={14} /> {page.businessMode === "services" ? "Voltar para Serviços" : "Voltar para Produtos"}</Button>
+        <Button variant="ghost" size="sm" disabled={page.saving} onClick={() => {
+          if (page.dirty && !register) setPendingExit(() => props.onBack ?? null);
+          else props.onBack?.();
+        }}><ArrowLeft size={14} /> {page.businessMode === "services" ? "Voltar para Serviços" : "Voltar para Produtos"}</Button>
         <PageHeader title={page.isEditing ? (page.form.name || (isService ? "Editar serviço" : "Editar produto")) : (page.businessMode === "services" ? "Novo serviço" : "Novo produto")} description={isService ? "Preencha as informações, defina o preço e configure o atendimento." : "Preencha as informações, defina preço e estoque e adicione as imagens."} actions={<>
           {!page.isEditing && page.businessMode === "products" && <Button variant="outline" disabled={!page.canSave} onClick={() => void page.handleSave(false)}>Salvar como rascunho</Button>}
           <Button variant="primary" loading={page.saving} disabled={!page.canSave} onClick={() => void page.handleSave()}><Save size={14} /> {page.isEditing ? "Salvar alterações" : (page.businessMode === "services" ? "Criar serviço" : "Salvar e publicar")}</Button></>} />
       </div>
+      {page.loaded && !page.loading && !page.loadError && <p role="status" className="product-detail__save-status">
+        {page.saving ? "Salvando…" : page.dirty
+          ? (page.canSave ? "Alterações não salvas" : page.form.generatingDesc || page.media.uploadingVariant
+            ? "Aguarde o processamento para salvar." : "Alterações não salvas. Confira os campos obrigatórios.")
+          : page.savedAt ? "Salvo às " + page.savedAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+            : page.isEditing ? "Nenhuma alteração pendente." : "Preencha os campos obrigatórios para salvar."}
+      </p>}
       {page.businessMode !== null && page.businessModeError && <p role="alert">{page.businessModeError}</p>}
       {page.loading ? (
         <div style={{ padding: "40px 22px", textAlign: "center", color: "var(--color-text-faint)", font: "13px var(--font-sans)" }}>Carregando produto...</div>

@@ -15,3 +15,9 @@
 .product-detail__switch-row > [role="switch"]:focus-visible { outline: 2px solid var(--color-brand-hover) !important; outline-offset: 4px; }
 @media (prefers-reduced-motion: reduce) { .product-detail__switch-row > [role="switch"], .product-detail__switch-row > [role="switch"] > span { transition: none !important; } }
 @media (max-width: 640px) { .product-detail__types { grid-template-columns: repeat(2, minmax(0, 1fr)); } .product-detail__header { position: static; } }
+
+.product-detail__save-status {
+  margin: 0 0 16px;
+  color: var(--color-text-muted);
+  font: 13px/1.5 var(--font-sans);
+}

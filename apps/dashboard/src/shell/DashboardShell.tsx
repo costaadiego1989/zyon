@@ -799,6 +799,7 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
             {tab === "product-detail" ? (
               <RouteGuard me={me} require="product-detail">
                 <ProductDetailPage
+                  registerNavigationGuard={conversationNavigation?.register}
                   apiBaseUrl={API_BASE_URL}
                   me={me}
                   productId={editingProductId}

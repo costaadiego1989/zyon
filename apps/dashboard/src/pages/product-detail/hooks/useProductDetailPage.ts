@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "../../../hooks/useApi.js";
 import { reportError } from "../../../hooks/useErrorReporter.js";
 import { centsToReais, reaisToCents } from "../../../utils/currency.js";
@@ -154,7 +154,25 @@ export function useProductDetailPage(options: UseProductDetailPageOptions) {
   const [submitted, setSubmitted] = useState(false);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const onFieldBlur = (key: string) => setTouched(previous => ({ ...previous, [key]: true }));
-  const canSave = !businessModeError && (!isEditing || Object.keys(formErrors).length === 0) && !saving && loaded && !loading && !loadError;
+  // Compare editable values only. Validation, loading and generated previews are transient.
+  // Variants can hold large pending images. Do not serialize them again for every keystroke.
+  const variantsSnapshot = useMemo(() => JSON.stringify(variantManager.variants), [variantManager.variants]);
+  const fieldsSnapshot = JSON.stringify({
+    name: form.name, description: form.description, productType: form.productType,
+    metadata: form.metadata, categoryId: form.categoryId, isActive: form.isActive,
+    optionGroups: form.optionGroups, hasVariants: variantManager.hasVariants,
+    seo: [seo.seoTitle, seo.seoMetaDesc, seo.seoSlug, seo.seoOgTitle, seo.seoOgDesc, seo.seoKeywords],
+    pendingPromoConfig, pendingRulesConfig,
+  });
+  const [baseline, setBaseline] = useState<{ fields: string; variants: string } | null>(null);
+  const [savedAt, setSavedAt] = useState<Date | null>(null);
+  useLayoutEffect(() => {
+    // Capture the hydrated editor, including server-assigned variant IDs after saving.
+    setBaseline(loaded && !loading && !loadError ? { fields: fieldsSnapshot, variants: variantsSnapshot } : null);
+  }, [loaded, loading, loadError, savedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dirty = baseline !== null && (fieldsSnapshot !== baseline.fields || variantsSnapshot !== baseline.variants);
+  const canSave = dirty && !businessModeError && Object.keys(formErrors).length === 0
+    && !saving && loaded && !loading && !loadError && !form.generatingDesc && !media.uploadingVariant;
 
   // Save handler
   const writing = useRef(false);
@@ -298,6 +316,7 @@ export function useProductDetailPage(options: UseProductDetailPageOptions) {
         setPostSaveNotice(null);
       }
 
+      setSavedAt(new Date());
       setSaveResult("success");
       setSaveErrorMsg(null);
       // Clear pending config on success
@@ -392,6 +411,8 @@ export function useProductDetailPage(options: UseProductDetailPageOptions) {
     onFieldBlur,
     formErrors: visibleProductErrors(formErrors, touched, submitted || isEditing),
     canSave,
+    dirty,
+    savedAt,
 
     // Pending promo/rules (create mode)
     pendingPromoConfig,

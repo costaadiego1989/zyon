@@ -19,7 +19,7 @@ function product(type: string, name = "Item histórico"): Product {
     createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z", variants: [{ id: "old-variant", sku: "original", attributes: {}, isActive: true, basePriceInCents: 1234, currency: "BRL", taxPercent: 0, stockQuantity: 3, stockReserved: 0, media: [], weightGrams: 100 }] };
 }
 
-async function fixture(me: MerchantProfile, existing?: Product, hookOnly = false, conflictSku?: string) {
+async function fixture(me: MerchantProfile, existing?: Product, hookOnly = false, conflictSku?: string, navigation: Pick<React.ComponentProps<typeof ProductDetailPage>, "registerNavigationGuard" | "onBack"> = {}) {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const writes: Array<{ path: string; method: string; body: Record<string, unknown> }> = [], records: Product[] = [];
   let release: (() => void) | undefined, holdCreate = false, vm!: ReturnType<typeof useProductDetailPage>, saved = 0;
@@ -43,7 +43,7 @@ async function fixture(me: MerchantProfile, existing?: Product, hookOnly = false
   } });
   const host = document.createElement("div"); document.body.append(host); const root = createRoot(host); mounts.push({ root, host });
   function Probe({ current }: { current: MerchantProfile }) { vm = useProductDetailPage({ me: current, productId: existing?.id ?? null }); return null; }
-  const render = async (current: MerchantProfile) => { await act(async () => root.render(<ApiContext.Provider value={api}>{hookOnly ? <Probe current={current} /> : <ProductDetailPage apiBaseUrl="http://fixture.test" me={current} productId={existing?.id ?? null} onSaved={() => { saved++; }} />}</ApiContext.Provider>)); };
+  const render = async (current: MerchantProfile) => { await act(async () => root.render(<ApiContext.Provider value={api}>{hookOnly ? <Probe current={current} /> : <ProductDetailPage {...navigation} apiBaseUrl="http://fixture.test" me={current} productId={existing?.id ?? null} onSaved={() => { saved++; }} />}</ApiContext.Provider>)); };
   await render(me);
   return { host, render, writes, records, vm: () => vm, saved: () => saved, hold: () => { holdCreate = true; }, release: async () => { await act(async () => release?.()); } };
 }
@@ -159,4 +159,46 @@ it("ZQA02 attributes the API conflict to the matching SKU and keeps the form for
   await act(async () => button(f.host, "Salvar e publicar").click());
   expect(f.records).toHaveLength(1);
   expect(f.writes[1].body.variants).toMatchObject([{ sku: "outro" }]);
+});
+
+it("protects unsaved text on return, shell navigation and reload until discard", async () => {
+  const leave = vi.fn();
+  const route: { guard: ((proceed: () => void) => boolean) | null } = { guard: null };
+  const f = await fixture(profile("products"), product("physical"), false, undefined, {
+    registerNavigationGuard: guard => { route.guard = guard; },
+    onBack: () => { if (!route.guard?.(leave)) leave(); },
+  });
+  const reload = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  const description = f.host.querySelector("textarea")!;
+  const change = async (text: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(description, text);
+    description.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(button(f.host, "Salvar alterações").disabled).toBe(true);
+  expect(reload()).toBe(false);
+  await change("Descrição modificada");
+  expect(f.host.textContent).toContain("Alterações não salvas");
+  expect(button(f.host, "Salvar alterações").disabled).toBe(false);
+  expect(reload()).toBe(true);
+  await act(async () => button(f.host, "Voltar para Produtos").click());
+  await act(async () => button(document.body, "Continuar editando").click());
+  expect(leave).not.toHaveBeenCalled();
+  expect(description.value).toBe("Descrição modificada");
+  await change("Descrição preservada");
+  expect(button(f.host, "Salvar alterações").disabled).toBe(true);
+  expect(reload()).toBe(false);
+  await change("Outra edição");
+  await act(async () => { expect(route.guard?.(leave)).toBe(true); });
+  await act(async () => button(document.body, "Descartar e sair").click());
+  expect(leave).toHaveBeenCalledTimes(1);
+  expect(f.writes).toEqual([]);
+});
+
+it("clears the dirty guard after a successful save", async () => {
+  const f = await fixture(profile("services"));
+  await fill(f.host);
+  await act(async () => button(f.host, "Criar serviço").click());
+  expect(f.host.textContent).toContain("Salvo às");
+  expect(button(f.host, "Salvar alterações").disabled).toBe(true);
+  expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
 });
