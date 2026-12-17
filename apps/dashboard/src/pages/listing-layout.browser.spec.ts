@@ -28,8 +28,8 @@ it("keeps table columns, store tabs and cashback configuration reachable", async
       await page.waitForFunction(() => document.querySelectorAll(".listing-scroll-hint").length === (innerWidth < 760 ? 2 : 0));
       const valid = await page.evaluate(() => {
         const controls = document.querySelectorAll(".tab-bar, .cashback-program-configure");
-        return document.documentElement.scrollWidth <= innerWidth && [...controls].every(el => el.scrollWidth <= el.clientWidth + 1)
-          && [...document.querySelectorAll(".listing-scroll")].every(el => {
+        return document.documentElement.scrollWidth <= innerWidth && Array.from(controls).every(el => el.scrollWidth <= el.clientWidth + 1)
+          && Array.from(document.querySelectorAll(".listing-scroll")).every(el => {
             const left = el.getBoundingClientRect().left;
             el.scrollLeft = 0;
             if (el.querySelector("td")!.getBoundingClientRect().left < left - 1) return false;
