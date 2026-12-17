@@ -21,3 +21,13 @@ test("ZQA06 expiration at the first instant of the next day in Brasilia", async 
   const toggle = new ToggleCouponActiveUseCase({ findById: async () => ({ status: "paused", snapshot: () => coupon }) } as never, {} as never);
   await assert.rejects(toggle.execute({ id: coupon.id, merchant_id: "m", is_active: true }), /coupon_expired/);
 });
+
+test("ZQA13 an inactive coupon cannot redeem and activation checks subscription", async () => {
+  const repo = new InMemoryCouponRepository();
+  const draft = await new CreateCouponUseCase(repo).execute({ ...base, is_active: false });
+  assert.equal((await repo.findById(draft.id, "m"))?.status, "paused");
+  assert.equal(validateCoupon(draft, { total: 100, items: [] } as never).valid, false);
+  const toggle = new ToggleCouponActiveUseCase(repo, { assertAllowed: async () => { throw new Error("limit"); } } as never);
+  await assert.rejects(toggle.execute({ id: draft.id, merchant_id: "m", is_active: true }), /limit/);
+  assert.equal((await repo.findById(draft.id, "m"))?.status, "paused");
+});

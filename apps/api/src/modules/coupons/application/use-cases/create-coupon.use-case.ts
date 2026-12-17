@@ -6,6 +6,7 @@ import { CorrelationIdStorage } from "../../../../shared/logger/correlation-id.s
 export type CreateCouponInput = {
   merchant_id: string;
   code: string;
+  is_active?: boolean;
   discount_type: CouponDiscountType;
   discount_value: number;
   min_cart_total?: number;
@@ -34,6 +35,7 @@ export class CreateCouponUseCase {
 
   async execute(input: CreateCouponInput) {
     checkCouponDates(input.starts_at, input.ends_at);
+    if (input.is_active !== undefined && typeof input.is_active !== "boolean") throw new BadRequestException("invalid_coupon_status");
     const coupon = CouponEntity.create({
       merchant_id: input.merchant_id,
       code: input.code,
@@ -48,7 +50,7 @@ export class CreateCouponUseCase {
       blocked_regions: input.blocked_regions ?? [],
       starts_at: input.starts_at,
       ends_at: input.ends_at ?? null
-    });
+    }).setActive(input.is_active ?? true);
     if (await this.repo.findByCode(input.merchant_id, coupon.snapshot().code)) {
       throw new ConflictException("coupon_code_already_exists");
     }
