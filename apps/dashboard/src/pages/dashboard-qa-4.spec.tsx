@@ -1,3 +1,4 @@
+import { parseWalletThreshold } from "./delivery/components/MelhorEnvioWalletPanel.js";
 import { expect, it } from "vitest";
 import { validWebhook, validDomain } from "./address-validation.js";
 it("ZQA23 checks webhook before registration", () => {
@@ -8,4 +9,9 @@ it("ZQA23 checks webhook before registration", () => {
 it("ZQA25 validates domain labels and suffix", () => {
   for (const value of ["invalid", "https://example.com", "a..com", "-bad.com", "example.com/path"]) expect(validDomain(value)).toBe(false);
   expect(validDomain("Loja.Exemplo.com.br")).toBe(true);
+});
+
+it("ZQA27 checks wallet boundaries", () => {
+  expect(["-1","0","0,001","50000,01",""].map(parseWalletThreshold)).toEqual([null,null,null,null,null]);
+  expect(["0,01","50000"].map(parseWalletThreshold)).toEqual([1,5000000]);
 });

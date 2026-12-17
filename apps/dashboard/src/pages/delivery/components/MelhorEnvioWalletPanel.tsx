@@ -66,15 +66,14 @@ export function MelhorEnvioWalletPanel({ onReconnect }: { onReconnect: () => voi
     };
   }, [load]);
 
+  const parsedThreshold = parseWalletThreshold(threshold);
+  const thresholdError = enabled && parsedThreshold === null ? "O limite deve ficar entre R$ 0,01 e R$ 50.000,00, sem separador de milhar." : null;
+  const error = thresholdError || formError;
   async function save(event: React.FormEvent) {
     event.preventDefault();
     const requestGeneration = generation.current;
-    const raw = threshold.trim();
-    if (!/^\d+(?:[,.]\d{1,2})?$/.test(raw)) { setFormError("Informe um valor entre R$ 0,01 e R$ 50.000,00, sem separador de milhar."); return; }
-    const thresholdCents = Math.round(Number(raw.replace(",", ".")) * 100);
-    if (!Number.isSafeInteger(thresholdCents) || thresholdCents < 1 || thresholdCents > 5_000_000) {
-      setFormError("O limite deve ficar entre R$ 0,01 e R$ 50.000,00."); return;
-    }
+    if (busy.current || !initialized.current || loading || thresholdError) return;
+    const thresholdCents = parsedThreshold ?? wallet?.alert.thresholdCents ?? 10000;
     busy.current = true;
     setSaving(true); setFormError(null); setSaved(false);
     try {
@@ -119,16 +118,22 @@ export function MelhorEnvioWalletPanel({ onReconnect }: { onReconnect: () => voi
       <label className="delivery-wallet__check"><input type="checkbox" checked={enabled} onChange={e => { setEnabled(e.target.checked); setSaved(false); }} disabled={!initialized.current || saving} />Avisar quando o saldo ficar baixo</label>
       {enabled && <>
         <label htmlFor={`${id}-threshold`}>Avise-me quando o saldo ficar abaixo de</label>
-        <div className="delivery-wallet__threshold"><span aria-hidden="true">R$</span><input id={`${id}-threshold`} inputMode="decimal" type="text" value={threshold} onChange={e => { setThreshold(e.target.value); setSaved(false); }} disabled={saving} aria-invalid={!!formError} aria-describedby={`${id}-help${formError ? ` ${id}-error` : ""}`} /></div>
+        <div className="delivery-wallet__threshold"><span aria-hidden="true">R$</span><input id={`${id}-threshold`} inputMode="decimal" type="text" value={threshold} onChange={e => { setThreshold(e.target.value); setFormError(null); setSaved(false); }} disabled={saving} aria-invalid={!!error} aria-describedby={`${id}-help${error ? ` ${id}-error` : ""}`} /></div>
         <p id={`${id}-help`}>Verificação a cada 15 minutos, mesmo com o painel fechado. Um aviso por período de saldo baixo.</p>
         <label className="delivery-wallet__check"><input type="checkbox" checked={emailEnabled} onChange={e => { setEmailEnabled(e.target.checked); setSaved(false); }} disabled={saving || !wallet?.emailRecipient} />Receber também por e-mail</label>
         {emailEnabled && wallet?.emailRecipient && <p>Enviaremos para {wallet.emailRecipient}, e-mail do proprietário da loja.</p>}
         {!wallet?.emailRecipient && <p>O alerta por e-mail precisa de um proprietário ativo com e-mail cadastrado.</p>}
       </>}
       {wallet?.emailDeliveryFailed && <p role="status">Não foi possível enviar o último alerta por e-mail. O aviso continua disponível no sino de notificações.</p>}
-      {formError && <p id={`${id}-error`} role="alert">{formError}</p>}
+      {error && <p id={`${id}-error`} role="alert">{error}</p>}
       {saved && <p role="status">Alerta salvo.</p>}
-      <Button type="submit" variant="outline" size="sm" loading={saving} disabled={!initialized.current || loading}>Salvar alerta</Button>
+      <Button type="submit" variant="outline" size="sm" loading={saving} disabled={!initialized.current || loading || !!thresholdError}>Salvar alerta</Button>
     </form>
   </section>;
+}
+
+export function parseWalletThreshold(input: string) {
+  if (!/^\d+(?:[,.]\d{1,2})?$/.test(input.trim())) return null;
+  const cents = Math.round(Number(input.replace(",", ".")) * 100);
+  return Number.isSafeInteger(cents) && cents >= 1 && cents <= 5_000_000 ? cents : null;
 }
