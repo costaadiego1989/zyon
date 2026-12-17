@@ -84,3 +84,15 @@ class StoreOverviewPrismaStub {
     },
   };
 }
+
+test("abandonment distinguishes missing sessions from all sessions without orders", async () => {
+  for (const sessions of [0, 4]) {
+    const prisma = {
+      completedOrder: { findMany: async () => [] },
+      checkoutSession: { count: async () => sessions, findMany: async () => [] },
+    };
+    const overview = await new PrismaStoreOverviewRepository(prisma as unknown as PrismaClient).storeOverview("store", "today");
+    assert.equal(overview.checkout_sessions_count, sessions);
+    assert.equal(overview.abandonment_rate, sessions ? 1 : 0);
+  }
+});

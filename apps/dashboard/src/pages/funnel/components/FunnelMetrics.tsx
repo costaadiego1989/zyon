@@ -21,11 +21,11 @@ export function FunnelMetrics({ data }: FunnelMetricsProps): React.ReactElement 
   const dropOffLabel = steps.find((s) => s.name === biggestDropOffStep)?.label ?? "—";
 
   const totalTimeSeconds = transitions.reduce((sum, t) => sum + t.avgTimeSeconds, 0);
-  const avgTimeStr = totalTimeSeconds > 0
+  const avgTimeStr = totalSessions > 0 && overallConversion > 0 && totalTimeSeconds > 0
     ? `${Math.floor(totalTimeSeconds / 60)}m ${Math.round(totalTimeSeconds % 60)}s`
     : "—";
 
-  const convTrend = previous
+  const convTrend = totalSessions > 0 && previous && previous.totalSessions > 0
     ? overallConversion - previous.overallConversion
     : undefined;
   const sessionsTrend = previous && previous.totalSessions > 0
@@ -36,8 +36,8 @@ export function FunnelMetrics({ data }: FunnelMetricsProps): React.ReactElement 
     <StatCardGroup columns={4}>
       <StatCard
         label="Conversão"
-        value={`${overallConversion.toFixed(1)}`}
-        suffix="%"
+        value={totalSessions ? overallConversion.toFixed(1).replace(".", ",") : "—"}
+        suffix={totalSessions ? "%" : undefined}
         note={convTrend === undefined ? undefined : (convTrend >= 0 ? "+" : "") + convTrend.toFixed(1) + " p.p. vs. período anterior"}
         icon={<TrendingUp size={16} />}
         accent="var(--color-brand)"
@@ -50,7 +50,7 @@ export function FunnelMetrics({ data }: FunnelMetricsProps): React.ReactElement 
       />
       <StatCard
         label="Maior abandono"
-        value={`${biggestDropOff.toFixed(0)}%`}
+        value={totalSessions && transitions.length ? `${biggestDropOff.toFixed(0)}%` : "—"}
         icon={<AlertTriangle size={16} />}
         accent={biggestDropOff > 50 ? "var(--color-error)" : undefined}
       />

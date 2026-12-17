@@ -1475,6 +1475,7 @@ export interface StoreOverview {
   average_ticket: number;
   products_sold: number;
   new_customers: number;
+  checkout_sessions_count?: number;
   abandonment_rate: number;
   orders_by_status: Record<string, number>;
   top_products: StoreOverviewTopProduct[];

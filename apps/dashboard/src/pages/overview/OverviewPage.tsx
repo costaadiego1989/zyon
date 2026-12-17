@@ -203,6 +203,7 @@ function CommerceOverviewPage(props: CommerceOverviewPageProps) {
   const avgTicket = vm.storeOverview?.average_ticket ?? 0;
   const newCustomers = vm.storeOverview?.new_customers ?? 0;
   const productsSold = vm.storeOverview?.products_sold ?? 0;
+  const hasSessions = !!vm.storeOverview && vm.storeOverview.checkout_sessions_count !== 0;
   const abandonmentRate = vm.storeOverview?.abandonment_rate ?? 0;
   const avgDiscount = vm.checkoutOverview?.average_discount ?? 0;
 
@@ -301,7 +302,7 @@ function CommerceOverviewPage(props: CommerceOverviewPageProps) {
           </button>
         </div>} />
 
-      <p className="overview-time-zone">Períodos e dias em America/Sao_Paulo</p>
+      <p className="overview-time-zone">Datas e horários de Brasília</p>
       {vm.error && vm.hasData ? <div className="panel-error" role="alert">
         <p>Não foi possível atualizar os dados. Exibindo a última consulta concluída{vm.lastUpdated ? ` em ${vm.lastUpdated.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}` : ""}.</p>
         <button type="button" className="btn" disabled={vm.loading} onClick={() => void vm.refresh()}>Tentar novamente</button>
@@ -364,11 +365,11 @@ function CommerceOverviewPage(props: CommerceOverviewPageProps) {
         />
         <StatCard
           label="Abandono"
-          value={`${(abandonmentRate * 100).toFixed(1)}`}
-          suffix="%"
+          value={hasSessions ? (abandonmentRate * 100).toFixed(1).replace(".", ",") : "—"}
+          suffix={hasSessions ? "%" : undefined}
           icon={<TrendingDown size={16} />}
           accent="var(--color-error)"
-          trend={calcTrend(abandonmentRate * 100, prevAbandonment ? prevAbandonment * 100 : undefined)}
+          trend={hasSessions && vm.previousStoreOverview?.checkout_sessions_count !== 0 ? calcTrend(abandonmentRate * 100, prevAbandonment ? prevAbandonment * 100 : undefined) : undefined}
         />
         <StatCard
           label="Desconto Médio"

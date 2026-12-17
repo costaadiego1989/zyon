@@ -75,10 +75,10 @@ export function StoreMetrics({
         />
         <StatCard
           label="Abandono"
-          value={`${((overview.abandonment_rate ?? 0) * 100).toFixed(1)}`}
-          suffix="%"
+          value={overview.checkout_sessions_count === 0 ? "—" : (overview.abandonment_rate * 100).toFixed(1).replace(".", ",")}
+          suffix={overview.checkout_sessions_count === 0 ? undefined : "%"}
           accent="var(--color-error)"
-          trend={calcTrend(
+          trend={overview.checkout_sessions_count === 0 || prev?.checkout_sessions_count === 0 ? undefined : calcTrend(
             (overview.abandonment_rate ?? 0) * 100,
             prev?.abandonment_rate != null ? prev.abandonment_rate * 100 : undefined,
           )}

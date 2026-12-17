@@ -138,7 +138,7 @@ export function FunnelPage({
           <p className="funnel-reading-note">
             Etapas opcionais podem ter menos registros.
             <br />
-            Compare períodos e amostras equivalentes. Datas em UTC.
+            Compare períodos e amostras equivalentes. Datas e horários de Brasília.
           </p>
         )}
         <div

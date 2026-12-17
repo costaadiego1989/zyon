@@ -53,18 +53,16 @@ export function PostSalePage(props: PostSalePageProps) {
         />
         <StatCard
           icon={<ThumbsUp size={16} />}
-          value={
-            vm.stats?.npsByClassification
-              ? `${vm.stats.npsByClassification.promoters}/${vm.stats.npsByClassification.promoters + vm.stats.npsByClassification.passives + vm.stats.npsByClassification.detractors}`
-              : "0/0"
-          }
-          label="Promotores / Total"
+          value={vm.npsTotal > 0 && vm.stats?.npsByClassification
+            ? String(vm.stats.npsByClassification.promoters) + " de " + vm.npsTotal
+            : "—"}
+          label="Promotores entre respostas NPS"
           accent="var(--color-success)"
         />
         <StatCard
           icon={<CheckCircle2 size={16} />}
-          value={vm.stats?.npsAverage?.toFixed(1) ?? "—"}
-          label="NPS Score"
+          value={vm.npsTotal > 0 ? vm.stats?.npsAverage?.toFixed(1).replace(".", ",") ?? "—" : "—"}
+          label="Índice de satisfação (NPS)"
         />
       </div>}
 

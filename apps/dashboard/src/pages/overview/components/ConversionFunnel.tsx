@@ -16,7 +16,7 @@ export function ConversionFunnel({ steps, title }: ConversionFunnelProps) {
   const max = Math.max(...steps.map((s) => s.value ?? 0), 1);
   const first = steps[0]?.value ?? 0;
   const last = steps[steps.length - 1]?.value ?? 0;
-  const overallConversion = first > 0 ? ((last / first) * 100).toFixed(1) : "0";
+  const overallConversion = first > 0 ? ((last / first) * 100).toFixed(1).replace(".", ",") + "%" : "—";
 
   return (
     <div
@@ -32,7 +32,7 @@ export function ConversionFunnel({ steps, title }: ConversionFunnelProps) {
     >
       {title && (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <h4
+          <h2
             style={{
               fontSize: 14,
               fontWeight: 700,
@@ -43,9 +43,9 @@ export function ConversionFunnel({ steps, title }: ConversionFunnelProps) {
             }}
           >
             {title}
-          </h4>
+          </h2>
           <span style={{ font: "600 11px var(--font-mono)", color: "var(--color-success)" }}>
-            {overallConversion}% total
+            {overallConversion} total
           </span>
         </div>
       )}
