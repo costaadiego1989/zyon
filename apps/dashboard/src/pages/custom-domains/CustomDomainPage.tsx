@@ -1,3 +1,4 @@
+import { validDomain } from "../address-validation.js";
 import React, { useState } from "react";
 import { Copy, Check, Globe, ExternalLink } from "lucide-react";
 import { Button } from "../../components/Button.js";
@@ -20,6 +21,8 @@ function domainStatus(domain: import("../../api/endpoints/merchants.js").DomainE
 export function CustomDomainPage({ slug }: { slug?: string | null }) {
   const vm = useDomainsPage();
   const { state, setNewDomain, addDomain, verifyDomain, removeDomain } = vm;
+  const valid = validDomain(state.newDomain);
+  const invalid = Boolean(state.newDomain.trim()) && !valid;
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [pendingRemoval, setPendingRemoval] = useState<{ id: string; domain: string } | null>(null);
@@ -40,12 +43,13 @@ export function CustomDomainPage({ slug }: { slug?: string | null }) {
         <div className="configuration-sections">
           <section className="configuration-section">
             <SectionHeader title="Adicionar endereço" subtitle="Tenha acesso ao painel da empresa onde seu domínio está registrado." />
-            <form onSubmit={event => { event.preventDefault(); if (!state.adding && state.newDomain.trim()) void addDomain(); }}>
+            <form onSubmit={event => { event.preventDefault(); if (!state.adding && valid) void addDomain(); }}>
               <label className="ui-field-label" htmlFor="store-domain">Domínio da loja</label>
               <div className="domain-page__input-row">
-                <input id="store-domain" type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="loja.suaempresa.com.br" aria-describedby="store-domain-help" value={state.newDomain} onChange={event => setNewDomain(event.target.value)} disabled={state.adding} />
-                <Button type="submit" loading={state.adding} disabled={!state.newDomain.trim()}>Adicionar domínio</Button>
+                <input id="store-domain" type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="loja.suaempresa.com.br" aria-invalid={invalid} aria-describedby={invalid ? "store-domain-error" : "store-domain-help"} value={state.newDomain} onChange={event => setNewDomain(event.target.value)} disabled={state.adding} />
+                <Button type="submit" loading={state.adding} disabled={!valid}>Adicionar domínio</Button>
               </div>
+              {invalid && <p className="form-field-error" id="store-domain-error" role="alert">Informe apenas o domínio, como loja.suaempresa.com.br, sem https:// ou caminho.</p>}
               <p id="store-domain-help" className="ui-field-help">Informe apenas o endereço, sem https:// ou caminhos de páginas.</p>
             </form>
           </section>
