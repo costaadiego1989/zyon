@@ -1,3 +1,4 @@
+import { experimentWeights } from "../../pages/experiments/weights.js";
 import { dashboardJson } from "../http/client.js";
 import type { Experiment, ExperimentForm, ExperimentResults, ExperimentMetrics } from "../../pages/useExperimentsPage.js";
 
@@ -11,12 +12,7 @@ export interface ExperimentActivationReview {
     baseline: { sessions: number; conversions: number }; trafficEstimate: { reachesPlannedSample: boolean } };
 }
 
-/** Distribute 100% evenly — last variant absorbs remainder so sum is always 100 */
-function distributeWeights(count: number): number[] {
-  const base = Math.floor(100 / count);
-  const remainder = 100 - base * count;
-  return Array.from({ length: count }, (_, i) => base + (i < remainder ? 1 : 0));
-}
+
 
 export function experimentsEndpoints(base: string, f: typeof fetch) {
   return {
@@ -44,14 +40,14 @@ export function experimentsEndpoints(base: string, f: typeof fetch) {
     },
 
     async createExperiment(payload: ExperimentForm): Promise<Experiment> {
-      const weights = distributeWeights(payload.variants.length);
+      const weights = experimentWeights(payload.variants);
       const apiPayload = {
         name: payload.name,
         description: payload.description,
         variants: payload.variants.map((v, idx) => ({
           name: v.name,
           system_prompt: v.description || `Variante ${v.name}`,
-          weight: payload.variants?.reduce((sum, item) => sum + (item.weight ?? 0), 0) === 100 && payload.variants.every(item => item.weight != null) ? v.weight : weights[idx],
+          weight: weights[idx],
           is_control: v.is_control ?? idx === 0,
         })),
       };
@@ -63,11 +59,11 @@ export function experimentsEndpoints(base: string, f: typeof fetch) {
       if (payload.name) apiPayload.name = payload.name;
       if (payload.description !== undefined) apiPayload.description = payload.description;
       if (payload.variants) {
-        const weights = distributeWeights(payload.variants.length);
+        const weights = experimentWeights(payload.variants);
         apiPayload.variants = payload.variants.map((v, idx) => ({
           name: v.name,
           system_prompt: v.description || `Variante ${v.name}`,
-          weight: payload.variants?.reduce((sum, item) => sum + (item.weight ?? 0), 0) === 100 && payload.variants.every(item => item.weight != null) ? v.weight : weights[idx],
+          weight: weights[idx],
           is_control: v.is_control ?? idx === 0,
         }));
       }

@@ -26,7 +26,7 @@ export function validateExperimentForm(form: ExperimentForm): Record<string, str
 export function experimentValues(source: Experiment): ExperimentForm {
   return {
     name: source.name, description: source.description ?? "", sample_size: source.sample_size ?? 100,
-    variants: source.variants.map(v => ({ name: v.name, description: v.system_prompt ?? v.description ?? "",
+    variants: [...source.variants].sort((a, b) => Number(!!b.is_control) - Number(!!a.is_control)).map(v => ({ name: v.name, description: v.system_prompt ?? v.description ?? "",
       weight: v.weight, is_control: v.is_control })),
   };
 }

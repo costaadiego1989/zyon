@@ -1,3 +1,4 @@
+import { experimentWeights } from "../weights.js";
 import React, { useId, useRef, useState } from "react";
 import { Plus, Sparkles, Trash2 } from "lucide-react";
 import type { ExperimentForm, Variant } from "../types.js";
@@ -26,6 +27,7 @@ export function ExperimentForm({ editing, form, errors, loading, saveError, onCl
   const id = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const [submitted, setSubmitted] = useState(false);
+  const weights = experimentWeights(form.variants);
   const busy = loading || !!generatingVariants;
   function submit(event: React.FormEvent) {
     event.preventDefault(); if (busy) return;
@@ -55,7 +57,7 @@ export function ExperimentForm({ editing, form, errors, loading, saveError, onCl
           <p>A primeira versão é a referência. Nas demais, descreva a mudança que deseja comparar. Todas continuam sujeitas às regras da loja.</p>
           {submitted && errors.variants && <p role="alert" className="form-field-error">{errors.variants}</p>}
           <div className="experiment-variants-grid">{form.variants.map((variant, index) => {
-            const share = Math.floor(100 / form.variants.length) + (index < 100 % form.variants.length ? 1 : 0);
+            const share = weights[index];
             const label = index === 0 ? "Versão de referência" : "Nova abordagem " + index;
             return <section key={index} className="experiment-variant" aria-label={label}>
               <div className="experiment-section-heading"><h4>{label}</h4><span>{share}% dos participantes</span></div>

@@ -1,3 +1,4 @@
+import { experimentWeights } from "./experiments/weights.js";
 import { experimentValues } from "./experiments/hooks/useExperimentForm.js";
 import { it, expect } from "vitest";
 import { couponFormValues, copyCoupon } from "./coupons/useCouponsPage.js";
@@ -27,4 +28,10 @@ it.each(["running", "paused", "completed"] as const)("ZQA21 %s copy omits identi
   expect(copy).not.toHaveProperty("metrics");
   expect(copy.variants[0]).not.toHaveProperty("id");
   expect(experiment.variants[0].id).toBe("a");
+});
+
+it("ZQA20 shows the saved split and reallocates when adding an approach", () => {
+  const variants = [{ weight: 60 }, { weight: 40 }];
+  expect(experimentWeights(variants)).toEqual([60, 40]);
+  expect(experimentWeights([...variants, {}])).toEqual([34, 33, 33]);
 });
