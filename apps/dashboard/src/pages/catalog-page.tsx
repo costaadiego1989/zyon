@@ -127,7 +127,7 @@ export function CatalogPage(props: CatalogPageProps) {
         />
 
         <DataPanel
-          title={services ? "Serviços" : "Produtos"}
+          title={services ? "Lista de serviços" : "Lista de produtos"}
           page={vm.page}
           pageSize={vm.pageSize}
           total={vm.total}

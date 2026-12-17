@@ -170,12 +170,12 @@ function CompanyTab({ businessMode, disabled, company, businessHours, cepLoading
           {businessHours.map((hour, idx) => (
             <div key={hour.day} className="store-hour-row">
               <span style={{ fontSize: 12, fontWeight: 500, color: "var(--color-text)" }}>{DAY_LABELS[hour.day]}</span>
-              <input aria-label={`Abertura na ${DAY_LABELS[hour.day].toLowerCase()}`} type="time" value={hour.closed ? "" : hour.startTime} onChange={(e) => {
+              <input aria-label={`Abertura, ${DAY_LABELS[hour.day].toLowerCase()}`} type="time" value={hour.closed ? "" : hour.startTime} onChange={(e) => {
                 const newHours = [...businessHours];
                 newHours[idx] = { ...hour, startTime: e.target.value, closed: false };
                 onHoursChange(newHours);
               }} disabled={hour.closed} style={{ ...fieldStyle, opacity: hour.closed ? 0.5 : 1 }} />
-              <input aria-label={`Fechamento na ${DAY_LABELS[hour.day].toLowerCase()}`} type="time" value={hour.closed ? "" : hour.endTime} onChange={(e) => {
+              <input aria-label={`Fechamento, ${DAY_LABELS[hour.day].toLowerCase()}`} type="time" value={hour.closed ? "" : hour.endTime} onChange={(e) => {
                 const newHours = [...businessHours];
                 newHours[idx] = { ...hour, endTime: e.target.value, closed: false };
                 onHoursChange(newHours);

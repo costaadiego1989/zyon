@@ -126,9 +126,10 @@ function OrdersShipmentsView({ me,apiBaseUrl }: { me: MerchantProfile;apiBaseUrl
   return (
     <div className="page-container orders-page">
       <PageHeader title="Pedidos e envios" description="Acompanhe os atendimentos de cada pedido, do preparo e agendamento à entrega." actions={<>
-<Button variant="outline" size="sm" disabled={!vm.hasLoaded || visibleOrders.length === 0} onClick={() => vm.exportCsv(visibleOrders)}>
+<Button variant="outline" size="sm" aria-describedby={!vm.hasLoaded || !visibleOrders.length ? "orders-export-help" : undefined} disabled={!vm.hasLoaded || visibleOrders.length === 0} onClick={() => vm.exportCsv(visibleOrders)}>
           <Download size={14} /> Exportar CSV
         </Button>
+        {(!vm.hasLoaded || !visibleOrders.length) && <small id="orders-export-help">{vm.hasLoaded ? "Sem pedidos para exportar." : "Aguarde o carregamento dos pedidos."}</small>}
 </>} />
 
       {/* Stats */}
