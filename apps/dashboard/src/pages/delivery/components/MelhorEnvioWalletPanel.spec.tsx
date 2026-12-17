@@ -108,3 +108,21 @@ it("discards a wallet response from the previous API context after a store switc
   await act(async () => resolvePrevious(wallet({ balanceCents: 8025 })));
   expect(host.textContent).toContain("250,00"); expect(host.textContent).not.toContain("80,25");
 });
+
+it("ZQA27 blocks excessive thresholds and submits the corrected limit", async () => {
+  const h = await mount();
+  await click(h.host.querySelector('input[type="checkbox"]')!);
+  const input = h.host.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
+  const submit = async (value: string) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => { h.host.querySelector("form")!.requestSubmit(); });
+  };
+  await submit("50000,01");
+  expect(h.api.updateShippingWalletAlert).not.toHaveBeenCalled();
+  expect(h.host.textContent).toContain("O limite deve ficar entre");
+  await submit("50000,00");
+  expect(h.api.updateShippingWalletAlert).toHaveBeenCalledWith(expect.objectContaining({ thresholdCents: 5000000 }));
+});

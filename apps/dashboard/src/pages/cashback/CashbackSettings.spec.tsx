@@ -27,3 +27,15 @@ describe('compact Ads-style cashback settings',()=>{
  it('CBX-45 shows persisted review alone and restores the local section and unsaved values on return',async()=>{const publish=vi.fn();function Probe(){const [reviewed,setReviewed]=useState<CashbackProgramView|null>(null);return <><button onClick={()=>setReviewed(program({...rules,earnRateBps:900},'b'))}>Revisar salvo no chat</button><CashbackSettings program={program()} busy={null} onSave={async()=>null} onPublish={publish} reviewedProgram={reviewed}/></>;}const v=ui();views.push(v);await v.render(<Probe/>);await v.change('Percentual de cashback (%)','7');await v.click('Uso');await v.click('Revisar salvo no chat');expect(v.container.querySelector('.cashback-settings-layout')?.hasAttribute('hidden')).toBe(true);expect(v.container.querySelector('[aria-label="Revisão da publicação"]')?.textContent).toContain('9%');expect(v.container.querySelector<HTMLDetailsElement>('.cashback-simulation')?.open).toBe(false);await v.click('Voltar às regras');expect(v.container.querySelector('.cashback-settings-layout')?.hasAttribute('hidden')).toBe(false);expect(v.container.querySelector('fieldset:not([hidden])')?.getAttribute('data-settings-section')).toBe('redeem');await v.click('Ganhos');expect((v.container.querySelector('[name="earnRatePercent"]') as HTMLInputElement).value).toBe('7');expect(publish).not.toHaveBeenCalled();});
  it('CBX-43 retains every explicit limit and permission without labelling required choices optional',async()=>{const {v}=await render({program:program(null)});for(const section of ['Ganhos','Liberação','Uso','Descontos','Regulamento']){await v.click(section);const visible=v.container.querySelector('fieldset:not([hidden])')!;expect(visible).not.toBeNull();expect(Array.from(visible.querySelectorAll('input,select,textarea')).every(e=>(e as HTMLInputElement).value==='')).toBe(true);expect(Array.from(visible.querySelectorAll('label')).every(e=>!e.textContent?.toLowerCase().includes('opcional'))).toBe(true);}expect(v.container.querySelectorAll('fieldset')).toHaveLength(5);});
 });
+
+it("ZQA29 refuses an invalid percentage and saves a corrected draft", async () => {
+  const { v, save } = await render();
+  const field = v.container.querySelector<HTMLInputElement>('[name="earnRatePercent"]')!;
+  await v.change("Percentual de cashback (%)", "150");
+  expect(field.getAttribute("aria-invalid")).toBe("true");
+  await v.click("Salvar rascunho");
+  expect(save).not.toHaveBeenCalled();
+  await v.change("Percentual de cashback (%)", "7");
+  await v.click("Salvar rascunho");
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ earnRateBps: 700 }), "a".repeat(64));
+});
