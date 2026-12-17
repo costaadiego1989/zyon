@@ -1,9 +1,10 @@
+import { couponDay as todayDate } from "./coupon-dates.js";
 import { useCallback, useEffect, useState } from "react";
 import { useApi } from "../../hooks/useApi.js";
 import { showToast } from "../../components/Toast.js";
 import { DashboardHttpError } from "../../api-client.js";
 export interface Coupon {
-  id: string; code: string; discountType: "percent" | "fixed" | "free_shipping"; discountValue: number;
+  status?: string; id: string; code: string; discountType: "percent" | "fixed" | "free_shipping"; discountValue: number;
   minCartValue?: number; maxUses?: number; usedCount: number; startsAt?: string; expiresAt?: string;
   maxPerBuyer?: number; allowedSkus?: string[]; blockedSkus?: string[]; allowedRegions?: string[]; blockedRegions?: string[];
   productId?: string; categoryId?: string; isActive: boolean; createdAt: string;
@@ -11,10 +12,6 @@ export interface Coupon {
 export interface CreateCouponForm {
   code: string; discountType: Coupon["discountType"]; discountValue: string;
   minCartValue: string; maxUses: string; startsAt: string; expiresAt: string;
-}
-function todayDate(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 const defaultForm = (): CreateCouponForm => ({ code: "", discountType: "percent", discountValue: "10", minCartValue: "", maxUses: "", startsAt: todayDate(), expiresAt: "" });
 export function useCouponsPage(onCreated?: (code: string) => void) {
@@ -64,7 +61,8 @@ export function useCouponsPage(onCreated?: (code: string) => void) {
     }
     if (form.minCartValue && (!Number.isFinite(Number(form.minCartValue)) || Number(form.minCartValue) < 0)) errors.minCartValue = "Informe um valor maior ou igual a zero.";
     if (form.maxUses && (!Number.isInteger(Number(form.maxUses)) || Number(form.maxUses) < 1)) errors.maxUses = "Informe um número inteiro maior que zero.";
-    if (form.expiresAt && form.expiresAt < (form.startsAt || todayDate())) errors.expiresAt = "A data final não pode ser anterior ao início.";
+    if (form.expiresAt && form.expiresAt < todayDate()) errors.expiresAt = "Escolha hoje ou uma data futura.";
+    else if (form.expiresAt && form.expiresAt < (form.startsAt || todayDate())) errors.expiresAt = "A data final não pode ser anterior ao início.";
     setFieldErrors(errors); setFormError(null);
     setValidationAttempt(attempt => attempt + 1);
     if (Object.keys(errors).length) return;

@@ -1,3 +1,4 @@
+import { couponState, labels } from "./coupon-dates.js";
 import { CircleCheck, Clock, Copy, ListFilter, Pause, Percent, Play, Plus, Tag, Trash2, TrendingUp } from "lucide-react";
 import { SetupGuide } from "../../components/SetupGuide.js";
 import { PageHeader } from "../../components/PageHeader.js";
@@ -21,28 +22,34 @@ function formatDiscount(type: string, value: number): string {
   if (type === "percent") return String(value || 0) + "%";
   return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value || 0);
 }
-export function formatCouponDate(iso: string): string {
+export function formatCouponDate(iso: string, end = false): string {
   // The date-only form is serialized by the API as UTC midnight.
   if (!isExistingIsoDate(iso)) return "Data indisponível";
-  const date = new Date(iso);
-  return date.toLocaleDateString("pt-BR", { timeZone: "UTC" });
+  const legacyDay = /^\d{4}-\d{2}-\d{2}(T00:00:00(?:\.000)?Z)?$/.test(iso);
+  const date = new Date(Date.parse(iso) - (end && !legacyDay ? 1 : 0));
+  return date.toLocaleDateString("pt-BR", { timeZone: legacyDay ? "UTC" : "America/Sao_Paulo" });
 }
 export function CouponsPage(_props: CouponsPageProps) {
   const vm = useCouponsPage();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const refresh = () => setNow(Date.now());
+    const timer = window.setInterval(refresh, 1000);
+    window.addEventListener("focus", refresh);
+    return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); };
+  }, []);
   const [page, setPage] = useState(1);
-  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "expired" | "paused">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "expired" | "scheduled" | "paused">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; code: string } | null>(null);
   const PAGE_SIZE = 10;
   const filteredCoupons = useMemo(() => {
     let list = vm.coupons;
-    if (statusFilter === "active") list = list.filter(c => c.isActive);
-    else if (statusFilter === "expired") list = list.filter(c => c.expiresAt && new Date(c.expiresAt) < new Date());
-    else if (statusFilter === "paused") list = list.filter(c => !c.isActive);
+    if (statusFilter !== "all") list = list.filter(c => couponState(c, now) === statusFilter);
     const q = searchQuery.trim().toLowerCase();
     if (q) list = list.filter(c => c.code.toLowerCase().includes(q));
     return list;
-  }, [vm.coupons, statusFilter, searchQuery]);
+  }, [vm.coupons, statusFilter, searchQuery, now]);
   const currentPage = Math.min(page, Math.max(1, Math.ceil(filteredCoupons.length / PAGE_SIZE)));
   useEffect(() => { if (page !== currentPage) setPage(currentPage); }, [page, currentPage]);
   const paginatedCoupons = filteredCoupons.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -64,24 +71,24 @@ export function CouponsPage(_props: CouponsPageProps) {
       {!vm.loading && vm.coupons.length > 0 && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginBottom: 20 }}>
           <StatCard label="Total de cupons" value={vm.coupons.length} icon={<Tag size={16} />} />
-          <StatCard label="Ativos" value={vm.coupons.filter(c => c.isActive).length} icon={<Play size={16} />} accent="var(--color-success)" />
+          <StatCard label="Ativos" value={vm.coupons.filter(c => couponState(c, now) === "active").length} icon={<Play size={16} />} accent="var(--color-success)" />
           <StatCard label="Total resgates" value={vm.coupons.reduce((sum, c) => sum + (c.usedCount || 0), 0)} icon={<TrendingUp size={16} />} />
           <StatCard label="Taxa de uso" value={`${vm.coupons.length > 0 ? Math.round((vm.coupons.filter(c => c.usedCount > 0).length / vm.coupons.length) * 100) : 0}%`} icon={<Percent size={16} />} accent="var(--color-warning)" />
         </div>
       )}
 
     <DataPanel title="Lista de cupons" page={currentPage} pageSize={PAGE_SIZE} total={vm.loading || vm.loadError ? 0 : filteredCoupons.length} onPageChange={setPage}>
-      <FilterToolbar tabs={[{ key: "all", label: "Todos", icon: <ListFilter size={16} /> }, { key: "active", label: "Ativos", icon: <CircleCheck size={16} /> }, { key: "paused", label: "Pausados", icon: <Pause size={16} /> }, { key: "expired", label: "Expirados", icon: <Clock size={16} /> }]} activeTab={statusFilter} onTabChange={key => { setStatusFilter(key as typeof statusFilter); setPage(1); }} search={searchQuery} onSearchChange={value => { setSearchQuery(value); setPage(1); }} searchPlaceholder="Buscar código do cupom" />
+      <FilterToolbar tabs={[{ key: "all", label: "Todos", icon: <ListFilter size={16} /> }, { key: "active", label: "Ativos", icon: <CircleCheck size={16} /> }, { key: "paused", label: "Pausados", icon: <Pause size={16} /> }, { key: "scheduled", label: "Agendados", icon: <Clock size={16} /> }, { key: "expired", label: "Expirados", icon: <Clock size={16} /> }]} activeTab={statusFilter} onTabChange={key => { setStatusFilter(key as typeof statusFilter); setPage(1); }} search={searchQuery} onSearchChange={value => { setSearchQuery(value); setPage(1); }} searchPlaceholder="Buscar código do cupom" />
       {vm.loading ? <p className="coupons-state" role="status">Carregando cupons…</p> : vm.loadError ? <EmptyState icon={Tag} title="Não foi possível carregar os cupons" description={vm.loadError} action={<Button variant="outline" onClick={() => void vm.reload()}>Tentar novamente</Button>} /> : filteredCoupons.length === 0 ? <EmptyState icon={Tag} title={hasFilters ? "Nenhum cupom encontrado" : "Crie seu primeiro cupom"} description={hasFilters ? "Tente outro código ou limpe os filtros para ver os cupons da loja." : "Ofereça um benefício aos clientes e compartilhe o código nas suas campanhas."} action={<Button variant={hasFilters ? "outline" : "primary"} onClick={hasFilters ? clearFilters : vm.openForm}>{hasFilters ? "Limpar filtros" : "Criar cupom"}</Button>} /> : <div className="coupons-list">
         {paginatedCoupons.map(coupon => <article key={coupon.id} className="coupon-row" aria-label={"Cupom " + coupon.code}>
-          <div className="coupon-row__heading"><div className="coupon-row__identity"><h2>{coupon.code}</h2><span className="coupon-row__status" data-active={coupon.isActive}>{coupon.isActive ? "Ativo" : "Pausado"}</span></div>
+          <div className="coupon-row__heading"><div className="coupon-row__identity"><h2>{coupon.code}</h2><span className="coupon-row__status" data-active={couponState(coupon, now) === "active"}>{labels[couponState(coupon, now)]}</span></div>
             <div className="coupon-row__actions">
-              <Button variant="outline" size="sm" disabled={!!vm.mutatingId} loading={vm.mutatingId === coupon.id} onClick={() => void vm.handleToggleActive(coupon.id, coupon.isActive)} aria-label={(coupon.isActive ? "Pausar cupom " : "Ativar cupom ") + coupon.code}>{coupon.isActive ? <Pause size={14} /> : <Play size={14} />}{coupon.isActive ? "Pausar" : "Ativar"}</Button>
+              <Button variant="outline" size="sm" disabled={!!vm.mutatingId || couponState(coupon, now) === "expired"} loading={vm.mutatingId === coupon.id} onClick={() => void vm.handleToggleActive(coupon.id, coupon.isActive)} aria-label={(coupon.isActive ? "Pausar cupom " : "Ativar cupom ") + coupon.code}>{coupon.isActive ? <Pause size={14} /> : <Play size={14} />}{coupon.isActive ? "Pausar" : "Ativar"}</Button>
               <Button variant="ghost" size="sm" onClick={() => void copyCode(coupon.code)} aria-label={"Copiar código " + coupon.code}><Copy size={14} /> Copiar</Button>
               <Button variant="ghost" size="sm" disabled={!!vm.mutatingId} onClick={() => { vm.clearDeleteError(); setDeleteTarget({ id: coupon.id, code: coupon.code }); }} aria-label={"Arquivar cupom " + coupon.code}><Trash2 size={14} /> Arquivar</Button>
             </div>
           </div>
-          <dl className="coupon-row__details"><div><dt>Benefício</dt><dd>{formatDiscount(coupon.discountType, coupon.discountValue)}</dd></div><div><dt>Resgates</dt><dd>{coupon.usedCount ?? 0}{coupon.maxUses ? " de " + coupon.maxUses : " · sem limite"}</dd></div><div><dt>Validade</dt><dd>{coupon.startsAt ? "De " + formatCouponDate(coupon.startsAt) : "Sem início definido"}<br />{coupon.expiresAt ? "Até " + formatCouponDate(coupon.expiresAt) : "Sem data final"}</dd></div>
+          <dl className="coupon-row__details"><div><dt>Benefício</dt><dd>{formatDiscount(coupon.discountType, coupon.discountValue)}</dd></div><div><dt>Resgates</dt><dd>{coupon.usedCount ?? 0}{coupon.maxUses ? " de " + coupon.maxUses : " · sem limite"}</dd></div><div><dt>Validade</dt><dd>{coupon.startsAt ? "De " + formatCouponDate(coupon.startsAt) : "Sem início definido"}<br />{coupon.expiresAt ? "Até " + formatCouponDate(coupon.expiresAt, true) : "Sem data final"}</dd></div>
             <div><dt>Compra mínima</dt><dd>{coupon.minCartValue ? formatDiscount("fixed", coupon.minCartValue) : "Sem mínimo"}</dd></div>
             <div><dt>Usos por comprador</dt><dd>{coupon.maxPerBuyer ?? "Sem limite"}</dd></div>
             {!!coupon.allowedSkus?.length && <div><dt>SKUs elegíveis</dt><dd>{coupon.allowedSkus.join(", ")}</dd></div>}

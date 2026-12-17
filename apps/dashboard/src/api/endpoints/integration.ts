@@ -39,6 +39,7 @@ export function integrationEndpoints(base: string, f: typeof fetch) {
         const apiType = c.discount_type ?? c.discountType ?? c.type ?? "percent";
         return {
           id: c.id,
+          status: c.status,
           code: c.code,
           discountType: API_TO_UI_TYPE[apiType] ?? apiType,
           discountValue: c.discount_value ?? c.discountValue ?? c.value ?? 0,
