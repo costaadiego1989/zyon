@@ -10,11 +10,13 @@ export function ProductCardMedia({
   data,
   merchantSlug,
   hasDiscount,
+  onDetails,
   onQuickReply,
 }: {
   data: ProductCardBlockType["data"];
   merchantSlug?: string;
   hasDiscount: boolean;
+  onDetails: () => void;
   onQuickReply?: (option: string) => void;
 }) {
   const [shareUrl, setShareUrl] = useState("");
@@ -37,6 +39,8 @@ export function ProductCardMedia({
         flexShrink: 0,
       }}
     >
+      <button type="button" onClick={onDetails} aria-label={`Ver detalhes de ${data.name}`}
+        style={{ position: "absolute", inset: 0, padding: 0, border: 0, background: "none", cursor: "pointer" }} />
       {data.image ? (
         <img
           src={data.image}

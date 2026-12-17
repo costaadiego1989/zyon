@@ -1,5 +1,6 @@
 "use client";
 
+import { detailTarget, groupProductCards } from "@/lib/conversation-products";
 import type { MerchantThemeAppearance, StorefrontPublicUiAction as StorefrontReadUiAction } from "@zyon/shared-types";
 import { readRealtimeVoiceCall } from "@zyon/shared-types";
 
@@ -602,12 +603,17 @@ export default function ConversationShell({
     const latest = messages.at(-1);
     if (!latest || latest.role !== "agent") return;
     if (pendingAgentBlocks.has(latest.id)) return;
-    const block = latest.blocks?.find((item) => item.type === "product_content")
-      ?? latest.blocks?.find((item) => item.type === "product_card");
+    const blocks = groupProductCards(latest.blocks ?? []);
+    const block = blocks.find(item => item.type === "product_content")
+      ?? blocks.find(item => item.type === "product_card");
     const productId = block?.type === "product_content" ? block.data?.productId : block?.data?.id;
     if (typeof productId !== "string" || !/^[A-Za-z0-9_-]{1,191}$/.test(productId)) return;
     const key = `${latest.id}:${productId}`;
     if (openedProductMessages.current.has(key)) return;
+    if (detailScopeRef.current.productId) {
+      openedProductMessages.current.add(key);
+      return;
+    }
     if (block?.type === "product_content") {
       openedProductMessages.current.add(key);
       setRichProduct({ productId });
@@ -623,7 +629,7 @@ export default function ConversationShell({
       signal: controller.signal,
       cache: "no-store",
     }).then(async (response) => response.ok ? response.json() : null).then((content) => {
-      if (controller.signal.aborted || detailScopeRef.current.context && detailScopeRef.current.productId === detailScopeRef.current.context.productId) return;
+      if (controller.signal.aborted || detailScopeRef.current.productId || detailScopeRef.current.blocked) return;
       openedProductMessages.current.add(key);
       if (content && Array.isArray(content.blocks) && (
         (typeof content.purchase?.productName === "string" && Array.isArray(content.purchase?.variants)) ||
@@ -740,7 +746,15 @@ export default function ConversationShell({
   }, [messages]);
   const scrollToBottom = () => {
     requestAnimationFrame(() => {
-      if (threadRef.current) threadRef.current.scrollTop = threadRef.current.scrollHeight;
+      const thread = threadRef.current;
+      if (!thread) return;
+      const list = thread.querySelector("[data-latest-agent] [data-product-list]");
+      if (list && list.getBoundingClientRect().height > 0) {
+        const offset = list.getBoundingClientRect().top - thread.getBoundingClientRect().top;
+        thread.scrollTop = thread.scrollTop + offset - 12;
+      } else {
+        thread.scrollTop = thread.scrollHeight;
+      }
     });
   };
   useEffect(() => {
@@ -800,6 +814,11 @@ export default function ConversationShell({
   ];
   const handleProductQuickReply = (option: string, uiAction?: StorefrontReadUiAction) => {
     if (uiAction !== undefined) {
+      const productId = detailTarget(uiAction);
+      if (productId && merchantSlug) {
+        setRichProduct({ productId });
+        return;
+      }
       handleQuickReply(option, uiAction);
       return;
     }
@@ -1011,11 +1030,12 @@ export default function ConversationShell({
             )}
             {messages.map((m) => {
               if (m.role === "agent") {
-                const hasProductCard = m.blocks?.some((b) => b.type === "product_card");
-                const hasOnlyBlocks = !m.text && m.blocks?.length;
+                const blocks = groupProductCards(m.blocks ?? []);
+                const hasProductCard = blocks.some((b) => b.type === "product_card");
+                const hasOnlyBlocks = !m.text && blocks.length;
                 // Wide block types stretch the message to the full chat width even
                 // when they arrive alongside agent text (e.g. "aqui estão as promoções" + carousel).
-                const hasWideBlock = m.blocks?.some((b) =>
+                const hasWideBlock = blocks.some((b) =>
                   b.type === "product_carousel" ||
                   b.type === "coupon_list" ||
                   b.type === "category_carousel" ||
@@ -1026,8 +1046,8 @@ export default function ConversationShell({
                 );
                 const isFullWidth = hasOnlyBlocks || hasProductCard || hasWideBlock;
                 if (hasProductCard) {
-                  const cardBlock = m.blocks!.find((b) => b.type === "product_card")!;
-                  const otherBlocks = (m.blocks ?? []).filter((b) => b.type !== "product_card");
+                  const cardBlock = blocks.find((b) => b.type === "product_card")!;
+                  const otherBlocks = blocks.filter((b) => b.type !== "product_card");
                   return (
                     <div key={m.id} style={{ width: "100%", display: "flex", flexDirection: "column", gap: "8px", animation: "bubble-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both" }}>
                       {/* Agent narration above the card — keeps the conversation immersive (A/B tone) */}
@@ -1040,7 +1060,7 @@ export default function ConversationShell({
                       )}
                       {!pendingAgentBlocks.has(m.id) && <BlockRenderer block={cardBlock} merchantSlug={merchantSlug} onQuickReply={handleProductQuickReply} crossSell={crossSell} onOpenCrossSell={product => openCrossSellDetail(product, "inline")} serviceBooking={serviceBooking} />}
                       {!pendingAgentBlocks.has(m.id) && otherBlocks.map((block, idx) => (
-                        <div key={idx} style={{ maxWidth: "100%" }}>
+                        <div key={idx} data-product-list={block.type === "product_carousel" || undefined} style={{ maxWidth: "100%" }}>
                           <BlockRenderer block={block} merchantSlug={merchantSlug} onQuickReply={handleProductQuickReply} crossSell={crossSell} onOpenCrossSell={product => openCrossSellDetail(product, "inline")} serviceBooking={serviceBooking} />
                         </div>
                       ))}
@@ -1048,7 +1068,7 @@ export default function ConversationShell({
                   );
                 }
                 return (
-                  <div key={m.id} style={{ display: "flex", gap: "9px", alignItems: "flex-start", maxWidth: isFullWidth ? "100%" : "min(82%, 520px)", alignSelf: "flex-start", animation: "bubble-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both", width: isFullWidth ? "100%" : undefined }}>
+                  <div key={m.id} data-latest-agent={m === messages.at(-1) || undefined} style={{ display: "flex", flexShrink: 0, gap: "9px", alignItems: "flex-start", maxWidth: isFullWidth ? "100%" : "min(82%, 520px)", alignSelf: "flex-start", animation: "bubble-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both", width: isFullWidth ? "100%" : undefined }}>
                     {/* Per-message agent orb — use the animated PulseAgentOrb (float +
                         ring + blinking eyes) so it moves like the widget, instead of a
                         static gradient dot. */}
@@ -1057,8 +1077,8 @@ export default function ConversationShell({
                     </div>
                     <div style={{ display: "flex", flexDirection: "column", gap: "12px", flex: 1, minWidth: 0 }}>
                       {m.text && <SafeStoreHtml material="message" style={{ boxShadow: "var(--aacp-neu-message)", padding: "12px 16px", borderRadius: "18px", fontSize: "13.5px", lineHeight: 1.55, whiteSpace: "pre-wrap", background: "var(--aacp-card)", color: "var(--aacp-fg)", wordWrap: "break-word", border: "1px solid var(--aacp-line)" }} html={renderMarkdownText(m.text)} config={{ ALLOWED_TAGS: ["strong", "em", "br"] }} />}
-                      {!pendingAgentBlocks.has(m.id) && m.blocks?.map((block, idx) => (
-                        <div key={idx} style={{ maxWidth: "100%" }}>
+                      {!pendingAgentBlocks.has(m.id) && blocks.map((block, idx) => (
+                        <div key={idx} data-product-list={block.type === "product_carousel" || undefined} style={{ maxWidth: "100%" }}>
                           <BlockRenderer block={block} merchantSlug={merchantSlug} onQuickReply={handleProductQuickReply} crossSell={crossSell} onOpenCrossSell={product => openCrossSellDetail(product, "inline")} serviceBooking={serviceBooking} />
                         </div>
                       ))}

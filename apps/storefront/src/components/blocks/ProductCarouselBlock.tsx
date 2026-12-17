@@ -75,7 +75,7 @@ export default function ProductCarouselBlock({ block, onQuickReply }: {
 
   return <section className={styles.carousel} aria-label="Produtos da loja">
     {products.length > 1 ? <div className={styles.navigation}>
-      <span>Explore os produtos</span>
+      <span>{products.length} produtos</span>
     </div> : null}
     <div className={styles.slider}>
     <div id={trackId} ref={scrollRef} className={styles.track} tabIndex={0} aria-label="Lista de produtos; deslize para explorar">

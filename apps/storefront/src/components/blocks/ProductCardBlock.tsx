@@ -24,6 +24,17 @@ export default function ProductCardBlock({
   onQuickReply?: (option: string, uiAction?: StorefrontReadUiAction) => void;
 }) {
   const { data } = block;
+  const details = () => {
+    const action: StorefrontReadUiAction = { tool: "get_product_details", args: { productId: data.id } };
+    assertStorefrontReadUiAction(action);
+    onQuickReply?.(`Ver detalhes de ${data.name}`, action);
+    // Embeds without the shell callback use the same product navigation event.
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("aacp:open-product-content", {
+        detail: { productId: data.id, name: data.name },
+      }));
+    }
+  };
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
     data.variants && data.variants.length > 0 ? data.variants[0].id : null,
   );
@@ -160,6 +171,7 @@ export default function ProductCardBlock({
       `}</style>
 
       <ProductCardMedia
+        onDetails={details}
         merchantSlug={merchantSlug}
         data={data}
         hasDiscount={hasDiscount}
@@ -199,7 +211,9 @@ export default function ProductCardBlock({
                 letterSpacing: "-0.01em",
               }}
             >
-              {data.name}
+              <button type="button" onClick={details} style={{ color: "inherit", font: "inherit", textAlign: "left", border: 0, padding: 0, background: "none", cursor: "pointer" }}>
+                {data.name}
+              </button>
             </h3>
 
             {data.description && (
@@ -485,29 +499,12 @@ export default function ProductCardBlock({
           </button>
         ))}
       </div>
-      {/* Wave 2 (advanced-product-layout): this emits the chat intent and the
-          shell appends its rich response in the active conversation. */}
       <button data-neu="primary"
         type="button"
         aria-label={`Ver detalhes ricos de ${data.name}`}
         data-aacp-product-detail-cta
         data-product-id={data.id}
-        onClick={() => {
-          const uiAction: StorefrontReadUiAction = { tool: "get_product_details", args: { productId: data.id } };
-          assertStorefrontReadUiAction(uiAction);
-          // 1) Ask the chat to emit the rich product_content block.
-          onQuickReply?.(`Ver detalhes de ${data.name}`, uiAction);
-          // 2) The shell opens the product surface over this conversation.
-          try {
-            window.dispatchEvent(
-              new CustomEvent("aacp:open-product-content", {
-                detail: { productId: data.id, name: data.name },
-              }),
-            );
-          } catch {
-            /* SSR / test envs without window — ignore */
-          }
-        }}
+        onClick={details}
         style={{
           width: "100%",
           padding: "10px 14px",
