@@ -9,7 +9,7 @@ it.each([
   [null, 719040, "ESTIMATIVA ANUAL", "7.190,40"],
   [650000, 763980, "VALOR ANUAL", "6.500,00"],
   [0, 763980, "VALOR ANUAL", "0,00"],
-  [null, undefined, "VALOR ANUAL", "Valor indispon?vel"],
+  [null, undefined, "VALOR ANUAL", "Valor indisponível"],
 ] as const)("shows contract %s with annual offer %s", (contract, offer, label, amount) => {
   const html = renderToStaticMarkup(<CurrentPlanCard planName="Scale" monthlyPrice={749} billingCycle="annual"
     billingAmountCents={contract} annualOfferCents={offer} transactionFeeCents={99}

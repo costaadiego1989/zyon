@@ -115,7 +115,7 @@ export function CurrentPlanCard({
             {annual ? annualLabel : "VALOR MENSAL"}
           </div>
           <div style={{ font: "700 20px var(--font-mono)", color: "var(--color-text)" }}>
-            {amountCents == null ? "Valor indispon?vel" : billingMoney(amountCents)}
+            {amountCents == null ? "Valor indisponível" : billingMoney(amountCents)}
           </div>
         </div>
         <div>
