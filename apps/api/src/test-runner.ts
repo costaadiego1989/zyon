@@ -1,3 +1,4 @@
+import "./modules/shipping/dashboard-qa.spec.js";
 import "./modules/domains/dashboard-qa.spec.js";
 import "./modules/integrations/dashboard-qa.spec.js";
 import "./modules/experiments/dashboard-qa.spec.js";
