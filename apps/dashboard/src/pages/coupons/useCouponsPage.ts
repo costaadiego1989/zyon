@@ -18,7 +18,7 @@ export function couponFormValues(c: Coupon): CreateCouponForm {
   return { code: c.code, discountType: c.discountType, discountValue: String(c.discountValue),
     minCartValue: String(c.minCartValue ?? ""), maxUses: String(c.maxUses ?? ""),
     startsAt: c.startsAt ? (/T00:00:00.000Z$/.test(c.startsAt) ? c.startsAt.slice(0, 10) : todayDate(new Date(c.startsAt))) : todayDate(),
-    expiresAt: c.expiresAt ? todayDate(new Date(Date.parse(c.expiresAt) - 1)) : "" };
+    expiresAt: c.expiresAt ? todayDate(new Date(c.expiresAt)) : "" };
 }
 export function copyCoupon(c: Coupon): CreateCouponForm {
   return { ...couponFormValues(c), code: "", startsAt: todayDate(), expiresAt: "" };

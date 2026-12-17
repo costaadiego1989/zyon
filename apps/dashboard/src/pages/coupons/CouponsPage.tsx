@@ -22,11 +22,11 @@ function formatDiscount(type: string, value: number): string {
   if (type === "percent") return String(value || 0) + "%";
   return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value || 0);
 }
-export function formatCouponDate(iso: string, end = false): string {
+export function formatCouponDate(iso: string): string {
   // The date-only form is serialized by the API as UTC midnight.
   if (!isExistingIsoDate(iso)) return "Data indisponível";
   const legacyDay = /^\d{4}-\d{2}-\d{2}(T00:00:00(?:\.000)?Z)?$/.test(iso);
-  const date = new Date(Date.parse(iso) - (end && !legacyDay ? 1 : 0));
+  const date = new Date(iso);
   return date.toLocaleDateString("pt-BR", { timeZone: legacyDay ? "UTC" : "America/Sao_Paulo" });
 }
 export function CouponsPage(_props: CouponsPageProps) {
@@ -34,8 +34,8 @@ export function CouponsPage(_props: CouponsPageProps) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const refresh = () => setNow(Date.now());
-    const boundaries = vm.coupons.flatMap(c => [c.startsAt, c.expiresAt])
-      .map(value => Date.parse(value ?? "")).filter(time => time > now);
+    const boundaries = vm.coupons.flatMap(c => [Date.parse(c.startsAt ?? ""), Date.parse(c.expiresAt ?? "") + 1])
+      .filter(time => time > now);
     const next = Math.min(...boundaries);
     const timer = Number.isFinite(next) ? window.setTimeout(refresh, Math.min(2_147_483_647, Math.max(1, next - Date.now()))) : undefined;
     window.addEventListener("focus", refresh);
@@ -93,7 +93,7 @@ export function CouponsPage(_props: CouponsPageProps) {
               <Button variant="ghost" size="sm" disabled={!!vm.mutatingId} onClick={() => { vm.clearDeleteError(); setDeleteTarget({ id: coupon.id, code: coupon.code }); }} aria-label={"Arquivar cupom " + coupon.code}><Trash2 size={14} /> Arquivar</Button></>}
             </div>
           </div>
-          <dl className="coupon-row__details"><div><dt>Benefício</dt><dd>{formatDiscount(coupon.discountType, coupon.discountValue)}</dd></div><div><dt>Resgates</dt><dd>{coupon.usedCount ?? 0}{coupon.maxUses ? " de " + coupon.maxUses : " · sem limite"}</dd></div><div><dt>Validade</dt><dd>{coupon.startsAt ? "De " + formatCouponDate(coupon.startsAt) : "Sem início definido"}<br />{coupon.expiresAt ? "Até " + formatCouponDate(coupon.expiresAt, true) : "Sem data final"}</dd></div>
+          <dl className="coupon-row__details"><div><dt>Benefício</dt><dd>{formatDiscount(coupon.discountType, coupon.discountValue)}</dd></div><div><dt>Resgates</dt><dd>{coupon.usedCount ?? 0}{coupon.maxUses ? " de " + coupon.maxUses : " · sem limite"}</dd></div><div><dt>Validade</dt><dd>{coupon.startsAt ? "De " + formatCouponDate(coupon.startsAt) : "Sem início definido"}<br />{coupon.expiresAt ? "Até " + formatCouponDate(coupon.expiresAt) : "Sem data final"}</dd></div>
             <div><dt>Compra mínima</dt><dd>{coupon.minCartValue ? formatDiscount("fixed", coupon.minCartValue) : "Sem mínimo"}</dd></div>
             <div><dt>Usos por comprador</dt><dd>{coupon.maxPerBuyer ?? "Sem limite"}</dd></div>
             {!!coupon.allowedSkus?.length && <div><dt>SKUs elegíveis</dt><dd>{coupon.allowedSkus.join(", ")}</dd></div>}

@@ -60,8 +60,9 @@ test("ZQA09 draft status reaches storage and product event on first write", asyn
     const writes: boolean[] = [];
     const add = new AddProductUseCase({
       findExistingVariantSkus: async () => [],
+      update: async () => {},
       create: async (data: { isActive: boolean }) => { writes.push(data.isActive); return { ...data, id: "1" }; },
-    } as never, { execute: async () => undefined } as never, {
+    } as never, { execute: async () => ({}) } as never, {
       publish: async (event: {payload: {isActive: boolean}}) => { writes.push(event.payload.isActive); }
     } as never);
     await add.execute({ merchantId: "a", name: "Test", isActive, variants: [

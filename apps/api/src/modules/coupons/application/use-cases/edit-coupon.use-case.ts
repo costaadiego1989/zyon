@@ -33,7 +33,7 @@ export async function editCoupon(repo: CouponRepository, merchantId: string, id:
   let next: CouponEntity;
   try {
     next = CouponEntity.rehydrate({ ...current.update(patch).snapshot(), code: patch.code,
-      status: before.status === "expired" || (before.ends_at && Date.parse(before.ends_at) <= Date.now()) ? "paused" : before.status });
+      status: before.status === "expired" || (before.ends_at && Date.parse(before.ends_at) < Date.now()) ? "paused" : before.status });
   } catch { throw new BadRequestException("coupon_invalid_terms"); }
   if (!await repo.edit(current, next)) throw new ConflictException("coupon_changed");
 }

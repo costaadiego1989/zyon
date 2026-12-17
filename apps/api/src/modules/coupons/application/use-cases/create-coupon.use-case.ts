@@ -22,7 +22,7 @@ export type CreateCouponInput = {
 
 export function checkCouponDates(start: string, end?: string | null, now = Date.now()) {
   if (!Number.isFinite(Date.parse(start)) || (end != null &&
-    (!Number.isFinite(Date.parse(end)) || Date.parse(end) <= Math.max(Date.parse(start), now)))) {
+    (!Number.isFinite(Date.parse(end)) || Date.parse(end) < Math.max(Date.parse(start), now)))) {
     throw new BadRequestException("coupon_invalid_dates");
   }
 }

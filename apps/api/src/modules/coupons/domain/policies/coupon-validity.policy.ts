@@ -9,7 +9,7 @@ export function validateCoupon(coupon: CouponSnapshot, cart: Cart, buyerRegion?:
   if (!Number.isFinite(now.getTime())) return { valid: false, reason: "COUPON_INVALID" };
   if (coupon.status !== "active") return { valid: false, reason: "COUPON_INVALID" };
   if (new Date(coupon.starts_at) > now) return { valid: false, reason: "COUPON_NOT_YET_ACTIVE" };
-  if (coupon.ends_at && new Date(coupon.ends_at) <= now) return { valid: false, reason: "COUPON_EXPIRED" };
+  if (coupon.ends_at && new Date(coupon.ends_at) < now) return { valid: false, reason: "COUPON_EXPIRED" };
   if (coupon.min_cart_total !== null && cart.total < coupon.min_cart_total) return { valid: false, reason: "COUPON_MIN_CART_NOT_MET" };
 
   const cartSkus = cart.items.map((i) => i.sku);

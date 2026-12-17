@@ -12,8 +12,8 @@ const base = { merchant_id: "m", code: "ABC", discount_type: "percent" as const,
 test("ZQA06 expiration at the first instant of the next day in Brasilia", async () => {
   const repo = new InMemoryCouponRepository();
   const create = new CreateCouponUseCase(repo);
-  const end = "2025-01-02T03:00:00Z";
-  const time = Date.parse(end);
+  const end = "2025-01-02T02:59:59.999Z";
+  const time = Date.parse(end) + 1;
   checkCouponDates(base.starts_at, end, time - 1);
   assert.throws(() => checkCouponDates(base.starts_at, end, time));
   await assert.rejects(create.execute({ ...base, ends_at: end }), /coupon_invalid_dates/);
@@ -68,7 +68,7 @@ test("ZQA06 expired coupons release plan capacity and renewal requires activatio
     completedOrder: empty, aiUsageEvent: empty, merchantCommerceConnection: empty, merchantWebhookEndpoint: empty,
     merchantTeamMember: empty, crossSellPromotion: empty,
     coupon: { count: async ({ where }: {where: unknown}) => {
-      assert.deepEqual(where, { merchantId: "m", status: "active", OR: [{ endsAt: null }, { endsAt: { gt: now } }] });
+      assert.deepEqual(where, { merchantId: "m", status: "active", OR: [{ endsAt: null }, { endsAt: { gte: now } }] });
       return 1;
     } },
   } as never);
