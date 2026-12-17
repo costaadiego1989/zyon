@@ -180,3 +180,10 @@ describe("filterRows", () => {
     expect(filterRows(rows, "xyz-no-match")).toEqual([]);
   });
 });
+
+it("uses the Brasília calendar and hides a repeat rate without buyers", () => {
+  expect(customerMetricPeriods(new Date("2026-12-17T01:00:00Z")).last7Days)
+    .toEqual({ dateFrom: "2026-12-10", dateTo: "2026-12-16" });
+  const empty = { total_customers: 0, new_customers: 0, returning_customers: 0, repeat_rate: 0, period_from: "", period_to: "" };
+  expect(toCustomerKpis(empty, empty).repeatRateLast7Days).toBeNull();
+});

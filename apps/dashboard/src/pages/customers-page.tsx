@@ -114,7 +114,6 @@ function StoreCustomers(props: { apiBaseUrl: string; me: MerchantProfile | null 
           label="Total de Compradores"
           value={metrics?.totalCustomers ?? "—"}
           icon={<UsersRound size={16} />}
-          trend={0}
           note="Pedidos concluídos desde o início"
         />
         <StatCard
@@ -122,16 +121,14 @@ function StoreCustomers(props: { apiBaseUrl: string; me: MerchantProfile | null 
           value={metrics?.newCustomersLast7Days ?? "—"}
           icon={<UserPlus size={16} />}
           accent="var(--color-success)"
-          trend={0}
         />
         <StatCard
           label="Taxa de Recompra (7 dias)"
           value={formatCustomerRepeatRate(metrics?.repeatRateLast7Days)}
-          suffix="%"
+          suffix={metrics?.repeatRateLast7Days == null ? undefined : "%"}
           icon={<Repeat size={16} />}
           accent="var(--color-brand)"
-          trend={0}
-          note="Somente compradores com pedido anterior"
+          note="Compradores que voltaram a comprar"
         />
       </div>
 

@@ -499,3 +499,10 @@ describe("session expiry contract", () => {
     expect((err as DashboardHttpError).status).toBe(401);
   });
 });
+
+it("reads buyer counts from the v1 analytics response envelope", async () => {
+  const data = { total_customers: 42, new_customers: 4, returning_customers: 5,
+    repeat_rate: 0.625, period_from: "2026-09-04", period_to: "2026-09-10" };
+  const api = createDashboardApi({ baseUrl: BASE, fetchImpl: asF(makeFetch({ data, meta: { version: "v1" } })) });
+  expect(await api.getCustomerMetrics({ dateFrom: data.period_from, dateTo: data.period_to })).toEqual(data);
+});

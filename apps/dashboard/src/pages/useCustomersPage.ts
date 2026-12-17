@@ -35,6 +35,7 @@ export function toCustomerKpis(
     totalCustomers: allTime.total_customers,
     newCustomersLast7Days: last7Days.new_customers,
     repeatRateLast7Days:
+      last7Days.total_customers > 0 &&
       typeof last7Days.repeat_rate === "number" &&
       Number.isFinite(last7Days.repeat_rate) &&
       last7Days.repeat_rate >= 0 &&
@@ -44,8 +45,9 @@ export function toCustomerKpis(
   };
 }
 
+const businessDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" });
 function toIsoDate(value: Date): string {
-  return value.toISOString().slice(0, 10);
+  return businessDay.format(value);
 }
 
 const initial: CustomerQuery = {
@@ -86,9 +88,12 @@ export function useCustomersPage(props: {
     setMetrics(null);
     if (shop) {
       const periods = customerMetricPeriods();
+      const throughToday = ({dateFrom, dateTo}: {dateFrom: string; dateTo: string}) => ({
+        dateFrom: dateFrom + "T00:00:00-03:00", dateTo: dateTo + "T23:59:59.999-03:00",
+      });
       Promise.all([
-        api.getCustomerMetrics(periods.allTime),
-        api.getCustomerMetrics(periods.last7Days),
+        api.getCustomerMetrics(throughToday(periods.allTime)),
+        api.getCustomerMetrics(throughToday(periods.last7Days)),
       ])
         .then(([all, recent]) => {
           if (active) setMetrics(toCustomerKpis(all, recent));

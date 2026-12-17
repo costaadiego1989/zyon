@@ -68,7 +68,7 @@ export function customerEndpoints(base: string, f: typeof fetch) {
         f,
       );
     },
-    getCustomerMetrics(input: {
+    async getCustomerMetrics(input: {
       dateFrom: string;
       dateTo: string;
     }): Promise<CustomerMetricsResponse> {
@@ -76,12 +76,13 @@ export function customerEndpoints(base: string, f: typeof fetch) {
         date_from: input.dateFrom,
         date_to: input.dateTo,
       });
-      return dashboardJson<CustomerMetricsResponse>(
+      const response = await dashboardJson<CustomerMetricsResponse | { data: CustomerMetricsResponse }>(
         base,
         `/analytics/customers?${params.toString()}`,
         { method: "GET" },
         f,
       );
+      return "data" in response ? response.data : response;
     },
   };
 }
