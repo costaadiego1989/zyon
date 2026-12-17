@@ -16,6 +16,7 @@ export class AddProductUseCase {
   ) {}
 
   async execute(input: CreateProductInput): Promise<ProductEntity> {
+    if (input.isActive !== undefined && typeof input.isActive !== "boolean") throw new ConflictException("invalid_product_status");
     if (!input.name?.trim()) {
       throw new ConflictException("product_name_required");
     }
@@ -73,7 +74,7 @@ export class AddProductUseCase {
         priceCents: product.variants?.[0]?.basePriceInCents ?? 0,
         currency: product.variants?.[0]?.currency ?? "BRL",
         stockAvailable: true,
-        isActive: true,
+        isActive: input.isActive ?? true,
       },
     }).catch((err) => {
       this.logger.warn(`Event publish failed for product ${product.id}: ${err.message}`);

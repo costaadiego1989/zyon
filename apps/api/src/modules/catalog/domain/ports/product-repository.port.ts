@@ -1,6 +1,7 @@
 import { ProductEntity, ProductVariantProps } from "../entities/product.entity.js";
 
 export interface CreateProductInput {
+  isActive?: boolean;
   merchantId: string;
   name: string;
   description?: string;

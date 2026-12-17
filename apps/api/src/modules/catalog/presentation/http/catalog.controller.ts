@@ -63,6 +63,7 @@ export class StoreBuilderCatalogController {
       type?: string;
       metadata?: Record<string, unknown>;
       categoryId?: string;
+      isActive?: boolean;
       variants: Array<{
         sku: string;
         attributes?: Record<string, string>;
@@ -87,6 +88,7 @@ export class StoreBuilderCatalogController {
       type: body.type,
       metadata: body.metadata,
       categoryId: body.categoryId,
+      isActive: body.isActive,
       variants: body.variants.map((v) => ({
         ...v,
         attributes: v.attributes ?? {},

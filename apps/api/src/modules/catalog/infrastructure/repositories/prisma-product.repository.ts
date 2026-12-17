@@ -59,6 +59,7 @@ export class PrismaProductRepository implements ProductRepositoryPort {
         data: {
           merchantId: input.merchantId,
           name: input.name,
+          isActive: input.isActive ?? true,
           description: input.description,
           type: input.type ?? "physical",
           metadata: input.metadata as Prisma.InputJsonValue ?? Prisma.JsonNull,

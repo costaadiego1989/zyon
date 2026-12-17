@@ -1,3 +1,4 @@
+import { AddProductUseCase } from "./application/use-cases/add-product.use-case.js";
 import { CreateCategoryUseCase } from "./application/use-cases/create-category.use-case.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -51,5 +52,21 @@ test("ZQA03 category conflict is stable even after the preflight lookup", async 
       create: async () => { throw { code: "P2002" }; },
     } } as never);
     await assert.rejects(useCase.execute("m", { name: "Nova" }), /category_slug_already_exists/);
+  }
+});
+
+test("ZQA09 draft status reaches storage and product event on first write", async () => {
+  for (const isActive of [false, true]) {
+    const writes: boolean[] = [];
+    const add = new AddProductUseCase({
+      findExistingVariantSkus: async () => [],
+      create: async (data: { isActive: boolean }) => { writes.push(data.isActive); return { ...data, id: "1" }; },
+    } as never, { execute: async () => undefined } as never, {
+      publish: async (event: {payload: {isActive: boolean}}) => { writes.push(event.payload.isActive); }
+    } as never);
+    await add.execute({ merchantId: "a", name: "Test", isActive, variants: [
+      { sku: "ABC", attributes: {}, basePriceInCents: 100, weightGrams: 10 }
+    ] });
+    assert.deepEqual(writes, [isActive, isActive]);
   }
 });
