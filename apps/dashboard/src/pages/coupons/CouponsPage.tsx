@@ -34,10 +34,13 @@ export function CouponsPage(_props: CouponsPageProps) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const refresh = () => setNow(Date.now());
-    const timer = window.setInterval(refresh, 1000);
+    const boundaries = vm.coupons.flatMap(c => [c.startsAt, c.expiresAt])
+      .map(value => Date.parse(value ?? "")).filter(time => time > now);
+    const next = Math.min(...boundaries);
+    const timer = Number.isFinite(next) ? window.setTimeout(refresh, Math.min(2_147_483_647, Math.max(1, next - Date.now()))) : undefined;
     window.addEventListener("focus", refresh);
-    return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); };
-  }, []);
+    return () => { window.clearTimeout(timer); window.removeEventListener("focus", refresh); };
+  }, [now, vm.coupons]);
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<"archived" | "all" | "active" | "expired" | "scheduled" | "paused">("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -69,7 +72,7 @@ export function CouponsPage(_props: CouponsPageProps) {
     <CouponForm vm={vm} />
       {/* KPIs */}
       {!vm.loading && vm.coupons.length > 0 && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginBottom: 20 }}>
+        <div className="coupon-totals">
           <StatCard label="Total de cupons" value={vm.coupons.length} icon={<Tag size={16} />} />
           <StatCard label="Ativos" value={vm.coupons.filter(c => couponState(c, now) === "active").length} icon={<Play size={16} />} accent="var(--color-success)" />
           <StatCard label="Total resgates" value={vm.coupons.reduce((sum, c) => sum + (c.usedCount || 0), 0)} icon={<TrendingUp size={16} />} />

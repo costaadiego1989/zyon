@@ -20,3 +20,11 @@
 
 .experiment-variants-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; }
 @container(max-width:460px) { .experiment-variants-grid { grid-template-columns:minmax(0,1fr); } }
+
+.experiments-page, .experiments-page > * { min-width: 0; }
+.experiments-detail > button { margin-bottom: 12px; }
+
+@media (max-width: 700px) {
+  .dashboard-ui .experiments-page > .page-head.page-header { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .dashboard-ui .experiments-page > .page-header .page-header__actions > button { width: 100%; }
+}

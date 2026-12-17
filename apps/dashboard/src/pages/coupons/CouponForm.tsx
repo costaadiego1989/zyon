@@ -19,7 +19,7 @@ export function CouponForm({ vm, presentation = "center" }: { vm: ReturnType<typ
         <section className="configuration-form__section">
           <h3>Código e benefício</h3>
           {vm.locked && <p>Este cupom já foi usado. Você pode alterar a validade e o limite de usos.</p>}
-          <fieldset disabled={vm.locked} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+          <fieldset disabled={vm.locked} style={{ display: "grid", gap: 12, border: 0, margin: 0, padding: 0, minWidth: 0 }}>
           <FormField label="Código do cupom" value={vm.form.code} onChange={code => vm.patch({ code: code.toUpperCase() })} placeholder="Ex.: BEMVINDO10" hint="Este é o código que você vai compartilhar com os clientes." error={vm.fieldErrors.code} />
           <div><Button variant="outline" onClick={vm.generateCode}><RefreshCw size={14} /> Gerar código</Button></div>
           <div className="configuration-form__grid">
