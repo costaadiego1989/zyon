@@ -76,7 +76,7 @@ export function usePostSaleConfig(props: { me: MerchantProfile | null }) {
     setConfig(next);
     try {
       await api.putStoreSettings({ postSaleCampaigns: next });
-      showToast("success", "Configuração salva");
+      showToast("success", "Configuração salva", "post-sale-config");
     } catch (e) {
       setConfig(prev);
       reportError({ source: "post-sale-config.save", error: e });
