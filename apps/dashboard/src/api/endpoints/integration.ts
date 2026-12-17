@@ -28,8 +28,8 @@ export function integrationEndpoints(base: string, f: typeof fetch) {
     },
 
     // Coupons
-    async listCoupons(): Promise<Array<Record<string, unknown>>> {
-      const raw = await dashboardJson<any[]>(base, "/merchant/coupons", { method: "GET" }, f);
+    async listCoupons(archived = false): Promise<Array<Record<string, unknown>>> {
+      const raw = await dashboardJson<any[]>(base, archived ? "/merchant/coupons?archived=true" : "/merchant/coupons", { method: "GET" }, f);
       // Map the API snapshot (snake_case, canonical domain names) to the camelCase
       // shape the CouponsPage view-model reads. Without discountType/discountValue/
       // usedCount/maxUses/expiresAt the UI rendered "R$ 0,00" and "0/∞" for every
@@ -62,7 +62,7 @@ export function integrationEndpoints(base: string, f: typeof fetch) {
         };
       });
     },
-    createCoupon(payload: { code: string; discount_type: string; discount_value: number; min_cart_value?: number; max_uses?: number; starts_at?: string; expires_at?: string; product_id?: string; category_id?: string; is_active?: boolean }): Promise<unknown> {
+    createCoupon(payload: { restrictions?: { max_per_buyer?: number; allowed_skus?: string[]; blocked_skus?: string[]; allowed_regions?: string[]; blocked_regions?: string[] }; code: string; discount_type: string; discount_value: number; min_cart_value?: number; max_uses?: number; starts_at?: string; expires_at?: string; product_id?: string; category_id?: string; is_active?: boolean }): Promise<unknown> {
       // Boundary mapping: the dashboard form uses UI-oriented field names, but the
       // API CreateCouponUseCase expects canonical domain names. Without this the
       // min-cart / usage-limit / expiry fields were silently dropped, deceiving the
@@ -74,6 +74,7 @@ export function integrationEndpoints(base: string, f: typeof fetch) {
         discount_type,
         discount_value: payload.discount_value,
         starts_at: payload.starts_at && couponInstant(payload.starts_at),
+        ...payload.restrictions,
         is_active: payload.is_active,
       };
       if (payload.min_cart_value !== undefined) body.min_cart_total = payload.min_cart_value;

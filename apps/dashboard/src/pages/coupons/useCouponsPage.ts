@@ -20,11 +20,23 @@ export function couponFormValues(c: Coupon): CreateCouponForm {
     startsAt: c.startsAt ? (/T00:00:00.000Z$/.test(c.startsAt) ? c.startsAt.slice(0, 10) : todayDate(new Date(c.startsAt))) : todayDate(),
     expiresAt: c.expiresAt ? todayDate(new Date(Date.parse(c.expiresAt) - 1)) : "" };
 }
+export function copyCoupon(c: Coupon): CreateCouponForm {
+  return { ...couponFormValues(c), code: "", startsAt: todayDate(), expiresAt: "" };
+}
 export function useCouponsPage(onCreated?: (code: string) => void) {
   const api = useApi();
+  const [archived, setArchived] = useState<Coupon[]>([]);
+  const [source, setSource] = useState<Coupon | null>(null);
+  async function loadArchived() {
+    try { setArchived(await api.listCoupons(true) as unknown as Coupon[]); }
+    catch { showToast("error", "Não foi possível carregar os cupons arquivados."); }
+  }
+  function duplicate(c: Coupon) {
+    setSource(c); setEditing(null); setForm(copyCoupon(c)); setFieldErrors({}); setFormError(null); setShowForm(true);
+  }
   const [editing, setEditing] = useState<Coupon | null>(null);
   function openEditor(coupon: Coupon) {
-    setEditing(coupon);
+    setSource(null); setEditing(coupon);
     setForm(couponFormValues(coupon));
     setFormError(null); setFieldErrors({}); setShowForm(true);
   }
@@ -91,7 +103,10 @@ export function useCouponsPage(onCreated?: (code: string) => void) {
           ends_at: form.expiresAt === original.expiresAt ? editing.expiresAt ?? null : form.expiresAt ? couponInstant(form.expiresAt, true) : null,
           updated_at: editing.updatedAt,
         });
-      } else await api.createCoupon({ code: form.code.toUpperCase().trim(), discount_type: form.discountType,
+      } else await api.createCoupon({
+        restrictions: source ? { max_per_buyer: source.maxPerBuyer, allowed_skus: source.allowedSkus,
+          blocked_skus: source.blockedSkus, allowed_regions: source.allowedRegions, blocked_regions: source.blockedRegions } : undefined,
+        code: form.code.toUpperCase().trim(), discount_type: form.discountType,
         discount_value: form.discountType === "free_shipping" ? 0 : discount,
         min_cart_value: form.minCartValue ? Number(form.minCartValue) : undefined,
         max_uses: form.maxUses ? Number(form.maxUses) : undefined,
@@ -133,7 +148,7 @@ export function useCouponsPage(onCreated?: (code: string) => void) {
     } catch { showToast("error", "Não foi possível alterar o status do cupom. Tente novamente."); }
     finally { setMutatingId(null); }
   }
-  return { editing, openEditor, locked: Boolean(editing?.usedCount), allowDraft: !onCreated && !editing, coupons, loading, loadError, reload: loadCoupons, creating, showForm, form, fieldErrors, validationAttempt, formError, patch, generateCode,
-    openForm: () => { setEditing(null); setForm(defaultForm()); setFormError(null); setFieldErrors({}); setShowForm(true); }, closeForm: () => { if (!creating) setShowForm(false); },
+  return { archived, loadArchived, source, duplicate, editing, openEditor, locked: Boolean(editing?.usedCount), allowDraft: !onCreated && !editing, coupons, loading, loadError, reload: loadCoupons, creating, showForm, form, fieldErrors, validationAttempt, formError, patch, generateCode,
+    openForm: () => { setSource(null); setEditing(null); setForm(defaultForm()); setFormError(null); setFieldErrors({}); setShowForm(true); }, closeForm: () => { if (!creating) setShowForm(false); },
     mutatingId, deleteError, clearDeleteError: () => setDeleteError(null), handleCreate, handleDelete, handleToggleActive };
 }

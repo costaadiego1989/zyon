@@ -10,7 +10,7 @@ export function CouponForm({ vm, presentation = "center" }: { vm: ReturnType<typ
   useEffect(() => {
     if (vm.validationAttempt) document.getElementById(formId)?.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus();
   }, [vm.validationAttempt, formId]);
-  return <Modal isOpen={vm.showForm} title={vm.editing ? "Editar cupom" : "Criar cupom"} subtitle="Escolha o benefício e as condições para usar o código no checkout." presentation={presentation} size="lg" onClose={vm.closeForm}
+  return <Modal isOpen={vm.showForm} title={vm.editing ? "Editar cupom" : vm.source ? "Duplicar cupom" : "Criar cupom"} subtitle="Escolha o benefício e as condições para usar o código no checkout." presentation={presentation} size="lg" onClose={vm.closeForm}
     footer={<><Button variant="outline" disabled={vm.creating} onClick={vm.closeForm}>Cancelar</Button>
       {vm.allowDraft && <Button type="submit" variant="outline" form={formId} value="draft" disabled={vm.creating}>Salvar como rascunho</Button>}
       <Button type="submit" form={formId} loading={vm.creating} disabled={vm.creating}>{vm.editing ? "Salvar alterações" : vm.allowDraft ? "Salvar e publicar" : "Criar cupom"}</Button></>}>
