@@ -67,10 +67,10 @@ function StoreKnowledge(props: { apiBaseUrl: string; me: MerchantProfile | null 
                 {field.label}
               </label>
               <p id={"policy-help-" + field.key} className="ui-field-help" style={{ marginBottom: 12 }}>{field.hint}</p>
-              <textarea aria-describedby={"policy-help-" + field.key}
+              <textarea aria-describedby={`policy-help-${field.key} policy-count-${field.key}`}
                 id={`policy-${field.key}`}
                 value={vm.form[field.key]}
-                onChange={(e) => vm.setField(field.key, e.target.value)}
+                onInput={(e) => vm.setField(field.key, e.currentTarget.value)}
                 placeholder={field.placeholder}
                 maxLength={5000}
                 rows={4}
@@ -86,7 +86,7 @@ function StoreKnowledge(props: { apiBaseUrl: string; me: MerchantProfile | null 
                   minHeight: 80,
                 }}
               />
-              <div style={{ marginTop: 4, font: "11px var(--font-sans)", color: "var(--color-text-faint)", textAlign: "right" }}>
+              <div id={`policy-count-${field.key}`} style={{ marginTop: 4, font: "11px var(--font-sans)", color: "var(--color-text-faint)", textAlign: "right" }}>
                 {vm.form[field.key].length.toLocaleString("pt-BR")} / 5.000 caracteres
               </div>
             </section>
