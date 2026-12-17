@@ -1,3 +1,4 @@
+import { BillingPlanMeteringService } from "../payment/domain/billing-plan-guard.js";
 import { editCoupon } from "./application/use-cases/edit-coupon.use-case.js";
 import { CouponEntity } from "./domain/entities/coupon.entity.js";
 import test from "node:test";
@@ -58,4 +59,24 @@ test("ZQA17 archived coupons require explicit tenant scoped listing", async () =
   assert.equal((await repo.findAllByMerchant("m")).length, 0);
   assert.equal((await repo.findAllByMerchant("other", true)).length, 0);
   assert.equal((await repo.findAllByMerchant("m", true))[0].id, snap.id);
+});
+
+test("ZQA06 expired coupons release plan capacity and renewal requires activation", async () => {
+  const now = new Date("2026-12-17T03:00:00Z");
+  const empty = { count: async () => 0 };
+  const metering = new BillingPlanMeteringService({
+    completedOrder: empty, aiUsageEvent: empty, merchantCommerceConnection: empty, merchantWebhookEndpoint: empty,
+    merchantTeamMember: empty, crossSellPromotion: empty,
+    coupon: { count: async ({ where }: {where: unknown}) => {
+      assert.deepEqual(where, { merchantId: "m", status: "active", OR: [{ endsAt: null }, { endsAt: { gt: now } }] });
+      return 1;
+    } },
+  } as never);
+  assert.equal((await metering.getUsage("m", now)).activeCoupons, 1);
+  const repo = new InMemoryCouponRepository();
+  const original = await new CreateCouponUseCase(repo).execute(base);
+  await repo.save(CouponEntity.rehydrate({ ...original, ends_at: "2021-01-01T03:00:00Z" }));
+  await editCoupon(repo, "m", original.id, { code: "ABC", discount_type: "percent", discount_value: 10,
+    min_cart_total: null, max_usages: null, starts_at: original.starts_at, ends_at: null, updated_at: original.updated_at });
+  assert.equal((await repo.findById(original.id, "m"))?.status, "paused");
 });

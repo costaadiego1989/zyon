@@ -121,7 +121,7 @@ export class BillingPlanMeteringService {
         where: { merchantId: scopedMerchantId, status: "active" },
       }),
       this.prisma.coupon.count({
-        where: { merchantId: scopedMerchantId, status: "active" },
+        where: { merchantId: scopedMerchantId, status: "active", OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
       }),
     ]);
 
