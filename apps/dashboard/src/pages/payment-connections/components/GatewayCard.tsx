@@ -92,7 +92,7 @@ export function GatewayCard({
           {connection.account_id ? (
             <div className="gateway-card__status-row">
               <span className="gateway-card__status-label">Conta</span>
-              <code className="gateway-card__status-value">{connection.account_id}</code>
+              <span className="gateway-card__status-value">Vinculada</span>
             </div>
           ) : null}
           <div className="gateway-card__status-row">

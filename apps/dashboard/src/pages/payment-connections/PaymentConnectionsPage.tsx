@@ -476,7 +476,7 @@ export function PaymentConnectionsPage({ me }: PaymentConnectionsPageProps) {
                       <StatusBadge status={conn.status} />
                     </td>
                     <td className="other-providers__table-cell">
-                      <code className="other-providers__table-code">{conn.account_id ?? "—"}</code>
+                      <span>{conn.account_id ? "Vinculada" : "Sem vínculo"}</span>
                     </td>
                     <td className="other-providers__table-cell other-providers__table-date">
                       {formatDate(conn.created_at)}

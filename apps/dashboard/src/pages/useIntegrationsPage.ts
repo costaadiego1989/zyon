@@ -218,6 +218,7 @@ export function useIntegrationsPage(
     }, "Não foi possível criar a chave. O nome e as permissões foram preservados.");
   const revokeKey = (id: string) =>
     run(async () => {
+      if (!apiKeys.some(key => key.id === id && !key.revokedAt)) return;
       const revoked = await api.revokeIntegrationApiKey(id);
       setApiKeys((prev) => prev.map((key) => (key.id === id ? revoked : key)));
       setMessage("Chave revogada. Ela não autoriza mais chamadas à API.");
