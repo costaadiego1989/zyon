@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { catalogErrorReason } from "../../api/http/catalog-error-reason.js";
 import { useApi } from "../../hooks/useApi.js";
 import { showToast } from "../../components/Toast.js";
 import type { ProductCategoryDTO, CreateCategoryInput, UpdateCategoryInput } from "../../api/endpoints/catalog.js";
@@ -100,7 +101,11 @@ export function useCategoriesPage(props: { merchantId: string }) {
       showToast("success", success);
       await fetchCategories();
       return true;
-    } catch {
+    } catch (error) {
+      if (scope === "form" && catalogErrorReason(error) === "category_slug_already_exists") {
+        setFormError("category_slug_already_exists");
+        return false;
+      }
       setFailure(scope === "form"
         ? "Não foi possível salvar a categoria. Seus dados foram mantidos. Tente novamente."
         : "Não foi possível atualizar a categoria. Tente novamente.");

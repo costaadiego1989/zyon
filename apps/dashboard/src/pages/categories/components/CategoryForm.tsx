@@ -35,10 +35,12 @@ export function CategoryForm({ mode, category, parentOptions, defaultParentId, s
   const [uploading, setUploading] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
+  const [submittedSlug, setSubmittedSlug] = useState("");
+  const duplicate = saveError === "category_slug_already_exists";
   const busy = saving || uploading;
   const nameError = submitted && !name.trim() ? "Informe o nome da categoria." : undefined;
   const slugError = submitted && mode === "create" && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug || slugify(name))
-    ? "Use letras minúsculas, números e hífens." : undefined;
+    ? "Use letras minúsculas, números e hífens." : duplicate && submittedSlug === (slug.trim() || slugify(name)) ? "Este identificador já está em uso. Escolha outro." : undefined;
 
   async function upload(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -72,6 +74,7 @@ export function CategoryForm({ mode, category, parentOptions, defaultParentId, s
       return;
     }
     const data = { name: name.trim(), description: description.trim(), image_url: imageUrl };
+    setSubmittedSlug(finalSlug);
     onSave(mode === "create" ? { ...data, slug: finalSlug, parent_id: parentId || undefined } : { ...data, parent_id: parentId || null });
   }
 
@@ -82,7 +85,7 @@ export function CategoryForm({ mode, category, parentOptions, defaultParentId, s
       footer={<><Button variant="outline" onClick={onCancel} disabled={busy}>Cancelar</Button><Button type="submit" form={formId} loading={saving} disabled={busy}>{mode === "edit" ? "Salvar categoria" : "Criar categoria"}</Button></>}>
       <form id={formId} ref={formRef} onSubmit={submit} noValidate>
         <fieldset className="configuration-form" disabled={busy} aria-busy={busy}>
-          {saveError && <p className="form-field-error" role="alert">{saveError}</p>}
+          {saveError && !duplicate && <p className="form-field-error" role="alert">{saveError}</p>}
           <section className="configuration-form__section">
             <h3>Nome e organização</h3>
             <div className="configuration-form__grid">
