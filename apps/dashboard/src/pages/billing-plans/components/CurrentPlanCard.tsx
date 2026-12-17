@@ -5,7 +5,8 @@ import { Button } from "../../../components/Button.js";
 
 interface CurrentPlanCardProps {
   planName: string;
-  monthlyPrice: number;
+  monthlyPrice?: number;
+  annualOfferCents?: number;
   billingCycle?: BillingCycle;
   billingAmountCents?: number | null;
   /** Fee do merchant por transação, fixo em centavos. */
@@ -22,6 +23,7 @@ interface CurrentPlanCardProps {
 export function CurrentPlanCard({
   planName,
   monthlyPrice,
+  annualOfferCents,
   billingCycle = "monthly",
   billingAmountCents,
   transactionFeeCents,
@@ -33,6 +35,11 @@ export function CurrentPlanCard({
   isLoading = false,
   canManage = true,
 }: CurrentPlanCardProps) {
+  const annual = billingCycle === "annual";
+  const fallbackCents = annual ? annualOfferCents : monthlyPrice == null ? undefined : Math.round(monthlyPrice * 100);
+  const amountCents = billingAmountCents ?? fallbackCents;
+  const annualLabel = billingAmountCents == null && annualOfferCents != null ? "ESTIMATIVA ANUAL" : "VALOR ANUAL";
+
   const statusColor =
     status === "active"
       ? "var(--color-success)"
@@ -105,10 +112,10 @@ export function CurrentPlanCard({
       <div style={{ display: "flex", flexWrap: "wrap", gap: "16px 32px", alignItems: "baseline" }}>
         <div>
           <div style={{ font: "11px var(--font-mono)", color: "var(--color-text-muted)", marginBottom: 2 }}>
-            {billingCycle === "annual" ? "VALOR ANUAL" : "VALOR MENSAL"}
+            {annual ? annualLabel : "VALOR MENSAL"}
           </div>
           <div style={{ font: "700 20px var(--font-mono)", color: "var(--color-text)" }}>
-            {billingMoney(billingAmountCents ?? monthlyPrice * 100)}
+            {amountCents == null ? "Valor indispon?vel" : billingMoney(amountCents)}
           </div>
         </div>
         <div>

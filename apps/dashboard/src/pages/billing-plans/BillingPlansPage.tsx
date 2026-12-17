@@ -156,7 +156,8 @@ export function BillingPlansPage() {
       <div className="billing-plans__top-grid">
         <CurrentPlanCard
           planName={sub.plan_name ?? currentPlanDef?.name ?? sub.plan}
-          monthlyPrice={sub.monthly_price_brl ?? currentPlanDef?.price ?? 0}
+          monthlyPrice={sub.monthly_price_brl ?? currentPlanDef?.price}
+          annualOfferCents={currentPlanDef?.billingOptions?.find(offer => offer.cycle === "annual")?.amountCents}
           billingCycle={sub.billing_cycle}
           billingAmountCents={sub.billing_amount_cents}
           transactionFeeCents={sub.transaction_fee_cents ?? 0}
