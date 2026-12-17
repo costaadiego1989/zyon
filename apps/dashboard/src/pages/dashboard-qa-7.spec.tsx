@@ -25,5 +25,17 @@ it("ZQA30 keeps 3 across delayed save, repeated click and a divergent response o
     await act(() => vm.save());
     expect(vm.state.config.limits.maxSuggestionsPerSession).toBe(3);
     expect(api.getCrossSellConfig).toHaveBeenCalledTimes(2);
+    expect(api.putCrossSellConfig.mock.calls.map(([body]) => [body.enabled, body.limits.maxSuggestionsPerSession]))
+      .toEqual([[false, 3], [true, 3]]);
+    await act(() => vm.patchConfig({ enabled: false }));
+    api.putCrossSellConfig.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ ...initial, enabled: false });
+    await act(async () => vm.save());
+    expect(vm.saveError).toBeTruthy();
+    expect(vm.state.config.enabled).toBe(false);
+    await act(async () => vm.save());
+    expect(vm.saveError).toBeFalsy();
+    api.getCrossSellConfig.mockResolvedValue({ ...initial, enabled: false });
+    await act(async () => vm.reload());
+    expect(vm.state.config).toMatchObject({ enabled: false, limits: { maxSuggestionsPerSession: 3 } });
   } finally { await view.close(); }
 });
