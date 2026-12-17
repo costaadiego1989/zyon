@@ -1,4 +1,6 @@
 import test from "node:test";
+import type { ShippingQuoteSnapshot } from "../../../shipping/domain/entities/shipping-quote.entity.js";
+import type { QuoteShippingInput } from "../../../shipping/application/use-cases/quote-shipping.use-case.js";
 import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AgentContext, AuthorizedOffer, Cart, CartItem } from "@zyon/shared-types";
@@ -283,7 +285,36 @@ test("E2E Full Purchase Flow: produtos fake, chat completo, pagamento, tracking 
     const conv = new RecordingConversationPort();
     const emailSender = new RecordingCheckoutEmailSender();
     const custService = new CheckoutCustomerService(repo, undefined, new OtpService(), undefined, undefined, emailSender);
-    const shipService = new CheckoutShippingService(repo, custService);
+    const scopeReader = {
+      checkoutSession: { findUnique: async ({ where }: { where: { merchantId_sessionId: { merchantId: string; sessionId: string } } }) => {
+        const scope = where.merchantId_sessionId;
+        assert.equal(scope.merchantId, MERCHANT);
+        return repo.getSession(scope.merchantId, scope.sessionId);
+      } },
+      crossStoreLineItem: { findFirst: async () => null },
+      paymentIntent: { findFirst: async () => null }
+    };
+    const shippingQuotes = {
+      quoteKey: async () => "fixture-key",
+      execute: async ({ merchant_id, session_id, destination_zip }: QuoteShippingInput): Promise<ShippingQuoteSnapshot> => {
+        assert.equal(merchant_id, MERCHANT);
+        assert.ok(destination_zip);
+        return {
+          id: "fixture-quote", quote_key: "fixture-key", destination_zip, merchant_id, session_id,
+          created_at: new Date().toISOString(), selected_carrier_key: null,
+          expires_at: new Date(Date.now() + 900_000).toISOString(),
+          results: ["Correios PAC", "Correios Sedex", "Transportadora"].map((label, index) => ({
+            label, carrier_key: ["pac", "sedex", "transportadora"][index],
+            price: 1500 + index * 500, eta_days: 6 - index, is_free: false, source: "melhor_envio"
+          }))
+        };
+      }
+    };
+    type ShippingDependencies = ConstructorParameters<typeof CheckoutShippingService>;
+    const shipService = new CheckoutShippingService(
+      repo, custService, shippingQuotes as unknown as ShippingDependencies[2], undefined, repo,
+      scopeReader as unknown as ShippingDependencies[5]
+    );
     const offerService = new CheckoutOfferService(repo);
     const controller = new CheckoutController(
       createStartCheckoutUseCase(repo, repo, { merchantRepository: repo }),
@@ -336,6 +367,11 @@ test("E2E Full Purchase Flow: produtos fake, chat completo, pagamento, tracking 
     });
     assert.equal(res.stage, "data_collection");
 
+    // A contact email alone must not initiate account verification.
+    const contactSession = repo.getSession(MERCHANT, sessionId);
+    assert.ok(contactSession);
+    assert.equal(emailSender.deliveries.length, 0);
+    await custService.beginEmailVerification(contactSession);
     const otpCode = repo.getSession(MERCHANT, sessionId)?.customer?.otp_code;
     assert.ok(otpCode, "Deve ter gerado OTP para o email");
     assert.equal(emailSender.deliveries.length, 1);
