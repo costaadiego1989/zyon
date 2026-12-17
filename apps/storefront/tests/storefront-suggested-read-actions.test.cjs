@@ -19,7 +19,7 @@ const token = () => `${Buffer.from(JSON.stringify({ origin: "https://store.fixtu
 function runtime(options = {}) {
   const cache = new Map(), calls = [], storage = new Map();
   const storagePort = { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) };
-  const context = vm.createContext({ console, URL, URLSearchParams, Headers, Response, Date, atob, setTimeout, clearTimeout,
+  const context = vm.createContext({ crypto: require("node:crypto").webcrypto, console, URL, URLSearchParams, Headers, Response, Date, atob, setTimeout, clearTimeout,
     process: { env: { NEXT_PUBLIC_API_BASE_URL: "https://api.fixture.invalid" } }, window: { location: { origin: "https://store.fixture.invalid" } }, sessionStorage: storagePort, localStorage: storagePort,
     fetch: async (url, init = {}) => {
       const call = { url: String(url), ...init }; calls.push(call);

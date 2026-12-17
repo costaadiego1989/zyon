@@ -19,7 +19,7 @@ function runtime(options = {}) {
   const cache = new Map(), calls = [], storage = new Map();
   const sessionStorage = { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) };
   const react = { ...require("react"), useCallback: fn => fn, useEffect: () => {}, useId: () => "track", useRef: () => ({ current: null }), useState: initial => [typeof initial === "function" ? initial() : initial, () => {}] };
-  const context = vm.createContext({ console, URL, URLSearchParams, Headers, Request, Response, AbortSignal, Date, atob, setTimeout, clearTimeout,
+  const context = vm.createContext({ crypto: require("node:crypto").webcrypto, console, URL, URLSearchParams, Headers, Request, Response, AbortSignal, Date, atob, setTimeout, clearTimeout,
     process: { env: { NEXT_PUBLIC_API_BASE_URL: "https://api.fixture.invalid" } },
     window: { location: { origin: "https://store.fixture.invalid" } }, sessionStorage, localStorage: sessionStorage,
     fetch: async (url, init = {}) => { const call = { url: String(url), ...init }; calls.push(call); if (options.fetch) return options.fetch(call, calls); if (call.url === "/api/storefront-conversations") return response({ merchant_id: "merchant-a", conversation_id: "conversation-a", conversation_token: token(), ui_action_capability: options.capability === undefined ? capability : options.capability }); if (call.url.endsWith("/access")) return response({ merchant_id: "merchant-a", conversation_id: "conversation-a", conversation_token: token(), ui_action_capability: capability }); return response({ message: "Resultado", blocks: [] }); },
@@ -522,3 +522,19 @@ test("public product reads retain plain-fetch transport with no conversation or 
   assert.equal(new Headers(f.calls[0].headers).has("Authorization"), false);
   assert.equal(f.calls[0].body, undefined);
 });
+
+for (const advertised of [true, false]) {
+  test(`explicit product lookup via chat retains the ${advertised ? "typed" : "legacy"} protocol`, async () => {
+    const f = runtime({ capability: advertised ? capability : null });
+    await start(f);
+    const h = handlerParams({ tool: "get_product_details", args: { productId: "product-two" } });
+    await f.load("lib/handlers/conversation.handlers.ts").handleSendMessage(h.params);
+    const calls = messageCalls(f);
+    assert.equal(calls.length, 1);
+    const body = JSON.parse(calls[0].body);
+    assert.equal(body.user_message, "Detalhes duplicados");
+    assert.equal(body.ui_action_version, advertised ? 1 : undefined);
+    assert.deepEqual(body.ui_action, advertised ? { tool: "get_product_details", args: { productId: "product-two" } } : undefined);
+    assert.equal(h.effects.cartClears, 0);
+  });
+}
