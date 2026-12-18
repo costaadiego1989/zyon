@@ -90,3 +90,22 @@
   .meta-guide__card input { top: 16px; right: 14px; }
   .meta-guide__cost { padding-top: 8px; }
 }
+
+.meta-guide__price {
+  display: block;
+  margin-bottom: 4px;
+  font: 650 22px/1.3 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.025em;
+}
+.meta-guide__source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+.meta-guide__used { display: grid; gap: 6px; margin-bottom: 14px; }
+.meta-guide__used input { max-width: 100%; box-sizing: border-box; min-height: 44px; padding: 10px 12px; border: 1px solid var(--color-border-strong); border-radius: 8px; background: var(--surface-1); color: var(--color-text); font: inherit; }
+.campaign-editor .marketing-fieldset > .zyn-btn { grid-column: 1 / -1; justify-self: start; }

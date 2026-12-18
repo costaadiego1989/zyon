@@ -1,6 +1,6 @@
 import React, { useId, useState } from "react";
-import { ExternalLink, Headphones, KeyRound, Megaphone, PackageCheck } from "lucide-react";
-import { WHATSAPP_META_PRICING_URL } from "../../lib/whatsapp-billing.js";
+import { Headphones, KeyRound, Megaphone, PackageCheck } from "lucide-react";
+import { brazilRates, CategoryEstimate, RateSource } from "./CampaignEstimate.js";
 import { marketingCents, marketingMoney } from "./marketing-format.js";
 import "./meta-guide.css";
 
@@ -15,7 +15,7 @@ const categories = [
     key: "utility", label: "Utilidade", Icon: PackageCheck,
     goal: "Atualizar um pedido",
     example: "Confirme um pagamento ou envie o rastreio de uma compra, sem incluir ofertas.",
-    cost: "Grátis nas 24 horas após a mensagem do cliente. Depois, por entrega.",
+    cost: "Por entrega, inclusive na janela de 24 horas. Pode haver desconto por volume.",
   },
   {
     key: "authentication", label: "Autenticação", Icon: KeyRound,
@@ -26,8 +26,8 @@ const categories = [
   {
     key: "service", label: "Atendimento", Icon: Headphones,
     goal: "Responder a uma dúvida",
-    example: "Responda sobre estoque, medidas ou prazos depois que o cliente escrever.",
-    cost: "Grátis nas 24 horas após a última mensagem do cliente.",
+    example: "Responda sobre estoque, medidas ou prazos em até 24 horas após a última mensagem do cliente.",
+    cost: "Por entrega após as primeiras 1.000 gratuitas por número ao mês.",
   },
 ] as const;
 
@@ -46,15 +46,6 @@ export function CampaignCapacity({ budget, unit }: { budget: string; unit: strin
 export function MetaGuide({ id }: { id: string }) {
   const group = useId();
   const [selected, setSelected] = useState<(typeof categories)[number]>(categories[0]);
-  const [quantity, setQuantity] = useState("100");
-  const [rate, setRate] = useState("");
-  const [inWindow, setInWindow] = useState(false);
-  const free = selected.key === "service" || (selected.key === "utility" && inWindow);
-  const validCount = /^[1-9]\d{0,5}$/.test(quantity);
-  const validRate = /^\d{1,3}([.,]\d{1,6})?$/.test(rate) && Number(rate.replace(",", ".")) > 0;
-  const [whole, fraction = ""] = rate.split(/[,.]/);
-  const millionths = validRate ? Number(whole + fraction.padEnd(6, "0")) : 0;
-  const cents = Math.round(Number(quantity) * millionths / 10000);
   return (
     <section id={id} role="tabpanel" aria-labelledby={id + "-tab"} className="meta-guide">
       <header className="marketing-section-heading">
@@ -62,49 +53,26 @@ export function MetaGuide({ id }: { id: string }) {
           <h2>Quanto a Meta cobra no WhatsApp?</h2>
           <p>Escolha o objetivo da mensagem para simular o custo. As campanhas desta página usam a categoria Marketing.</p>
         </div>
-        <a href={WHATSAPP_META_PRICING_URL} target="_blank" rel="noopener noreferrer">
-          Ver tarifas da Meta <ExternalLink size={15} aria-hidden="true" />
-        </a>
+        <RateSource />
       </header>
       <div className="meta-guide__cards" role="radiogroup" aria-label="Objetivo da mensagem">
         {categories.map(category => (
           <label key={category.key} className="meta-guide__card">
             <input type="radio" name={group} value={category.key} checked={selected === category}
-              onChange={() => { setSelected(category); setRate(""); setInWindow(false); }} />
+              onChange={() => { setSelected(category); }} />
             <span className="meta-guide__category"><category.Icon size={18} aria-hidden="true" />{category.label}</span>
             <strong>{category.goal}</strong>
             <span>{category.example}</span>
-            <span className="meta-guide__cost">{category.cost}</span>
+            <span className="meta-guide__cost">
+              <span className="meta-guide__price">R$ {brazilRates[category.key]}</span>
+              {category.cost}
+            </span>
           </label>
         ))}
       </div>
       <section className="meta-guide__estimate" aria-labelledby={group + "-estimate"}>
         <h3 id={group + "-estimate"}>Estimativa de {selected.label.toLocaleLowerCase("pt-BR")}</h3>
-        {selected.key === "utility" && <label className="meta-guide__window">
-          <input type="checkbox" checked={inWindow} onChange={event => setInWindow(event.target.checked)} />
-          O cliente escreveu nas últimas 24 horas
-        </label>}
-        <div className="meta-guide__inputs">
-          {!free && <>
-            <label>Mensagens entregues
-              <input inputMode="numeric" value={quantity} onChange={e => setQuantity(e.target.value)}
-                aria-invalid={!validCount} aria-describedby={group + "-hint"} />
-            </label>
-            <label>Tarifa por entrega (R$)
-              <input inputMode="decimal" placeholder="Informe a tarifa" value={rate} onChange={e => setRate(e.target.value)}
-                aria-invalid={!!rate && !validRate} aria-describedby={group + "-hint"} />
-            </label>
-          </>}
-          <output aria-live="polite">Total estimado da Meta
-            <strong>{free ? marketingMoney(0) : validCount && validRate
-              ? cents === 0 ? "Menos de R$ 0,01" : marketingMoney(cents) : "—"}</strong>
-          </output>
-        </div>
-        <p id={group + "-hint"}>{free
-          ? "Cada nova mensagem do cliente renova o prazo de 24 horas. Fora desse prazo, use um modelo aprovado pela Meta."
-          : !validCount ? "Informe uma quantidade inteira de 1 a 999.999."
-          : rate && !validRate ? "Use uma tarifa positiva em reais, com até três dígitos inteiros e seis casas decimais."
-          : "Consulte a tarifa da categoria para o país do destinatário e informe o valor em reais. A estimativa considera apenas as entregas cobradas, sem taxas do provedor."}</p>
+        <CategoryEstimate key={selected.key} rate={brazilRates[selected.key]} service={selected.key === "service"} />
       </section>
       <div className="meta-guide__notes">
         <p><strong>Pedido com cupom?</strong> Se incluir uma promoção no aviso de entrega, escolha Marketing. A Meta confirma a categoria do modelo.</p>

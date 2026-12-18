@@ -10,6 +10,8 @@ import {
 import { Button } from "../../components/Button.js";
 import { SidePanel } from "../../components/SidePanel.js";
 import { MarketingBillingNotice } from "./MarketingBillingNotice.js";
+import { Calculator } from "lucide-react";
+import { CampaignEstimate } from "./CampaignEstimate.js";
 import { CampaignCapacity } from "./MetaGuide.js";
 import { marketingCents } from "./marketing-format.js";
 
@@ -26,6 +28,7 @@ export function CampaignEditor({
   onSave: (draft: MarketingCampaignDraft) => Promise<void>;
   onCancel: () => void;
 }) {
+  const [estimating, setEstimating] = useState(false);
   const messageFieldId = useId();
   const formId = useId();
   const [name, setName] = useState(campaign?.name ?? "");
@@ -189,6 +192,9 @@ export function CampaignEditor({
         </fieldset>
         <fieldset className="marketing-fieldset">
           <legend>Estimativa de custos</legend>
+          <Button type="button" variant="outline" disabled={busy} aria-haspopup="dialog" onClick={() => setEstimating(true)}>
+            <Calculator size={16} aria-hidden="true" /> Estimar custo
+          </Button>
           <label>
             Limite estimado da campanha (R$)
             <input
@@ -218,6 +224,13 @@ export function CampaignEditor({
           Meta. Salvar o rascunho não envia mensagens.
         </p>
       </form>
+      {estimating && <CampaignEstimate onClose={() => setEstimating(false)}
+        onApply={(nextBudget, nextUnit) => {
+          setBudget(nextBudget);
+          setUnit(nextUnit);
+          setEstimating(false);
+        }}
+      />}
     </SidePanel>
   );
 }
