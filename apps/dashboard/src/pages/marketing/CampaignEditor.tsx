@@ -10,6 +10,7 @@ import {
 import { Button } from "../../components/Button.js";
 import { SidePanel } from "../../components/SidePanel.js";
 import { MarketingBillingNotice } from "./MarketingBillingNotice.js";
+import { CampaignCapacity } from "./MetaGuide.js";
 import { marketingCents } from "./marketing-format.js";
 
 export function CampaignEditor({
@@ -208,6 +209,7 @@ export function CampaignEditor({
               placeholder="Informe uma estimativa conservadora"
             />
           </label>
+          <CampaignCapacity budget={budget} unit={unit} />
         </fieldset>
         <p className="marketing-help">
           Informe uma estimativa conforme as tarifas da sua conta, incluindo

@@ -15,7 +15,8 @@ export function MarketingBillingNotice() {
         <h3>Cobrança da Meta <CreditCard size={18} aria-hidden="true" /></h3>
         <p>
           A Meta pode cobrar por mensagem promocional entregue. Esse valor é
-          separado da assinatura Zyon.
+          separado da assinatura Zyon. Para ofertas e lembretes de carrinho,
+          consulte a tarifa de Marketing do país do destinatário.
         </p>
         <div className="marketing-billing-notice__actions">
           <a

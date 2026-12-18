@@ -9,6 +9,19 @@
   margin-inline: auto;
   font-family: var(--font-sans);
 }
+@media (max-width: 540px) {
+  .marketing-workspace > .tab-bar { display: flex; width: 100%; box-sizing: border-box; }
+  .marketing-workspace > .tab-bar .tab-bar__tab {
+    flex: 1 1 0;
+    flex-direction: column;
+    min-width: 0;
+    gap: 4px;
+    padding: 8px 2px;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.25;
+  }
+}
 .marketing-workspace > .page-header {
   margin-bottom: 0;
 }

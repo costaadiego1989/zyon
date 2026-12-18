@@ -2,6 +2,8 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { it, expect, vi, afterEach, beforeEach } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { CampaignCapacity } from "./MetaGuide.js";
 import { CampaignsPanel } from "./CampaignsPanel.js";
 import {
   WHATSAPP_META_BILLING_URL,
@@ -84,4 +86,13 @@ it("MKT-04 retains unsaved editor input after external billing", () => {
     document.querySelector<HTMLInputElement>('[role="dialog"] input')?.value
   ).toBe("Oferta local");
   expect(vm.save).not.toHaveBeenCalled();
+});
+
+it("estimates whole deliveries without rounding a partial message up", () => {
+  const estimate = (unit: string) =>
+    renderToStaticMarkup(<CampaignCapacity budget="10" unit={unit} />);
+  expect(estimate("0,30")).toContain("33 mensagens");
+  expect(estimate("10")).toContain("1 mensagem");
+  expect(estimate("11")).toContain("menor que o custo");
+  expect(estimate("0")).toContain("Preencha");
 });

@@ -1,5 +1,6 @@
-import React, { useState } from "react";
-import { UsersRound, Megaphone, SlidersHorizontal } from "lucide-react";
+import { MetaGuide } from "./MetaGuide.js";
+import React, { useId, useState } from "react";
+import { UsersRound, BookOpen, Megaphone, SlidersHorizontal } from "lucide-react";
 import type { MerchantProfile } from "../../api-client.js";
 import { normalizeRole } from "../../lib/auth/roles.js";
 import { PageHeader } from "../../components/PageHeader.js";
@@ -23,6 +24,7 @@ export function MarketingPage({
   initialTab?: "contacts" | "campaigns" | "settings";
   initialContactId?: string;
 }) {
+  const guideId = useId();
   const [tab, setTab] = useState(
     initialTab === "campaigns" ? "campaigns" : "contacts"
   );
@@ -43,6 +45,7 @@ export function MarketingPage({
             label: "Campanhas",
             icon: <Megaphone size={16} />,
           },
+          { key: "guide", label: "Guia da Meta", icon: <BookOpen size={16} />, panelId: guideId },
         ]
       : []),
   ];
@@ -63,7 +66,7 @@ export function MarketingPage({
         tabs={tabs}
         activeTab={active}
         onTabChange={(key) => {
-          if (key === "contacts" || key === "campaigns") setTab(key);
+          if (key === "contacts" || key === "campaigns" || key === "guide") setTab(key);
         }}
         label="Áreas de marketing"
       />
@@ -73,6 +76,8 @@ export function MarketingPage({
           onConversation={onConversation}
           initialContactId={initialContactId}
         />
+      ) : active === "guide" ? (
+        <MetaGuide id={guideId} />
       ) : (
         <CampaignsPanel
           apiBaseUrl={apiBaseUrl}
