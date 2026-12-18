@@ -9,25 +9,25 @@ const categories = [
     key: "marketing", label: "Marketing", Icon: Megaphone,
     goal: "Divulgar uma oferta",
     example: "Envie cupons, lançamentos ou lembretes de carrinho a quem autorizou promoções.",
-    cost: "Por mensagem entregue, mesmo durante o atendimento.",
+    cost: "A cobrança também se aplica durante o atendimento.",
   },
   {
     key: "utility", label: "Utilidade", Icon: PackageCheck,
     goal: "Atualizar um pedido",
     example: "Confirme um pagamento ou envie o rastreio de uma compra, sem incluir ofertas.",
-    cost: "Por entrega, inclusive na janela de 24 horas. Pode haver desconto por volume.",
+    cost: "Inclui a janela de 24 horas. Pode haver desconto por volume.",
   },
   {
     key: "authentication", label: "Autenticação", Icon: KeyRound,
     goal: "Confirmar a identidade",
     example: "Envie um código de uso único para validar um acesso ou uma transação.",
-    cost: "Por código entregue. A tarifa pode variar com o volume.",
+    cost: "A tarifa pode variar com o volume de códigos entregues.",
   },
   {
     key: "service", label: "Atendimento", Icon: Headphones,
     goal: "Responder a uma dúvida",
     example: "Responda sobre estoque, medidas ou prazos em até 24 horas após a última mensagem do cliente.",
-    cost: "Por entrega após as primeiras 1.000 gratuitas por número ao mês.",
+    cost: "As primeiras 1.000 mensagens por número são grátis a cada mês.",
   },
 ] as const;
 
@@ -61,12 +61,13 @@ export function MetaGuide({ id }: { id: string }) {
             <input type="radio" name={group} value={category.key} checked={selected === category}
               onChange={() => { setSelected(category); }} />
             <span className="meta-guide__category"><category.Icon size={18} aria-hidden="true" />{category.label}</span>
+            <span className="meta-guide__rate">
+              <span className="meta-guide__price">R$ {brazilRates[category.key]}</span>
+              <span>por mensagem{category.key === "service" ? " após a franquia" : " entregue"}</span>
+            </span>
             <strong>{category.goal}</strong>
             <span>{category.example}</span>
-            <span className="meta-guide__cost">
-              <span className="meta-guide__price">R$ {brazilRates[category.key]}</span>
-              {category.cost}
-            </span>
+            <span className="meta-guide__cost">{category.cost}</span>
           </label>
         ))}
       </div>

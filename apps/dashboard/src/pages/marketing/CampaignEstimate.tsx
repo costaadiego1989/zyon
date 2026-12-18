@@ -89,13 +89,13 @@ export function CampaignEstimate({ onClose, onApply }: {
       <Button type="button" disabled={!!error || tooLarge}
         onClick={() => onApply(decimal(budgetCents), decimal(unitCents))}>Aplicar estimativa</Button>
     </>}>
-    <div className="meta-guide">
+    <div className="meta-guide campaign-estimate">
       <RateSource />
       <div className="meta-guide__estimate">
         <EstimateFields estimate={estimate} />
       </div>
       {!error && (tooLarge ? <p role="alert">Reduza a quantidade para caber no limite da campanha.</p> :
-        <p><strong>Limite sugerido de {marketingMoney(budgetCents)}</strong><br />
+        <p className="campaign-estimate__limit"><strong>Limite sugerido de {marketingMoney(budgetCents)}</strong><br />
           Como a campanha aceita centavos inteiros, usamos {marketingMoney(unitCents)} por mensagem, arredondando para cima quando necessário.</p>)}
       <p>Aplicar substitui o limite e o custo por mensagem no rascunho. Você ainda pode ajustá-los antes de salvar. Nenhuma mensagem será enviada.</p>
     </div>

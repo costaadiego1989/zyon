@@ -53,6 +53,7 @@ it("estimates the campaign separately and only applies rounded limits on confirm
     const open = editor.getByRole("button", { name: "Estimar custo" });
     const modal = page.getByRole("dialog", { name: "Estimar custo da campanha" });
     const budget = editor.getByLabel(/Limite estimado/);
+    expect(await editor.locator(".meta-guide__rate").innerText()).toContain("0,3217");
     await name.fill("Teste de oferta");
     await budget.fill("50,00");
     await open.click();
@@ -74,6 +75,10 @@ it("estimates the campaign separately and only applies rounded limits on confirm
     for (const width of [360, 631, 1024, 1440]) {
       await page.setViewportSize({width, height: 780});
       expect(await modal.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      const left = await modal.locator("h2, .meta-guide__source, label, input, output, p").evaluateAll(
+        nodes => nodes.map(node => node.getBoundingClientRect().left)
+      );
+      expect(Math.max(...left) - Math.min(...left)).toBeLessThanOrEqual(1);
     }
   });
 }, 90000);

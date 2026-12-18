@@ -1,4 +1,5 @@
 import React from "react";
+import { brazilRates } from "./CampaignEstimate.js";
 import { CreditCard, ExternalLink } from "lucide-react";
 import {
   WHATSAPP_META_BILLING_URL,
@@ -13,10 +14,14 @@ export function MarketingBillingNotice() {
     >
       <div>
         <h3>Cobrança da Meta <CreditCard size={18} aria-hidden="true" /></h3>
+        <div className="meta-guide__rate">
+          <span className="meta-guide__price">R$ {brazilRates.marketing}</span>
+          <span>por mensagem de Marketing entregue no Brasil</span>
+        </div>
+        <p>Tarifa consultada em {brazilRates.consulted}. Confira se houve alteração.</p>
         <p>
           A Meta pode cobrar por mensagem promocional entregue. Esse valor é
-          separado da assinatura Zyon. Para ofertas e lembretes de carrinho,
-          consulte a tarifa de Marketing do país do destinatário.
+          separado da assinatura Zyon.
         </p>
         <div className="marketing-billing-notice__actions">
           <a
