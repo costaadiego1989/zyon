@@ -21,11 +21,13 @@ export async function declineOptionalStorefrontConsent(page:Page){
   await consent.getByRole('button',{name:'N\u00e3o aceito',exact:true}).click();
   await expect(consent).toBeHidden();
 }
-export async function declineStorefrontMarketingOpening(page:Page){
-  const marketingOpening=page.getByRole('region',{name:'Antes de come\u00e7ar',exact:true});
-  await expect(marketingOpening).toBeVisible();
-  await marketingOpening.getByRole('button',{name:'Agora n\u00e3o',exact:true}).click();
-  await expect(marketingOpening).toBeHidden();
+export async function expectStorefrontRefusalPreserved(page:Page){
+  await expect(page.getByRole('dialog',{name:'Sua privacidade nesta loja',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('region',{name:'Antes de começar',exact:true})).toHaveCount(0);
+  await expect.poll(()=>page.evaluate(()=>{
+    const key=document.documentElement.dataset.consentStore;
+    return key ? JSON.parse(localStorage.getItem('zyon-storefront-consent:'+key) ?? 'null') : null;
+  })).toMatchObject({optionalCookies:false,channels:[]});
 }
 export async function openGuest(page:Page,journey:Journey){
   const traffic:Array<{path:string;method:string;hasBuyerHeader:boolean}>=[];bookingRequests.set(page,traffic);
@@ -44,14 +46,11 @@ export async function openGuest(page:Page,journey:Journey){
   for(const name of ['Ver Produtos','Encontrar Produto','Categorias','Prazo de Entrega','Trocas e Devoluções','Rastrear Pedido','Ofertas'])
     await expect(page.getByRole('button',{name,exact:true})).toHaveCount(0);
   await expect(page.getByText(/Posso ajudar você a conhecer os serviços, escolher um profissional e consultar datas e horários\./)).toBeVisible();
-  // The existing live marketing choice is separate from the initial privacy dialog.
-  const marketingOpening=page.getByRole('region',{name:'Antes de come\u00e7ar',exact:true});
-  await expect(marketingOpening).toBeVisible();
-  await marketingOpening.getByRole('button',{name:'Agora n\u00e3o',exact:true}).click();
-  await expect(marketingOpening).toBeHidden();
+  await expectStorefrontRefusalPreserved(page);
   const response=page.waitForResponse(value=>matches(value,'/messages','POST'));
   await input.fill('Gostaria de agendar uma consulta de orientação. Quais profissionais atendem?');await input.press('Enter');
   const reply=await response;expect(reply.status()).toBe(201);const body=await reply.json();
+  await expectStorefrontRefusalPreserved(page);
   expect(body.blocks.some((block:any)=>block.type==='service_booking'&&block.data.kind==='professionals'&&block.data.context?.productId===journey.offer.productId&&block.data.context?.variantId===journey.offer.variantId)).toBe(true);
   const panel=page.getByRole('region',{name:'Agendar serviço',exact:true}).last();
   await expect(panel.getByRole('button',{name:'Profissional Ana',exact:true})).toBeVisible();
