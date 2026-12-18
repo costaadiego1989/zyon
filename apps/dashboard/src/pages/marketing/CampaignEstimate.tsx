@@ -65,7 +65,7 @@ function EstimateFields({ estimate }: { estimate: ReturnType<typeof useEstimate>
     </div>
     <p id={hint} role="status">{error || (service
       ? `Entregas cobradas nesta estimativa: ${charged.toLocaleString("pt-BR")}. A franquia é mensal por número.`
-      : "A tarifa é editável. Confira o país do destinatário e a faixa de volume na Meta. O total não inclui taxas do provedor.")}</p>
+      : "Ajuste a tarifa conforme o país e o volume. O total exclui taxas do provedor.")}</p>
   </>;
 }
 
@@ -95,9 +95,9 @@ export function CampaignEstimate({ onClose, onApply }: {
         <EstimateFields estimate={estimate} />
       </div>
       {!error && (tooLarge ? <p role="alert">Reduza a quantidade para caber no limite da campanha.</p> :
-        <p className="campaign-estimate__limit"><strong>Limite sugerido de {marketingMoney(budgetCents)}</strong><br />
-          Como a campanha aceita centavos inteiros, usamos {marketingMoney(unitCents)} por mensagem, arredondando para cima quando necessário.</p>)}
-      <p>Aplicar substitui o limite e o custo por mensagem no rascunho. Você ainda pode ajustá-los antes de salvar. Nenhuma mensagem será enviada.</p>
+        <div className="campaign-estimate__limit"><strong>Limite sugerido de {marketingMoney(budgetCents)}</strong>
+          <p>Para calcular o limite, arredondamos o custo para cima até o centavo. Nesta campanha, são {marketingMoney(unitCents)} por mensagem.</p></div>)}
+      <p>Aplicar atualiza o limite e o custo por mensagem no rascunho. Nenhuma mensagem será enviada.</p>
     </div>
   </Modal>;
 }

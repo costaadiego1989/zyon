@@ -54,6 +54,13 @@ it("estimates the campaign separately and only applies rounded limits on confirm
     const modal = page.getByRole("dialog", { name: "Estimar custo da campanha" });
     const budget = editor.getByLabel(/Limite estimado/);
     expect(await editor.locator(".meta-guide__rate").innerText()).toContain("0,3217");
+    for (const width of [320, 360, 390, 430]) {
+      await page.setViewportSize({width, height: 780});
+      await editor.evaluate(async el => Promise.all(el.getAnimations({subtree:true}).filter(a=>a.effect?.getTiming().iterations !== Infinity).map(a=>a.finished.catch(()=>{}))));
+      const starts = await editor.locator("h2, h3, p, legend, label, .meta-guide__price, .ui-dialog__footer button:first-child")
+        .evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().left));
+      expect(Math.max(...starts) - Math.min(...starts), JSON.stringify({width,starts})).toBeLessThanOrEqual(1);
+    }
     await name.fill("Teste de oferta");
     await budget.fill("50,00");
     await open.click();
@@ -72,13 +79,25 @@ it("estimates the campaign separately and only applies rounded limits on confirm
     expect(await editor.getByLabel(/Custo estimado por mensagem/).inputValue()).toBe("0,33");
     expect(await name.inputValue()).toBe("Teste de oferta");
     await open.click();
-    for (const width of [360, 631, 1024, 1440]) {
+    for (const width of [320, 360, 390, 430, 631, 1024, 1440]) {
       await page.setViewportSize({width, height: 780});
       expect(await modal.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      await modal.evaluate(async el => Promise.all(el.getAnimations({subtree:true}).filter(a=>a.effect?.getTiming().iterations !== Infinity).map(a=>a.finished.catch(()=>{}))));
       const left = await modal.locator("h2, .meta-guide__source, label, input, output, p").evaluateAll(
         nodes => nodes.map(node => node.getBoundingClientRect().left)
       );
       expect(Math.max(...left) - Math.min(...left)).toBeLessThanOrEqual(1);
+      if (width <= 430) {
+        const textStarts = await modal.locator("h2, p, .meta-guide__source span, a, label, output, strong")
+          .evaluateAll(nodes => nodes.map(node => {
+            const range = document.createRange();
+            range.selectNodeContents(node.firstChild!);
+            return range.getBoundingClientRect().left;
+          }));
+        expect(Math.max(...textStarts) - Math.min(...textStarts), JSON.stringify({width,textStarts})).toBeLessThanOrEqual(1);
+        const cancel = await modal.getByRole("button", { name: "Cancelar" }).boundingBox();
+        expect(Math.abs(cancel!.x - left[0])).toBeLessThanOrEqual(1);
+      }
     }
   });
 }, 90000);

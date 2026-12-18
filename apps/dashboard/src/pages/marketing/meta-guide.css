@@ -119,3 +119,34 @@
 .campaign-estimate__limit strong { display: inline-block; color: var(--color-text); font-size: 16px; margin-bottom: 4px; }
 .ui-dialog:has(.campaign-estimate, .campaign-editor) :is(.ui-dialog__heading, .ui-dialog__body, p, label, legend, output) { text-align: left; }
 .meta-guide__card .meta-guide__rate { display: grid; align-content: start; }
+
+@media (max-width: 640px) {
+  .ui-dialog:has(.campaign-estimate, .campaign-editor) {
+    --campaign-inset: 16px;
+  }
+  .ui-dialog:has(.campaign-estimate, .campaign-editor) > :is(.ui-dialog__header, .ui-dialog__body, .ui-dialog__footer) {
+    padding-inline: var(--campaign-inset);
+    scrollbar-gutter: auto;
+  }
+  .ui-dialog:has(.campaign-estimate, .campaign-editor) .ui-dialog__heading { flex: 1; }
+  .ui-dialog:has(.campaign-estimate, .campaign-editor) :is(h2, h3, label, legend, p, output, .meta-guide__rate, .meta-guide__source) {
+    text-align: start;
+    text-indent: 0;
+    text-wrap: pretty;
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+  .campaign-estimate .meta-guide__source, .campaign-editor .meta-guide__rate {
+    display: grid;
+    justify-items: start;
+    gap: 4px;
+  }
+  .campaign-estimate .meta-guide__inputs { gap: 16px; }
+  .campaign-estimate .meta-guide__inputs output { gap: 4px; }
+  .campaign-estimate .meta-guide__inputs strong { line-height: 1.3; }
+  .campaign-estimate .meta-guide__estimate { margin-block: 16px; padding-block: 16px; }
+  .campaign-estimate .campaign-estimate__limit { display: grid; gap: 4px; }
+  .campaign-estimate .campaign-estimate__limit strong { margin: 0; }
+  .campaign-editor .marketing-billing-notice__actions { flex-direction: column; align-items: flex-start; }
+  .campaign-editor .marketing-fieldset { min-inline-size: 0; }
+}
