@@ -21,7 +21,7 @@ export class ConversionPreviewService {
         id: true,
         sku: true,
         productId: true,
-        product: { select: { name: true } },
+        product: { select: { name: true, type: true, categoryId: true } },
         price: { select: { basePriceInCents: true, costInCents: true } },
         stock: { select: { quantity: true, reserved: true } },
       },
@@ -31,7 +31,12 @@ export class ConversionPreviewService {
         variantId: v.id,
         name: v.product.name,
         sku: v.sku,
-        available: v.stock.reduce((n, b) => n + b.quantity - b.reserved, 0),
+        available: ["digital", "service"].includes(v.product.type)
+          ? 99
+          : Math.min(
+              99,
+              v.stock.reduce((n, b) => n + b.quantity - b.reserved, 0)
+            ),
       }))
       .filter((v) => v.available > 0);
     const cart: Cart = { items: [], total: 0, currency: "BRL" };
@@ -49,6 +54,7 @@ export class ConversionPreviewService {
         sku: v.sku,
         variantId: id,
         product_id: v.productId,
+        category: v.product.categoryId ?? undefined,
         name: product.name,
         quantity: count,
         price: priceCents / 100,

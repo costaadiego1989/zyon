@@ -103,3 +103,72 @@ test("T28-C50-no commercial session or event", async (t) => {
   assert.equal(await db.checkoutSession.count({ where }), 0);
   assert.equal(await db.checkoutEvent.count({ where }), 0);
 });
+
+import { previewComplement } from "../application/services/preview-complement.js";
+test("T28-priced complement uses current promotion and catalog without reserving digital stock", async (t) => {
+  const { db, where, run } = await fixture(t);
+  const { merchantId } = where;
+  const variantId = randomUUID(),
+    suggestion_id = randomUUID();
+  const book = await db.product.findFirstOrThrow({ where, include: { variants: true } });
+  const pen = await db.product.create({
+    data: {
+      merchantId,
+      name: "Guia",
+      type: "digital",
+      variants: { create: { id: variantId, sku: "guide", price: { create: { basePriceInCents: 1000 } } } },
+    },
+  });
+  const promotion = await db.crossSellPromotion.create({
+    data: {
+      id: suggestion_id,
+      merchantId,
+      name: "Kit",
+      trigger: { sku_in_cart: ["book"] },
+      recommendedSkus: ["guide"],
+      discountPercent: 20,
+      maxDiscountPercent: 20,
+      startsAt: new Date(0),
+    },
+  });
+  try {
+    assert.ok((await run()).products.some((p) => p.variantId === variantId));
+    const price = previewComplement(
+      {
+        merchantId,
+        sessionId: "preview",
+        channel: "whatsapp",
+        revision: "0",
+        cart: {
+          total: 30,
+          currency: "BRL",
+          items: [
+            {
+              sku: "book",
+              price: 30,
+              name: "Livro",
+              quantity: 1,
+              product_id: book.id,
+              variantId: book.variants[0].id,
+            },
+          ],
+        },
+      },
+      {
+        sku: "guide",
+        variant_id: variantId,
+        product_id: pen.id,
+        suggestion_id,
+        name: "Guia",
+        unit_price: 10,
+      },
+      promotion,
+      30
+    );
+    assert.equal(price?.items.find((i) => i.variantId === variantId)?.unitPriceCents, 800);
+    assert.equal(price?.payableMerchandiseCents, 3800);
+    assert.equal(await db.crossSellSuggestion.count({ where }), 0);
+  } finally {
+    await db.crossSellPromotion.delete({ where: { id: suggestion_id } });
+  }
+});

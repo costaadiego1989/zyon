@@ -63,7 +63,7 @@ export class CheckoutCrossSellRecommender implements CheckoutCrossSellRecommende
           // authorize against. The widget uses its conversational fallback for
           // those cards instead of calling the secure accept endpoint with a
           // synthetic id.
-          suggestion_id: suggestion.id.startsWith("strat_") ? undefined : suggestion.id,
+          suggestion_id: suggestion.id.startsWith("strat_") ? undefined : input.conversionMode==="preview" ? suggestion.promo_id : suggestion.id,
           sku,
           name: sku,
           unit_price: undefined as unknown as number,

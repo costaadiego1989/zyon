@@ -1,3 +1,4 @@
+import {previewComplement} from "./preview-complement.js";
 import { ConflictException } from "@nestjs/common";
 import type { MerchantRules } from "@zyon/shared-types";
 import type { CouponRepository } from "../../../coupons/domain/ports/coupon-repository.port.js";
@@ -244,6 +245,7 @@ export class ConversionPricingService implements ConversionQuotePort {
         );
       }
     }
+    const previewPromotions=input.preview&&suggestions.length ? await this.db.crossSellPromotion.findMany({where:{merchantId,id:{in:suggestions.flatMap(item=>item.suggestion_id?[item.suggestion_id]:[])}}}):[];
     for (const [index, item] of suggestions.entries()) {
       if (
         !item.product_id ||
@@ -259,7 +261,16 @@ export class ConversionPricingService implements ConversionQuotePort {
         next = total + priceCents,
         saving = 0;
       let quote: NormalCheckoutCrossSellQuote | undefined;
-      if (!input.preview) {
+      if (input.preview) {
+        const promotion=previewPromotions.find(p=>p.id===item.suggestion_id);
+        if(!promotion)continue;
+        const pricing=previewComplement(input,item,promotion,rules.maxDiscountPercent);
+        const line=pricing?.items.find(i=>i.variantId===item.variant_id);
+        if(!pricing||!line)continue;
+        priceCents=line.unitPriceCents;
+        next=pricing.payableMerchandiseCents;
+        saving=pricing.allocatedSavingsCents;
+      }else {
         try {
           quote = await this.sources.crossSell.quote(scope, {
             suggestion_id: item.suggestion_id,
