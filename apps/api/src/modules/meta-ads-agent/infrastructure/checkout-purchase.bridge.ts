@@ -49,7 +49,7 @@ export class CheckoutPurchaseBridge {
     await this.recordPayment(fact);
     if (!advertising) return;
     const state = await this.repo.read(event.merchantId);
-    if (!Object.keys(state.campaigns).length) return;
+    if (!Object.keys(state.campaigns).length && !this.verifier) return;
     await this.bind(event.merchantId, fact.sessionId);
     await this.attribution.reconcilePurchase(event.merchantId, fact.orderId);
   }
@@ -68,6 +68,11 @@ export class CheckoutPurchaseBridge {
       if (fact?.paid && fact.merchantId === event.merchantId && fact.sessionId === payload.session_id
         && fact.orderId === order.id && (payload.status !== "refunded" || fact.refundedCents > 0)) {
         await this.recordPayment(fact);
+        // External campaigns have no periodic managed-campaign scan to pick
+        // up a late approval. This financial event cannot authorize delivery.
+        if (this.enabled && this.verifier) {
+          await this.attribution.reconcilePurchase(fact.merchantId, fact.orderId, 0, "internal_only");
+        }
       }
     }
   }
@@ -115,7 +120,14 @@ export class CheckoutPurchaseBridge {
     await this.verifier?.verify(merchantId);
     if (this.verifier && !this.enabled) return;
     const state = await this.repo.read(merchantId); const dates = Object.values(state.campaigns).map(campaign => Date.parse(campaign.createdAt)).filter(Number.isFinite);
-    if (!dates.length) return;
+    if (!dates.length) {
+      // External ad accounts need no managed Zyon campaign. Retry their
+      // unresolved purchases even when there is no campaign scan window.
+      if (this.verifier) for (const purchase of Object.values(state.purchases ?? {}).filter(p => p.adVerification).slice(0,100)) {
+        await this.attribution.reconcilePurchase(merchantId, purchase.orderId, 0, "internal_only");
+      }
+      return;
+    }
     const now = this.clock().getTime(); const since = state.purchaseScan?.since ?? new Date(Math.min(...dates)).toISOString();
     const until = new Date(Math.min(now + 1, Date.parse(since) + 30 * 86400000)).toISOString();
     if (Date.parse(until) > Date.parse(since)) for (const fact of await this.commerce.paidOrders(merchantId, since, until)) if (fact.paid && fact.merchantId === merchantId) {

@@ -124,6 +124,18 @@ export interface OpportunityModelPort {
   }): Promise<{ variantId: string; headline: string; primaryText: string; evidenceFields: string[]; quality: "observed" | "initial_test"; usage: TextModelUsage | null }>;
 }
 
+export interface JourneyPurchaseDecision {
+  pending?: "pending" | "unavailable";
+  touchId: string | null;
+  campaignId: string | null;
+  observedAt: string | null;
+  source: "whatsapp" | "store" | null;
+}
+
+export interface JourneyPurchasePort {
+  mutate(fact: PaidOrderFact, now: string, change: (state: MetaAdsStoreState, decision?: JourneyPurchaseDecision) => MetaAdsMutation<null>): Promise<null>;
+}
+
 export interface PurchaseAttributionBinding {
   rule: MetaAdsAttributionRule;
   touchId: string | null;
@@ -372,6 +384,7 @@ export interface AttributionReceipt {
   clientUserAgent?: string | null;
 }
 export interface AttributedPurchase {
+  adVerification?: "pending" | "unavailable";
   orderId: string;
   eventId: string;
   campaignId: string | null;

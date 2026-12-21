@@ -84,3 +84,242 @@ test("unconfirmed ad, mismatched account and foreign destination fail closed, le
   await f.repo.mutate(merchant, [], state => { state.connection.account!.id = "800"; return {result: null}; });
   await assert.rejects(f.service.captureStore(merchant, {...input, token}));
 });
+
+import { JourneyProjector } from "../../checkout/infrastructure/jobs/journey-projector.js";
+import { InMemoryDomainEventBus } from "../../../shared/events/in-memory-domain-event-bus.js";
+import { journeyDatabase } from "../../checkout/__tests__/journey-database.js";
+import { appendJourneyEvent } from "../../checkout/application/services/journey-event-writer.js";
+import { PrismaMetaAdsRepository } from "../infrastructure/prisma-meta-ads.repository.js";
+import { JourneyAdVerifier } from "./services/verify-journey-ad.js";
+import { CheckoutPurchaseBridge } from "../infrastructure/checkout-purchase.bridge.js";
+import type { MetaAccess, PaidOrderFact } from "../domain/types.js";
+
+const started = Date.parse("2026-12-21T12:00:00Z");
+
+async function sale(t: import("node:test").TestContext, external = false) {
+  const { prisma, sql } = await journeyDatabase(t);
+  const repo = new PrismaMetaAdsRepository(prisma);
+  const state = {time: started, limited:false, paid:true, refunded:0, sent:0};
+  const clock = () => new Date(state.time);
+  const fact = (): PaidOrderFact => ({merchantId:merchant, sessionId:"checkout", orderId:"order", paid:state.paid,
+    paidAt:new Date(started + 120000).toISOString(), currency:"BRL", paidCents:12000, refundedCents:state.refunded,
+    costCents:null,costCoverage:"unavailable"});
+  const commerce = {paidOrder:async () => fact(),paidOrders:async () => [fact()],
+    getProfile:async () => ({name:"Store", email:"test@example.test", storefrontUrl:canonical, stripeCustomerId:null})};
+  const connection = {access:async () => ({merchantId:merchant, accountId:"100", connectionEpoch:1} as MetaAccess)};
+  const provider = {readAdIdentities:async (_:MetaAccess, ids:string[]) => ({
+    unavailable:state.limited, identities:new Map(state.limited ? [] : ids.map(adId => [adId, {adId,adName:"First",accountId:"100",
+      campaignId:"200",campaignName:"Summer",adSetId:"300",adSetName:"Audience"}] as const)),
+  })};
+  const verifier = new JourneyAdVerifier(prisma,repo,connection,provider,clock);
+  const binding = {parent:async () => "cart"};
+  const service = new AttributionService(repo,commerce,connection,
+    {send:async () => {state.sent++;return {status:"sent",error:null};}},
+    Buffer.alloc(32,7).toString("base64"),clock,undefined,new PrismaAttributionTouchRepository(prisma,clock,true),
+    repo.journeyPurchases(binding));
+  const bus = new InMemoryDomainEventBus();
+  const bridge = new CheckoutPurchaseBridge(repo,commerce,service,bus,true,clock,binding,prisma,verifier);
+  await repo.mutate(merchant,[],s => {
+    s.connection.epoch = 1;
+    s.connection.status = "connected";
+    s.connection.account = {id:"100", name:"Account"};
+    if (!external) s.campaigns.local = {id:"local",draft:{name:"Summer",destination:"store"},managed:true,createdByAgent:true,
+      remoteAccountId:"100",remoteCampaignId:"200",remoteAdSetId:"300",remoteAdIds:["500","501"],
+      products:[{storefrontUrl:canonical}]} as unknown as MetaAdsCampaign;
+    return {result:null,records:external ? [] : [{key:"campaign-origin:local",kind:"audit",
+      payload:{campaignId:"local",source:"agent"},createdAt:clock().toISOString()}]};
+  });
+  const cart = {merchantId:merchant,sessionId:"cart",sessionKind:"cart",revision:0} as const;
+  const session = {...cart,sessionKind:"conversation",serverParent:cart} as const;
+  const append = (sourceKey:string, adId?:string) => prisma.$transaction(tx => appendJourneyEvent(tx,{
+    merchantId:merchant,sourceKey,occurredAt:clock(),session,channel:"whatsapp",stage:adId ? "ad_referral" : "entry",
+    whatsappSessionId:"wa",referralAdId:adId,
+  }));
+  const capture = async () => {
+    const dest = await service.adDestination(merchant,"local",canonical);
+    await dest.bind("501");
+    return service.captureStore(merchant,{...input,token:new URL(dest.url).searchParams.get("zyon_ad")!,entryReference:false});
+  };
+  const completed = () => bridge.completed({merchantId:merchant,eventType:"order.completed",payload:{external_order_id:"external"}});
+  const purchase = () => prisma.salesJourneyPurchase.findFirstOrThrow({where:{merchantId:merchant,orderId:"order"}});
+  const reconcile = () => service.reconcilePurchase(merchant,"order");
+  return {prisma,sql,repo,state,append,capture,completed,purchase,reconcile,service,verifier,bus,bridge};
+}
+
+test("Zyon_ORD_08", async t => {
+  const f = await sale(t);
+  await f.append("ad-a","500");
+  f.state.time += 1000;
+  await f.append("intent");
+  f.state.time += 4000;
+  const click = await f.capture();
+  f.state.time += 120000;
+  await f.completed();
+  assert.equal((await f.purchase()).frozenAt,null);
+  assert.equal(f.state.sent,0);
+  await f.verifier.verify(merchant);
+  await Promise.all([f.reconcile(),f.completed()]);
+  const original = await f.purchase();
+  assert.equal(original.creditedCampaignId,"local");
+  assert.equal(original.creditedAdId,"501");
+  assert.equal(original.attributionRule,"last_click_7d_v2");
+  assert.equal(original.frozenAt?.getTime(),f.state.time);
+  assert.deepEqual((original.entryOrigin as {adId:string}).adId,"500");
+  assert.equal((original.entryOrigin as {adName:string}).adName,"First");
+  assert.equal((original.entryOrigin as {observedAt:string}).observedAt,new Date(started).toISOString());
+  assert.equal((original.creditedOrigin as {touchId:string}).touchId,click.id);
+  assert.equal((original.creditedOrigin as {campaignName:string}).campaignName,"Summer");
+  assert.equal((original.creditedOrigin as {channel:string}).channel,"storefront");
+  await f.repo.mutate(merchant,[],s => {s.campaigns.local.draft.name="Winter";return {result:null};});
+  f.state.time += 10000;
+  f.state.refunded = 2000;
+  await f.service.bindSession(merchant,"cart","checkout");
+  await f.completed();
+  const refreshed = await f.reconcile();
+  assert.deepEqual(await f.purchase(),original);
+  assert.equal(refreshed?.netRevenueCents,10000);
+  assert.equal(refreshed?.attribution?.touchId,click.id);
+  assert.equal(f.state.sent,1);
+  assert.equal(await f.prisma.salesJourneyPurchase.count(),1);
+});
+
+test("external-only accounts reconcile pending evidence once without authorizing a purchase signal", async t => {
+  const f = await sale(t,true);
+  await f.append("ad-a","500");
+  await f.append("entry");
+  f.state.limited = true;
+  await f.verifier.verify(merchant);
+  f.state.time += 120000;
+  await f.completed();
+  assert.equal((await f.purchase()).frozenAt,null);
+  assert.equal((await f.reconcile())?.adVerification,"unavailable");
+  f.state.limited=false;
+  await f.verifier.verify(merchant);
+  const result = await f.reconcile();
+  assert.equal(result?.campaignId,"existing-200");
+  assert.equal(result?.source,"whatsapp");
+  const order = await f.purchase();
+  assert.equal(order.creditedAdId,"500");
+  assert.deepEqual(order.entryOrigin,order.creditedOrigin);
+  assert.equal(f.state.sent,0);
+});
+
+test("a late ad cannot invent entry, a post-payment referral cannot hold or change credit", async t => {
+  const f = await sale(t);
+  await f.append("entry");
+  f.state.time += 10000;
+  await f.capture();
+  f.state.time += 120001;
+  await f.append("after","500");
+  await f.completed();
+  const order = await f.purchase();
+  assert.equal(order.entryOrigin,null);
+  assert.equal(order.creditedAdId,"501");
+  assert.ok(order.frozenAt);
+});
+
+test("a backlog larger than a projection batch keeps the confirmed order open until a consistent read", async t => {
+  const f = await sale(t);
+  await f.append("a","500");
+  await f.append("intent");
+  await f.verifier.verify(merchant);
+  for (let i=0;i<17;i++) await f.append("another-stage-"+i);
+  f.state.time += 1000;
+  await f.capture();
+  f.state.time += 120000;
+  await f.completed();
+  const waiting = (await f.repo.read(merchant)).purchases?.order;
+  assert.equal(waiting?.adVerification,"pending");
+  assert.equal(waiting?.fact.paidCents,12000);
+  assert.equal(waiting?.campaignId,null);
+  assert.equal(waiting?.attribution,undefined);
+  assert.equal(f.state.sent,0);
+  await f.reconcile();
+  const order = await f.purchase();
+  assert.equal((order.entryOrigin as {adId:string}).adId,"500");
+  assert.equal(order.creditedAdId,"501");
+  assert.ok(order.frozenAt);
+});
+
+test("a confirmed sale with no eligible ad stays unidentified after redelivery", async t => {
+  const f = await sale(t);
+  await f.append("intent");
+  f.state.time += 120001;
+  await f.completed();
+  const purchase = await f.purchase();
+  assert.equal(purchase.entryOrigin,null);
+  assert.equal(purchase.creditedOrigin,null);
+  assert.equal(purchase.creditedCampaignId,null);
+  assert.ok(purchase.frozenAt);
+  await f.capture();
+  await f.completed();
+  assert.deepEqual(await f.purchase(),purchase);
+  assert.equal(f.state.sent,0);
+});
+
+test("browser reconciliation before order delivery honors a conversation linked to the checkout cart", async t => {
+  const f = await sale(t,true);
+  await f.append("ad","500");
+  await f.append("intent");
+  f.state.time += 120000;
+  assert.equal(await f.service.browserPurchase(merchant,"checkout","order"),null);
+  assert.equal((await f.repo.read(merchant)).purchases?.order.adVerification,"pending");
+  await f.verifier.verify(merchant);
+  await f.completed();
+  const order = await f.purchase();
+  assert.equal(order.creditedAdId,"500");
+  assert.deepEqual(order.entryOrigin,order.creditedOrigin);
+  assert.equal(order.frozenAt?.getTime(),f.state.time);
+  assert.equal(f.state.sent,0);
+});
+
+async function listenForPayment(t: import("node:test").TestContext, f: Awaited<ReturnType<typeof sale>>) {
+  f.bridge.onModuleInit();
+  t.after(() => f.bridge.onModuleDestroy());
+  await f.bridge.drain();
+  await f.sql.query(`INSERT INTO checkout_sessions
+    (id,merchant_id,session_id,global_user_id,conversation_id,cart,created_at,updated_at)
+    VALUES ('id','store-a','checkout','buyer','cart','{"source":"storefront","cart_ref":"cart"}',now(),now())`);
+  await f.sql.query("INSERT INTO completed_orders VALUES('order','store-a','checkout','external',120,'BRL',NULL,'2026-12-21')");
+  return (status:string) => f.bus.publish({merchantId:merchant,eventType:"payment.status.changed",
+    payload:{session_id:"checkout",status}});
+}
+
+test("external ad credit survives approval after the only order completion event", async t => {
+  const f = await sale(t,true);
+  const changed = await listenForPayment(t,f);
+  await f.append("ad","500");
+  await f.append("intent");
+  f.state.paid = false;
+  await f.completed();
+  assert.equal(await f.prisma.salesJourneyPurchase.count(),0);
+  f.state.time += 120000;
+  f.state.paid = true;
+  await changed("approved");
+  await new JourneyProjector(f.prisma,f.bus).apply(merchant);
+  await f.bridge.drain();
+  const order = await f.purchase();
+  assert.equal(order.creditedCampaignId,"existing-200");
+  assert.equal(order.creditedAdId,"500");
+  assert.equal(order.frozenAt?.getTime(),f.state.time);
+  f.state.time += 60000;
+  f.state.refunded = 2000;
+  await changed("refunded");
+  await f.bridge.drain();
+  assert.deepEqual(await f.purchase(),order);
+  assert.equal((await f.repo.read(merchant)).purchases?.order.netRevenueCents,10000);
+  assert.equal(f.state.sent,0);
+});
+
+test("a payment status change alone never authorizes a new purchase signal", async t => {
+  const f = await sale(t);
+  const changed = await listenForPayment(t,f);
+  const click = await f.capture();
+  f.state.time += 120000;
+  await changed("approved");
+  assert.equal(f.state.sent,0);
+  const purchase = await f.purchase();
+  assert.equal(purchase.creditedAdId,"501");
+  assert.equal((purchase.creditedOrigin as {touchId:string}).touchId,click.id);
+  assert.equal((await f.repo.read(merchant)).purchases?.order.signalStatus,"not_authorized");
+});

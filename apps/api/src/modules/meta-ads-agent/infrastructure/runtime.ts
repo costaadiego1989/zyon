@@ -158,7 +158,7 @@ export function createMetaAdsRuntime(input: { prisma: PrismaClient; catalog: Pro
     const phoneNumber = config?.whatsappNumber ?? config?.phoneNumber;
     return credentials && phoneNumber ? { ...credentials, merchantId, phoneNumber } : null;
   } });
-  attribution = new AttributionService(repo, commerce, connection, conversions, env.META_ADS_ATTRIBUTION_SIGNING_KEY, clock,undefined,new PrismaAttributionTouchRepository(input.prisma,clock,true));
+  attribution = new AttributionService(repo, commerce, connection, conversions, env.META_ADS_ATTRIBUTION_SIGNING_KEY, clock,undefined,new PrismaAttributionTouchRepository(input.prisma,clock,true),repo.journeyPurchases(input.sessionBinding));
   const service = new MetaAdsAgentService(repo, commerce, billing, connection, campaigns, generations, proposals, executions, provider, env);
   const enabled = env.META_ADS_AGENT_ENABLED === "true";
   if (enabled && env.META_ADS_AGENT_PURCHASE_BRIDGE_ENABLED === "true" && !input.sessionBinding) throw new Error("meta_ads_checkout_binding_missing");

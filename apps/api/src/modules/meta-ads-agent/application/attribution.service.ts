@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual, randomUUID } from "node:crypto";
-import { MetaAdsError, type MetaAdsRepository, type CommerceContextPort, type AttributionReceipt, type AttributionTouchRepository, type AttributionTouch, type PurchaseAttributionBinding, type AttributedPurchase, type PurchaseSignal, type ConversionsPort, type MetaAccess, type Clock, type IdFactory } from "../domain/types.js";
+import { MetaAdsError, type JourneyPurchasePort, type JourneyPurchaseDecision, type MetaAdsStoreState, type MetaAdsRepository, type CommerceContextPort, type AttributionReceipt, type AttributionTouchRepository, type AttributionTouch, type PurchaseAttributionBinding, type AttributedPurchase, type PurchaseSignal, type ConversionsPort, type MetaAccess, type Clock, type IdFactory } from "../domain/types.js";
 import { requireIdentifier,stableDigest } from "../domain/offer.js";
 import {resolveLastClick} from '../domain/last-click-attribution.js';
 import type { ConnectionService } from "./connection.service.js";
@@ -13,7 +13,8 @@ const cookie = (value: unknown) => typeof value === "string" && /^fb\.\d\.\d{10,
 export class AttributionService {
   constructor(private readonly repo: MetaAdsRepository, private readonly commerce: Pick<CommerceContextPort, "paidOrder" | "getProfile">,
     private readonly connection: Pick<ConnectionService, "access">, private readonly conversions: ConversionsPort, private readonly signingKey: string | undefined,
-    private readonly clock: Clock = () => new Date(), private readonly id: IdFactory = randomUUID,private readonly touches?:AttributionTouchRepository) {}
+    private readonly clock: Clock = () => new Date(), private readonly id: IdFactory = randomUUID,private readonly touches?:AttributionTouchRepository,
+    private readonly journeys?: JourneyPurchasePort) {}
   private signature(merchantId: string, campaignId: string): string {
     const key = Buffer.from(this.signingKey ?? "", "base64");
     if (key.length !== 32 || key.toString("base64") !== this.signingKey) throw new MetaAdsError("attribution_not_configured", 503);
@@ -146,7 +147,8 @@ export class AttributionService {
     }
     return legacy&&legacy.campaignId===purchase.campaignId?legacy:null;
   }
-  async reconcilePurchase(merchantId: string, orderId: string, attempt=0): Promise<AttributedPurchase | null> {
+  async reconcilePurchase(merchantId: string, orderId: string, attempt = 0,
+    mode: "purchase" | "internal_only" = "purchase"): Promise<AttributedPurchase | null> {
     requireIdentifier(orderId); const fact = await this.commerce.paidOrder(merchantId, orderId);
     if (!fact?.paid || fact.merchantId !== merchantId || fact.orderId !== orderId || !Number.isSafeInteger(fact.paidCents) || fact.paidCents <= 0 || !Number.isSafeInteger(fact.refundedCents) || fact.refundedCents < 0 || fact.refundedCents > fact.paidCents || !/^[A-Z]{3}$/.test(fact.currency) || !Number.isFinite(new Date(fact.paidAt).getTime())) return null;
     const origin = (await this.repo.getRecord<AttributionReceipt>(merchantId, `attribution-session:${fact.sessionId}`))?.payload;
@@ -159,15 +161,42 @@ export class AttributionService {
       latest=resolveLastClick({merchantId,sessionIds,paidAt:fact.paidAt,touches:await this.touches.eligible(merchantId,sessionIds,new Date(Date.parse(fact.paidAt)-168*3600000).toISOString(),fact.paidAt)});
       versionedSession=(await Promise.all(sessionIds.map(id=>this.repo.getRecord(merchantId,`attribution-touch-session:${id}`)))).some(Boolean);
     }
-    try{await this.repo.mutate(merchantId, [], state => {
-      state.purchases ??= {}; const previous = state.purchases[orderId];
-      if(this.touches&&!previous&&(state.attributionObservationSequence??0)!==(initial.attributionObservationSequence??0))throw new MetaAdsError('attribution_origin_changed',409);
-      const selected=this.touches?(latest??(!versionedSession?verified:null)):verified;
-      const attribution:PurchaseAttributionBinding|undefined=this.touches?previous?.attribution??(previous?{rule:'legacy',touchId:null,observedAt:null,frozenAt:previous.reconciledAt}:{rule:latest||versionedSession||!verified?'last_click_7d_v2':'legacy',touchId:latest?.id??null,observedAt:latest?.observedAt??verified?.grantedAt??null,frozenAt:now}):previous?.attribution;
-      const purchase: AttributedPurchase = { orderId, eventId: identity, campaignId: previous?previous.campaignId:selected?.campaignId??null, source: previous?previous.source:selected?.source??null, fact: previous ? { ...fact, paidAt: previous.fact.paidAt } : fact, netRevenueCents: fact.paidCents - fact.refundedCents, signalStatus: previous?.signalStatus ?? "not_authorized", reconciledAt: now,...(attribution?{attribution}:{}) };
-      state.purchases[orderId] = purchase; return { result: null };
-    });}catch(error){if(error instanceof MetaAdsError&&error.code==='attribution_origin_changed'&&attempt<3)return this.reconcilePurchase(merchantId,orderId,attempt+1);throw error;}
+    const update = (state: MetaAdsStoreState, decision?: JourneyPurchaseDecision) => {
+      state.purchases ??= {};
+      const previous = state.purchases[orderId];
+      const fixed = previous && !previous.adVerification ? previous : undefined;
+      if (this.touches && !fixed && (state.attributionObservationSequence ?? 0) !== (initial.attributionObservationSequence ?? 0)) {
+        throw new MetaAdsError("attribution_origin_changed",409);
+      }
+      const selected = decision ?? (this.touches ? latest ?? (!versionedSession ? verified : null) : verified);
+      const attribution: PurchaseAttributionBinding | undefined = decision?.pending ? undefined
+        : fixed?.attribution ?? (!this.touches ? undefined
+          : fixed ? {rule:"legacy",touchId:null,observedAt:null,frozenAt:fixed.reconciledAt}
+          : {rule:decision || latest || versionedSession || !verified ? "last_click_7d_v2" : "legacy",
+            touchId:decision ? decision.touchId : latest?.id ?? null,
+            observedAt:decision ? decision.observedAt : latest?.observedAt ?? (!versionedSession ? verified?.grantedAt : null) ?? null,
+            frozenAt:now});
+      const purchase: AttributedPurchase = {
+        orderId,eventId:identity,campaignId:fixed ? fixed.campaignId : selected?.campaignId ?? null,
+        source:fixed ? fixed.source : selected?.source ?? null, fact:previous ? {...fact,paidAt:previous.fact.paidAt} : fact,
+        netRevenueCents:fact.paidCents-fact.refundedCents, signalStatus:previous?.signalStatus ?? "not_authorized", reconciledAt:now,
+        ...(attribution ? {attribution} : {}), ...(decision?.pending ? {adVerification:decision.pending} : {}),
+      };
+      state.purchases[orderId] = purchase;
+      return {result:null};
+    };
+    try {
+      if (this.journeys && (!initial.purchases?.[orderId] || initial.purchases[orderId].adVerification)) {
+        await this.journeys.mutate(fact,now,update);
+      } else await this.repo.mutate(merchantId,[],state => update(state));
+    } catch (error) {
+      if (error instanceof MetaAdsError && error.code === "attribution_origin_changed" && attempt < 3) {
+        return this.reconcilePurchase(merchantId,orderId,attempt+1,mode);
+      }
+      throw error;
+    }
     const purchase=(await this.repo.read(merchantId)).purchases![orderId];
+    if (purchase.adVerification || mode === "internal_only") return purchase;
     const frozen=this.touches?await this.frozenOrigin(merchantId,purchase,verified):verified;
     const consent = frozen&&purchase.campaignId===frozen.campaignId?await this.consent(merchantId, fact.sessionId,frozen):null;
     if (consent && fact.refundedCents === 0) {
@@ -205,6 +234,7 @@ export class AttributionService {
     if (fact.sessionId !== sessionId) throw new MetaAdsError("attribution_session_forbidden", 403);
     if (this.clock().getTime() - Date.parse(fact.paidAt) > 48 * 3600000) return null;
     const purchase=this.touches?await this.reconcilePurchase(merchantId,fact.orderId):null;
+    if (purchase?.adVerification) return null;
     const legacy=(await this.repo.getRecord<AttributionReceipt>(merchantId,`attribution-session:${sessionId}`))?.payload??null;
     const frozen=this.touches&&purchase?await this.frozenOrigin(merchantId,purchase,legacy):undefined;
     const consent = await this.consent(merchantId, sessionId,frozen);
