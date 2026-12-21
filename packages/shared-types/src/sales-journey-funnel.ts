@@ -53,6 +53,7 @@ export interface JourneySegment extends JourneyMetrics {
 }
 
 export interface JourneyPeriodReport extends JourneySegment {
+  adVerification?: "unavailable";
   breakdowns: Record<string, JourneySegment>;
 }
 

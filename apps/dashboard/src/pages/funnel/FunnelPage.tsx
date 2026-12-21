@@ -89,6 +89,11 @@ function JourneyReport({ me }: { me: MerchantProfile }) {
           action={<Button variant="outline" onClick={vm.refresh}>Tentar novamente</Button>} />}
         {vm.loading && <div role="status"><PageLoader />Carregando jornadas…</div>}
         {report && metrics && <>
+          {media && (report.adVerification === "unavailable" || report.previous?.adVerification === "unavailable") &&
+            <p className="funnel-reading-note" role="status">
+              Verificação de anúncios indisponível na Meta. Algumas origens ainda aguardam confirmação.
+              Os anúncios já verificados continuam visíveis.
+            </p>}
           <FunnelMetrics metrics={metrics} previous={vm.previous} registration={vm.checkout ? undefined : report}
             processedAt={report.processedAt} timeZone={report.timeZone} />
           {!vm.checkout && vm.origin.channel === "all" && <p className="funnel-reading-note">

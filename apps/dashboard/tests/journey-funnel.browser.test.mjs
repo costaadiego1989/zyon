@@ -38,7 +38,7 @@ function report(filters, staff) {
     abandonment:{inferredExits:cart,recoverableCarts:cart}, period,
   };
   return {
-    ...segment, filters, origins:staff ? undefined : origins,processedAt:period.to,timeZone:"America/Sao_Paulo",
+    ...segment, filters, adVerification:filters.adId==="500" ? "unavailable" : undefined, origins:staff ? undefined : origins,processedAt:period.to,timeZone:"America/Sao_Paulo",
     previous:filters.compare==="true" ? {...segment,totalJourneys:total+1,conversionPercent:100*paid/(total+1)} : undefined,
     breakdowns:filters.breakdown==="device" ? {mobile:segment} : {},
     coverage:{firstEntryAt:period.from,hasEarlierHistory:true,legacyPaths:{checkout:"/checkout/funnel/loja",storefront:"/storefront/funnel/loja"}},
@@ -154,10 +154,12 @@ test("Zyon_ADS_09",async()=>{
     await selectAd(page,"500");
     await expect(stage(page,"payment_confirmed")).toHaveText("1");
     await expect(ad(page).locator("option:checked")).toHaveText(/Anúncio A.*500/);
+    await expect(page.locator(".funnel-results")).toContainText("Verificação de anúncios indisponível");
     assert.equal(last(requests).get("campaignId"),"summer");
     assert.equal(last(requests).get("adId"),"500");
     await campaign(page).selectOption("old");
     await expect(page.locator(".funnel-acquisition")).toContainText("Anúncio não identificado");
+    await expect(page.locator(".funnel-results")).not.toContainText("Verificação de anúncios indisponível");
     await expect(stage(page,"payment_confirmed")).toHaveText("0");
     assert.equal(last(requests).has("adId"),false);
   });

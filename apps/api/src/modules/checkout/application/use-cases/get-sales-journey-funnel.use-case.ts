@@ -83,12 +83,20 @@ function summary(rows: Row[], range: Range, now: Date) {
 
 async function population(
   tx: Prisma.TransactionClient, merchantId: string, scope: Prisma.SalesJourneyWhereInput,
-  range: Range, now: Date, breakdown: JourneyFunnelFilters["breakdown"],
+  range: Range, now: Date, breakdown: JourneyFunnelFilters["breakdown"], media: boolean,
 ) {
   const rows = await tx.salesJourney.findMany({
     where: { ...scope, enteredAt: { gte: range.from, lte: range.to > now ? now : range.to } }, select: selection,
   });
-  const facts = await journeyCheckoutFacts(tx, merchantId, rows.map(row => row.id), range.from, now, breakdown === "buyer_type");
+  const ids = rows.map(row => row.id);
+  const facts = await journeyCheckoutFacts(tx, merchantId, ids, range.from, now, breakdown === "buyer_type");
+  const unavailable = media && ids.length > 0 && (await tx.$queryRaw<{ missing: boolean }[]>`
+    SELECT EXISTS (
+      SELECT 1 FROM sales_journey_events e
+      JOIN sales_journey_bindings b USING (merchant_id, session_kind, session_id, revision)
+      WHERE e.merchant_id = ${merchantId} AND e.stage = 'ad_referral' AND e.ad_status = 'unavailable'
+        AND b.journey_id = ANY(${ids}::text[])
+    ) AS missing`)[0].missing;
   const data: Row[] = rows.map(row => {
     const detail = facts.get(row.id);
     let segment = "unknown";
@@ -108,7 +116,7 @@ async function population(
       breakdowns[group] = summary(data.filter(row => row.segment === group), range, now);
     }
   }
-  return { ...summary(data, range, now), breakdowns };
+  return { ...summary(data, range, now), breakdowns, ...(unavailable ? { adVerification: "unavailable" as const } : {}) };
 }
 
 async function historicalCoverage(tx: Prisma.TransactionClient, merchantId: string, range: Range) {
@@ -141,9 +149,9 @@ export class GetSalesJourneyFunnelUseCase {
     return this.prisma.$transaction(async tx => {
       const scope = await journeyWhere(tx, merchantId, filters, media);
       const progress = await tx.salesJourneyProgress.findUnique({ where: { merchantId }, select: { processedAt: true } });
-      const current = await population(tx, merchantId, scope, range, now, filters.breakdown);
+      const current = await population(tx, merchantId, scope, range, now, filters.breakdown, media);
       const previous = filters.compare
-        ? await population(tx, merchantId, scope, previousRange, now, filters.breakdown) : undefined;
+        ? await population(tx, merchantId, scope, previousRange, now, filters.breakdown, media) : undefined;
       const origins = media ? await journeyOrigins(tx, merchantId) : undefined;
       return {
         ...current, previous, origins, timeZone: DASHBOARD_TIME_ZONE,

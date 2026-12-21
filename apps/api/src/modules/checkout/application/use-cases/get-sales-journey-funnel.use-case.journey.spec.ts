@@ -176,3 +176,18 @@ test("90 days read 1000 journeys and 2000 orders with a bounded number of statem
   assert.equal(result.paidOrders, 2000);
   assert.ok(reads > 0 && reads <= 10);
 });
+
+test("ad verification outages follow the visible journeys without discarding confirmed origins", async t => {
+  const {prisma,read,service}=await setup(t);
+  await prisma.salesJourney.create({data:{...base,...ad,id:"verified"}});
+  await prisma.salesJourneyBinding.create({data:{merchantId,journeyId:"verified",sessionKind:"conversation",sessionId:"id",revision:0}});
+  await prisma.salesJourneyEvent.create({data:{merchantId,sessionKind:"conversation",sessionId:"id",revision:0,
+    eventId:"retry",stage:"ad_referral",occurredAt:enteredAt,adStatus:"unavailable",channel:"whatsapp"}});
+  const report=await read(filters);
+  assert.equal(report.adVerification,"unavailable");
+  assert.equal(report.origins?.[0].adId,"101");
+  assert.equal((await read({channel:"storefront"})).adVerification,undefined);
+  assert.equal((await service.execute(merchantId,{},false,now)).adVerification,undefined);
+  await prisma.salesJourneyEvent.updateMany({where:{merchantId},data:{adStatus:"verified"}});
+  assert.equal((await read(filters)).adVerification,undefined);
+});
