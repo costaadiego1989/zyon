@@ -10,3 +10,17 @@ test('T21-C14-progresso sobre subtotal elegível muda com quantidade',async t=>{
  assert.match(await page.innerText('body'),/Economia.*9,00/);
  assert.match(await page.innerText('body'),/Cashback previsto.*8,00/);
 });
+
+test('T6-C13-a mesma compra separa economia imediata e cashback futuro nos dois canais', async t => {
+ const { conversionMessage } = await import('../../api/src/modules/whatsapp-channel/application/services/whatsapp-conversion-message.ts');
+ const view = { strategy:'balanced', savingsCents:1000, cashback:{ gapCents:0, projectedCents:500 } };
+ const page = await render(t,'ConversionBenefits',{view});
+ const shop = await page.getByRole('status').innerText();
+ const whatsapp = conversionMessage(view).text;
+ for (const summary of [shop,whatsapp]) {
+   assert.match(summary,/Economia nesta compra:? R\$\s*10,00/);
+   assert.match(summary,/Cashback previsto(?: para usar depois)?:? R\$\s*5,00/);
+   assert.match(summary,/para usar depois/);
+   assert.doesNotMatch(summary,/15,00/);
+ }
+});
