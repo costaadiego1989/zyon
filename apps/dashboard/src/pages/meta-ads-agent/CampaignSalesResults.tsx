@@ -88,9 +88,10 @@ function Sales({ merchantId, campaignId, since, until, api, metrics, showMeta = 
           </dl>
           <p>Por data do pagamento · {data.timezone || "Fuso não informado"}. O Funil considera a data de entrada.</p>
           <p>Receita após os reembolsos. Último clique em até 7 dias. Pedidos antigos mantêm a regra histórica.</p>
-          <Button size="sm" variant="ghost" onClick={() => setOrders(value => !value)}>
+          {(!filter.adId || filter.currency) && <Button size="sm" variant="ghost" onClick={() => setOrders(value => !value)}>
             {orders ? "Ocultar pedidos" : "Ver pedidos"}
-          </Button>
+          </Button>}
+          {filter.adId && !data.paidOrders && <p>Nenhum pedido pago vinculado a este anúncio no período.</p>}
           {filter.currency || !data.byAd?.length ? null :
             <div className="ads-sales__groups" aria-label="Receita por anúncio">
               <h5>Receita líquida por anúncio</h5>
@@ -108,7 +109,7 @@ function Sales({ merchantId, campaignId, since, until, api, metrics, showMeta = 
           <small>Atualizado em {updated(data.updatedAt)}</small>
         </>}
       </section>
-      {showMeta && <ProviderResults metrics={meta} />}
+      <ProviderResults hidden={!showMeta} metrics={showMeta ? meta : null} />
     </div>
     {orders && data && <div className="ads-sales__orders">
       <h4>Pedidos que compõem o total</h4>
@@ -133,8 +134,8 @@ function Sales({ merchantId, campaignId, since, until, api, metrics, showMeta = 
   </section>;
 }
 
-function ProviderResults({ metrics: m }: { metrics: MetaAdsMetrics | null }) {
-  return <section aria-label="Resultados da Meta">
+function ProviderResults({ metrics: m, hidden }: { metrics: MetaAdsMetrics | null; hidden: boolean }) {
+  return <section aria-label="Resultados da Meta" hidden={hidden}>
     <h4>Informado pela Meta</h4>
     {m ? <>
       <dl>

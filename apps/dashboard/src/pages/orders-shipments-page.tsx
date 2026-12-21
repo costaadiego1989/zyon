@@ -64,7 +64,7 @@ export function OrdersShipmentsPage(props: { apiBaseUrl: string; me: MerchantPro
 function OrdersShipmentsView({ me,apiBaseUrl }: { me: MerchantProfile;apiBaseUrl:string }) {
   const vm = useOrdersShipmentsPage({ me });
   const deepOrderHandled=useRef(false);
-  useEffect(()=>{if(deepOrderHandled.current||!vm.hasLoaded)return;const params=new URLSearchParams(window.location.search),id=params.get('adOrder');deepOrderHandled.current=true;if(!id||params.get('adStore')!==me.id)return;const order=vm.orders.find(o=>o.id===id||o.external_order_id===id);if(order)vm.openOrderDetails(order.id);},[me.id,vm.hasLoaded,vm.orders,vm.openOrderDetails]);
+  useEffect(()=>{if(deepOrderHandled.current||!vm.hasLoaded)return;const params=new URLSearchParams(window.location.search),id=params.get('adOrder');deepOrderHandled.current=true;if(!id||params.get('adStore')!==me.id)return;const order=vm.orders.find(o=>o.id===id)??vm.orders.find(o=>o.external_order_id===id);if(order)vm.openOrderDetails(order.id);},[me.id,vm.hasLoaded,vm.orders,vm.openOrderDetails]);
   const [draggedOrder, setDraggedOrder] = useState<BoardEntry | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [view, setView] = useState<OrderView>("all");
