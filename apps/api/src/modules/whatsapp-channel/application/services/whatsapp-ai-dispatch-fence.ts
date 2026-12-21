@@ -10,6 +10,7 @@ import { captureAiAuthority, createOwnContextReceipt, matchesAiAuthority, readAi
 import { WhatsAppTurnContext, type VerifiedWhatsAppTurn } from "../../domain/services/whatsapp-turn-context.js";
 import { whatsappE164 } from "../../domain/services/whatsapp-phone.js";
 import { twilioAuthorityAccountId } from "../../domain/services/connected-twilio-credentials.js";
+import { operatorConnection, type OperatorChannelAuthority } from "../../domain/services/whatsapp-operator-connection.js";
 import { decodeWhatsAppCredentials } from "../../infrastructure/repositories/whatsapp-credential-codec.js";
 import { PrismaWhatsAppHandoffRepository, type LockedWhatsAppConversation } from "../../infrastructure/repositories/prisma-whatsapp-handoff.repository.js";
 import { loadWhatsAppInboxTurnWithin, saveWhatsAppResponseWithin } from "../../infrastructure/repositories/prisma-whatsapp-webhook-inbox.repository.js";
@@ -379,6 +380,13 @@ export class WhatsAppAiDispatchFence {
       || payload.deviceId !== claim.deviceId || typeof payload.fromNumber !== "string"
       || whatsappE164(payload.fromNumber) !== whatsappE164(current.session.buyerPhone)) throw new Error("whatsapp_inbox_lease_lost");
     return row;
+  }
+
+  idleConnection({ config }: LockedWhatsAppConversation, authority: OperatorChannelAuthority) {
+    const credentials = decodeWhatsAppCredentials(record(config.credentials));
+    return operatorConnection({ id: config.id, merchantId: config.merchantId, provider: config.provider, status: config.status,
+      enabled: config.enabled, credentials, createdAt: config.createdAt, updatedAt: config.updatedAt,
+      deviceId: config.deviceId ?? undefined }, authority);
   }
 
   matchesCompletedTurn(locked: LockedWhatsAppConversation, inboxId: string, response: Record<string, unknown>): boolean {

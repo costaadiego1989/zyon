@@ -62,7 +62,7 @@ async function fixture(t: TestContext, scenario: string) {
     if (scenario === "resumed") await db.whatsAppSession.update({ where: { id }, data: { lastActivityAt: new Date() } });
     return config;
   } } as never);
-  return { requests, merchantId, configId, providerAccountId: accountId, old, id, job: new WhatsAppIdleJob(db, handoff, fence, adapter) };
+  return { requests, adapter, handoff, fence, merchantId, configId, providerAccountId: accountId, old, id, job: new WhatsAppIdleJob(db, handoff, fence, adapter) };
 }
 
 for (const scenario of ["browsing", "cart", "early", "handoff", "paid", "pending", "expired", "disabled", "manual", "stale", "resumed"])
@@ -83,3 +83,28 @@ for (const scenario of ["browsing", "cart", "early", "handoff", "paid", "pending
     for (const status of ["sent", "delivered", "sent"]) await receipt.receiveMetaReceipt({ ...input, status });
     assert.equal(((await row()).response as any).receipt.status, "delivered");
   });
+
+test("idle resolves the official sender and locked session through the channel bindings", async t => {
+  const { NestFactory } = await import("@nestjs/core");
+  const { Module } = await import("@nestjs/common");
+  const { WHATSAPP_HANDOFF_READER } = await import("../../domain/ports/whatsapp-handoff-reader.port.js");
+  const { WHATSAPP_SENDER_PORT } = await import("../../domain/ports/whatsapp-sender.port.js");
+  const { PRISMA_CLIENT } = await import("../../../../shared/persistence/persistence.module.js");
+  const fixtureData = await fixture(t, "cart");
+  @Module({ providers: [
+    WhatsAppIdleJob,
+    { provide: PRISMA_CLIENT, useValue: db },
+    { provide: WhatsAppAiDispatchFence, useValue: fixtureData.fence },
+    { provide: WHATSAPP_HANDOFF_READER, useValue: fixtureData.handoff },
+    { provide: WHATSAPP_SENDER_PORT, useValue: fixtureData.adapter },
+  ] })
+  class IdleFixture {}
+  const app = await NestFactory.createApplicationContext(IdleFixture, { logger: false, abortOnError: false });
+  try {
+    await app.get(WhatsAppIdleJob).scan();
+    assert.equal(fixtureData.requests.length, 1);
+    assert.match(fixtureData.requests[0].text.body, /carrinho/);
+  } finally {
+    await app.close();
+  }
+});

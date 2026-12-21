@@ -4,12 +4,9 @@ import { randomUUID } from "node:crypto";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
 import { withWhatsAppSubmission, type WhatsAppSubmission } from "../../../../shared/whatsapp/whatsapp-automation-context.js";
 import { WhatsAppAiDispatchFence } from "./whatsapp-ai-dispatch-fence.js";
-import { PrismaWhatsAppHandoffRepository } from "../../infrastructure/repositories/prisma-whatsapp-handoff.repository.js";
-import { MetaCloudSenderAdapter } from "../../infrastructure/adapters/meta-cloud-sender.adapter.js";
-import { decodeWhatsAppCredentials } from "../../infrastructure/repositories/whatsapp-credential-codec.js";
+import { WHATSAPP_HANDOFF_READER, type WhatsAppHandoffReader } from "../../domain/ports/whatsapp-handoff-reader.port.js";
 import { whatsappE164 } from "../../domain/services/whatsapp-phone.js";
-import { operatorConnection } from "../../domain/services/whatsapp-operator-connection.js";
-import type { WhatsAppSendResult } from "../../domain/ports/whatsapp-sender.port.js";
+import { WHATSAPP_SENDER_PORT, type WhatsAppSenderPort, type WhatsAppSendResult } from "../../domain/ports/whatsapp-sender.port.js";
 
 type Candidate = { whatsappSessionId: string; merchantId: string; configId: string; inboxId: string; id: string };
 const object = (v: unknown): Record<string, unknown> =>
@@ -26,9 +23,9 @@ export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
   private stopped = false;
 
   constructor(@Inject(PRISMA_CLIENT) private readonly db: PrismaClient,
-    private readonly handoff: PrismaWhatsAppHandoffRepository,
-    private readonly fence: WhatsAppAiDispatchFence,
-    private readonly sender: MetaCloudSenderAdapter) {}
+    @Inject(WHATSAPP_HANDOFF_READER) private readonly handoff: WhatsAppHandoffReader,
+    @Inject(WhatsAppAiDispatchFence) private readonly fence: WhatsAppAiDispatchFence,
+    @Inject(WHATSAPP_SENDER_PORT) private readonly sender: WhatsAppSenderPort) {}
 
   onModuleInit() {
     this.timer = setInterval(() => {
@@ -125,12 +122,10 @@ export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
       response: { path: ["conversationId"], equals: state.conversationId } }, select: { createdAt: true }, orderBy: { createdAt: "desc" } });
     if (previous.length >= positive(policy.maxInterventionsPerSession, 3) ||
       previous.length && now - previous[0]!.createdAt.getTime() < positive(policy.cooldownSeconds, 120) * 1000) return;
-    const credentials = decodeWhatsAppCredentials(object(config.credentials));
     const accountId = object(response.aiAuthority).accountId;
     if (typeof accountId !== "string") return;
-    const connection = operatorConnection({ id: config.id, merchantId, provider: config.provider, status: config.status,
-      enabled: config.enabled, credentials, createdAt: config.createdAt, updatedAt: config.updatedAt, deviceId: config.deviceId ?? undefined },
-      { merchantId, configId, deviceId: session.deviceId, provider: config.provider, accountId, recipient });
+    const connection = this.fence.idleConnection(locked, { merchantId, configId, deviceId: session.deviceId,
+      provider: config.provider, accountId, recipient });
     if (connection.kind !== "ready") return;
     const hasCart = Array.isArray(cart.items) && cart.items.length > 0;
     return { scope: connection.scope, conversationId: state.conversationId, text: hasCart
