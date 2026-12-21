@@ -332,6 +332,15 @@ test("Zyon_REC_03", async t => {
 });
 
 test("Zyon_REC_04", async t => {
+  await t.test("empty storefront cart overrides the checkout snapshot", async t => {
+    const f = await followUpFlow(t);
+    await f.prisma.storefrontCart.update({ where: f.where, data: { items: [] } });
+    await f.run(24);
+    assert.deepEqual((await f.steps()).map(row => row.status), ["cancelled", "cancelled"]);
+    await f.run(72);
+    assert.equal(f.posts.length, 1);
+    assert.equal(f.emails.length, 0);
+  });
   await t.test("zero quantity cancels a campaign even when the item is still listed", async t => {
     const f = await followUpFlow(t);
     await f.prisma.checkoutSession.update({ where: f.where, data: {

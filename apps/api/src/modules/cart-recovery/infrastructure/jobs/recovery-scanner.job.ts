@@ -500,6 +500,12 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
           orderBy: [{ createdAt: "desc" }, { sessionId: "desc" }], select: { sessionId: true },
         });
         if (owner && owner.sessionId !== current.sessionId) return null;
+        // A checkout snapshot may outlive the items removed in the storefront.
+        const cart = await this.prisma.storefrontCart.findUnique({
+          where: { merchantId_sessionId: { merchantId: current.merchantId, sessionId: cartRef } },
+          select: { items: true, expiresAt: true },
+        });
+        if (cart && (!hasCartItems(cart.items) || cart.expiresAt.getTime() <= Date.now())) return null;
       }
       let whatsapp = await this.prisma.whatsAppSession?.findFirst?.({
         where: { merchantId: current.merchantId, checkoutSessionId: current.sessionId }, orderBy: { lastActivityAt: "desc" },
