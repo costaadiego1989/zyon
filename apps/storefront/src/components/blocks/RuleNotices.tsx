@@ -1,6 +1,7 @@
 type RuleNotice = {
   ruleId?: string;
   kind?: string;
+  state?: "pending" | "eligible" | "applied";
   gap?: number;
   reachable?: boolean;
   message: string;
@@ -14,7 +15,7 @@ export default function RuleNotices({ notices, live = false }: {
   return <div data-aacp-rule-notices role={live ? "status" : undefined} aria-live={live ? "polite" : undefined}
     style={{ display: "grid", gap: 8, margin: "12px 0" }}>
     {notices.map((notice, index) => {
-      const applied = /aplicad[oa]|frete gr[aá]tis/i.test(notice.message);
+      const applied = notice.state === "applied";
       const isCoupon = notice.kind === "coupon" || /cupom/i.test(notice.message);
       const label = applied ? "BENEFÍCIO ATIVO" : notice.reachable ? "QUASE LÁ" : isCoupon ? "CUPOM DISPONÍVEL" : "CONDIÇÃO ESPECIAL";
       const accent = applied ? "var(--aacp-accent)" : "var(--aacp-fg)";
