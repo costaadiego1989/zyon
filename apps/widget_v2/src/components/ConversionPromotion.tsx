@@ -1,0 +1,36 @@
+import { useEffect, useState } from "react";
+import type { ConversionAction } from "@zyon/shared-types";
+import { money } from "./ConversionBenefits";
+
+export type Respond = (action: ConversionAction, decision: "accept" | "decline") => Promise<void>;
+
+export default function ConversionPromotion({ action, countdown, respond }: {
+  action: ConversionAction; countdown?: boolean; respond: Respond;
+}) {
+  const deadline = action.expiresAt ? Date.parse(action.expiresAt) : Infinity;
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!Number.isFinite(deadline)) return;
+    const timer = setInterval(() => {
+      setNow(Date.now());
+      if (Date.now() >= deadline) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [deadline]);
+  if (!(deadline > now)) return null;
+  const seconds = Math.ceil((deadline - now) / 1000);
+  const coupon = action.kind === "coupon";
+  return <div style={{ display: "grid", gap: 8, overflowWrap: "anywhere" }}>
+    <strong>{coupon ? action.benefit : action.name}</strong>
+    <span>{coupon ? <>Cupom <b>{action.code}</b></> : money(action.priceCents)}</span>
+    {countdown && Number.isFinite(seconds) && <time dateTime={action.expiresAt}>
+      Termina em {[Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+        .map(value => String(value).padStart(2, "0")).join(":")}
+    </time>}
+    <button type="button" onClick={() => void respond(action, "accept")}
+      style={{ border: 0, borderRadius: 10, minHeight: 44, fontWeight: 700, cursor: "pointer",
+        color: "#fff", background: "var(--aacp-accent, #0f766e)" }}>
+      {coupon ? "Aplicar" : "Adicionar"}
+    </button>
+  </div>;
+}
