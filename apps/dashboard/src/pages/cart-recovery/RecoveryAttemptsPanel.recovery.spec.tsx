@@ -51,7 +51,7 @@ it("shows only evidenced receipts and distinguishes historical and shared templa
   const detail = await open([{ ...message, template_source: null, template_revision: null, read_at: at, status: "read" },
     { ...message, id: "reminder", correlation_id: "follow", channel: "email", recipient: "ana@example.invalid",
       template_source: "legacy", template_revision: null, body: "Retome a compra" }]);
-  const [first, second] = detail.querySelectorAll(".recovery-message-detail");
+  const [first, second] = Array.from(detail.querySelectorAll(".recovery-message-detail"));
   expect(first.textContent).toContain("Versão não registrada");
   expect(first.textContent).toContain("Lido");
   expect(first.textContent).toContain("EntregaAinda sem confirmação");
