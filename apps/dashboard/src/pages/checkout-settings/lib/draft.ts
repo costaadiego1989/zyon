@@ -1,3 +1,10 @@
+import {
+  conversionFeatures,
+  conversionChannels,
+  type ConversionPolicy,
+  type ConversionChannel,
+  type ConversionSettings,
+} from "@zyon/shared-types";
 import type {
   CheckoutSettings,
   CheckoutSettingsMode,
@@ -18,7 +25,46 @@ export interface AdvancedRule {
   priority: number;
 }
 
+export function conversionPolicy(settings: ConversionSettings, channel: ConversionChannel): ConversionPolicy {
+  return (
+    settings[channel] ?? {
+      strategy: "savings",
+      intelligent: false,
+      features: {
+        coupon: false,
+        countdown: false,
+        shipping: false,
+        reviews: false,
+        complement: false,
+        payment: false,
+        cashback: false,
+        savings: false,
+      },
+    }
+  );
+}
+
+export function editConversion(
+  settings: ConversionSettings,
+  channel: ConversionChannel,
+  patch: Partial<ConversionPolicy>
+): ConversionSettings {
+  return { ...settings, [channel]: { ...conversionPolicy(settings, channel), ...patch } };
+}
+
+export function recommendConversion(settings: ConversionSettings, channel: ConversionChannel): ConversionSettings {
+  const features = { ...conversionPolicy(settings, channel).features };
+  for (const feature of conversionFeatures) features[feature] = true;
+  return editConversion(settings, channel, { intelligent: true, features });
+}
+
+export function applyStrategyToBoth(settings: ConversionSettings, channel: ConversionChannel): ConversionSettings {
+  const { strategy } = conversionPolicy(settings, channel);
+  return editConversion(editConversion(settings, "storefront", { strategy }), "whatsapp", { strategy });
+}
+
 export interface Draft {
+  conversion: ConversionSettings;
   mode: CheckoutSettingsMode;
   openWidgetOnTrigger: boolean;
   startMinimized: boolean;
@@ -47,6 +93,7 @@ export interface Draft {
 }
 
 export const DEFAULT_DRAFT: Draft = {
+  conversion: {},
   mode: "silent_until_trigger",
   openWidgetOnTrigger: true,
   startMinimized: true,
@@ -98,6 +145,7 @@ export function settingsToDraft(s: CheckoutSettings): Draft {
   };
 
   return {
+    conversion: s.conversion ?? {},
     mode: s.mode,
     openWidgetOnTrigger: s.widgetBehavior.openWidgetOnTrigger,
     startMinimized: s.widgetBehavior.startMinimized,
@@ -185,6 +233,12 @@ export function draftChangesToPatch(draft: Draft, saved: CheckoutSettings): Chec
   // The API replaces this array. Keep every saved rule, including rules that
   // this version of the editor does not expose, and change only edited rules.
   delete patch.triggerRules;
+  for (const channel of conversionChannels) {
+    const value = draft.conversion[channel];
+    if (value && JSON.stringify(value) !== JSON.stringify(initial.conversion[channel])) {
+      patch.conversion = { ...patch.conversion, [channel]: value };
+    }
+  }
   const changed = ALL_TRIGGERS.filter(trigger =>
     JSON.stringify(draft.triggers[trigger]) !== JSON.stringify(initial.triggers[trigger]));
   if (changed.length) {
