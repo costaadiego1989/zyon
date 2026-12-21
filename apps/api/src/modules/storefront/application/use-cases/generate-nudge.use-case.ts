@@ -45,8 +45,56 @@ export class GenerateNudgeUseCase {
     @Optional() @Inject(MERCHANT_AGENT_RULE_READER) private readonly agentRules?: MerchantAgentRuleReaderPort,
   ) {}
 
-  async execute(input: GenerateNudgeInput): Promise<GenerateNudgeOutput> {
+  async execute(input: GenerateNudgeInput, scope?: {
+    sessionId: string; expectedRevision: number; fallbackOnly: boolean; admit: () => Promise<void>;
+  }): Promise<GenerateNudgeOutput> {
+    if (scope) {
+      const merchantId = input.merchant_id;
+      const read = () => this.storefrontIdleState(merchantId, scope.sessionId, scope.expectedRevision);
+      const state = await read();
+      const { stage, revision, mode } = state;
+      if (scope.fallbackOnly) {
+        const result = { message: idleFallback(stage), stage, revision };
+        return result;
+      }
+      if (mode !== "fixed") await scope.admit();
+      const result = await this.executeIdle({ merchantId, channel: "storefront", stage, expectedRevision: revision });
+      const current = await read();
+      if (current.stage !== stage || current.cartVersion !== state.cartVersion || current.settingsVersion !== state.settingsVersion) {
+        throw new ConflictException("idle_context_changed");
+      }
+      return result;
+    }
     return this.observation.turn(() => this.executeTurn(input));
+  }
+
+  private async storefrontIdleState(merchantId: string, sessionId: string, expectedRevision: number) {
+    const settings = await this.prisma.checkoutSetting.findUnique({ where: { merchantId },
+      select: { mode: true, triggerRules: true, interventionPolicy: true, updatedAt: true } });
+    const policy = idlePolicyFor((settings?.interventionPolicy ?? {}) as unknown as CheckoutInterventionPolicy, "storefront");
+    if (policy.revision !== expectedRevision) throw new ConflictException("idle_revision_conflict");
+    if (settings && (settings.mode === "manual_only" || !Array.isArray(settings.triggerRules) ||
+      !settings.triggerRules.some(rule => rule && typeof rule === "object" && !Array.isArray(rule)
+        && rule.trigger === "idle_30_seconds" && rule.enabled === true))) {
+      throw new ConflictException("idle_suppressed");
+    }
+    const cart = await this.prisma.storefrontCart.findUnique({
+      where: { merchantId_sessionId: { merchantId, sessionId } }, select: { items: true, updatedAt: true, expiresAt: true },
+    });
+    const checkouts = await this.prisma.checkoutSession.findMany({ where: { merchantId, OR: [
+      { conversationId: sessionId }, { cart: { path: ["cart_ref"], equals: sessionId } },
+    ] }, select: { sessionId: true } });
+    const related = { merchantId, sessionId: { in: [sessionId, ...checkouts.map(row => row.sessionId)] } };
+    if (await this.prisma.supportTicket.findFirst({ where: { ...related, status: { in: ["open", "in_progress"] } }, select: { id: true } }) ||
+        await this.prisma.completedOrder.findFirst({ where: related, select: { id: true } }) ||
+        await this.prisma.paymentIntent.findFirst({ where: { ...related, status: "approved" }, select: { id: true } })) {
+      throw new ConflictException("idle_suppressed");
+    }
+    const hasCart = cart && cart.expiresAt.getTime() > Date.now() && Array.isArray(cart.items) &&
+      cart.items.some(item => item && typeof item === "object" && !Array.isArray(item) &&
+        typeof item.quantity === "number" && item.quantity > 0);
+    return { stage: hasCart ? "cart" : "browsing", revision: policy.revision, mode: policy.mode,
+      cartVersion: cart?.updatedAt.getTime(), settingsVersion: settings?.updatedAt.getTime() } as const;
   }
 
   /** The authenticated caller owns the session and derives its current stage. */

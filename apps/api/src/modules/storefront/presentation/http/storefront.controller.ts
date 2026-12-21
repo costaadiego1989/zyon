@@ -18,6 +18,7 @@ import { StartStoreConversationUseCase } from "../../application/use-cases/start
 import { SendStoreMessageUseCase } from "../../application/use-cases/send-store-message.use-case.js";
 import { StorefrontAttachmentInterpreter, type StorefrontConversationAttachment } from "../../application/services/storefront-attachment-interpreter.service.js";
 import { RequestTimeout } from "../../../../shared/http/request-timeout.interceptor.js";
+import { storefrontNudgeRequest } from "../../domain/contracts/storefront-copy.schemas.js";
 import { GenerateNudgeUseCase } from "../../application/use-cases/generate-nudge.use-case.js";
 import { GetConversationHistoryUseCase } from "../../application/use-cases/get-conversation-history.use-case.js";
 import { GetStoreConfigUseCase } from "../../application/use-cases/get-store-config.use-case.js";
@@ -369,17 +370,23 @@ export class StorefrontController {
 
   @Post("nudge")
   async nudge(
-    @Body() body: { conversation_id: string; merchant_id?: string; trigger: "idle_30_seconds" | "exit_intent_detected"; stage?: "cart" | "browsing"; fallback: string },
+    @Body() raw: unknown,
     @Req() request: { headers?: { authorization?: string; origin?: string } },
   ) {
+    const parsed = storefrontNudgeRequest.safeParse(raw);
+    if (!parsed.success) throw new BadRequestException("invalid_storefront_nudge_input");
+    const body = parsed.data;
     const claims = this.conversationAccess(request, body.conversation_id, body.merchant_id);
-    if (this.aiUserLimiter) await this.aiUserLimiter.assertNudgeAllowed(claims.aiUserId!);
+    const admit = async () => { await this.aiUserLimiter?.assertNudgeAllowed(claims.aiUserId!); };
+    if (body.trigger !== "idle_30_seconds") await admit();
     return this.generateNudge.execute({
       merchant_id: claims.merchantId,
       trigger: body.trigger,
       stage: body.stage,
-      fallback: body.fallback,
-    });
+      fallback: body.fallback ?? "Posso ajudar você a escolher?",
+    }, body.trigger === "idle_30_seconds" ? {
+      sessionId: claims.resourceId, expectedRevision: body.revision ?? 0, fallbackOnly: body.fallback_only === true, admit,
+    } : undefined);
   }
 
   @Get("conversations/:conversationId")
