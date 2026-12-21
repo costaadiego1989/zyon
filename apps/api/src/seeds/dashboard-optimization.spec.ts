@@ -28,3 +28,24 @@ test("OPT-06 rollback even after failed experiment", async () => {
     /experiment_failed/
   );
 });
+
+test("cleanup removes failed dashboard samples and preserves the original error", async () => {
+  const failure = new Error("check_failed");
+  let owner = "";
+  await assert.rejects(optimizationSeed(async (_tx, merchantId) => {
+    owner = merchantId;
+    throw failure;
+  }), error => error === failure);
+  assert.match(owner, /^optimization_/);
+  const { PrismaClient } = await import("@prisma/client");
+  const db = new PrismaClient({ datasources: { db: { url: process.env.DATABASE_URL! } } });
+  try {
+    assert.equal(await db.merchant.count({ where: { id: owner } }), 0);
+    assert.equal(await db.checkoutSession.count({ where: { merchantId: owner } }), 0);
+    assert.equal(await db.checkoutSetting.count({ where: { merchantId: owner } }), 0);
+    assert.equal(await db.customerIntentRecord.count({ where: { merchantId: owner } }), 0);
+    assert.equal(await db.buyerIntentMemoryConsent.count({ where: { merchantId: owner } }), 0);
+  } finally {
+    await db.$disconnect();
+  }
+});
