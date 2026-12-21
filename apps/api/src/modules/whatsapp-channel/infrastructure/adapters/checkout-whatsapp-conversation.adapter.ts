@@ -1,4 +1,6 @@
-import { answerConversion } from "../../application/services/whatsapp-conversion-buttons.js";
+import { CheckoutConversionService } from "../../../checkout/application/services/checkout-conversion.service.js";
+import { conversionCharge } from "../../../checkout/application/services/conversion-response.service.js";
+import { answerConversion, conversionButtons } from "../../application/services/whatsapp-conversion-buttons.js";
 import { ConversionResponseService } from "../../../checkout/application/services/conversion-response.service.js";
 import { requestedProduct, welcomeProducts } from "../repositories/whatsapp-showcase.js";
 import { Logger, BadGatewayException, BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, Optional, UnprocessableEntityException } from "@nestjs/common";
@@ -83,6 +85,7 @@ export class CheckoutWhatsAppConversationAdapter implements WhatsAppConversation
     @Optional() @Inject(STOREFRONT_TELEMETRY_PORT) private readonly telemetry?: StorefrontTelemetryPort,
     @Optional() private readonly serviceBooking?: WhatsAppServiceBookingService,
     @Optional() private readonly conversionResponses?: ConversionResponseService,
+    @Optional() private readonly conversion?: CheckoutConversionService,
   ) {}
 
   async respondServiceBooking(input: Parameters<NonNullable<WhatsAppConversationPort["respondServiceBooking"]>>[0]): Promise<WhatsAppStructuredResponse> {
@@ -745,9 +748,9 @@ export class CheckoutWhatsAppConversationAdapter implements WhatsAppConversation
     // experience may retain suggestions, but checkout only exposes its next step.
     if (exp?.payment_intent && ["created", "pending", "requires_action"].includes(exp.payment_intent.status)) blocks.push({ type: "payment_intent", data: exp.payment_intent });
     let summaryFingerprint = state.checkoutSummaryFingerprint;
-    if (exp?.items?.length && (!state.checkoutSessionId || state.recoveredCheckout && response.resumePayment || ["payment", "payment_pending", "completed"].includes(exp.stage))) {
+    if (exp?.items?.length && (!state.checkoutSessionId || response.resumePayment || ["payment", "payment_pending", "completed"].includes(exp.stage))) {
       const fingerprint = createHash("sha256").update(JSON.stringify([exp.items, exp.totals, exp.shipping])).digest("hex");
-      if (fingerprint !== summaryFingerprint) blocks.push({ type: "checkout_summary", data: { items: exp.items, totals: exp.totals, shippingPending: ["data_collection", "shipping"].includes(exp.stage) && !exp.shipping } });
+      if ((response.resumePayment || fingerprint !== summaryFingerprint) && !blocks.some(block => block.type === "checkout_summary")) blocks.push({ type: "checkout_summary", data: { items: exp.items, totals: exp.totals, shippingPending: ["data_collection", "shipping"].includes(exp.stage) && !exp.shipping } });
       summaryFingerprint = fingerprint;
     }
     if (exp?.shippingOptions?.length && exp.stage === "shipping") blocks.push({ type: "shipping_options", data: { options: exp.shippingOptions.map((o: any) => ({ carrier: o.carrier, name: o.method, price: o.customerPrice, days: o.deliveryDays,
@@ -874,6 +877,31 @@ export class CheckoutWhatsAppConversationAdapter implements WhatsAppConversation
       if (api) widget.searchParams.set("apiBaseUrl", api.endsWith("/v1") ? api : api.replace(/\/$/, "") + "/v1");
       blocks.push({ type: "checkout_redirect", data: { url: widget.href, sessionId: checkoutSessionId,
         purpose: secureIdentifier ? "document" : blocks.some(block => block.type === "crypto_payment") ? "crypto" : "card" } } as any);
+    }
+    const summary = blocks.find(block => block.type === "checkout_summary");
+    if (summary && session && session.merchantId === merchantId && session.sessionId === checkoutSessionId &&
+      session.cart.cart_ref === state.conversationId && session.persistenceVersion !== undefined &&
+      this.conversion && this.embedTokens && this.prisma && !approved && !state.pendingCheckoutEdit && !state.pendingCoupon) {
+      try {
+        const scope = { merchantId, sessionId: session.sessionId };
+        const view = await this.conversion.evaluate({
+          ...scope, revision: String(session.persistenceVersion), channel: "whatsapp",
+          cart: session.cart, paymentMethod: session.paymentMethod, shipping: session.shipping,
+          chargeActive: !!state.payment || await conversionCharge(this.prisma, scope),
+        });
+        if (view) {
+          const product = session.cart.items.find(item => item.product_id === view.review?.productId)?.name ??
+            (view.action?.kind === "complement" && view.action.productId === view.review?.productId ? view.action.name : undefined);
+          const review = view.review && product ? { ...view.review, text: product + " · " + view.review.text } : undefined;
+          const conversion = conversionButtons(this.embedTokens, scope, { ...view, review });
+          summary.data = { ...summary.data, conversion };
+          for (let i = blocks.length - 1; i >= 0; i--) {
+            if (["offer_coupon", "cross_sell"].includes(blocks[i].type)) blocks.splice(i, 1);
+          }
+        }
+      } catch {
+        // Optional benefits must never remove checkout or payment controls.
+      }
     }
     const paymentSurface = blocks.some(block => block.type === "payment_methods") || !!state.payment || !!response.initialPaymentMethod;
     const replies = [...new Set<string>([...(nextField === "código de verificação" || message?.includes("Reenviar código") ? ["Reenviar código", "Alterar email"] : []), ...(exp?.copy?.quick_replies || []), ...(response.actions || []).map((a: any) => a.label)])]
