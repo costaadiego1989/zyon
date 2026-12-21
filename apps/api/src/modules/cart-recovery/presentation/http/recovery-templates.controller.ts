@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Get, Header, Post, Put, Req, UseGuards } from "@nestjs/common";
 import { TenantGuard } from "../../../../shared/tenant/tenant.guard.js";
 import { AuthGuard, currentUser } from "../../../auth/presentation/auth.guard.js";
-import type { RecoveryStepEdit } from "../../../whatsapp-templates/domain/ports/recovery-template-lifecycle.port.js";
+import type { RecoveryStepEdit, RecoveryStepRestore } from "../../../whatsapp-templates/domain/ports/recovery-template-lifecycle.port.js";
 import { publicRecoveryVersion, RecoveryTemplateLifecycleUseCase } from "../../../whatsapp-templates/application/use-cases/recovery-template-lifecycle.use-case.js";
 import { GenerateRecoveryTemplatesUseCase, type RecoveryDraftTones } from "../../application/use-cases/generate-recovery-templates.use-case.js";
 import { RateLimit } from "../../../../shared/http/rate-limit.guard.js";
@@ -32,8 +32,21 @@ export class RecoveryTemplatesController {
     return this.lifecycle.saveStep(merchantId, userId, body as RecoveryStepEdit).then(publicRecoveryVersion);
   }
   @Post("restore")
-  async restore(@Req() req: { user?: unknown }, @Body() body: { revision: number; expectedRevision: number }) {
-    return this.lifecycle.restore(currentUser(req).merchantId, "cart_recovery", body.revision, body.expectedRevision);
+  async restore(@Req() req: { user?: unknown }, @Body() body: RecoveryStepRestore | { revision: number; expectedRevision: number }) {
+    const { merchantId, userId } = currentUser(req);
+    if (!Number.isSafeInteger(body?.expectedRevision) || body.expectedRevision < 0) {
+      throw new BadRequestException("invalid_template_revision");
+    }
+    if ("revision" in body) {
+      if (!hasOnlyFields(body, ["revision", "expectedRevision"]) || !Number.isSafeInteger(body.revision) || body.revision < 1) {
+        throw new BadRequestException("invalid_template_revision");
+      }
+      return this.lifecycle.restore(merchantId, "cart_recovery", body.revision, body.expectedRevision);
+    }
+    if (!hasOnlyFields(body, ["versionId", "step", "channel", "expectedRevision"])) {
+      throw new BadRequestException("invalid_template");
+    }
+    return publicRecoveryVersion(await this.lifecycle.restoreStep(merchantId, userId, body));
   }
   @Post("generate")
   @RateLimit(3)

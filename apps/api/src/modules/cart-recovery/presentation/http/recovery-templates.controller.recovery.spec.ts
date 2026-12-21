@@ -277,3 +277,97 @@ test("only an empty generation request uses the legacy contract, partial scopes 
   assert.equal(prompts.length, 1);
   assert.equal(JSON.parse(prompts[0]).step, undefined);
 });
+
+test("Zyon_MSG_01", async t => {
+  const { request, prisma, issue, lifecycle, state } = await setup(t);
+  const local = await lifecycle.saveStep("store-a", "owner", email);
+  const foreign = await lifecycle.saveStep("store-b", "owner", { ...email, body: "store-b {{link}}" });
+  const before = await prisma.recoveryTemplateVersion.findMany({ orderBy: { id: "asc" } });
+  const selections = await prisma.recoveryTemplateSelection.findMany({ orderBy: { merchantId: "asc" } });
+  const restore = { step: 1, channel: "email", versionId: local.id, expectedRevision: 1 };
+  const denied = await request("POST", { ...restore, versionId: foreign.id }, await issue("admin"), "/restore");
+  assert.equal(denied.status, 400);
+  assert.equal((await denied.json()).code, "approved_version_not_found");
+  const other = await issue("owner", "store-b");
+  assert.equal((await request("POST", restore, other, "/restore")).status, 400);
+  assert.equal((await request("POST", { ...restore, merchantId: "store-a" }, other, "/restore")).status, 403);
+  assert.equal((await request("PUT", { ...email, expectedRevision: 1, merchantId: "store-a" }, other)).status, 403);
+  assert.equal((await request("POST", restore, "", "/restore")).status, 401);
+  for (const role of ["seller", "staff"] as const) {
+    const token = await issue(role);
+    assert.equal((await request("PUT", { ...email, expectedRevision: 1, body: "Troca {{link}}" }, token)).status, 403);
+    assert.equal((await request("POST", restore, token, "/restore")).status, 403);
+    assert.equal((await request("POST", { ...restore, versionId: foreign.id }, token, "/restore")).status, 403);
+  }
+  assert.deepEqual(await prisma.recoveryTemplateVersion.findMany({ orderBy: { id: "asc" } }), before);
+  assert.deepEqual(await prisma.recoveryTemplateSelection.findMany({ orderBy: { merchantId: "asc" } }), selections);
+  assert.equal(await prisma.postSaleMessageTemplate.count(), 0);
+  assert.equal(state.submissions, 0);
+});
+
+test("POST restore revalidates an approved version, publishes the next revision and records the logged-in author", async t => {
+  const { lifecycle, issue, request, state, prisma } = await setup(t);
+  state.status = "approved";
+  const first = await lifecycle.saveStep("store-a", "owner", whatsapp);
+  state.status = "submitted";
+  await lifecycle.saveStep("store-a", "owner", { ...whatsapp, body: "Nova {{link}} aqui.", expectedRevision: 1 });
+  const restore = { step: 1, channel: "whatsapp", versionId: first.id, expectedRevision: 2 };
+  const admin = await issue("admin");
+  state.status = "paused";
+  const paused = await request("POST", restore, admin, "/restore");
+  assert.equal(paused.status, 400);
+  assert.equal((await paused.json()).code, "previous_template_not_approved");
+  state.status = "approved";
+  const result = await request("POST", restore, admin, "/restore");
+  assert.equal(result.status, 201);
+  const version = await result.json();
+  assert.doesNotMatch(JSON.stringify(version), privateFields);
+  assert.equal(version.revision, 3);
+  assert.notEqual(version.id, first.id);
+  assert.equal(version.body, first.body);
+  assert.equal(version.status, "approved");
+  const data = await (await request("GET")).json();
+  assert.deepEqual(data.steps[1].whatsapp.active, version);
+  assert.equal(data.steps[1].whatsapp.candidate, null);
+  assert.equal(data.steps[1].whatsapp.history.length, 3);
+  assert.equal((await prisma.recoveryTemplateVersion.findUniqueOrThrow({ where: { id: version.id } })).authorId, "admin");
+  assert.equal((await request("POST", restore, admin, "/restore")).status, 409);
+  assert.equal(state.submissions, 2);
+});
+
+test("POST restore rejects a different step, channel, account, invalid revision or mixed legacy request", async t => {
+  const { lifecycle, request, state, prisma, owner } = await setup(t);
+  state.status = "approved";
+  const first = await lifecycle.saveStep("store-a", "owner", whatsapp);
+  const input = { step: 1, channel: "whatsapp", versionId: first.id, expectedRevision: 1 };
+  for (const patch of [
+    { step: 2 }, { channel: "email" }, { expectedRevision: "1" }, { channel: undefined },
+    { step: "1" }, { versionId: "" }, { revision: 1 }, { status: "approved" }, { authorId: "admin" },
+  ]) {
+    assert.equal((await request("POST", { ...input, ...patch }, owner, "/restore")).status, 400);
+  }
+  state.account = "77777777";
+  const response = await request("POST", input, owner, "/restore");
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).code, "template_account_mismatch");
+  assert.equal(await prisma.postSaleMessageTemplate.count(), 0);
+  assert.equal(await prisma.recoveryTemplateVersion.count(), 1);
+  assert.equal((await prisma.recoveryTemplateSelection.findFirstOrThrow()).activeRevision, 1);
+});
+
+test("legacy POST restore still restores only the shared model", async t => {
+  const { lifecycle, request, owner, state, prisma } = await setup(t);
+  const first = await lifecycle.get("store-a");
+  const step = await lifecycle.saveStep("store-a", "owner", email);
+  state.status = "approved";
+  await prisma.postSaleMessageTemplate.updateMany({ where: { channel: "whatsapp" }, data: {
+    metaStatus: "approved", twilioContentSid: "secret-shared", metaWabaId: state.account, metaLastCheckedAt: new Date(),
+  } });
+  await lifecycle.save("store-a", { email, whatsapp: { body: whatsapp.body, revision: 1 } });
+  const response = await request("POST", { revision: 1, expectedRevision: 2 }, owner, "/restore");
+  assert.equal(response.status, 201);
+  const restored = await response.json();
+  assert.equal(restored.whatsapp.revision, 3);
+  assert.equal(restored.whatsapp.body, first.whatsapp.body);
+  assert.deepEqual(await prisma.recoveryTemplateVersion.findMany(), [step]);
+});
