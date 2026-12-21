@@ -58,7 +58,7 @@ export function OrdersShipmentsPage(props: { apiBaseUrl: string; me: MerchantPro
       <PageHeader title="Pedidos e envios" description="Login necessário" />
     );
   }
-  return <OrdersShipmentsView me={props.me} apiBaseUrl={props.apiBaseUrl} />;
+  return <OrdersShipmentsView key={JSON.stringify([props.me.id, props.me.user_id, props.me.role])} me={props.me} apiBaseUrl={props.apiBaseUrl} />;
 }
 
 function OrdersShipmentsView({ me,apiBaseUrl }: { me: MerchantProfile;apiBaseUrl:string }) {
@@ -226,7 +226,7 @@ function OrdersShipmentsView({ me,apiBaseUrl }: { me: MerchantProfile;apiBaseUrl
       )}
 
       {/* Side Panel */}
-      {vm.expandedOrderId && <OrderSidePanel vm={vm} merchantId={me.id} apiBaseUrl={apiBaseUrl}/>}
+      {vm.expandedOrderId && <OrderSidePanel vm={vm} media={me.role === "OWNER" || me.role === "ADMIN"} merchantId={me.id} apiBaseUrl={apiBaseUrl}/>}
     </div>
   );
 }
@@ -303,7 +303,7 @@ function KanbanCard({ order, unit, onDragStart, onDragEnd, onClick, isDragging, 
 
 // ── Side Panel ──────────────────────────────────────────────────────────────
 
-function OrderSidePanel({ vm, merchantId,apiBaseUrl }: { vm: ReturnType<typeof useOrdersShipmentsPage>; merchantId: string;apiBaseUrl:string }) {
+function OrderSidePanel({ vm, media, merchantId,apiBaseUrl }: { media: boolean; vm: ReturnType<typeof useOrdersShipmentsPage>; merchantId: string;apiBaseUrl:string }) {
   const adsApi=useMemo(()=>metaAdsAgentEndpoints(apiBaseUrl),[apiBaseUrl]);
   const order = vm.orders.find((o) => o.id === vm.expandedOrderId);
   if (!order) return null;
@@ -340,7 +340,7 @@ function OrderSidePanel({ vm, merchantId,apiBaseUrl }: { vm: ReturnType<typeof u
       <div className="order-detail configuration-form">
         {vm.message && <div className="panel-error" role="alert">{vm.message}</div>}
         {order.payment_method === "qa_fixture" && <p className="order-detail__hint" role="note">Pedido de demonstração. O pagamento e os contatos são de teste. Nenhuma cobrança ou mensagem é enviada por este pedido.</p>}
-        <AdOriginDetail merchantId={merchantId} orderId={order.id} api={adsApi}/>
+        {media && <AdOriginDetail merchantId={merchantId} orderId={order.id} api={adsApi}/>}
         {/* Status + Total */}
         <div style={{ ...sectionStyle, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div>

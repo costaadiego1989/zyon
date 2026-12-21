@@ -38,3 +38,11 @@
 .order-ad-origin dd { margin:5px 0 0;font-size:13px;line-height:1.6; }
 .order-ad-origin a { color:var(--color-brand); }
 @media(max-width:600px){.order-ad-origin__facts{grid-template-columns:minmax(0,1fr);}}
+
+.order-ad-origin { padding: 18px 0; border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; }
+.order-ad-origin h3 { font-size: 15px; margin: 0 0 12px; }
+.order-ad-origin article { padding: 14px; border-radius: var(--radius-md); background: var(--surface-2); margin-bottom: 12px; }
+.order-ad-origin h4 { color: var(--color-text-muted); margin: 0 0 6px; font-size: 13px; }
+.order-ad-origin article strong { font: 600 14px/1.5 var(--font-sans); }
+.order-ad-origin article a { display: inline-block; padding: 8px 0; font-size: 14px; }
+.order-ad-origin button { display: block; margin-top: 12px; }
