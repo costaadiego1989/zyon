@@ -254,6 +254,17 @@ for (const width of [360, 390, 768, 1440]) {
       await expect(
         page.getByText("Ticket médio", { exact: true })
       ).toBeVisible();
+      const metrics = page.getByRole("region", { name: "Conversão do checkout" });
+      const rows = await metrics.locator("dl > div").evaluateAll(nodes =>
+        Array.from(new Set(nodes.map(node => node.getBoundingClientRect().top)))
+          .map(top => nodes.filter(node => node.getBoundingClientRect().top === top).length)
+      );
+      expect(rows).toEqual(width >= 768 ? [4, 4, 4] : [2, 2, 2, 2, 2, 2]);
+      const controls = await metrics.locator("select, button").evaluateAll(nodes =>
+        nodes.map(node => node.getBoundingClientRect().height)
+      );
+      expect(controls).toHaveLength(4);
+      expect(new Set(controls).size).toBe(1);
       await layout(page, width, "reports");
       await page.getByLabel("Canal da compra").selectOption("whatsapp");
       await page.getByLabel("Estratégia da oferta").selectOption("ticket");

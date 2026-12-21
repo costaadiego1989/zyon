@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import "./conversion-metrics.css";
 import { Button } from "../../components/Button.js";
 import { DashboardHttpError } from "../../api/http/error.js";
 import type { DashboardApi } from "../../hooks/useApi.js";
@@ -48,11 +49,6 @@ const percent = (n: number | null) =>
   n == null
     ? "—"
     : n.toLocaleString("pt-BR", { style: "percent", maximumFractionDigits: 1 });
-const grid = {
-  display: "grid",
-  gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,170px),1fr))",
-  gap: 16,
-};
 type Props = {
   api: Pick<DashboardApi, "getCheckoutConversion">;
   merchantId: string;
@@ -99,7 +95,7 @@ export function ConversionMetrics({
   const detail = !!resetPeriod;
   return (
     <section
-      className="panel"
+      className="panel conversion-metrics"
       style={{
         padding: 20,
         display: "grid",
@@ -111,7 +107,7 @@ export function ConversionMetrics({
     >
       <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Conversão do checkout</h2>
       {detail ? (
-        <div style={grid}>
+        <div className="conversion-metrics__filters">
           {(Object.keys(dimensions) as (keyof typeof dimensions)[]).map(
             (key) => {
               const { title, choices } = dimensions[key];
@@ -218,13 +214,7 @@ function Numbers({
     });
   return (
     <>
-      <dl
-        style={{
-          ...grid,
-          margin: 0,
-          gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,120px),1fr))",
-        }}
-      >
+      <dl className="conversion-metrics__values">
         {Object.entries(stats).map(([label, value]) => (
           <div key={label} style={{ minWidth: 0, overflowWrap: "anywhere" }}>
             <dt style={{ color: "var(--color-text-muted)", fontSize: 13 }}>
