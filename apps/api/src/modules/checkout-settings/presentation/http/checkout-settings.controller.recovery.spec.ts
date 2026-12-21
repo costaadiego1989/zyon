@@ -1,0 +1,135 @@
+import "reflect-metadata";
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import type { AddressInfo } from "node:net";
+import test, { type TestContext } from "node:test";
+import { Module, ValidationPipe } from "@nestjs/common";
+import { NestFactory } from "@nestjs/core";
+import { EntityTagService } from "../../../../shared/http/entity-tag.service.js";
+import { ProblemDetailsFilter } from "../../../../shared/http/problem-details.filter.js";
+import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
+import { AuthCookieService } from "../../../auth/domain/services/auth-cookie.service.js";
+import { JwtService } from "../../../auth/domain/services/jwt.service.js";
+import { AuthenticateMerchantApiKeyService } from "../../../integrations/application/authenticate-merchant-api-key.service.js";
+import { checkoutSettingsDatabase } from "../../__tests__/checkout-settings-database.js";
+import {
+  GetCheckoutSettingsContextUseCase, GetCheckoutSettingsUseCase, ResetCheckoutSettingsUseCase, UpdateCheckoutSettingsUseCase,
+} from "../../application/checkout-settings.use-cases.js";
+import { CHECKOUT_SETTINGS_REPOSITORY } from "../../domain/ports/checkout-settings-repository.port.js";
+import { PrismaCheckoutSettingsRepository } from "../../infrastructure/prisma-checkout-settings.repository.js";
+import { CheckoutSettingsController, CheckoutSettingsPublicController } from "./checkout-settings.controller.js";
+
+async function setup(t: TestContext) {
+  const { prisma, sql } = await checkoutSettingsDatabase(t);
+  const repo = new PrismaCheckoutSettingsRepository(prisma);
+  const sessions = new Map<string, unknown>();
+  const jwt = new JwtService(randomBytes(32).toString("hex"), 3600, {
+    createSession(value: { id: string }) { sessions.set(value.id, value); return true; },
+    findActiveSession(id: string) { return sessions.get(id); },
+  } as never);
+  const issue = (role: "owner" | "admin" | "staff" | "seller", merchantId = "store-a") =>
+    jwt.issue({ userId: role, merchantId, role, email: "fixture@example.test" });
+  @Module({
+    controllers: [CheckoutSettingsController, CheckoutSettingsPublicController],
+    providers: [
+      GetCheckoutSettingsUseCase, GetCheckoutSettingsContextUseCase, ResetCheckoutSettingsUseCase,
+      UpdateCheckoutSettingsUseCase, EntityTagService,
+      { provide: PRISMA_CLIENT, useValue: prisma },
+      { provide: CHECKOUT_SETTINGS_REPOSITORY, useValue: repo },
+      { provide: JwtService, useValue: jwt },
+      { provide: AuthCookieService, useValue: new AuthCookieService() },
+      { provide: AuthenticateMerchantApiKeyService, useValue: {
+        execute: async () => ({ id: "test", environment: "test", merchantId: "store-a", scopes: ["configuration:read"] }),
+      } },
+    ],
+  })
+  class TestModule {}
+  const app = await NestFactory.create(TestModule, { logger: false, abortOnError: false });
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+  app.useGlobalFilters(new ProblemDetailsFilter());
+  await app.listen(0, "127.0.0.1");
+  t.after(() => app.close());
+  const endpoint = "http://127.0.0.1:" + (app.getHttpServer().address() as AddressInfo).port + "/checkout-settings";
+  const owner = await issue("owner");
+  const auth = (token: string): Record<string, string> => token ? { authorization: "Bearer " + token } : {};
+  const get = (token = owner, query = "") => fetch(endpoint + query, { headers: auth(token) });
+  const put = (body: unknown, tag: string | null, token = owner, query = "") => fetch(endpoint + query, {
+    method: "PUT", body: JSON.stringify(body),
+    headers: { ...auth(token), "content-type": "application/json", ...(tag ? { "if-match": tag } : {}) },
+  });
+  return { repo, sql, prisma, endpoint, issue, owner, get, put };
+}
+
+const fixed = { channel: "storefront", expectedRevision: 0, mode: "fixed", text: "Precisa de ajuda?" };
+const ai = { channel: "whatsapp", expectedRevision: 0, mode: "ai", tone: "inherit" };
+
+test("Zyon_IDL_07", async t => {
+  const { get, put, repo } = await setup(t);
+  const original = await get();
+  assert.equal(original.status, 200);
+  const first = await put({ interventionPolicy: { idleSeconds: 240 } }, original.headers.get("etag"));
+  assert.equal(first.status, 200);
+  const tag = first.headers.get("etag");
+  for (const idleSeconds of [9, 3601, 179.5, "180", null]) {
+    const response = await put({ interventionPolicy: { idleSeconds } }, tag);
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).code, "validation_failed");
+    assert.equal((await repo.get("store-a"))?.interventionPolicy.idleSeconds, 240);
+    assert.equal((await get()).headers.get("etag"), tag);
+  }
+  const last = await put({ interventionPolicy: { idleSeconds: 3600 } }, tag);
+  assert.equal(last.status, 200);
+  assert.equal((await repo.get("store-a"))?.interventionPolicy.idleSeconds, 3600);
+});
+
+test("owner and admin update only the selected channel through conditional PUT", async t => {
+  const { get, put, issue, repo } = await setup(t);
+  const tag = (await get()).headers.get("etag");
+  const first = await put({ idlePolicy: fixed }, tag);
+  assert.equal(first.status, 200);
+  assert.notEqual(first.headers.get("etag"), tag);
+  const next = await put({ idlePolicy: ai }, "W/" + first.headers.get("etag"), await issue("admin"));
+  assert.equal(next.status, 200);
+  const saved = await repo.get("store-a");
+  assert.deepEqual(saved?.interventionPolicy.idlePolicies, {
+    storefront: { mode: "fixed", text: fixed.text, revision: 1 },
+    whatsapp: { mode: "ai", tone: "inherit", revision: 1 },
+  });
+  assert.equal(saved?.interventionPolicy.idleSeconds, 180);
+  assert.equal((await next.json()).merchantId, "store-a");
+});
+
+test("invalid credentials, insufficient scopes and foreign merchant overrides cannot edit settings", async t => {
+  const { get, put, issue, owner, repo } = await setup(t);
+  const tag = (await get()).headers.get("etag");
+  const foreign = await issue("owner", "store-b");
+  await get(foreign);
+  const a = await repo.get("store-a"), b = await repo.get("store-b");
+  const body = { idlePolicy: ai };
+  for (const token of ["", "invalid"]) assert.equal((await put(body, tag, token)).status, 401);
+  for (const token of [await issue("seller"), await issue("staff"), "aacp_readonly"]) {
+    assert.equal((await put(body, tag, token)).status, 403);
+  }
+  assert.equal((await put({ ...body, merchantId: "store-b" }, tag)).status, 400);
+  assert.equal((await put(body, tag, owner, "?merchantId=store-b")).status, 403);
+  assert.equal((await put(body, tag, foreign)).status, 412);
+  assert.deepEqual(await repo.get("store-a"), a);
+  assert.deepEqual(await repo.get("store-b"), b);
+});
+
+test("invalid content and missing or obsolete revisions leave the previous message intact", async t => {
+  const { get, put, repo } = await setup(t);
+  const tag = (await get()).headers.get("etag");
+  const first = await put({ idlePolicy: fixed }, tag);
+  assert.equal(first.status, 200);
+  const previous = await repo.get("store-a");
+  const fresh = first.headers.get("etag");
+  const body = { idlePolicy: { ...fixed, expectedRevision: 1, text: "Novo texto" } };
+  assert.equal((await put(body, null)).status, 428);
+  assert.equal((await put(body, tag)).status, 412);
+  assert.equal((await put({ idlePolicy: fixed }, fresh)).status, 412);
+  for (const text of ["   ", "x".repeat(301)]) {
+    assert.equal((await put({ idlePolicy: { ...body.idlePolicy, text } }, fresh)).status, 400);
+  }
+  assert.deepEqual(await repo.get("store-a"), previous);
+});

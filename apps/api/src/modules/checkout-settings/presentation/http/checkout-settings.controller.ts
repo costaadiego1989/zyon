@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Headers,
   Inject,
@@ -37,7 +38,7 @@ import {
   ResetCheckoutSettingsUseCase,
   UpdateCheckoutSettingsUseCase
 } from "../../application/checkout-settings.use-cases.js";
-import { CheckoutSettingsPatchDto, WidgetConfigDto } from "./checkout-settings.dto.js";
+import { CheckoutSettingsEditorPatchDto, WidgetConfigDto } from "./checkout-settings.dto.js";
 
 /**
  * Public controller for widget initialization.
@@ -207,7 +208,7 @@ export class CheckoutSettingsController {
     @Req() request: unknown,
     @Res({ passthrough: true }) response: Response,
     @Headers("if-match") ifMatch: string | undefined,
-    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true })) body: CheckoutSettingsPatchDto,
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true })) body: CheckoutSettingsEditorPatchDto,
   ) {
     const merchantId = tenantId(request);
     const current = await this.getSettings.execute(merchantId);
@@ -278,9 +279,12 @@ export class CheckoutSettingsController {
 }
 
 function tenantId(request: unknown): string {
-  return currentTenantPrincipal(
-    request as Parameters<typeof currentTenantPrincipal>[0],
-  ).tenantId;
+  const principal = currentTenantPrincipal(request as Parameters<typeof currentTenantPrincipal>[0]);
+  const requested = (request as { query?: { merchantId?: unknown } }).query?.merchantId;
+  if (!principal.tenantId || (requested !== undefined && requested !== principal.tenantId)) {
+    throw new ForbiddenException("tenant_mismatch");
+  }
+  return principal.tenantId;
 }
 
 function normalizeCheckoutSettingsIfMatch(ifMatch: string | undefined): string | undefined {
