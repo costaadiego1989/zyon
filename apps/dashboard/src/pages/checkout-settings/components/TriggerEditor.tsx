@@ -7,7 +7,6 @@ import { FormSelect, FormTextarea } from "../../../components/FormField.js";
 import { CouponPicker } from "./CouponPicker.js";
 import { NumberField } from "./NumberField.js";
 import { validateIdleSeconds } from "../lib/validation.js";
-
 import { DEFAULT_DRAFT, type IdleDraft } from "../lib/draft.js";
 
 const tones: Record<IdleTone, string> = {
@@ -80,7 +79,7 @@ export function TriggerEditor({ trigger, idleSeconds = 180, message, couponCode,
           if (idle[channel].mode === "legacy") modes.unshift({ value: "legacy", label: "Manter configuração atual" });
           const label = channels[channel];
           const legacy = channel === "whatsapp" ? "O WhatsApp usa a mensagem padrão da etapa."
-            : message ? `Mensagem atual da vitrine: ${message}` : "A vitrine mantém a ajuda atual conforme a etapa da compra.";
+            : message ? `A vitrine usa “${message}”` : "A vitrine mantém a ajuda atual conforme a etapa da compra.";
           return <fieldset key={channel} className="cfg-idle-channel">
             <legend>{label}</legend>
             <FormSelect label={`Modo no ${label}`} value={current.mode} disabled={busy} options={modes}

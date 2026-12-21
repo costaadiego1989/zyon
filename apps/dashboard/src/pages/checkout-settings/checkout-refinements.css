@@ -33,11 +33,25 @@
 }
 .cfg-idle-channel legend { padding: 0 5px; color: var(--color-text); font: 600 15px/1.5 var(--font-sans); }
 .cfg-idle-channel .form-field { min-width: 0; margin: 0; }
-.cfg-idle-channel .form-field label { text-transform: none; letter-spacing: normal; }
+.cfg-idle-channel .form-field label { text-transform: none; letter-spacing: normal; margin-bottom: 2px; }
 .cfg-idle-channel .form-field :is(select, textarea) {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
   min-height: 44px;
   font-size: 14px;
+}
+
+.cfg-editor-content:has(.cfg-idle-channel) { gap: 14px; }
+.cfg-idle-channel .form-field-hint, .cfg-idle-channel .form-field-error { font-size: 12px; line-height: 1.45; }
+.cfg-idle-channel textarea { scroll-margin-block: 16px; resize: vertical; }
+
+@media (max-width: 620px) {
+  .cfg-page .cfg-head-actions, .cfg-page .cfg-banner { min-width: 0; flex-wrap: wrap; }
+  .cfg-page .cfg-banner > span { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+  .cfg-page .cfg-banner .zyn-btn { white-space: normal; max-width: 100%; }
+  .cfg-page .tab-bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-self: stretch; }
+  .cfg-page .tab-bar__tab { padding-inline: 4px; min-width: 0; white-space: normal; line-height: 1.35; }
+  .cfg-page .tab-bar__icon { display: none; }
+  .cfg-idle-channel { padding: 8px 12px 12px; gap: 10px; }
 }

@@ -56,7 +56,7 @@ export function CheckoutSettingsPage(props: {
   useUnsavedChanges(vm.dirty, vm.busy);
   const [editingTrigger, setEditingTrigger] = useState<import("@zyon/shared-types").CheckoutTriggerName | null>(null);
 
-  const [confirmation, setConfirmation] = useState<"reload" | "defaults" | "discard" | null>(null);
+  const [confirmation, setConfirmation] = useState<"defaults" | "discard" | null>(null);
 
   if (!props.me) {
     return (
@@ -87,7 +87,7 @@ export function CheckoutSettingsPage(props: {
             className="cfg-save"
             disabled={vm.busy || !vm.settings || vm.reloadRequired || !vm.draft || hasErrors || !vm.dirty}
             onClick={() => vm.save()}
-            loading={vm.busy}
+            loading={vm.busy && !vm.loading}
           >
             <Save size={14} strokeWidth={2} />
             Salvar configurações
@@ -97,7 +97,8 @@ export function CheckoutSettingsPage(props: {
       <SetupGuide title="Como configurar a atuação no checkout" steps={[{"title":"Defina quando ajudar","description":"Revise os sinais que permitem uma intervenção e os momentos em que o agente deve aguardar."},{"title":"Estabeleça limites","description":"Confira a frequência das intervenções, os descontos permitidos e as regras adicionais. Uma regra mais restritiva pode limitar a oferta."},{"title":"Salve e confira a experiência","description":"O botão Salvar configurações aplica as mudanças de todas as abas. Depois, revise o checkout da loja. Ajuste as condições antes de disponibilizar uma nova estratégia."}]} />
 
       {/* ── Messages ── */}
-      {vm.message ? (
+      {vm.loading && <p role="status" className="cfg-help">Carregando configurações…</p>}
+      {vm.message && !vm.loading ? (
         <div className={`cfg-banner ${vm.message.kind === "error" ? "err" : "info"}`} role={vm.message.kind === "error" ? "alert" : "status"}>
           {vm.message.kind === "error" ? (
             <AlertTriangle size={16} strokeWidth={1.75} />
@@ -110,7 +111,7 @@ export function CheckoutSettingsPage(props: {
               variant="outline"
               size="sm"
               disabled={vm.busy}
-              onClick={() => vm.dirty ? setConfirmation("reload") : vm.load()}
+              onClick={vm.load}
             >
               Recarregar configurações
             </Button>
@@ -119,10 +120,10 @@ export function CheckoutSettingsPage(props: {
       ) : null}
 
       {/* ── Loading ── */}
-      {!vm.settings && !vm.message ? <SettingsSkeleton /> : null}
+      {!vm.settings && vm.loading ? <SettingsSkeleton /> : null}
 
       {hasErrors && <div className="cfg-banner err" role="alert"><span>Revise os campos com erro antes de salvar.</span><Button variant="outline" size="sm" onClick={() => vm.setActiveTab("triggers")}>Revisar limites</Button></div>}
-      <ConfirmDialog open={confirmation !== null} variant="default" title={confirmation === "defaults" ? "Restaurar configuração padrão?" : confirmation === "reload" ? "Recarregar configurações?" : "Descartar mudanças?"} description={confirmation === "defaults" ? "O rascunho de todas as abas será substituído pelos valores padrão. Revise e salve para aplicar." : "As mudanças ainda não salvas serão descartadas. A configuração salva na loja será mantida."} confirmLabel={confirmation === "defaults" ? "Restaurar rascunho" : confirmation === "reload" ? "Descartar e recarregar" : "Descartar mudanças"} onCancel={() => setConfirmation(null)} onConfirm={() => { if (confirmation === "defaults") vm.restoreDefaults(); else if (confirmation === "reload") vm.load(); else vm.discardChanges(); setConfirmation(null); }} />
+      <ConfirmDialog open={confirmation !== null} variant="default" title={confirmation === "defaults" ? "Restaurar configuração padrão?" : "Descartar mudanças?"} description={confirmation === "defaults" ? "O rascunho de todas as abas será substituído pelos valores padrão. Revise e salve para aplicar." : "As mudanças ainda não salvas serão descartadas. A configuração salva na loja será mantida."} confirmLabel={confirmation === "defaults" ? "Restaurar rascunho" : "Descartar mudanças"} onCancel={() => setConfirmation(null)} onConfirm={() => { if (confirmation === "defaults") vm.restoreDefaults(); else vm.discardChanges(); setConfirmation(null); }} />
       {/* ── Content ── */}
       {vm.draft ? (
         <div className="cfg-controls">
@@ -417,11 +418,13 @@ export function CheckoutSettingsPage(props: {
               <TriggerEditor
                 trigger={editingTrigger}
                 idleSeconds={vm.draft.idleSeconds}
+                idle={vm.draft.idle}
+                agent={vm.settings?.idle?.agent}
                 message={vm.draft.triggers[editingTrigger].message}
                 couponCode={vm.draft.triggers[editingTrigger].couponCode}
-                onSave={({ idleSeconds, ...data }) => {
-                  vm.patchTrigger(editingTrigger, data);
-                  if (idleSeconds !== undefined) vm.patchDraft({ idleSeconds });
+                onSave={({ idleSeconds, idle, ...data }) => {
+                  if (idleSeconds !== undefined && idle) vm.patchDraft({ idleSeconds, idle });
+                  else vm.patchTrigger(editingTrigger, data);
                   setEditingTrigger(null);
                 }}
                 onCancel={() => setEditingTrigger(null)}

@@ -16,7 +16,7 @@ async function mount(idle = legacy, busy = false) {
     <TriggerEditor trigger="idle_30_seconds" busy={busy} onCancel={vi.fn()} onSave={save} idle={idle}
       agent={{ tone: "friendly", persona: "Atendimento breve" }} idleSeconds={180} />
   </ApiContext.Provider>));
-  const apply = [...document.querySelectorAll("button")].find(btn => btn.textContent?.includes("Aplicar ao rascunho"))!;
+  const apply = Array.from(document.querySelectorAll("button")).find(btn => btn.textContent?.includes("Aplicar ao rascunho"))!;
   return { apply, save };
 }
 afterEach(() => {
@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 function field<T extends HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(label: string): T {
-  const element = [...document.querySelectorAll("label")].find(node => node.textContent === label);
+  const element = Array.from(document.querySelectorAll("label")).find(node => node.textContent === label);
   expect(element, label).toBeDefined();
   return document.getElementById(element!.htmlFor) as T;
 }

@@ -175,7 +175,7 @@ export function useCheckoutSettingsPage(props: {
       showCartBadge: savedDraft?.showCartBadge ?? DEFAULT_DRAFT.showCartBadge,
       checkoutReturnUrl: savedDraft?.checkoutReturnUrl ?? DEFAULT_DRAFT.checkoutReturnUrl,
       triggers: { ...DEFAULT_DRAFT.triggers } });
-    setMessage({
+    if (!reloadRequired) setMessage({
       text: "Valores padrão carregados. Revise e salve para aplicar.",
       kind: "info",
     });
@@ -184,7 +184,7 @@ export function useCheckoutSettingsPage(props: {
   function discardChanges() {
     if (!savedDraft) return;
     setDraft({ ...savedDraft, triggers: { ...savedDraft.triggers } });
-    setMessage(null);
+    if (!reloadRequired) setMessage(null);
   }
 
   function patchDraft(partial: Partial<Draft>) {

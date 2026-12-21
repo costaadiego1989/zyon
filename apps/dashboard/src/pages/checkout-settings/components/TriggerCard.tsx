@@ -78,7 +78,7 @@ export function TriggerCard({
           disabled={busy}
           onChange={onChange}
         />
-        {(enabled || trigger === "checkout_abandoned") && onConfigure && (
+        {(enabled || trigger === "checkout_abandoned" || trigger === "idle_30_seconds") && onConfigure && (
           <button
             type="button"
             className="cfg-rule-icon-btn"
