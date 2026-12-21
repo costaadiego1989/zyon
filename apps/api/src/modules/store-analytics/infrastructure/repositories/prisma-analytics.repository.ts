@@ -1,5 +1,30 @@
+import { z } from "zod";
+import type {
+  ConversionFeature,
+  ConversionStrategy,
+  ConversionChannel,
+} from "@zyon/shared-types";
+import {
+  conversionMetadata,
+  type ConversionMetadata,
+} from "../../../checkout/application/services/conversion-events.service.js";
 import { Injectable, Logger } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
+
+export type ConversionQuery = {
+  from: Date;
+  to: Date;
+  channel?: ConversionChannel;
+  strategy?: ConversionStrategy;
+  feature?: ConversionFeature;
+};
+const orderLines = z.array(
+  z.object({
+    variantId: z.string().nullish(),
+    quantity: z.number().int().positive(),
+    unitPriceCents: z.number().int().nonnegative(),
+  })
+);
 
 export interface DailyMetric {
   date: string;
@@ -56,6 +81,159 @@ export class PrismaAnalyticsRepository implements AnalyticsRepositoryPort {
   private readonly logger = new Logger(PrismaAnalyticsRepository.name);
 
   constructor(private readonly prisma: PrismaClient) {}
+
+  async conversion(
+    merchantId: string,
+    { from, to, channel, strategy, feature }: ConversionQuery
+  ) {
+    const cohort = await this.prisma.checkoutSession.findMany({
+      where: {
+        merchantId,
+        events: {
+          some: {
+            eventName: "conversion_started",
+            occurredAt: { gte: from, lt: to },
+          },
+        },
+      },
+      select: {
+        sessionId: true,
+        events: {
+          where: { occurredAt: { lt: to } },
+          orderBy: { occurredAt: "asc" },
+          select: { eventName: true, metadata: true },
+        },
+        completedOrders: {
+          where: { completedAt: { lt: to } },
+          select: {
+            id: true,
+            orderTotal: true,
+            shippingCents: true,
+            lineItemsJson: true,
+            strategyCostSnapshot: { select: { productCostCents: true } },
+          },
+        },
+      },
+    });
+    const variants = new Set<string>();
+    const sessions = cohort.flatMap(
+      ({ sessionId, events, completedOrders }) => {
+        const records = events.flatMap((e) => {
+          if (!e.eventName.startsWith("conversion_")) return [];
+          const parsed = conversionMetadata.safeParse(e.metadata);
+          return parsed.success
+            ? [{ name: e.eventName, data: parsed.data }]
+            : [];
+        });
+        const start = records.find(
+          (e) => e.name === "conversion_started"
+        )?.data;
+        if (!start || (channel && start.channel !== channel)) return [];
+        const matches = (d: ConversionMetadata) =>
+          d.channel === start.channel &&
+          (!strategy || strategy === d.strategy) &&
+          (!feature || d.feature === feature);
+        const exposed = records
+          .filter((e) => e.name === "conversion_exposed" && matches(e.data))
+          .flatMap((e) => e.data.offerId ?? []);
+        const enabled =
+          (!strategy || strategy === start.strategy) &&
+          (!feature || start.features?.includes(feature));
+        if (!enabled && !exposed.length) return [];
+        const decisions = (name: string) =>
+          records
+            .filter(
+              (e) =>
+                e.name === name &&
+                e.data.offerId &&
+                exposed.includes(e.data.offerId)
+            )
+            .map((e) => e.data.offerId!);
+        const orders = completedOrders.flatMap((o) => {
+          if (
+            !records.some(
+              (e) => e.name === "conversion_paid" && e.data.orderId === o.id
+            )
+          )
+            return [];
+          const parsed = orderLines.safeParse(o.lineItemsJson);
+          const lines = parsed.success ? parsed.data : [];
+          for (const line of lines)
+            if (line.variantId) variants.add(line.variantId);
+          const attributed = new Map(
+            records
+              .filter(
+                (e) =>
+                  e.name === "conversion_attributed" &&
+                  e.data.orderId === o.id &&
+                  e.data.offerId &&
+                  (exposed.includes(e.data.offerId) || matches(e.data))
+              )
+              .map((e) => [e.data.offerId, e.data.paidCents ?? 0])
+          );
+          return [
+            {
+              id: o.id,
+              paidCents: Math.round(Number(o.orderTotal) * 100),
+              shippingCents: o.shippingCents ?? 0,
+              lines,
+              snapshot: o.strategyCostSnapshot?.productCostCents,
+              attributedCents: [...attributed.values()].reduce(
+                (n, v) => n + v,
+                0
+              ),
+            },
+          ];
+        });
+        return [
+          {
+            sessionId,
+            exposed,
+            accepted: decisions("conversion_accepted"),
+            declined: decisions("conversion_declined"),
+            events: events.map((e) => e.eventName),
+            stage: start.stage,
+            orders,
+          },
+        ];
+      }
+    );
+    const prices = variants.size
+      ? await this.prisma.productPrice.findMany({
+          where: {
+            variantId: { in: [...variants] },
+            variant: { product: { merchantId } },
+          },
+          select: { variantId: true, costInCents: true },
+        })
+      : [];
+    const costs = new Map(prices.map((p) => [p.variantId, p.costInCents]));
+    return sessions.map((s) => ({
+      ...s,
+      orders: s.orders.map(({ snapshot, lines, ...order }) => {
+        const known =
+          lines.length > 0 &&
+          lines.every((l) => l.variantId && costs.get(l.variantId) != null);
+        const costCents =
+          snapshot != null
+            ? Number(snapshot)
+            : known
+            ? lines.reduce(
+                (n, l) => n + costs.get(l.variantId!)! * l.quantity,
+                0
+              )
+            : null;
+        return {
+          ...order,
+          costCents,
+          grossCents: lines.reduce(
+            (n, l) => n + l.unitPriceCents * l.quantity,
+            0
+          ),
+        };
+      }),
+    }));
+  }
 
   async getDailyMetrics(merchantId: string, from: Date, to: Date): Promise<DailyMetric[]> {
     const rows = await this.prisma.storeMetricDaily.findMany({
