@@ -13,7 +13,7 @@ import type {
 import { CheckoutSettingsValidationError } from "../checkout-settings.errors.js";
 import { DEFAULT_CHECKOUT_ASSISTANCE } from "@zyon/shared-types";
 
-import { validateIdleSeconds } from "../idle-policy.js";
+import { idlePolicyFor, validateIdlePolicy, validateIdleSeconds } from "../idle-policy.js";
 
 const ALLOWED_TRIGGERS: CheckoutTriggerName[] = [
   "shipping_objection_detected",
@@ -130,7 +130,7 @@ export class CheckoutSettingsEntity {
       ...this.props,
       mode: patch.mode ?? this.props.mode,
       widgetBehavior: { ...this.props.widgetBehavior, ...patch.widgetBehavior },
-      interventionPolicy: mergeInterventionPolicy(this.props.interventionPolicy, patch.interventionPolicy),
+      interventionPolicy: mergeInterventionPolicy(this.props.interventionPolicy, patch.interventionPolicy, patch.idlePolicy),
       triggerRules: patch.triggerRules ? [...patch.triggerRules] : this.props.triggerRules,
       suppressionRules: {
         ...this.props.suppressionRules,
@@ -191,6 +191,8 @@ export class CheckoutSettingsEntity {
       ...this.props,
       widgetBehavior: { ...this.props.widgetBehavior },
       interventionPolicy: { ...this.props.interventionPolicy,
+        ...(this.props.interventionPolicy.idlePolicies
+          ? { idlePolicies: structuredClone(this.props.interventionPolicy.idlePolicies) } : {}),
         ...(this.props.interventionPolicy.assistance ? { assistance: { ...this.props.interventionPolicy.assistance } } : {}) },
       triggerRules: this.props.triggerRules.map((rule) => ({ ...rule })),
       suppressionRules: {
@@ -304,9 +306,25 @@ function validateTriggers(rules: CheckoutTriggerRule[]): void {
 
 function mergeInterventionPolicy(
   current: CheckoutSettings["interventionPolicy"],
-  patch: CheckoutSettingsPatch["interventionPolicy"]
+  patch: CheckoutSettingsPatch["interventionPolicy"],
+  idle?: CheckoutSettingsPatch["idlePolicy"],
 ): CheckoutSettings["interventionPolicy"] {
   const progressivePatch = patch?.progressiveDiscount;
+  if (patch && "idlePolicies" in patch) throw new CheckoutSettingsValidationError("idle_policy_patch_required");
+  if (idle) {
+    if (idle.channel !== "storefront" && idle.channel !== "whatsapp") {
+      throw new CheckoutSettingsValidationError("idle_channel_invalid");
+    }
+    const { revision } = idlePolicyFor(current, idle.channel);
+    if (idle.expectedRevision !== revision) throw new CheckoutSettingsValidationError("idle_revision_conflict");
+    current = {
+      ...current,
+      idlePolicies: {
+        ...current.idlePolicies,
+        [idle.channel]: { ...validateIdlePolicy(idle), revision: revision + 1 },
+      },
+    };
+  }
   return {
     ...current,
     ...Object.fromEntries(Object.entries(patch ?? {}).filter(([, value]) => value !== undefined)),

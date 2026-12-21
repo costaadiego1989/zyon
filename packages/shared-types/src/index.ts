@@ -1198,7 +1198,10 @@ export interface CheckoutSettings {
   updatedAt: string;
 }
 
+export type IdlePolicyPatch = IdleMessage & { channel: IdleChannel; expectedRevision: number };
+
 export interface CheckoutSettingsPatch {
+  idlePolicy?: IdlePolicyPatch;
   mode?: CheckoutSettingsMode;
   widgetBehavior?: Partial<CheckoutWidgetBehavior>;
   interventionPolicy?: Partial<Omit<CheckoutInterventionPolicy, "progressiveDiscount" | "idlePolicies">> & {
