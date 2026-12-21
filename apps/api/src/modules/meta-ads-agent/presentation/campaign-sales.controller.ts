@@ -9,7 +9,11 @@ import {metaAdsMerchantPrincipal,type MetaAdsMerchantRequest} from './merchant-r
 export class CampaignSalesController {
  constructor(@Inject(CampaignSalesQueryService) private readonly sales:CampaignSalesQueryService,@Inject(MetaAdsAgentService) private readonly meta:MetaAdsAgentService){}
  @Get('campaigns/:id/sales')
- list(@Req() request:MetaAdsMerchantRequest,@Param('id') id:string,@Query() query:Record<string,unknown>){const p=metaAdsMerchantPrincipal(request,this.meta.env.META_ADS_DASHBOARD_URL);return this.sales.sales(p.tenantId,id,query);}
+ @Header('Cache-Control','private, no-store')
+ list(@Req() request:MetaAdsMerchantRequest,@Param('id') id:string,@Query() query:Record<string,unknown>){
+  const {tenantId}=metaAdsMerchantPrincipal(request,this.meta.env.META_ADS_DASHBOARD_URL);
+  return this.sales.sales(tenantId,id,query);
+ }
  @Get('orders/:id/ad-origin')
  @Header('Cache-Control','private, no-store')
  orderOrigin(@Req() request:MetaAdsMerchantRequest,@Param('id') id:string,@Query() query:Record<string,unknown>){

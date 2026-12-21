@@ -4,7 +4,7 @@ import { MetaAdsError, type Clock, type CommerceContextPort, type MetaAdsReposit
 import { requireIdentifier } from "../domain/offer.js";
 import { observationPeriod } from "../domain/daily-observation-calendar.js";
 import { orderAdOrigin, unavailableOrigin } from "./services/order-ad-origin.js";
-import { campaignRevenue } from "./services/campaign-revenue.js";
+import { campaignRevenue, creditLine } from "./services/campaign-revenue.js";
 
 interface Dependencies {
   repo: Pick<MetaAdsRepository,"read">;
@@ -45,23 +45,30 @@ export class CampaignSalesQueryService {
   }
 
   private query(input:Record<string,unknown>) {
-    if (Object.keys(input).some(k=>!["since","until","page"].includes(k))) throw new MetaAdsError("request_fields_invalid");
-    const {since,until} = input;
+    if (Object.keys(input).some(k=>!["since","until","page","adId","currency"].includes(k))) throw new MetaAdsError("request_fields_invalid");
+    const {since,until,adId,currency} = input;
+    if (adId!==undefined && (typeof adId!=="string" || !/^(?:\d{1,160}|unidentified)$/.test(adId))) {
+      throw new MetaAdsError("invalid_identifier");
+    }
+    if (currency!==undefined && (typeof currency!=="string" || !/^[A-Z]{3}$/.test(currency))) {
+      throw new MetaAdsError("request_fields_invalid");
+    }
     const page = typeof input.page==="string" && /^\d+$/.test(input.page) ? Number(input.page) : input.page ?? 1;
     if (!validDate(since) || !validDate(until) || until<since || Date.parse(until)-Date.parse(since)>365*86400000) {
       throw new MetaAdsError("metrics_period_invalid");
     }
     if (typeof page!=="number" || !Number.isSafeInteger(page) || page<1) throw new MetaAdsError("invalid_page_size");
-    return {since,until,page};
+    return {since,until,page,adId,currency};
   }
 
   // An external campaign may never have been imported into the local campaign list.
-  private async verifiedCampaign(merchantId:string, campaignId:string, accountId?:string) {
-    if (!this.deps.journeys || !accountId || !/^existing-\d+$/.test(campaignId)) return false;
-    const remoteCampaignId = campaignId.slice("existing-".length);
+  private async verifiedCampaign(merchantId:string, campaignId:string, accountId?:string, adId?:string, remoteId?:string|null) {
+    const remoteCampaignId = remoteId ?? (/^existing-\d+$/.test(campaignId) ? campaignId.slice("existing-".length) : null);
+    if (!this.deps.journeys || !accountId || !remoteCampaignId) return false;
+    const expected = {accountId,campaignId,remoteCampaignId,...(adId && {adId,precision:"ad"})};
     const match = await this.deps.journeys.findFirst({
       where:{merchantId,frozenAt:{not:null},OR:["entryOrigin","creditedOrigin"].map(field=>({
-        AND:Object.entries({accountId,campaignId,remoteCampaignId}).map(([key,value])=>({[field]:{path:[key],equals:value}})),
+        AND:Object.entries(expected).map(([key,value])=>({[field]:{path:[key],equals:value}})),
       }))},
       select:{orderId:true},
     });
@@ -86,9 +93,11 @@ export class CampaignSalesQueryService {
     const state = await this.deps.repo.read(merchantId);
     const campaign = Object.hasOwn(state.campaigns,campaignId) ? state.campaigns[campaignId] : undefined;
     const accountId = state.connection.account?.id;
+    const adId = query.adId==="unidentified" ? undefined : query.adId;
+    const knownAd = adId && accountId && campaign?.remoteAccountId===accountId && campaign.remoteAdIds.includes(adId);
     if (state.merchantId!==merchantId || campaign?.lifecycle?.state==="deleted_draft"
       || campaign?.remoteAccountId && accountId && campaign.remoteAccountId!==accountId
-      || !campaign && !await this.verifiedCampaign(merchantId,campaignId,accountId)) {
+      || (!campaign || adId && !knownAd) && !await this.verifiedCampaign(merchantId,campaignId,accountId,adId,campaign?.remoteCampaignId)) {
       throw new MetaAdsError("campaign_not_found",404);
     }
     let timezone:string|null=null;
@@ -121,12 +130,15 @@ export class CampaignSalesQueryService {
         if (origin.status!=="identified" || purchase && purchase.fact.currency!==fact.currency) return unavailable();
         const {paidAt,currency,paidCents} = fact;
         const refundedCents = Math.min(paidCents,fact.refundedCents);
-        orders.push({orderId,paidAt,currency,paidCents,refundedCents,netRevenueCents:paidCents-refundedCents,origin});
+        const order = {orderId,paidAt,currency,paidCents,refundedCents,netRevenueCents:paidCents-refundedCents,origin};
+        if (query.currency && query.currency!==currency) continue;
+        if (query.adId && (creditLine(order)?.adId ?? "unidentified")!==query.adId) continue;
+        orders.push(order);
       }
       orders.sort((a,b)=>Date.parse(b.paidAt)-Date.parse(a.paidAt) || a.orderId.localeCompare(b.orderId));
       const pages=Math.max(1,Math.ceil(orders.length/10)),page=Math.min(query.page,pages);
       return {...base,timezone,status:"available",adVerification,
-        ...campaignRevenue(orders,campaign?.draft.budget?.currency ?? "BRL"),
+        ...campaignRevenue(orders,query.currency ?? campaign?.draft.budget?.currency ?? "BRL"),
         orders:orders.slice((page-1)*10,page*10),page,pages};
     } catch { return unavailable(); }
   }

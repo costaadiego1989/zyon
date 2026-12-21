@@ -463,7 +463,16 @@ export interface MetaAdsAdSales extends MetaAdsCurrencySales {
   adId: string | null;
   adName: string | null;
 }
+export interface MetaAdsCampaignSalesQuery {
+  since: string;
+  until: string;
+  page?: number;
+  /** Use "unidentified" for orders credited only to the campaign. */
+  adId?: string;
+  currency?: string;
+}
 export interface MetaAdsCampaignSalesPage {
+  adId?: string;
   dateBasis?: "paidAt";
   byCurrency?: MetaAdsCurrencySales[] | null;
   byAd?: MetaAdsAdSales[] | null;
