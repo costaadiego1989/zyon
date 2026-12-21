@@ -209,6 +209,7 @@ import { StorefrontServiceBookingBridge } from "./application/services/storefron
     AddMarketplaceItemToCartStorefrontUseCase
   ],
   exports: [
+    GenerateNudgeUseCase,
     STOREFRONT_CROSS_SELL_CART,
     StorefrontAttachmentInterpreter,
     StartStoreConversationUseCase,
