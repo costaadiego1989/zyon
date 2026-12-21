@@ -294,6 +294,23 @@ test("Zyon_TPL_09", async t => {
 });
 
 test("Zyon_REC_03", async t => {
+  for (const change of ["payment", "revoke"]) await t.test(`final ${change} blocks both reminders`, async t => {
+    const f = await followUpFlow(t);
+    const current = f.resolver.currentWhatsApp.bind(f.resolver);
+    let checked = false;
+    f.resolver.currentWhatsApp = async (...args) => {
+      if (change === "payment") await f.sql.query("INSERT INTO payment_intents VALUES ('paid','store-a','cart-a','approved') ON CONFLICT DO NOTHING");
+      else f.state.allowed.clear();
+      checked = true;
+      return current(...args);
+    };
+    await f.run(24);
+    assert.ok(checked);
+    assert.deepEqual((await f.steps()).map(row => row.status), ["cancelled", "cancelled"], change);
+    await f.run(72);
+    assert.equal(f.posts.length, 1, change);
+    assert.equal(f.emails.length, 0, change);
+  });
   for (const change of ["payment", "resume", "empty", "revoke", "recipient"]) {
     const f = await followUpFlow(t);
     const check = f.meta.syncStatus.bind(f.meta);

@@ -131,6 +131,9 @@ export class WhatsAppTemplateSenderAdapter implements WhatsAppTemplateSenderPort
         || config.wabaId !== credentials.wabaId || config.phoneNumberId !== credentials.phoneNumberId) {
         return { messageId: "", status: "skipped", reason: "meta_connection_changed" };
       }
+      // A payment or opt-out may have arrived while reading the version and account.
+      try { await input.assertDispatchAuthorized?.(); }
+      catch { return { messageId: "", status: "skipped", reason: "notification_authority_changed" }; }
     }
     try {
       const send = () => fetch(`${GRAPH}/${credentials.phoneNumberId}/messages`, {
