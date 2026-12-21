@@ -98,6 +98,7 @@ import { LocalCatalogFallbackAdapter } from "../catalog/infrastructure/local-cat
 import { PrismaStoreOverviewRepository } from "./infrastructure/prisma/prisma-store-overview.repository.js";
 import { PrismaInterventionLedgerRepository } from "./infrastructure/prisma-intervention-ledger.repository.js";
 import { CheckoutController } from "./presentation/http/checkout.controller.js";
+import { JourneyProjector } from "./infrastructure/jobs/journey-projector.js";
 import { PaymentApprovedHandler } from "./application/handlers/payment-approved.handler.js";
 import { OtpService } from "./application/services/otp.service.js";
 import { BuyerRecognitionService } from "./application/services/buyer-recognition.service.js";
@@ -254,6 +255,7 @@ import { WhatsAppTemplatesModule } from "../whatsapp-templates/whatsapp-template
     },
     { provide: COMMERCE_OFFER_PORT, useExisting: ShopifyCommerceOfferAdapter },
     { provide: Symbol.for("CheckoutExperienceConfig"), useFactory: createCheckoutExperienceConfig },
+    JourneyProjector,
     PaymentApprovedHandler
   ],
   exports: [
