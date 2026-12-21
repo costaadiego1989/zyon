@@ -1,10 +1,14 @@
 import type {
   CheckoutSettings,
+  IdleChannel,
+  IdleMessage,
+  ResolvedIdlePolicy,
   CheckoutSettingsMode,
   CheckoutSettingsPatch,
   CheckoutTriggerName,
   CheckoutWidgetPosition,
 } from "@zyon/shared-types";
+import type { CheckoutEditorSettings } from "../../../api/endpoints/checkout-settings.js";
 import { ALL_TRIGGERS, TRIGGER_FIXED_PRIORITIES } from "./constants.js";
 import { changedFields } from "../../../lib/config-patch.js";
 
@@ -18,7 +22,18 @@ export interface AdvancedRule {
   priority: number;
 }
 
+export type IdleDraft = Record<IdleChannel, IdleMessage | { mode: "legacy" }>;
+
+function idleDraft(value?: ResolvedIdlePolicy): IdleDraft[IdleChannel] {
+  if (!value || value.mode === "legacy") return { mode: "legacy" };
+  if (value.mode === "fixed") return { mode: "fixed", text: value.text };
+  return value.tone === "custom"
+    ? { mode: "ai", tone: "custom", customTone: value.customTone }
+    : { mode: "ai", tone: value.tone };
+}
+
 export interface Draft {
+  idle: IdleDraft;
   mode: CheckoutSettingsMode;
   openWidgetOnTrigger: boolean;
   startMinimized: boolean;
@@ -47,6 +62,7 @@ export interface Draft {
 }
 
 export const DEFAULT_DRAFT: Draft = {
+  idle: { storefront: { mode: "legacy" }, whatsapp: { mode: "legacy" } },
   mode: "silent_until_trigger",
   openWidgetOnTrigger: true,
   startMinimized: true,
@@ -82,7 +98,7 @@ export const DEFAULT_DRAFT: Draft = {
 };
 
 
-export function settingsToDraft(s: CheckoutSettings): Draft {
+export function settingsToDraft(s: CheckoutEditorSettings): Draft {
   const triggers = Object.fromEntries(
     ALL_TRIGGERS.map((t) => {
       const rule = s.triggerRules.find((r) => r.trigger === t);
@@ -98,6 +114,10 @@ export function settingsToDraft(s: CheckoutSettings): Draft {
   };
 
   return {
+    idle: {
+      storefront: idleDraft(s.idle?.storefront ?? s.interventionPolicy.idlePolicies?.storefront),
+      whatsapp: idleDraft(s.idle?.whatsapp ?? s.interventionPolicy.idlePolicies?.whatsapp),
+    },
     mode: s.mode,
     openWidgetOnTrigger: s.widgetBehavior.openWidgetOnTrigger,
     startMinimized: s.widgetBehavior.startMinimized,
@@ -204,4 +224,21 @@ export function draftChangesToPatch(draft: Draft, saved: CheckoutSettings): Chec
     patch.triggerRules = rules;
   }
   return patch;
+}
+
+// Rebase only unsaved fields. Each channel has its own baseline.
+export function preserveDraft(incoming: Draft, local: Draft | null, baseline: Draft | null): Draft {
+  if (!local || !baseline) return incoming;
+  const merged = { ...incoming, idle: { ...incoming.idle } };
+  for (const key of Object.keys(local) as Array<keyof Draft>) {
+    if (key !== "idle" && JSON.stringify(local[key]) !== JSON.stringify(baseline[key])) {
+      Object.assign(merged, { [key]: local[key] });
+    }
+  }
+  for (const channel of ["storefront", "whatsapp"] as const) {
+    if (JSON.stringify(local.idle[channel]) !== JSON.stringify(baseline.idle[channel])) {
+      merged.idle[channel] = local.idle[channel];
+    }
+  }
+  return merged;
 }
