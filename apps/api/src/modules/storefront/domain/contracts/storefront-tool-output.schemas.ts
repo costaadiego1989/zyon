@@ -17,7 +17,7 @@ const list = <T extends z.ZodType>(item: T) => z.array(item).max(200);
 // Repository entities may contain costs/secrets; unknown fields never cross this boundary.
 const media = z.object({ id: id.optional(), url: text, type: z.enum(["IMAGE", "VIDEO"]).optional(), alt: text.optional(), order: count.optional() });
 const variant = z.object({ id, sku: text.optional(), attributes: z.record(z.string(), text).optional(),
-  basePriceInCents: money.optional(), price: money.optional(), stockQuantity: count.optional(), stockReserved: count.optional(),
+  basePriceInCents: money.optional(), price: money.optional(), originalPrice: money.optional(), stockQuantity: count.optional(), stockReserved: count.optional(),
   isActive: z.boolean().optional(), media: list(media).optional() });
 const slot = z.object({ slotId: id, date: z.string().max(10), startTime: z.string().max(5), startsAt: z.string().max(40),
   endsAt: z.string().max(40), timeZone: z.string().max(80), durationMinutes: z.number().int().positive() });

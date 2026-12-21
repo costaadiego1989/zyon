@@ -11,9 +11,63 @@ import { loadCartCosts } from "../../application/services/reevaluate-cart-rules.
 import { applyProductPromoPricing } from "../../application/services/storefront-cart-promo.pricing.js";
 import { readExistingMerchantRules } from "../../../merchant/application/services/read-existing-merchant-rules.js";
 
+type CatalogDeps = Pick<ProductHandlerDeps, "merchantRepo" | "prisma">;
+type CatalogProduct = ReturnType<typeof storefrontToolOutputSchemas.search_products.parse>["products"][number];
+
+/** Quote only products with a current automatic offer. The search order,
+ * pagination and products requiring additional options remain intact. */
+export async function catalogOffers(deps: CatalogDeps, ctx: ToolRequestContext, products: CatalogProduct[]) {
+  const offers = new Map<string, CatalogProduct>();
+  const local = products.filter(p => p.source !== "marketplace" && p.inStock);
+  if (!local.length) return offers;
+  try {
+    const now = new Date();
+    const active = await deps.prisma.productPromotion.findMany({
+      where: { merchantId: ctx.merchantId, isActive: true, startsAt: { lte: now }, endsAt: { gt: now },
+        productId: { in: local.map(p => p.id) }, couponId: null }, select: { productId: true },
+    });
+    const ids = new Set(active.map(p => p.productId));
+    const candidates = local.filter(product => ids.has(product.id));
+    for (let offset = 0; offset < candidates.length; offset += 20) {
+      const read = createShoppingRecommendationReader(deps, ctx, async () => ({
+        products: candidates.slice(offset, offset + 20), nextCursor: null,
+      }));
+      const quotes = storefrontToolOutputSchemas.search_products.parse(await read({
+        criteria: shoppingSearchPlanSchema.parse({ version: 1, query: "*", discountOnly: true }), limit: 20,
+      }));
+      for (const quote of quotes.products) {
+        if (quote.originalPrice && quote.price && quote.price < quote.originalPrice) offers.set(quote.id, quote);
+      }
+    }
+  } catch {
+    // Unconfirmed discounts must not produce a promotion label.
+  }
+  return offers;
+}
+
+export function withCatalogOffers(deps: CatalogDeps, ctx: ToolRequestContext,
+  search: StoreToolHandlers["searchProducts"]): StoreToolHandlers["searchProducts"] {
+  return async args => {
+    const result = await search(args);
+    if (args.lookupOnly) return result;
+    const parsed = storefrontToolOutputSchemas.search_products.safeParse(result);
+    if (!parsed.success) return result;
+    const page = parsed.data;
+    const offers = await catalogOffers(deps, ctx, page.products);
+    if (!offers.size) return result;
+    return { ...page, products: page.products.map(product => {
+      const quote = offers.get(product.id);
+      if (!quote || product.source === "marketplace") return product;
+      const ids = new Set(quote.variants?.map(v => v.id));
+      return { ...product, price: quote.price, originalPrice: quote.originalPrice, discountPercent: quote.discountPercent,
+        variants: [...(quote.variants ?? []), ...(product.variants ?? []).filter(v => !ids.has(v.id))] };
+    }) };
+  };
+}
+
 /** Independent one-item quotes: alternatives are never priced together as an
  * imaginary cart. No cart repository, coupon application or stock write exists. */
-export function createShoppingRecommendationReader(deps: ProductHandlerDeps, ctx: ToolRequestContext,
+export function createShoppingRecommendationReader(deps: CatalogDeps, ctx: ToolRequestContext,
   search: StoreToolHandlers["searchProducts"]): NonNullable<StoreToolHandlers["recommendProducts"]> {
   return async args => {
     const plan = shoppingSearchPlanSchema.parse(args.criteria);
@@ -92,7 +146,9 @@ export function createShoppingRecommendationReader(deps: ProductHandlerDeps, ctx
                 && badge.originalPriceCents === base)) continue;
               if (plan.minPriceCents !== undefined && (plan.minPriceExclusive ? price <= plan.minPriceCents : price < plan.minPriceCents)
                 || plan.maxPriceCents !== undefined && (plan.maxPriceExclusive ? price >= plan.maxPriceCents : price > plan.maxPriceCents)) continue;
-              eligible.push({ variant: { ...variant, price }, badge });
+              const { originalPrice: _previous, ...current } = variant;
+              const discounted = badge && !badge.coupon && badge.promotionId && badge.originalPriceCents === base && price < base!;
+              eligible.push({ variant: { ...current, price, ...(discounted ? { originalPrice: base } : {}) }, badge });
             } catch {
               // A required option or a stale price in one variant cannot grant
               // it eligibility or erase other independently confirmed products.

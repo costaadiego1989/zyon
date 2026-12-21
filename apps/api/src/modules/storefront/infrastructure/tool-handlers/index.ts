@@ -24,7 +24,7 @@ import { createReviewHandlers, type ReviewHandlerDeps } from "./review.handlers.
 import { createWishlistHandlers, type WishlistHandlerDeps } from "./wishlist.handlers.js";
 import { createOrderHandlers, type OrderHandlerDeps } from "./order.handlers.js";
 import { createSupportHandlers, type SupportHandlerDeps } from "./support.handlers.js";
-import { createShoppingRecommendationReader } from "./shopping-recommendation.handler.js";
+import { createShoppingRecommendationReader, withCatalogOffers } from "./shopping-recommendation.handler.js";
 
 import type { ServiceBookingHandlers } from "../../domain/ports/service-booking-tools.port.js";
 
@@ -106,6 +106,7 @@ export function composeStoreToolHandlers(deps: AllHandlerDeps, ctx: ToolRequestC
   const productHandlers = createProductHandlers(productDeps, ctx);
   return {
     ...productHandlers,
+    searchProducts: withCatalogOffers(productDeps, ctx, productHandlers.searchProducts),
     recommendProducts: createShoppingRecommendationReader(productDeps, ctx, productHandlers.searchProducts),
     ...createCartHandlers(cartDeps, ctx),
     ...createReviewHandlers(reviewDeps, ctx),

@@ -18,7 +18,7 @@ const serviceSlot = z.strictObject({ slotId: id, date: z.string().max(10), start
 const product = z.strictObject({
   id, name: text, description: text.optional(), price: money, priceFormatted: text, inStock: z.boolean(),
   ruleNotices: list(notice).optional(), image: text.optional(), images: list(text).optional(),
-  variants: list(z.strictObject({ id, name: text, value: text, price: money.optional(),
+  variants: list(z.strictObject({ id, name: text, value: text, price: money.optional(), originalPrice: money.optional(),
     priceFormatted: text.optional(), stock: count.optional(), sku: text.optional() })).optional(),
   rating: rating.optional(), reviewCount: count.optional(), originalPrice: money.optional(),
   originalPriceFormatted: text.optional(), discountPercent: percent.optional(), stock: count.optional(), sku: text.optional(),

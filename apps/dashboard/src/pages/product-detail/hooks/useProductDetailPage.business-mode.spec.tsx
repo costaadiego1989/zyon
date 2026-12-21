@@ -27,6 +27,11 @@ async function fixture(me: MerchantProfile, existing?: Product, hookOnly = false
     const path = new URL(String(input)).pathname, method = init?.method ?? "GET";
     if (path.endsWith("/categories")) return Response.json([]);
     if (path.endsWith("/billing/subscription")) return Response.json({ plan: "starter", features: {} });
+    if (path.endsWith("/promotion") && method === "POST") {
+      const body = JSON.parse(String(init?.body));
+      writes.push({ path, method, body });
+      return Response.json({ ...body, id: "promotion-1" });
+    }
     if (path.endsWith("/promotion")) return Response.json({ promotions: [] });
     if (path.endsWith("/advanced-rules")) return Response.json({ rules: [] });
     if (path.endsWith("/products/historical") && existing) return Response.json(existing);
@@ -133,6 +138,44 @@ describe("T98 actual editor mode and payload", () => {
     await act(async () => { f.vm().form.setName("Tentativa"); f.vm().form.setProductType("digital"); f.vm().variantManager.updateVariant(0, { sku: "attempt", basePriceInput: "10,00" }); });
     expect(f.vm().canSave).toBe(false); await act(async () => f.vm().handleSave()); expect(f.writes).toEqual([]); expect(f.vm().saveErrorMsg).toContain("não corresponde");
   });
+});
+
+it("offers a visible sale price on creation, rejects invalid amounts and saves the offer exactly once", async () => {
+  const f = await fixture(profile("products"));
+  await fill(f.host, false);
+  const toggle = Array.from(f.host.querySelectorAll<HTMLButtonElement>('[role="switch"]'))
+    .find(control => control.closest("label")?.textContent?.includes("Produto em promoção"))!;
+  expect(toggle.closest("details")).toBeNull();
+  const price = () => Array.from(f.host.querySelectorAll("input")).find(control =>
+    control.closest("label")?.textContent?.includes("Preço promocional"));
+  const publish = () => button(f.host, "Salvar e publicar");
+  expect(price()).toBeUndefined();
+  await act(async () => toggle.click());
+  expect(publish().disabled).toBe(true);
+  for (const value of ["0", "1234", "1534"]) {
+    await type(price()!, value);
+    expect(publish().disabled).toBe(true);
+  }
+  await type(price()!, "999");
+  expect(publish().disabled).toBe(false);
+  await act(async () => { publish().click(); publish().click(); });
+  expect(f.writes).toHaveLength(2);
+  expect(f.writes[0].body.variants).toMatchObject([{ basePriceInCents: 1234 }]);
+  expect(f.writes[1]).toMatchObject({ method: "POST", body: { promoPriceInCents: 999, isActive: true, discountType: null, couponId: null } });
+  expect(f.writes[1].path).toMatch(/created-1\/promotion$/);
+});
+
+it("switching the offer off discards the pending promotion", async () => {
+  const f = await fixture(profile("products"));
+  await fill(f.host, false);
+  const toggle = Array.from(f.host.querySelectorAll<HTMLButtonElement>('[role="switch"]'))
+    .find(control => control.closest("label")?.textContent?.includes("Produto em promoção"))!;
+  await act(async () => toggle.click());
+  await type(Array.from(f.host.querySelectorAll("input")).find(control =>
+    control.closest("label")?.textContent?.includes("Preço promocional"))!, "999");
+  await act(async () => toggle.click());
+  await act(async () => button(f.host, "Salvar e publicar").click());
+  expect(f.writes).toHaveLength(1);
 });
 
 it("ZQA10 saves an inactive product once even on double click", async () => {

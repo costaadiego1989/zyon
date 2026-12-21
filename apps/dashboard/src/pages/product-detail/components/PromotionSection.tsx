@@ -55,11 +55,13 @@ export interface PromotionSectionProps {
   merchantId: string;
   productId: string | null; // null when in create mode
   variantSkus: string[];
+  lowestPrice?: number;
+  onPromoError?: (error: string | null) => void;
   onPendingPromoChange?: (config: CreatePromotionPayload | null) => void;
   onPendingRulesChange?: (config: { rules: AdvancedRule[]; productSkus: string[] } | null) => void;
 }
 
-export function PromotionSection({ merchantId, productId, variantSkus, onPendingPromoChange, onPendingRulesChange }: PromotionSectionProps) {
+export function PromotionSection({ merchantId, productId, variantSkus, lowestPrice, onPromoError, onPendingPromoChange, onPendingRulesChange }: PromotionSectionProps) {
   const catalog = useCatalogApi();
   const { hasFeature } = usePlanFeatures();
   const advancedRulesEnabled = hasFeature("advancedRules");
@@ -72,7 +74,7 @@ export function PromotionSection({ merchantId, productId, variantSkus, onPending
   const defaultEnd = useMemo(() => new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), []);
 
   const [enabled, setEnabled] = useState(false);
-  const [mode, setMode] = useState<DiscountMode>("percent");
+  const [mode, setMode] = useState<DiscountMode>("promo_price");
   const [percent, setPercent] = useState("");
   const [fixedReais, setFixedReais] = useState("");
   const [promoPriceReais, setPromoPriceReais] = useState("");
@@ -95,12 +97,15 @@ export function PromotionSection({ merchantId, productId, variantSkus, onPending
   useEffect(() => {
     let cancelled = false;
     setPromo(null);
+    setEnabled(false);
+    setMode("promo_price");
+    setPromoPriceReais("");
     setPromoLoadError(null);
     setPromoLoaded(!productId);
 
     if (!productId) {
       setEnabled(false);
-      setMode("percent");
+      setMode("promo_price");
       setPercent("");
       setFixedReais("");
       setPromoPriceReais("");
@@ -169,7 +174,6 @@ export function PromotionSection({ merchantId, productId, variantSkus, onPending
         if (cancelled || currentRulesContext.current !== rulesContext) return;
         setRules(saved);
         setRulesLoaded(true);
-        if (saved.length > 0) setEnabled(true);
       }).catch((error) => {
         if (!cancelled && currentRulesContext.current === rulesContext) {
           showToast("error", "Não foi possível carregar as regras deste produto");
@@ -207,12 +211,24 @@ export function PromotionSection({ merchantId, productId, variantSkus, onPending
     return payload;
   }, [enabled, startsAt, endsAt, mode, percent, fixedReais, promoPriceReais, couponCode]);
 
-  // Create mode: lift the configured promo up to the parent so it can be
-  // created AFTER the product is saved. Only push when the toggle is enabled.
+  const promoCents = reaisToCents(promoPriceReais);
+  const error = !enabled ? null
+    : !Number.isFinite(Date.parse(startsAt)) || !(Date.parse(endsAt) > Date.parse(startsAt))
+      ? "Informe o início e um fim posterior ao início da promoção."
+    : mode === "promo_price" && (!Number.isSafeInteger(promoCents) || promoCents <= 0)
+      ? "Informe um preço promocional maior que zero."
+    : mode === "promo_price" && lowestPrice !== undefined && promoCents >= lowestPrice
+      ? "O preço promocional deve ser menor que o preço normal de todas as opções."
+    : mode === "percent" && !(Number(percent) > 0 && Number(percent) <= 100)
+      ? "Informe um desconto de 1 a 100%."
+    : mode === "fixed" && reaisToCents(fixedReais) <= 0 ? "Informe o valor do desconto."
+    : mode === "coupon" && !couponCode ? "Selecione um cupom." : null;
+
   useEffect(() => {
-    if (!isCreateMode || !onPendingPromoChange) return;
-    onPendingPromoChange(enabled ? buildPromotionPayload() : null);
-  }, [isCreateMode, onPendingPromoChange, enabled, buildPromotionPayload]);
+    if (!isCreateMode) return;
+    onPromoError?.(error);
+    onPendingPromoChange?.(enabled && !error ? buildPromotionPayload() : null);
+  }, [isCreateMode, onPromoError, error, onPendingPromoChange, enabled, buildPromotionPayload]);
 
   // Create mode: lift configured advanced rules up to the parent.
   useEffect(() => {
@@ -221,7 +237,7 @@ export function PromotionSection({ merchantId, productId, variantSkus, onPending
   }, [isCreateMode, onPendingRulesChange, rules, variantSkus, advancedRulesEnabled]);
 
   async function handleSavePromotion() {
-    if (isCreateMode || !productId) return; // create mode defers to parent post-save
+    if (isCreateMode || !productId || error) return; // create mode defers to parent post-save
     setSaving(true);
     try {
       const payload = buildPromotionPayload();
@@ -304,15 +320,15 @@ export function PromotionSection({ merchantId, productId, variantSkus, onPending
       <label style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }}>
         <ToggleSwitch
           checked={enabled}
-          disabled={saving || !promoLoaded}
+          disabled={saving || !promoLoaded || !!promoLoadError}
           onChange={(nextActive) => { void handleTogglePromotion(nextActive); }}
         />
         <div style={{ flex: 1 }}>
           <div style={{ font: "600 12px var(--font-sans)", color: "var(--color-text)" }}>
-            Produto com promoção
+            Produto em promoção
           </div>
           <div style={{ font: "11px var(--font-sans)", color: "var(--color-text-muted)" }}>
-            {enabled ? "Desconto, cupom ou regras avançadas ativos neste produto" : "Ative para aplicar desconto, cupom ou regras avançadas"}
+            {enabled ? "Sim. Confira o valor e a validade da oferta." : "Não. Ative para definir o preço promocional."}
           </div>
         </div>
       </label>
@@ -333,13 +349,14 @@ export function PromotionSection({ merchantId, productId, variantSkus, onPending
       )}
 
       {enabled && (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 16, marginTop: 18 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 16, marginTop: 18 }}>
           {/* Discount mode selector (segmented) */}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(115px, 100%), 1fr))", gap: 8 }}>
             {MODES.map((m) => (
               <button
                 key={m.value}
                 type="button"
+                aria-pressed={mode === m.value}
                 onClick={() => setMode(m.value)}
                 style={{
                   padding: "10px 8px",
@@ -363,9 +380,9 @@ export function PromotionSection({ merchantId, productId, variantSkus, onPending
           </div>
 
           {/* Discount value + date range — inline row */}
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 12 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(210px, 100%), 1fr))", alignItems: "end", gap: 12 }}>
             {mode === "percent" && (
-              <div style={{ flex: "0 0 160px" }}>
+              <div style={{ minWidth: 0 }}>
                 <span style={labelSpanStyle}>Desconto (%)</span>
                 <PrefixInput
                   prefix="%"
@@ -377,7 +394,7 @@ export function PromotionSection({ merchantId, productId, variantSkus, onPending
               </div>
             )}
             {mode === "fixed" && (
-              <div style={{ flex: "0 0 180px" }}>
+              <div style={{ minWidth: 0 }}>
                 <span style={labelSpanStyle}>Valor fixo (R$)</span>
                 <PrefixInput
                   prefix="R$"
@@ -389,9 +406,9 @@ export function PromotionSection({ merchantId, productId, variantSkus, onPending
               </div>
             )}
             {mode === "promo_price" && (
-              <div style={{ flex: "0 0 180px" }}>
-                <span style={labelSpanStyle}>Preço promocional (R$)</span>
+              <div style={{ minWidth: 0 }}>
                 <PrefixInput
+                  label="Preço promocional (R$)"
                   prefix="R$"
                   inputMode="decimal"
                   value={promoPriceReais}
@@ -401,12 +418,12 @@ export function PromotionSection({ merchantId, productId, variantSkus, onPending
               </div>
             )}
             {mode === "coupon" && (
-              <div style={{ flex: "0 0 260px" }}>
+              <div style={{ minWidth: 0 }}>
                 <span style={labelSpanStyle}>Cupom</span>
                 <CouponCombobox value={couponCode} onChange={setCouponCode} disabled={saving} />
               </div>
             )}
-            <label style={{ display: "block", flex: "0 0 210px" }}>
+            <label style={{ minWidth: 0 }}>
               <span style={labelSpanStyle}>Início</span>
               <input
                 type="datetime-local"
@@ -418,7 +435,7 @@ export function PromotionSection({ merchantId, productId, variantSkus, onPending
                 style={{ ...inputStyle, cursor: "pointer" }}
               />
             </label>
-            <label style={{ display: "block", flex: "0 0 210px" }}>
+            <label style={{ minWidth: 0 }}>
               <span style={labelSpanStyle}>Fim</span>
               <input
                 type="datetime-local"
@@ -432,13 +449,14 @@ export function PromotionSection({ merchantId, productId, variantSkus, onPending
             </label>
           </div>
 
+          {error && <div role="alert" style={{ color: "var(--color-error)", fontSize: 12 }}>{error}</div>}
           {isCreateMode ? (
             <p style={{ font: "12px var(--font-sans)", color: "var(--color-text-faint)", margin: 0 }}>
-              A promoção será criada junto com o produto ao clicar em "Criar produto".
+              A promoção será salva junto com o produto.
             </p>
           ) : (
             <div>
-              <Button variant="primary" size="sm" arrow disabled={saving} onClick={() => void handleSavePromotion()}>
+              <Button variant="primary" size="sm" arrow disabled={saving || !!error} onClick={() => void handleSavePromotion()}>
                 {saving ? "Salvando..." : promo?.id ? "Atualizar promoção" : "Salvar promoção"}
               </Button>
               {promo?.id && (
@@ -449,7 +467,11 @@ export function PromotionSection({ merchantId, productId, variantSkus, onPending
             </div>
           )}
 
-          {/* Advanced rules — plan gated */}
+        </div>
+      )}
+
+      {/* Advanced rules can exist independently of the product price. */}
+      {(enabled || advancedRulesEnabled) && (
           <div style={{ borderTop: "1px solid var(--color-border)", paddingTop: 16, marginTop: 4 }}>
             <h4 style={{ font: "600 12px var(--font-mono)", color: "var(--color-text-faint)", letterSpacing: "0.05em", marginBottom: 10, display: "inline-flex", alignItems: "center", gap: 8 }}>
               <Sparkles size={13} /> Regras avançadas
@@ -512,7 +534,6 @@ export function PromotionSection({ merchantId, productId, variantSkus, onPending
               </p>
             )}
           </div>
-        </div>
       )}
     </section>
   );

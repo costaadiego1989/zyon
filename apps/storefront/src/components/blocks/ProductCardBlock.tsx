@@ -69,15 +69,6 @@ export default function ProductCardBlock({
     .filter((it) => selectedItemIds.has(it.id))
     .reduce((sum, it) => sum + it.priceModifierInCents, 0);
 
-  const hasDiscount = useMemo(() => {
-    return (
-      data.originalPrice !== undefined &&
-      data.originalPrice > data.price &&
-      data.discountPercent !== undefined &&
-      data.discountPercent > 0
-    );
-  }, [data.originalPrice, data.price, data.discountPercent]);
-
   const variants = data.variants ?? [];
   const hasRealVariants = variants.length > 1 || (variants.length === 1 && variants[0].value.trim().length > 0);
   const variantsAreColors =
@@ -92,6 +83,11 @@ export default function ProductCardBlock({
     }
     return data.price;
   }, [selectedVariant, data.price]);
+
+  const original = selectedVariant?.originalPrice ??
+    (!selectedVariant || selectedVariant.id === variants[0]?.id && displayedPrice === data.price ? data.originalPrice : undefined);
+  const hasDiscount = original !== undefined && original > displayedPrice && data.source !== "marketplace";
+  const discountPercent = hasDiscount ? Math.floor((original - displayedPrice) * 100 / (original + optionModifierCents)) : 0;
 
   const displayedPriceFormatted = useMemo(() => {
     const baseCents =
@@ -265,13 +261,8 @@ export default function ProductCardBlock({
                     fontWeight: 500,
                   }}
                 >
-                  {data.originalPriceFormatted ??
-                    (data.originalPrice !== undefined
-                      ? new Intl.NumberFormat("pt-BR", {
-                          style: "currency",
-                          currency: "BRL",
-                        }).format(data.originalPrice / 100)
-                      : "")}
+                  {new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" })
+                    .format((original + optionModifierCents) / 100)}
                 </span>
                 <span
                   style={{
@@ -284,7 +275,7 @@ export default function ProductCardBlock({
                     letterSpacing: "0.05em",
                   }}
                 >
-                  -{data.discountPercent}%
+                  {discountPercent > 0 ? `−${discountPercent}%` : "Oferta"}
                 </span>
               </div>
             )}
