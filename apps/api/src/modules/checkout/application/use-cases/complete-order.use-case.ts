@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
 import { withoutWhatsAppExecutionForVerifiedOperation } from "../../../../shared/whatsapp/whatsapp-automation-context.js";
+import {ConversionAttributionService} from "../services/conversion-attribution.service.js";
 import { snapshotOrderLines } from "../../../operations/domain/order-fulfillment.js";
 import { BadRequestException, Inject, Injectable, Logger, NotFoundException, Optional, ServiceUnavailableException } from "@nestjs/common";
 import type { CheckoutSession, CompleteOrderRequest, CompleteOrderResponse } from "@zyon/shared-types";
@@ -369,6 +370,12 @@ export class CompleteOrderUseCase {
     const idempotent = this.txRunner?.transaction
       ? await this.txRunner.transaction(commit)
       : await commit(fallbackRepo);
+
+    if (approval && this.prisma) {
+      await new ConversionAttributionService(this.prisma).paid(
+        { merchantId: input.merchant_id, sessionId: input.session_id }, input.external_order_id
+      );
+    }
 
     // Financial side effects are retryable from the committed order/outbox.
     // Apply them on idempotent retries too: an earlier attempt may have saved

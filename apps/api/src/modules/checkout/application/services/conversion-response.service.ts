@@ -1,3 +1,4 @@
+import { ConversionEventsService, type ConversionMetadata } from "./conversion-events.service.js";
 import { ConflictException, NotFoundException } from "@nestjs/common";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import type { ConversionAction, ConversionChannel } from "@zyon/shared-types";
@@ -72,8 +73,10 @@ export class ConversionResponseService {
     const { cart, shipping, paymentMethod } = toCheckoutSession(row);
     const input = { ...scope, cart, shipping, paymentMethod, channel, revision };
     // Pricing reads may take their own locks. Compare the version again under the writer lock.
-    const action = String(row.version) === revision ? (await this.evaluator.evaluate(input))?.action : undefined;
-    return this.db.$transaction(async (tx) => {
+    const view = String(row.version) === revision ? await this.evaluator.evaluate(input) : undefined;
+    const action = view?.action;
+    let attribution: ConversionMetadata | undefined;
+    const response = await this.db.$transaction(async (tx) => {
       await this.commands.lock(tx, merchantId, sessionId);
       await tx.$queryRaw`SELECT id FROM checkout_sessions WHERE merchant_id=${merchantId} AND session_id=${sessionId} FOR UPDATE`;
       const duplicate = await replay(tx);
@@ -100,14 +103,44 @@ export class ConversionResponseService {
         totalCents: Math.round(next.cart.total * 100),
         discountCents: Math.round((next.cart.currentDiscount ?? 0) * 100),
       };
+      const line =
+        decision === "accept" &&
+        action.kind === "complement" &&
+        action.variantId &&
+        !cart.items.some((i) => i.variantId === action.variantId)
+          ? next.cart.items.find((i) => i.variantId === action.variantId)
+          : undefined;
+      attribution = {
+        offerId,
+        feature: kind,
+        channel,
+        strategy: view!.strategy,
+        stage: paymentMethod ? "payment" : shipping ? "shipping" : "cart",
+        ...(line && {
+          variantId: line.variantId,
+          quantity: Math.min(1, line.quantity),
+          unitPriceCents: Math.round(line.price * 100),
+        }),
+      };
       await tx.checkoutConversionDecision.create({
         data: {
           ...key,
           decision: decision === "accept" ? "accepted" : "declined",
-          result: { ...result, ...(this.commands.identity ? { identity: this.commands.identity(action) } : {}) },
+          result: {
+            ...result,
+            attribution,
+            ...(this.commands.identity ? { identity: this.commands.identity(action) } : {}),
+          },
         },
       });
       return result;
     });
+    if (attribution)
+      await new ConversionEventsService(this.db).record(
+        scope,
+        decision === "accept" ? "conversion_accepted" : "conversion_declined",
+        attribution
+      );
+    return response;
   }
 }
