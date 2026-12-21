@@ -153,8 +153,11 @@ export const conversionProviders = [
       new ConversionResponseService(db, evaluator, pricing) },
 ];
 
+import { TenantAccessModule } from "../integrations/tenant-access.module.js";
+import { ConversionPreviewController } from "../checkout-settings/presentation/http/conversion-preview.controller.js";
 @Module({
   imports: [
+    TenantAccessModule,
     ServiceSlotHoldsModule,
     CouponsExecutionModule,
     CommerceModule,
@@ -173,7 +176,7 @@ export const conversionProviders = [
     NotificationsModule,
     WhatsAppTemplatesModule,
   ],
-  controllers: [CheckoutController],
+  controllers: [CheckoutController, ConversionPreviewController],
   providers: [
     ...conversionProviders,
     ProductAnalyticsGuard,

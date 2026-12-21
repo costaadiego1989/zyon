@@ -6,7 +6,7 @@ import type { CheckoutConversionService } from "./checkout-conversion.service.js
 export class ConversionPreviewService {
   constructor(
     private readonly db: Pick<PrismaClient, "productVariant">,
-    private readonly evaluator: CheckoutConversionService
+    private readonly evaluator: Pick<CheckoutConversionService, "evaluate">
   ) {}
   async simulate(merchantId: string, request: ConversionPreviewRequest): Promise<ConversionPreviewResult> {
     const { quantity, channel, policy, variantId, acceptedOffer } = request;
