@@ -109,7 +109,9 @@ export class JourneyProjector implements OnModuleInit {
       await tx.salesJourneyEvent.updateMany({
         where: { merchantId, eventId: { in: events.map(event => event.eventId) } }, data: { appliedAt: processedAt }
       });
-      const sequence = events[events.length - 1].sequence;
+      const previous = await tx.salesJourneyProgress.findUnique({ where: { merchantId } });
+      const last = events[events.length - 1].sequence;
+      const sequence = previous && previous.sequence > last ? previous.sequence : last;
       await tx.salesJourneyProgress.upsert({
         where: { merchantId }, create: { merchantId, sequence, processedAt }, update: { sequence, processedAt }
       });
