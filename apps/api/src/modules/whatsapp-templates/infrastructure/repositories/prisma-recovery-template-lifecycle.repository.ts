@@ -4,7 +4,7 @@ import { WHATSAPP_TEMPLATE_TYPES } from "../../domain/catalog/template-types.js"
 import type { ApprovedTemplateVersion } from "../../domain/ports/whatsapp-template-repository.port.js";
 import { BadRequestException, ConflictException, Inject, Injectable } from "@nestjs/common";
 import { createHash, randomUUID } from "node:crypto";
-import type { PrismaClient, RecoveryTemplateVersion } from "@prisma/client";
+import type { PrismaClient, RecoveryTemplateSelection, RecoveryTemplateVersion } from "@prisma/client";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
 import { type RecoveryTemplateEdit } from "../../domain/recovery-template-content.js";
 import type { RecoveryLifecycleRecord, RecoveryLifecycleRepository, RecoveryStepEdit } from "../../domain/ports/recovery-template-lifecycle.port.js";
@@ -21,6 +21,26 @@ export class PrismaRecoveryTemplateLifecycleRepository implements RecoveryLifecy
       this.prisma.recoveryTemplateVersion.findMany({ where: { merchantId }, orderBy: { revision: "desc" } }),
     ], { isolationLevel: "RepeatableRead" });
     return { selections, versions };
+  }
+
+  async selectApproved(selection: RecoveryTemplateSelection, version: RecoveryTemplateVersion | null) {
+    const { merchantId, step, channel, activeRevision, candidateRevision, revision } = selection;
+    if (channel !== "whatsapp") return false;
+    const updated = await this.prisma.recoveryTemplateSelection.updateMany({
+      where: {
+        merchantId, step, channel, revision, activeRevision, candidateRevision,
+        ...(version ? { merchant: { recoveryTemplateVersions: { some: {
+          id: version.id, merchantId, step, channel, revision: version.revision, status: "approved",
+          contentSid: version.contentSid, wabaId: version.wabaId,
+        } } } } : {}),
+      },
+      data: {
+        activeRevision: version?.revision ?? null,
+        // Keep monitoring a displaced current revision for reactivation.
+        ...(activeRevision === revision ? { candidateRevision: revision } : {}),
+      },
+    });
+    return updated.count === 1;
   }
 
   async stepRevisions(merchantId: string, step: number) {

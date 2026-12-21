@@ -14,7 +14,7 @@ export function publicRecoveryVersion(version: RecoveryTemplateVersion) {
   return { id, step, channel, revision, tone, customTone, body, subject, status, reason, createdAt };
 }
 
-function stepRecord(version: RecoveryTemplateVersion): RecoveryLifecycleRecord {
+export function stepRecord(version: RecoveryTemplateVersion): RecoveryLifecycleRecord {
   return {
     stepVersion: version, id: version.id, merchantId: version.merchantId, type: "cart_recovery", name: "cart_recovery",
     channel: version.channel, body: version.body, subject: version.subject, isActive: true,

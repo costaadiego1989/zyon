@@ -29,6 +29,7 @@ export interface RecoveryStepRepository {
     selections: RecoveryTemplateSelection[];
     versions: RecoveryTemplateVersion[];
   }>;
+  selectApproved(selection: RecoveryTemplateSelection, version: RecoveryTemplateVersion | null): Promise<boolean>;
   stepRevisions(merchantId: string, step: number): Promise<{ email: number; whatsapp: number }>;
   restoreStep(merchantId: string, authorId: string, source: RecoveryTemplateVersion, expectedRevision: number, checkedAt: Date): Promise<RecoveryTemplateVersion>;
   saveStep(merchantId: string, authorId: string, edit: RecoveryStepEdit, wabaId: string | null): Promise<RecoveryTemplateVersion>;
