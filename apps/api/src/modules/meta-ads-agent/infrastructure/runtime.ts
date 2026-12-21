@@ -1,3 +1,4 @@
+import { JourneyAdVerifier } from "../application/services/verify-journey-ad.js";
 import type { PrismaClient } from "@prisma/client";
 import type { S3UploadService } from "../../../shared/storage/s3-upload.service.js";
 import type { ProductRepositoryPort } from "../../catalog/domain/ports/product-repository.port.js";
@@ -157,7 +158,7 @@ export function createMetaAdsRuntime(input: { prisma: PrismaClient; catalog: Pro
     const phoneNumber = config?.whatsappNumber ?? config?.phoneNumber;
     return credentials && phoneNumber ? { ...credentials, merchantId, phoneNumber } : null;
   } });
-  attribution = new AttributionService(repo, commerce, connection, conversions, env.META_ADS_ATTRIBUTION_SIGNING_KEY, clock,undefined,new PrismaAttributionTouchRepository(input.prisma,clock));
+  attribution = new AttributionService(repo, commerce, connection, conversions, env.META_ADS_ATTRIBUTION_SIGNING_KEY, clock,undefined,new PrismaAttributionTouchRepository(input.prisma,clock,true));
   const service = new MetaAdsAgentService(repo, commerce, billing, connection, campaigns, generations, proposals, executions, provider, env);
   const enabled = env.META_ADS_AGENT_ENABLED === "true";
   if (enabled && env.META_ADS_AGENT_PURCHASE_BRIDGE_ENABLED === "true" && !input.sessionBinding) throw new Error("meta_ads_checkout_binding_missing");
@@ -203,7 +204,8 @@ export function createMetaAdsRuntime(input: { prisma: PrismaClient; catalog: Pro
   }
   return { service, attribution, funding, policies, exposure, authority, automatic, daily, dailyEngine, analysis,preparation,preparations,notices,launches,contacts,preparationWorker,noticeSender,noticeWorker,lifecycle,workspace,preparationLimits,opportunities,opportunityWorker,sales,
     generationWorker: new GenerationWorker(repo, generations, enabled && env.META_ADS_AGENT_GENERATION_WORKER_ENABLED === "true", clock),
-    purchaseBridge: new CheckoutPurchaseBridge(repo, commerce, attribution, input.events, enabled && env.META_ADS_AGENT_PURCHASE_BRIDGE_ENABLED === "true", clock, input.sessionBinding, input.prisma),
+    purchaseBridge: new CheckoutPurchaseBridge(repo, commerce, attribution, input.events, enabled && env.META_ADS_AGENT_PURCHASE_BRIDGE_ENABLED === "true", clock, input.sessionBinding, input.prisma,
+      enabled ? new JourneyAdVerifier(input.prisma, repo, connection, provider, clock) : undefined),
     observation: new ObservationWorker(repo, commerce, connection, provider, attribution, analysis, billing, { enabled: enabled && env.META_ADS_AGENT_OBSERVATION_ENABLED === "true" }, clock, dailyEngine) };
 }
 export type MetaAdsRuntime = ReturnType<typeof createMetaAdsRuntime>;

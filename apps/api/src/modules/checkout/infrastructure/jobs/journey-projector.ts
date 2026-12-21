@@ -3,6 +3,7 @@ import type { Prisma, PrismaClient, SalesJourneyBinding, SalesJourneyEvent } fro
 import { DOMAIN_EVENT_BUS, type DomainEventBus } from "../../../../shared/events/domain-event-bus.port.js";
 import { lockJourneyScope } from "../../../../shared/persistence/journey-event.js";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
+import { refreshEntryAds } from "../../application/services/journey-origin.js";
 import { rejectJourneyOrigin } from "../../application/services/journey-event-writer.js";
 import { resolve, type JourneyBinding, type JourneySession } from "../../domain/services/journey-link.js";
 
@@ -25,7 +26,7 @@ export async function projectJourneyEvent(tx: Transaction, event: SalesJourneyEv
   const { merchantId, sessionKind, sessionId, revision, stage, channel, occurredAt, sequence } = event;
   // Referrals can precede intent. Refund reconciliation neither starts
   // a new journey nor changes the confirmed payment or buyer activity.
-  if (stage === "ad_referral" || stage === "refund_confirmed") return;
+  if (stage === "ad_referral" || stage === "store_referral" || stage === "refund_confirmed") return;
   if (event.orderId) {
     const previous = await tx.salesJourneyPurchase.findUnique({
       where: { merchantId_orderId: { merchantId, orderId: event.orderId } }
@@ -109,6 +110,7 @@ export class JourneyProjector implements OnModuleInit {
       if (!events.length) return;
       const processedAt = new Date();
       for (const event of events) await projectJourneyEvent(tx, event, processedAt);
+      await refreshEntryAds(tx, merchantId, events);
       await tx.salesJourneyEvent.updateMany({
         where: { merchantId, eventId: { in: events.map(event => event.eventId) } }, data: { appliedAt: processedAt }
       });

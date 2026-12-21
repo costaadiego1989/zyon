@@ -1,3 +1,5 @@
+import { journeyDigest } from "../../../shared/persistence/journey-event.js";
+import type { JourneyAdVerifier } from "../application/services/verify-journey-ad.js";
 import type { PrismaClient } from "@prisma/client";
 import { appendJourneyEvent } from "../../checkout/application/services/journey-event-writer.js";
 import { checkoutBinding } from "../../checkout/domain/services/journey-link.js";
@@ -13,14 +15,21 @@ export class CheckoutPurchaseBridge {
   constructor(private readonly repo: MetaAdsRepository, private readonly commerce: Pick<CommerceContextPort, "paidOrder" | "paidOrders">,
     private readonly attribution: Pick<AttributionService, "reconcilePurchase" | "captureWhatsapp" | "bindSession">, private readonly events: DomainEventBus | undefined,
     private readonly enabled: boolean, private readonly clock: Clock = () => new Date(), private readonly binding?: AttributionSessionBindingPort,
-    private readonly db?: PrismaClient) {}
+    private readonly db?: PrismaClient, private readonly verifier?: JourneyAdVerifier) {}
   onModuleInit(): void {
     if (this.enabled && !this.events) throw new Error("meta_ads_event_bus_missing");
     if (!this.events) return;
+    if (this.verifier) {
+      this.events.subscribe("checkout.journey.recorded", event => this.verifier!.verify(event.merchantId), "meta-ads-agent.journey.v1");
+    }
     if (this.db) {
       this.events.subscribe("payment.status.changed", event => this.paymentChanged(event), "checkout.journey.payment.v1");
     }
     if (!this.enabled) {
+      if (this.verifier) {
+        this.timer = setInterval(() => { void this.drain(); }, 60000);
+        this.timer.unref();
+      }
       if (this.db) this.events.subscribe("order.completed", event => this.completed(event, false), "checkout.journey.purchase.v1");
       return;
     }
@@ -83,6 +92,10 @@ export class CheckoutPurchaseBridge {
   async referral(event: DomainEvent): Promise<void> {
     const payload = event.payload as { adId?: unknown; sessionId?: unknown } | null;
     if (event.eventType !== "whatsapp.ad_referral" || !payload || typeof payload.adId !== "string" || typeof payload.sessionId !== "string") return;
+    if (this.db && event.eventId) {
+      const eventId = "journey_" + journeyDigest(JSON.stringify([event.merchantId, "wa-ad:" + event.eventId]));
+      if (await this.db.salesJourneyEvent.findUnique({where:{merchantId_eventId:{merchantId:event.merchantId,eventId}}})) return;
+    }
     const state = await this.repo.read(event.merchantId);
     if (!Object.values(state.campaigns).some(campaign => campaign.createdByAgent && campaign.remoteAdIds.includes(payload.adId as string))) return;
     const idempotencyKey=stableDigest({merchantId:event.merchantId,eventId:event.eventId??null,...(!event.eventId?{sessionId:payload.sessionId,adId:payload.adId}:{})});
@@ -99,6 +112,8 @@ export class CheckoutPurchaseBridge {
     }
   }
   private async scanStore(merchantId: string): Promise<void> {
+    await this.verifier?.verify(merchantId);
+    if (this.verifier && !this.enabled) return;
     const state = await this.repo.read(merchantId); const dates = Object.values(state.campaigns).map(campaign => Date.parse(campaign.createdAt)).filter(Number.isFinite);
     if (!dates.length) return;
     const now = this.clock().getTime(); const since = state.purchaseScan?.since ?? new Date(Math.min(...dates)).toISOString();

@@ -722,6 +722,9 @@ model SalesJourneyPurchase {
 }
 
 model SalesJourneyEvent {
+  adOrigin          Json? @map("ad_origin")
+  adStatus          String? @map("ad_status")
+  adRetryAt         DateTime? @db.Timestamptz(3) @map("ad_retry_at")
   referralAdId      String? @map("referral_ad_id")
   whatsappSessionId String? @map("whatsapp_session_id")
   merchantId      String    @map("merchant_id")
@@ -747,6 +750,7 @@ model SalesJourneyEvent {
   @@index([merchantId, parentKind, parentSessionId, parentRevision], map: "sales_journey_events_parent_idx")
   @@index([expiresAt])
   @@index([merchantId, whatsappSessionId], map: "sales_journey_events_wa_idx")
+  @@index([merchantId, stage, adStatus, adRetryAt], map: "sales_journey_ads_pending_idx")
   @@map("sales_journey_events")
 }
 

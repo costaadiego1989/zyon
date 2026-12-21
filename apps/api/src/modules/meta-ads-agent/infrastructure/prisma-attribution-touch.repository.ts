@@ -1,11 +1,39 @@
-import type {PrismaClient} from '@prisma/client';
+import { persistJourneyEvent } from "../../../shared/persistence/journey-event.js";
+import { sessionKey } from "../../checkout/domain/services/journey-link.js";
+import type { JourneyOrigin } from "../../checkout/application/services/journey-origin.js";
+import type { MetaAdsRecord, MetaAdsStoreState } from "../domain/types.js";
+import type {Prisma, PrismaClient} from '@prisma/client';
 import {MetaAdsError,type AttributionReceipt,type AttributionTouch,type AttributionTouchRepository,type Clock} from '../domain/types.js';
 import {requireIdentifier,stableDigest} from '../domain/offer.js';
 import {PrismaMetaAdsRepository} from './prisma-meta-ads.repository.js';
 
+async function journalStoreTouch(tx: Prisma.TransactionClient,state: MetaAdsStoreState,record: MetaAdsRecord) {
+  if (record.kind !== "attribution_touch") return;
+  const touch = record.payload as AttributionTouch;
+  if (touch.source !== "store" || !touch.consent) return;
+  const campaign = state.campaigns[touch.campaignId];
+  const ref = touch.adReference;
+  if (!campaign?.remoteAccountId || !campaign.remoteCampaignId || !campaign.createdByAgent) return;
+  if (ref && (state.connection.account?.id !== ref.accountId || !["connected","limited"].includes(state.connection.status)
+    || ref.accountId !== campaign.remoteAccountId || ref.remoteCampaignId !== campaign.remoteCampaignId
+    || ref.adSetId !== campaign.remoteAdSetId || !campaign.remoteAdIds.includes(ref.adId))) {
+    throw new MetaAdsError("attribution_origin_invalid",403);
+  }
+  const origin: JourneyOrigin = {channel:"storefront",touchId:touch.id,observedAt:touch.observedAt,
+    entryReference:!!touch.entryReference,precision:ref ? "ad" : "campaign",accountId:campaign.remoteAccountId,
+    campaignId:campaign.id,remoteCampaignId:campaign.remoteCampaignId,campaignName:campaign.draft.name,
+    adSetId:ref?.adSetId ?? null,adSetName:ref ? campaign.draft.name : null,
+    adId:ref?.adId ?? null,adName:ref ? campaign.draft.name : null};
+  const session = {merchantId:touch.merchantId,sessionKind:"cart",sessionId:touch.sessionId,revision:0} as const;
+  await persistJourneyEvent(tx,"store-ad:"+touch.id,[sessionKey(session)],{
+    ...session,channel:"storefront",stage:"store_referral",occurredAt:new Date(touch.observedAt),
+    adOrigin:origin,adStatus:"verified",
+  });
+}
+
 export class PrismaAttributionTouchRepository implements AttributionTouchRepository {
  private readonly repo:PrismaMetaAdsRepository;
- constructor(private readonly db:PrismaClient,private readonly clock:Clock=()=>new Date()){this.repo=new PrismaMetaAdsRepository(db);}
+ constructor(private readonly db:PrismaClient,private readonly clock:Clock=()=>new Date(),journal=false){this.repo=new PrismaMetaAdsRepository(db,journal ? journalStoreTouch : undefined);}
  async capture(merchantId:string,receipt:AttributionReceipt,idempotencyKey:string):Promise<AttributionTouch>{
   requireIdentifier(merchantId);requireIdentifier(receipt.campaignId);requireIdentifier(receipt.sessionId);requireIdentifier(idempotencyKey);
   const key=`attribution-touch:${receipt.sessionId}:${idempotencyKey}`,digest=stableDigest({campaignId:receipt.campaignId,sessionId:receipt.sessionId,source:receipt.source,ad:receipt.adReference??null});

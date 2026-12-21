@@ -17,7 +17,8 @@ function recordOf<T>(row: { key: string; kind: string; payload: unknown; created
 }
 
 export class PrismaMetaAdsRepository implements MetaAdsRepository {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly prisma: PrismaClient,
+    private readonly journal?: (tx: Prisma.TransactionClient, state: MetaAdsStoreState, record: MetaAdsRecord) => Promise<void>) {}
 
   async read(merchantId: string): Promise<MetaAdsStoreState> {
     requireIdentifier(merchantId);
@@ -54,6 +55,7 @@ export class PrismaMetaAdsRepository implements MetaAdsRepository {
         if (!record.key || record.key.length > 512 || /[\x00-\x1f]/.test(record.key)) throw new MetaAdsError("invalid_record_key");
         stableDigest(record.payload);
         await tx.metaAdsAgentRecord.create({ data: { id: randomUUID(), merchantId, key: record.key, kind: record.kind, payload: record.payload as Prisma.InputJsonValue, createdAt: new Date(record.createdAt) } });
+        await this.journal?.(tx, state, record);
       }
       return mutation.result;
     }, { maxWait: 20000, timeout: 20000 });
