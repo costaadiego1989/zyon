@@ -125,7 +125,13 @@ export class PrismaAnalyticsRepository implements AnalyticsRepositoryPort, Conve
         const exposed = records
           .filter((e) => e.name === "conversion_exposed" && matches(e.data))
           .flatMap((e) => e.data.offerId ?? []);
-        const enabled =
+        // Once shown, an offer belongs to the strategy at exposure, even if
+        // its feature was enabled under another strategy when checkout began.
+        const hasExposure = records.some(e =>
+          e.name === "conversion_exposed" && e.data.channel === start.channel &&
+          (!feature || e.data.feature === feature)
+        );
+        const enabled = !hasExposure &&
           (!strategy || strategy === start.strategy) &&
           (!feature || start.features?.includes(feature));
         if (!enabled && !exposed.length) return [];

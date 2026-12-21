@@ -90,3 +90,23 @@ test("T37-C54-intersect period and historical exposure dimensions without duplic
       []
     );
 });
+
+test("T37-C54-enabled coupon cannot attribute a later strategy's exposure to the start", async t => {
+  const { db, scope } = await conversionSession(t);
+  const events = new ConversionEventsService(db);
+  const start = { channel: "storefront", strategy: "balanced", stage: "cart" } as const;
+  await events.record(scope, "conversion_started", { ...start, features: ["coupon"] }, date);
+  const offer = { ...start, strategy: "ticket", feature: "coupon", offerId: "e".repeat(64) } as const;
+  await events.record(scope, "conversion_exposed", offer, date);
+  await events.record(scope, "conversion_accepted", offer, date);
+  const order = await db.completedOrder.create({
+    data: { ...scope, externalOrderId: "changed", orderTotal: 40, currency: "BRL", completedAt: date },
+  });
+  await events.record(scope, "conversion_paid",
+    { ...start, stage: "completed", paidCents: 4000, orderId: order.id }, date);
+  const repo = new PrismaAnalyticsRepository(db);
+  const query = { ...range, channel: "storefront", feature: "coupon" } as const;
+  assert.deepEqual(await repo.conversion(scope.merchantId, { ...query, strategy: "balanced" }), []);
+  const rows = await repo.conversion(scope.merchantId, { ...query, strategy: "ticket" });
+  assert.deepEqual(rows.flatMap(row => row.orders.map(o => o.paidCents)), [4000]);
+});
