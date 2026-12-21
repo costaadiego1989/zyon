@@ -1,5 +1,5 @@
 import type { MetaAdsCampaign, MetaAdsMedia, MetaAdsProposal, MetaAdsExecution, MetaAdsBudget } from "@zyon/shared-types";
-import { MetaAdsError, type MetaAdsProviderPort, type MetaAccess, type MetaDiscovery, type RemoteSnapshot, type ProviderExecutionResult, type ProviderMetricSnapshot } from "../domain/types.js";
+import { MetaAdsError, type MetaAdsProviderPort, type MetaAdIdentity, type MetaAccess, type MetaDiscovery, type RemoteSnapshot, type ProviderExecutionResult, type ProviderMetricSnapshot } from "../domain/types.js";
 import type { MetaAdsEnvironment } from "../domain/offer.js";
 import { stableDigest } from "../domain/offer.js";
 import { McpFailure, MetaMcpSession, decoded, entityRows } from "./meta-mcp.transport.js";
@@ -102,6 +102,58 @@ export class MetaMcpAdapter implements MetaAdsProviderPort {
     }
     throw new McpFailure("meta_pagination_limit", false);
   }
+  private readonly adCache = new Map<string, { identity: MetaAdIdentity; expires: number }>();
+
+  async readAdIdentities(access: MetaAccess, ids: string[]) {
+    const identities = new Map<string, MetaAdIdentity>();
+    const accountId = access.accountId?.replace(/^act_/, "");
+    if (!accountId || !access.accessToken || !access.merchantId) return { identities, unavailable: false };
+    const key = (adId: string) => JSON.stringify([access.merchantId, accountId, access.connectionEpoch, adId]);
+    const valid = (v: unknown): v is string => typeof v === "string" && /^\d{1,32}$/.test(v);
+    const name = (v: unknown) => typeof v === "string" && v.trim() ? v : null;
+    const missing = [...new Set(ids.filter(valid))].filter(adId => {
+      const cached = this.adCache.get(key(adId));
+      if (!cached || cached.expires <= Date.now()) return true;
+      identities.set(adId, { ...cached.identity });
+      return false;
+    });
+    if (!missing.length) return { identities, unavailable: false };
+    try {
+      const session = this.session(access, "assess_and_optimize_performance", true);
+      await session.start();
+      await this.account(session, access);
+      const context = await session.call("ads_get_field_context", { field_names: ["id", "account_id", "campaign_id", "adset_id", "name"] });
+      const read = async (level: string, parents: string[], keys: string[]) => {
+        if (!keys.length) return [];
+        const has = (field: string) => list(context.fields).some(row => row.name === field && Array.isArray(row.levels) && row.levels.includes(level));
+        const fields = ["id", "account_id", ...parents];
+        if (!fields.every(has)) throw new McpFailure("meta_fields_unavailable", false, 503);
+        if (has("name")) fields.push("name");
+        const rows = await this.entities(session, access, level, fields, [...new Set(keys)]);
+        return rows.filter(row => valid(row.id) && keys.includes(row.id) && rows.filter(r => r.id === row.id).length === 1
+          && String(row.account_id).replace(/^act_/, "") === accountId && parents.every(field => valid(row[field])));
+      };
+      for (let offset = 0; offset < missing.length; offset += 50) {
+        const ads = await read("ad", ["campaign_id", "adset_id"], missing.slice(offset, offset + 50));
+        const sets = await read("adset", ["campaign_id"], ads.map(ad => id(ad.adset_id)));
+        const campaigns = await read("campaign", [], ads.map(ad => id(ad.campaign_id)));
+        for (const ad of ads) {
+          const set = sets.find(row => row.id === ad.adset_id && row.campaign_id === ad.campaign_id);
+          const campaign = campaigns.find(row => row.id === ad.campaign_id);
+          if (!set || !campaign) continue;
+          const identity = { accountId, campaignId: id(campaign.id), campaignName: name(campaign.name),
+            adSetId: id(set.id), adSetName: name(set.name), adId: id(ad.id), adName: name(ad.name) };
+          if (this.adCache.size >= 2000) this.adCache.delete(this.adCache.keys().next().value!);
+          this.adCache.set(key(identity.adId), { identity, expires: Date.now() + 300_000 });
+          identities.set(identity.adId, { ...identity });
+        }
+      }
+      return { identities, unavailable: false };
+    } catch (error) {
+      return { identities, unavailable: !(error instanceof MetaAdsError && error.status === 403) };
+    }
+  }
+
   async existingCampaigns(access: MetaAccess) {
     const session = this.session(access, "assess_and_optimize_performance"); await session.start(); await this.account(session, access);
     return (await this.entities(session, access, "campaign", ["id", "name", "status"])).map(row => ({ id: String(row.id ?? row.campaign_id), name: String(row.name ?? row.campaign_name), status: String(row.status) }));

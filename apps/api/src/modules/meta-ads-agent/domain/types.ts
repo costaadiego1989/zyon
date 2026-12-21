@@ -282,7 +282,18 @@ export interface ProviderMetricSnapshot {
   reach?: number | null;
   linkClicks?: number | null;
 }
+export interface MetaAdIdentity {
+  accountId: string;
+  campaignId: string;
+  campaignName: string | null;
+  adSetId: string;
+  adSetName: string | null;
+  adId: string;
+  adName: string | null;
+}
+
 export interface MetaAdsProviderPort {
+  readAdIdentities?(access: MetaAccess, ids: string[]): Promise<{ identities: Map<string, MetaAdIdentity>; unavailable: boolean }>;
   discover(access: MetaAccess): Promise<MetaDiscovery>;
   existingCampaigns(access: MetaAccess): Promise<Array<{ id: string; name: string; status: string }>>;
   snapshot(access: MetaAccess, campaign: MetaAdsCampaign): Promise<RemoteSnapshot>;
