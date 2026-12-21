@@ -6,6 +6,7 @@
 import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
+import {recordConversionReceipt} from "../services/whatsapp-conversion-receipt.service.js";
 import { RecoveryMessageJournal } from "../../../cart-recovery/infrastructure/recovery-message-journal.js";
 
 export interface StatusUpdateInput {
@@ -64,7 +65,7 @@ export class HandleStatusUpdateUseCase {
     const match = /^zyon:([a-z0-9-]{1,80}):(\d{1,3})$/.exec(input.correlationId);
     if (!match || !["sent", "delivered", "read", "failed"].includes(input.status)) return;
     if (!this.prisma) throw new Error("whatsapp_receipt_store_unavailable");
-    await this.prisma.$transaction(async tx => {
+    const delivered = await this.prisma.$transaction(async tx => {
       const rows = await tx.$queryRaw<Array<{ response_state: any; status: string }>>(Prisma.sql`
         SELECT "response_state", "status" FROM "whatsapp_webhook_inbox"
         WHERE "id" = ${match[1]} AND "merchant_id" = ${input.merchantId} AND "config_id" = ${input.configId}
@@ -95,7 +96,9 @@ export class HandleStatusUpdateUseCase {
           "updated_at" = NOW()
         WHERE "id" = ${match[1]} AND "merchant_id" = ${input.merchantId} AND "config_id" = ${input.configId}
       `);
+      if(input.status==="delivered"||input.status==="read")return {saved,index};
     });
+    if(delivered)await recordConversionReceipt(this.prisma,input.merchantId,delivered.saved,delivered.index);
   }
 
   /** Called only after HMAC/account routing. These ledger entries never belong

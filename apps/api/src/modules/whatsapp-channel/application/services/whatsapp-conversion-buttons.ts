@@ -26,7 +26,7 @@ export function conversionButtons(tokens: EmbedTokenService, scope: Scope, view:
   const action = view.action;
   if (!action) return { text, choices: [] };
   const { offerId, kind, revision } = action;
-  return { text, choices: choices.map(({ label, decision }) => {
+  return { text, exposure:{sessionId:scope.sessionId,strategy:view.strategy,offerId,feature:kind}, choices: choices.map(({ label, decision }) => {
     const data = { offerId, kind, revision, decision };
     return { label, args: { ...data, signature: sign(tokens, scope, data) } };
   }) };
