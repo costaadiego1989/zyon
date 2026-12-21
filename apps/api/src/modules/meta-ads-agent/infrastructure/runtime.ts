@@ -73,7 +73,7 @@ export function createMetaAdsRuntime(input: { prisma: PrismaClient; catalog: Pro
   const clock = input.clock ?? (() => new Date()), request = input.request ?? fetch;
   const commerce = new CommerceContextAdapter(input.prisma, input.catalog, input.merchants, input.billing, env, clock);
   let attribution: AttributionService;
-  const provider = new MetaMcpAdapter(env, request, (merchantId, campaignId, original) => attribution.trackedUrl(merchantId, campaignId, original));
+  const provider = new MetaMcpAdapter(env, request, (merchantId, campaignId, original) => attribution.adDestination(merchantId, campaignId, original));
   const connection = new ConnectionService(repo, commerce, new MetaOAuthAdapter(env), new CredentialCodec(env.META_ADS_CREDENTIAL_ENCRYPTION_KEY), provider, env.META_ADS_OAUTH_REDIRECT_URI ?? "", clock);
   const budgetAssessment:CampaignBudgetAssessmentPort=async(merchantId,budget)=>{
     if(!budget)return null;

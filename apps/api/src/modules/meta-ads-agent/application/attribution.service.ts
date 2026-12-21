@@ -24,6 +24,58 @@ export class AttributionService {
     const url = new URL(original); if (url.protocol !== "https:") throw new MetaAdsError("attribution_url_invalid");
     url.searchParams.set("zyon_ad", this.trackingToken(merchantId, campaignId)); return url.toString();
   }
+  async adDestination(merchantId: string, campaignId: string, original: string) {
+    const campaign = await this.campaign(merchantId, campaignId);
+    const url = new URL(original);
+    if (url.protocol !== "https:" || url.username || url.password || url.searchParams.has("zyon_ad")
+      || campaign.draft.destination !== "store" || !campaign.products.some(product => product.storefrontUrl === original)) {
+      throw new MetaAdsError("attribution_url_invalid", 403);
+    }
+    const token = `v2.${randomUUID()}`;
+    const key = `ad-destination:${stableDigest(token)}`;
+    url.searchParams.set("zyon_ad", token);
+    // The creative precedes the ad. Only the provider's confirmed ID activates this link.
+    const bind = async (adId: string) => {
+      await this.repo.mutate(merchantId, [key], (state, records) => {
+        const live = state.campaigns[campaignId];
+        if (!live?.createdByAgent || !live.remoteAccountId || live.remoteAccountId !== state.connection.account?.id
+          || !live.remoteCampaignId || live.remoteCampaignId !== campaign.remoteCampaignId || !live.remoteAdSetId
+          || live.remoteAdSetId !== campaign.remoteAdSetId || !live.remoteAdIds.includes(adId) || records.has(key)) {
+          throw new MetaAdsError("attribution_origin_invalid", 403);
+        }
+        const adReference = { accountId: live.remoteAccountId, remoteCampaignId: live.remoteCampaignId, adSetId: live.remoteAdSetId, adId };
+        return {result: null, records: [{key, kind: "attribution", createdAt: this.clock().toISOString(),
+          payload: {campaignId, adReference, destination: stableDigest(original)}}]};
+      });
+    };
+    return { url: url.href, bind };
+  }
+
+  private async storeOrigin(merchantId: string, token: string) {
+    if (/^v2[.][a-z0-9-]{36}$/.test(token)) {
+      const record = await this.repo.getRecord<{campaignId: string; adReference: NonNullable<AttributionReceipt["adReference"]>; destination: string}>(
+        merchantId, `ad-destination:${stableDigest(token)}`);
+      if (!record) throw new MetaAdsError("attribution_origin_invalid", 403);
+      const {campaignId, adReference, destination} = record.payload;
+      const campaign = await this.campaign(merchantId, campaignId);
+      const {connection} = await this.repo.read(merchantId);
+      if (!["connected", "limited"].includes(connection.status) || connection.account?.id !== adReference.accountId
+        || campaign.remoteAccountId !== adReference.accountId || campaign.remoteCampaignId !== adReference.remoteCampaignId
+        || campaign.remoteAdSetId !== adReference.adSetId || !campaign.remoteAdIds.includes(adReference.adId)
+        || !campaign.products.some(product => stableDigest(product.storefrontUrl) === destination)) {
+        throw new MetaAdsError("attribution_origin_invalid", 403);
+      }
+      return {campaignId, adReference};
+    }
+    const [campaignId, signature] = token.split(".");
+    requireIdentifier(campaignId);
+    const expected = this.signature(merchantId, campaignId);
+    if (token.split(".").length !== 2 || !signature || Buffer.byteLength(signature) !== expected.length
+      || !timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) throw new MetaAdsError("attribution_origin_invalid", 403);
+    await this.campaign(merchantId, campaignId);
+    return { campaignId, adReference: undefined };
+  }
+
   private async campaign(merchantId: string, campaignId: string) {
     const state = await this.repo.read(merchantId); const campaign = Object.hasOwn(state.campaigns, campaignId) ? state.campaigns[campaignId] : null;
     const origin = (await this.repo.getRecord<{ source: string; campaignId: string }>(merchantId, `campaign-origin:${campaignId}`))?.payload;
@@ -32,12 +84,9 @@ export class AttributionService {
   }
   async captureStore(merchantId: string, input: StoreOrigin): Promise<AttributionReceipt> {
     if (typeof input.token !== "string" || input.token.length > 300) throw new MetaAdsError("attribution_origin_invalid", 403);
-    const [campaignId, signature, extra] = input.token.split(".");
-    requireIdentifier(campaignId); const expected = this.signature(merchantId, campaignId);
-    if (extra || !signature || signature.length !== expected.length || !timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) throw new MetaAdsError("attribution_origin_invalid", 403);
-    await this.campaign(merchantId, campaignId);
+    const { campaignId, adReference } = await this.storeOrigin(merchantId, input.token);
     const clientUserAgent = typeof input.clientUserAgent === "string" && input.clientUserAgent.length <= 1024 && !/[\r\n\x00]/.test(input.clientUserAgent) ? input.clientUserAgent : null;
-    return this.capture(merchantId, campaignId, "store", input, { fbc: cookie(input.fbc), fbp: cookie(input.fbp), ctwaClid: null, clientUserAgent });
+    return this.capture(merchantId, campaignId, "store", input, { fbc: cookie(input.fbc), fbp: cookie(input.fbp), ctwaClid: null, clientUserAgent }, adReference);
   }
   /** Called only by the authenticated provider ingress bridge, never by a public request body. */
   async captureWhatsapp(merchantId: string, input: WhatsappOrigin): Promise<AttributionReceipt> {
@@ -47,12 +96,12 @@ export class AttributionService {
     await this.campaign(merchantId, campaign.id);
     return this.capture(merchantId, campaign.id, "whatsapp", input, { fbc: null, fbp: null, ctwaClid: input.ctwaClid ?? null });
   }
-  private async capture(merchantId: string, campaignId: string, source: AttributionReceipt["source"], input: ConsentInput, identifiers: Pick<AttributionReceipt, "fbc" | "fbp" | "ctwaClid" | "clientUserAgent">): Promise<AttributionReceipt> {
+  private async capture(merchantId: string, campaignId: string, source: AttributionReceipt["source"], input: ConsentInput, identifiers: Pick<AttributionReceipt, "fbc" | "fbp" | "ctwaClid" | "clientUserAgent">, adReference?: AttributionReceipt["adReference"]): Promise<AttributionReceipt> {
     requireIdentifier(input.sessionId);
     if(input.idempotencyKey!==undefined)requireIdentifier(input.idempotencyKey);
     if (typeof input.consent !== "boolean" || typeof input.consentVersion !== "string" || !/^[A-Za-z0-9._-]{1,80}$/.test(input.consentVersion)) throw new MetaAdsError("attribution_consent_invalid");
     const consent=input.consent&&!await this.repo.getRecord(merchantId,`attribution-revoked:${input.sessionId}`);
-    const now = this.clock().toISOString(); const receipt: AttributionReceipt = { id: requireIdentifier(this.id()), campaignId, sessionId: input.sessionId, consent, consentVersion: input.consentVersion, grantedAt: now, revokedAt: null, source,
+    const now = this.clock().toISOString(); const receipt: AttributionReceipt = { ...(adReference ? {adReference} : {}), id: requireIdentifier(this.id()), campaignId, sessionId: input.sessionId, consent, consentVersion: input.consentVersion, grantedAt: now, revokedAt: null, source,
       fbc: consent ? identifiers.fbc : null, fbp: consent ? identifiers.fbp : null, ctwaClid: consent ? identifiers.ctwaClid : null, clientUserAgent: consent ? identifiers.clientUserAgent ?? null : null };
     const key = `attribution-session:${input.sessionId}`;
     const first=await this.repo.mutate(merchantId, [key,`attribution-revoked:${input.sessionId}`], (_state, records) => {
@@ -60,7 +109,7 @@ export class AttributionService {
       const existing = records.get(key)?.payload as AttributionReceipt | undefined;
       return existing ? { result: existing } : { result: receipt, records: [{ key, kind: "attribution", payload: receipt, createdAt: now }] };
     });
-    return this.touches?this.touches.capture(merchantId,receipt,input.idempotencyKey??stableDigest({sessionId:input.sessionId,campaignId,source})):first;
+    return this.touches?this.touches.capture(merchantId,receipt,input.idempotencyKey??stableDigest({sessionId:input.sessionId,campaignId,source,...(adReference ? {adReference} : {})})):first;
   }
   async revoke(merchantId: string, sessionId: string): Promise<void> {
     requireIdentifier(sessionId); const key = `attribution-revoked:${sessionId}`;
