@@ -26,7 +26,8 @@ export class PrismaAttributionTouchRepository implements AttributionTouchReposit
   requireIdentifier(merchantId);if(!Array.isArray(sessionIds)||sessionIds.length>10)throw new MetaAdsError('attribution_sessions_invalid');sessionIds.forEach(requireIdentifier);
   const start=new Date(since),end=new Date(until);if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||end<start||end.getTime()-start.getTime()>168*3600000)throw new MetaAdsError('attribution_period_invalid');
   if(!sessionIds.length)return[];
-  const rows=await this.db.$queryRaw<Array<{payload:AttributionTouch}>>`SELECT payload FROM meta_ads_agent_records WHERE merchant_id=${merchantId} AND kind='attribution_touch' AND payload->>'sessionId'=ANY(${sessionIds}::text[]) AND created_at>=${start} AND created_at<=${end} ORDER BY created_at DESC,(payload->>'observationSequence')::bigint DESC LIMIT 500`;
+  const rows=await this.db.$queryRaw<Array<{payload:AttributionTouch}>>`SELECT payload FROM meta_ads_agent_records WHERE merchant_id=${merchantId} AND kind='attribution_touch' AND payload->>'sessionId'=ANY(${sessionIds}::text[]) AND created_at >= (${start}::timestamptz AT TIME ZONE 'UTC')
+    AND created_at <= (${end}::timestamptz AT TIME ZONE 'UTC') ORDER BY created_at DESC,(payload->>'observationSequence')::bigint DESC LIMIT 500`;
   return rows.map(row=>row.payload);
  }
 }
