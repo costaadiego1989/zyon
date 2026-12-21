@@ -29,6 +29,15 @@ function fixture(message = valid, verdict = "ALLOW", stalled = 0) {
 }
 
 test("Zyon_IDL_11", async () => {
+  for (const idleChannel of ["storefront", "whatsapp"] as const) {
+    for (const message of ["Você ganhou 37% de desconto e seu frete é grátis.", "Frete por nossa conta!",
+      "Chega amanhã.", "Sai por dez reais.", "Estoque garantido.", "Entrega hoje.", "Seu cupom está liberado."]) {
+      const f = fixture(message, "ALLOW");
+      assert.equal(await f.service.generateNudge({ ...input, idleChannel }), fallback, message);
+      assert.deepEqual(JSON.parse(f.calls[1].messages[1].content!).facts, []);
+    }
+    assert.equal(await fixture(valid, "ALLOW").service.generateNudge({ ...input, idleChannel }), valid);
+  }
   for (const message of ["Sai por R$ 10.", "Desconto de 20% garantido!", "Chega amanhã.", "Frete por nossa conta!", "Há estoque garantido."]) {
     const f = fixture(message, "REJECT");
     assert.equal(await f.service.generateNudge(input), fallback);

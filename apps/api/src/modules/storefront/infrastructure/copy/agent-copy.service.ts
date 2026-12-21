@@ -2,7 +2,7 @@ import type { OpenRouterProvider, OpenRouterChatRequest } from "@zyon/conversati
 import type { NudgeCopyInput, ReviewedNudgeCopy } from "../../domain/ports/conversation.port.js";
 import { variantCopyInputSchema, nudgeCopyInputSchema, variantCopyOutputSchema, nudgeCopyOutputSchema,
   copyJsonSchema, nudgeOfferSuffix } from "../../domain/contracts/storefront-copy.schemas.js";
-import { idleFallback, safeCopyFallback } from "../../domain/services/storefront-copy-policy.js";
+import { hasCommercialTerms, idleFallback, safeCopyFallback } from "../../domain/services/storefront-copy-policy.js";
 import { parseStructuredCompletion, reviewGeneratedText } from "../../../../shared/llm/semantic-review.js";
 import { semanticReviewJsonSchema } from "@zyon/contracts";
 import { storefrontCopyPromptV1, storefrontNudgePromptV1 } from "../../domain/prompts/storefront-copy.v1.js";
@@ -97,6 +97,10 @@ export class AgentCopyService {
         : "Ajude o comprador a escolher produtos da loja.";
       const review = await this.reviewCopy(message, task, "nudge", { merchantId: context.merchantId, sessionId: context.reviewRequestId ?? "storefront-nudge" }, context.availableOffers, signal);
       if (!review.allowed || signal.aborted) return safeFallback;
+      if (context.idleChannel && hasCommercialTerms(message)) {
+        recordStorefrontDecision("validation", "fallback", "safety_rejected", { phase: "nudge" });
+        return safeFallback;
+      }
       return { schemaVersion: 1 as const, merchantId: context.merchantId, requestId: context.reviewRequestId ?? review.reviewId,
         reviewId: review.reviewId, message, offerIndex: index };
     } catch { recordStorefrontDecision("validation", "fallback", "exception", { phase: "nudge" }); return safeFallback; }

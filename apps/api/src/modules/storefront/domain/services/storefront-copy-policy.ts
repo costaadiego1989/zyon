@@ -1,5 +1,13 @@
 import { STOREFRONT_COPY_FALLBACK, copyMessageSchema, nudgePublicOutputSchema, nudgeOfferSuffix } from "../contracts/storefront-copy.schemas.js";
 
+// Idle assistance has no authorized commercial facts. A reviewer can veto
+// neutral copy, but cannot grant a price, availability or delivery promise.
+export function hasCommercialTerms(message: string): boolean {
+  const text = message.normalize("NFKD").replace(/[\p{M}\p{Cf}]/gu, "").toLowerCase();
+  return /[\p{N}\p{Sc}%]/u.test(text)
+    || /\b(precos?|valor(?:es)?|custa\w*|reais|real|centavos?|parcelas?|juros|descontos?|off|promoc\w*|ofertas?|cupom|cupons|cashback|gratis|gratuit\w*|brindes?|fretes?|envios?|entreg\w*|chega\w*|prazos?|hoje|amanha|estoques?|disponiv\w*|disponibil\w*|unidades?|reservad\w*|esgotad\w*)\b/u.test(text);
+}
+
 export function idleFallback(stage?: "cart" | "browsing"): string {
   return stage === "cart" ? "Posso ajudar você a revisar a compra?" : STOREFRONT_COPY_FALLBACK;
 }
