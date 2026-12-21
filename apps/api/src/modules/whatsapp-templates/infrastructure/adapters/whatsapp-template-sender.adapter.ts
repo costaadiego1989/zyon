@@ -23,6 +23,8 @@ import { withServiceNoticeTransport, type ServiceNoticeTransportProof } from "..
 import { staffTemplateSnapshot } from "../../../support/domain/support-case-alert.js";
 import { canonicalJson } from "../../../../shared/http/canonical-json.js";
 
+import { RecoveryVersionResolver, validRecoveryContent } from "../../../cart-recovery/application/services/recovery-version-resolver.js";
+
 const GRAPH = "https://graph.facebook.com/v23.0";
 
 /** Sends merchant-owned, Meta-approved templates through the official Cloud API. */
@@ -34,6 +36,7 @@ export class WhatsAppTemplateSenderAdapter implements WhatsAppTemplateSenderPort
     @Optional() @Inject(WHATSAPP_CONFIG_REPOSITORY) private readonly configRepo?: WhatsAppConfigRepository,
     @Optional() @Inject(WHATSAPP_TEMPLATE_REPOSITORY) private readonly templates?: WhatsAppTemplateRepositoryPort,
     @Optional() @Inject(TEMPLATE_SUBMISSION_PORT) private readonly submission?: TemplateSubmissionPort,
+    @Optional() @Inject(RecoveryVersionResolver) private readonly versions?: RecoveryVersionResolver,
   ) {}
 
   async sendTemplate(input: TemplateSendInput): Promise<TemplateSendResult> {
@@ -50,7 +53,24 @@ export class WhatsAppTemplateSenderAdapter implements WhatsAppTemplateSenderPort
     const expectedConnection=input.expectedConnection;
     if(expectedConnection&&(credentials.configId!==expectedConnection.configId||credentials.wabaId!==expectedConnection.wabaId||credentials.phoneNumberId!==expectedConnection.phoneNumberId))return{messageId:'',status:'skipped',reason:'meta_connection_changed'};
     if (!input.contentSid.trim()) return { messageId: "", status: "skipped", reason: "template_identifier_missing" };
-    if (strictTemplate) {
+    const recovery = input.expectedRecovery;
+    if (recovery || (this.versions && input.type === "cart_recovery" && input.correlationId)) {
+      if (!recovery || !this.versions || input.type !== "cart_recovery" || !input.assertDispatchAuthorized
+        || !input.expectedConnection || !input.expectedTemplate || !input.correlationId) {
+        return { messageId: "", status: "skipped", reason: "recovery_binding_required" };
+      }
+      const selected = await this.versions.resolve(input.merchantId, recovery.step, "whatsapp", credentials.wabaId).catch(() => null);
+      if (selected?.source !== recovery.source || selected.template?.id !== recovery.id
+        || selected.template.twilioContentSid !== input.contentSid || selected.template.metaLanguage !== input.language
+        || selected.template.metaRevision !== input.expectedTemplate.revision
+        || templateDispatchDigest(selected.template) !== input.expectedTemplate.bodyDigest) {
+        return { messageId: "", status: "skipped", reason: "template_revision_changed" };
+      }
+      if (canonicalJson(input.contentVariables) !== canonicalJson(recovery.variables)
+        || Object.keys(input.contentVariables).sort().join(",") !== Object.keys(selected.template.metaVariableMap ?? {}).sort().join(",")) {
+        return { messageId: "", status: "skipped", reason: "template_variable_unavailable" };
+      }
+    } else if (strictTemplate) {
       const template = await this.templates?.findByMerchantAndType(input.merchantId, input.type!, "whatsapp").catch(() => null);
       if (!(input.type === "order_quota" ? isApprovedMerchantTemplate(template, input.merchantId, input.type, input.contentSid)
         : approvalPolicy(template, input.merchantId, input.type!, credentials.wabaId) && template.twilioContentSid === input.contentSid)) {
@@ -98,6 +118,20 @@ export class WhatsAppTemplateSenderAdapter implements WhatsAppTemplateSenderPort
 
     let response: Response;
     try{await input.assertDispatchAuthorized?.();}catch{return{messageId:'',status:'skipped',reason:'notification_authority_changed'};}
+    if (recovery) {
+      const latest = await this.versions!.currentWhatsApp(input.merchantId, recovery.step, recovery.source).catch(() => null);
+      if (!isApprovedSalesTemplateIdentity(latest, input.merchantId, "cart_recovery", credentials.wabaId)
+        || latest.id !== recovery.id || !validRecoveryContent(latest) || latest.metaRevision !== input.expectedTemplate!.revision
+        || templateDispatchDigest(latest) !== input.expectedTemplate!.bodyDigest
+        || latest.twilioContentSid !== input.contentSid || latest.metaLanguage !== input.language) {
+        return { messageId: "", status: "skipped", reason: "template_revision_changed" };
+      }
+      const config = await this.credentials(input.merchantId);
+      if (!config || config.configId !== credentials.configId || config.accessToken !== credentials.accessToken
+        || config.wabaId !== credentials.wabaId || config.phoneNumberId !== credentials.phoneNumberId) {
+        return { messageId: "", status: "skipped", reason: "meta_connection_changed" };
+      }
+    }
     try {
       const send = () => fetch(`${GRAPH}/${credentials.phoneNumberId}/messages`, {
         method: "POST", redirect: "error", signal: AbortSignal.timeout(15_000),

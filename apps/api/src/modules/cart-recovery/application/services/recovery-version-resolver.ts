@@ -39,6 +39,20 @@ export class RecoveryVersionResolver {
     @Inject(TEMPLATE_SUBMISSION_PORT) private readonly submission: TemplateSubmissionPort,
   ) {}
 
+  /** Local re-read after the remote check. Never choose a different revision in the adapter. */
+  async currentWhatsApp(merchantId: string, step: number, source: "legacy" | "step") {
+    if (!this.repo.steps) return null;
+    const { selections, versions } = await this.repo.steps.stepHistory(merchantId);
+    const selection = selections.find(s => s.merchantId === merchantId && s.step === step && s.channel === "whatsapp");
+    if (source === "legacy") {
+      if (selection?.activeRevision) return null;
+      return this.templates.findByMerchantAndType(merchantId, "cart_recovery", "whatsapp");
+    }
+    const active = versions.find(v => v.merchantId === merchantId && v.step === step &&
+      v.channel === "whatsapp" && v.revision === selection?.activeRevision);
+    return active ? stepRecord(active) : null;
+  }
+
   async resolve(merchantId: string, step: number, channel: "whatsapp" | "email", wabaId?: string): Promise<RecoveryResolution> {
     if (![0, 1, 2].includes(step)) return unavailable("invalid_recovery_step");
     if (!this.repo.steps) return unavailable("recovery_steps_unavailable");
