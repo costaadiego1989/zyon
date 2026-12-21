@@ -1,61 +1,47 @@
+import type { JourneyOriginFilters, SalesJourneyFunnel } from "@zyon/shared-types";
 import { FilterSelect } from "../../../components/FilterToolbar.js";
-import React from "react";
-import { CalendarDays } from "lucide-react";
-import { TabBar } from "../../../components/TabBar.js";
-import type { FunnelPeriod, FunnelBreakdownDimension } from "../useFunnelPage.js";
 
-const PERIODS: { value: FunnelPeriod; label: string }[] = [
-  { value: "today", label: "Hoje" },
-  { value: "7d", label: "7 dias" },
-  { value: "30d", label: "30 dias" },
-  { value: "90d", label: "90 dias" },
-];
+const channels = [
+  { value: "all", label: "Todos" },
+  { value: "storefront", label: "Storefront" },
+  { value: "whatsapp", label: "WhatsApp" },
+] as const;
 
-const BREAKDOWNS: { value: FunnelBreakdownDimension; label: string }[] = [
-  { value: "none", label: "Sem segmentação" },
-  { value: "device", label: "Por dispositivo" },
-  { value: "buyer_type", label: "Por tipo de comprador" },
-  { value: "payment_method", label: "Por pagamento" },
-];
+export function FunnelFilters({ value, onChange, origins }: {
+  value: JourneyOriginFilters;
+  onChange: (filters: JourneyOriginFilters) => void;
+  origins?: SalesJourneyFunnel["origins"];
+}) {
+  const campaigns = new Map(origins?.map(o => [o.campaignId, o.campaignName]));
+  const ads = origins?.filter(o => o.campaignId === value.campaignId) ?? [];
+  const known = ads.flatMap(o => o.adId ? [{
+    value: o.adId, label: o.adName ? o.adName + " · " + o.adId : "ID " + o.adId,
+  }] : []);
+  const selected = { channel: value.channel, campaignId: value.campaignId };
 
-interface FunnelFiltersProps {
-  period: FunnelPeriod;
-  onPeriodChange: (p: FunnelPeriod) => void;
-  breakdown: FunnelBreakdownDimension;
-  onBreakdownChange: (b: FunnelBreakdownDimension) => void;
-  compareEnabled: boolean;
-  onCompareChange: (v: boolean) => void;
-}
-
-export function FunnelFilters({
-  period,
-  onPeriodChange,
-  breakdown,
-  onBreakdownChange,
-  compareEnabled,
-  onCompareChange,
-}: FunnelFiltersProps): React.ReactElement {
   return (
-    <div className="funnel-filters" role="group" aria-label="Filtros do funil">
-      <TabBar
-        role="group"
-        label="Período do funil"
-        tabs={PERIODS.map(({ value, label }) => ({ key: value, label, icon: <CalendarDays size={16} /> }))}
-        activeTab={period}
-        onTabChange={(next) => onPeriodChange(next as FunnelPeriod)}
-      />
-
-      <FilterSelect className="funnel-breakdown-select" ariaLabel="Segmentação" value={breakdown}
-        onChange={value => onBreakdownChange(value as FunnelBreakdownDimension)} options={BREAKDOWNS.map(({ value, label }) => ({ value, label }))} />
-
-      <label className="funnel-compare-toggle" aria-label="Comparar com período anterior">
-        <input
-          type="checkbox"
-          checked={compareEnabled}
-          onChange={(e) => onCompareChange(e.target.checked)}
-        />
-        <span>Comparar</span>
+    <div className="funnel-acquisition" role="group" aria-label="Origem da jornada">
+      <label>Canal de entrada
+        <FilterSelect width="100%" ariaLabel="Canal de entrada" value={value.channel ?? "all"}
+          options={[...channels]} onChange={next => {
+            const channel = channels.find(c => c.value === next)?.value;
+            if (channel) onChange(origins ? { ...value, channel } : { channel });
+          }} />
       </label>
+      {origins && <label>Campanha de entrada
+        <FilterSelect width="100%" ariaLabel="Campanha de entrada" value={value.campaignId ?? ""}
+          placeholder="Todas as campanhas"
+          options={Array.from(campaigns, ([id, name]) => ({ value: id, label: name ? name + " · " + id : "ID " + id }))}
+          onChange={campaignId => onChange(campaigns.has(campaignId)
+            ? { channel: value.channel, campaignId } : { channel: value.channel })} />
+      </label>}
+      {known.length > 0 && <label>Anúncio de entrada
+        <FilterSelect width="100%" ariaLabel="Anúncio de entrada" value={value.adId ?? ""}
+          placeholder="Todos os anúncios" options={known}
+          onChange={adId => onChange(known.some(o => o.value === adId) ? { ...selected, adId } : selected)} />
+      </label>}
+      {ads.some(o => !o.adId) && !value.adId &&
+        <span>{known.length ? "Inclui entradas com “Anúncio não identificado”." : "Anúncio não identificado"}</span>}
     </div>
   );
 }
