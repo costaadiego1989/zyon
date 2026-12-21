@@ -111,3 +111,16 @@
 .ads-sales :is(th,td) { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--color-border); white-space: nowrap; }
 .ads-sales a { color: var(--color-brand); }
 @media(max-width:600px) { .ads-sales__sources { grid-template-columns: minmax(0,1fr); } .ads-sales dd { font-size: 20px; } }
+
+.ads-sales, .ads-sales__sources > section, .ads-sales__orders { min-width: 0; overflow-wrap: anywhere; }
+.ads-sales__groups article, .ads-sales__filter { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ads-sales__filter { margin-bottom: 20px; }
+.ads-sales__groups { margin-bottom: 12px; }
+.ads-sales__groups article { padding: 14px 0; border-bottom: 1px solid var(--color-border); font-size: 14px; }
+.ads-sales__groups article div { flex: 1 1 180px; min-width: 0; }
+.ads-sales__groups article p { margin: 6px 0 0; }
+.ads-sales__table a { display: inline-block; padding: 8px 0; }
+@media (max-width: 480px) {
+  .ads-sales dl { grid-template-columns: minmax(0, 1fr); }
+  .ads-sales .ads-sales__groups article button { width: 100%; }
+}
