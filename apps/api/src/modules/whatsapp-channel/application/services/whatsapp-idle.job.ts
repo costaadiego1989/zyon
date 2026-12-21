@@ -9,6 +9,8 @@ import { whatsappE164 } from "../../domain/services/whatsapp-phone.js";
 import { WHATSAPP_SENDER_PORT, type WhatsAppSenderPort, type WhatsAppSendResult } from "../../domain/ports/whatsapp-sender.port.js";
 
 type Candidate = { whatsappSessionId: string; merchantId: string; configId: string; inboxId: string; id: string };
+// A generation has up to 15 seconds. Only pre-submission reservations may expire.
+const reservationMs = 30_000;
 const object = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {};
 const positive = (v: unknown, fallback: number) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : fallback;
@@ -43,6 +45,8 @@ export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
 
   async scan() {
     // Bound the due window: a restart must not backfill dormant conversations.
+    const now = new Date(Date.now());
+    const expired = new Date(now.getTime() - reservationMs);
     const candidates = await this.db.$queryRaw<Candidate[]>(Prisma.sql`
       SELECT w.id AS "whatsappSessionId", w.merchant_id AS "merchantId", i.config_id AS "configId",
         i.id AS "inboxId", key.id
@@ -60,11 +64,12 @@ export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
       CROSS JOIN LATERAL (SELECT CASE WHEN jsonb_typeof(s.intervention_policy->'idleSeconds') = 'number'
         THEN (s.intervention_policy->>'idleSeconds')::numeric ELSE 180 END AS seconds) idle
       WHERE w.status = 'active' AND left(w.device_id, 11) = 'META_CLOUD:'
-        AND w.last_activity_at BETWEEN (NOW() AT TIME ZONE 'UTC') - INTERVAL '62 minutes' AND (NOW() AT TIME ZONE 'UTC')
-        AND EXTRACT(EPOCH FROM ((NOW() AT TIME ZONE 'UTC') - w.last_activity_at)) BETWEEN idle.seconds AND idle.seconds + 90
+        AND w.last_activity_at BETWEEN ${now}::timestamp - INTERVAL '62 minutes' AND ${now}::timestamp
+        AND EXTRACT(EPOCH FROM (${now}::timestamp - w.last_activity_at)) BETWEEN idle.seconds AND idle.seconds + 90
         AND i.response_state->>'phase' = 'complete' AND COALESCE(s.mode, '') <> 'manual_only'
         AND (s.merchant_id IS NULL OR s.trigger_rules @> '[{"trigger":"idle_30_seconds","enabled":true}]'::jsonb)
-        AND NOT EXISTS (SELECT 1 FROM whatsapp_deliveries d WHERE d.id = key.id)
+        AND NOT EXISTS (SELECT 1 FROM whatsapp_deliveries d WHERE d.id = key.id
+          AND NOT (d.state = 'idle_reserved' AND d.provider_message_id IS NULL AND d.updated_at <= ${expired}::timestamp))
       ORDER BY w.last_activity_at DESC, w.id LIMIT 100`);
     for (const candidate of candidates) {
       if (this.stopped) return;
@@ -119,6 +124,7 @@ export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
     if (Array.isArray(suppression.suppressedSteps) && suppression.suppressedSteps.includes(state.stage) ||
       Number(suppression.minimumCartValue ?? 0) > Number(cart.total ?? 0)) return;
     const previous = await tx.whatsAppDelivery.findMany({ where: { merchantId, configId, id: { startsWith: "idle_notification:", not: candidate.id },
+      state: { in: ["sending", "submission_unknown", "sent", "notification_delivery_failed"] },
       response: { path: ["conversationId"], equals: state.conversationId } }, select: { createdAt: true }, orderBy: { createdAt: "desc" } });
     if (previous.length >= positive(policy.maxInterventionsPerSession, 3) ||
       previous.length && now - previous[0]!.createdAt.getTime() < positive(policy.cooldownSeconds, 120) * 1000) return;
@@ -136,14 +142,27 @@ export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
   private async dispatch(candidate: Candidate) {
     const { id, merchantId, configId } = candidate;
     const processingToken = randomUUID();
+    const key = { id, merchantId, configId };
     const attempt = await this.db.$transaction(async tx => {
       const current = await this.eligible(tx, candidate);
       if (!current) return;
-      await tx.whatsAppDelivery.create({ data: { id, merchantId, configId, deviceId: current.scope.deviceId, processingToken,
-        state: "sending", response: { kind: "idle_notification", conversationId: current.conversationId, providerAccountId: current.scope.accountId } } });
-      return current;
+      const now = Date.now();
+      const data = { deviceId: current.scope.deviceId, processingToken, state: "idle_reserved",
+        createdAt: new Date(now), updatedAt: new Date(now),
+        response: { kind: "idle_notification", conversationId: current.conversationId, providerAccountId: current.scope.accountId } };
+      // The inbox key identifies one verified buyer turn, independent of policy revisions.
+      const reserved = await tx.whatsAppDelivery.createMany({ data: { ...key, ...data }, skipDuplicates: true });
+      if (reserved.count) return current;
+      const renewed = await tx.whatsAppDelivery.updateMany({ where: { ...key, state: "idle_reserved",
+        providerMessageId: null, updatedAt: { lte: new Date(now - reservationMs) } }, data });
+      if (renewed.count) return current;
     });
     if (!attempt) return;
+    // Commit the durable send barrier before the adapter can initiate a request.
+    const submission = await this.db.whatsAppDelivery.updateMany({ where: { ...key, processingToken,
+      state: "idle_reserved", updatedAt: { gt: new Date(Date.now() - reservationMs) } },
+      data: { state: "sending", createdAt: new Date(Date.now()) } });
+    if (!submission.count) return;
     let started = false;
     const frame: WhatsAppSubmission = { requestScope: attempt.scope, startRequest: async (request, start) => {
       const box = await this.db.$transaction(async tx => {
