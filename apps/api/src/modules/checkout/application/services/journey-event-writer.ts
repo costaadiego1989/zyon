@@ -1,4 +1,5 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma, CheckoutSession } from "@prisma/client";
+import { readStoredServiceOrigin } from "../../../../shared/bookings/service-checkout-provenance.js";
 import { persistJourneyEvent } from "../../../../shared/persistence/journey-event.js";
 import { resolve, sessionKey, type JourneyBinding } from "../../domain/services/journey-link.js";
 
@@ -59,5 +60,26 @@ export async function appendJourneyEvent(tx: Prisma.TransactionClient, evidence:
     whatsappSessionId: evidence.whatsappSessionId, referralAdId: evidence.referralAdId,
     sessionKind: session.sessionKind, sessionId: session.sessionId, revision: session.revision,
     parentKind: parent?.sessionKind, parentSessionId: parent?.sessionId, parentRevision: parent?.revision
+  });
+}
+
+/** A channel receipt is server-owned. Unknown/legacy sessions still supply the
+ * observed stage, without a guessed channel or a client-selected parent. */
+export async function appendCheckoutStage(
+  tx: Prisma.TransactionClient, row: CheckoutSession, stage: "checkout_started" | "payment_selected", occurredAt: Date
+): Promise<void> {
+  const { merchantId, sessionId, cart } = row;
+  let channel: JourneyChannel = null;
+  if (row.serviceOriginProof) {
+    try { channel = readStoredServiceOrigin(row); }
+    catch { await rejectJourneyOrigin(tx, merchantId, null, "invalid_origin"); }
+  }
+  const reference = channel && cart && typeof cart === "object" && !Array.isArray(cart)
+    && cart.source === "storefront" ? cart.cart_ref : null;
+  const parent = typeof reference === "string" && /^[A-Za-z0-9_.:-]{1,160}$/.test(reference)
+    ? { merchantId, sessionKind: "cart" as const, sessionId: reference, revision: 0 } : undefined;
+  await appendJourneyEvent(tx, {
+    merchantId, sourceKey: "checkout:" + stage + ":" + sessionId, channel, stage, occurredAt,
+    session: { merchantId, sessionKind: "checkout", sessionId, revision: 0, serverParent: parent }
   });
 }

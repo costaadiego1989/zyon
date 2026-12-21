@@ -1,3 +1,4 @@
+import { appendCheckoutStage } from "../../../checkout/application/services/journey-event-writer.js";
 import { Prisma, type CheckoutSession as StoredSession } from "@prisma/client";
 import { z } from "zod";
 import { isDeepStrictEqual } from "node:util";
@@ -92,6 +93,7 @@ export async function prepareNormalCommercialBenefits(tx:Prisma.TransactionClien
   if(!context.events.some(event=>event.eventName==="payment_method_selected")){
     const event=await tx.checkoutEvent.create({data:{merchantId:current.stored.merchantId,sessionId:current.stored.sessionId,
       eventName:"payment_method_selected",occurredAt:current.now,metadata:{method:request.method,source:"payment_preparation"}}});
+    await appendCheckoutStage(tx, current.stored, "payment_selected", current.now);
     context.events.push({id:event.id,eventName:"payment_method_selected"});
   }
   // Coupon/explicit-offer provenance wins over a generic stage incentive.

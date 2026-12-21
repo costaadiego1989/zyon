@@ -1,3 +1,4 @@
+import { journeyTransactionDouble } from "../../__tests__/journey-transaction-double.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Prisma, type PrismaClient } from "@prisma/client";
@@ -48,9 +49,10 @@ function fixture(bound = false) {
     row.version++; row.persistenceVersion = row.version;
     return row;
   };
-  const tx = { async $executeRaw() { return 1; },
+  const tx = { ...journeyTransactionDouble(), async $executeRaw() { return 1; },
     async $queryRaw(parts: TemplateStringsArray) {
       const sql = parts.join("?");
+      if (sql.includes("clock_timestamp")) return [{ now: new Date() }];
       if (sql.includes("current_setting")) return [{ isolation: "read committed", candidates: row.cart[KEY] ? [{ merchantId: row.merchantId,
         sessionId: row.sessionId, buyerId: row.globalUserId, cartRef: "cart_1", binding: row.cart[KEY] }] : [] }];
       return [{ id: coupon.id }];

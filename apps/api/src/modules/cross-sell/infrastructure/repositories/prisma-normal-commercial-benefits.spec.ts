@@ -1,3 +1,4 @@
+import { journeyTransactionDouble } from "../../../checkout/__tests__/journey-transaction-double.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Prisma, type CheckoutSession as StoredSession } from "@prisma/client";
@@ -23,7 +24,7 @@ function fixture() {
     moneyCorruption:undefined as "discount"|"unit"|undefined,advancedRules:[] as unknown[],accepted:null as Record<string,unknown>|null,
     offer:{id:"offer",merchantId:"merchant",sessionId:"session",type:"discount_fixed",value:new Prisma.Decimal(10),approved:true,
       reason:"approved",marginAfterOffer:new Prisma.Decimal(0),expiresAt:new Date("2026-10-21Z"),discountCode:null}};
-  const tx = {
+  const tx = { ...journeyTransactionDouble(),
     $queryRaw:async()=>[],checkoutSession:{findUnique:async()=>{
       const row={...state.stored,cart:JSON.parse(JSON.stringify(state.stored.cart)),...(state.staleAfterWrite&&state.stored.version>2?{version:99}:{})};
       if(state.stored.version>2){

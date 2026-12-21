@@ -1,3 +1,4 @@
+import { journeyTransactionDouble } from "../../__tests__/journey-transaction-double.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { PrismaClient } from "@prisma/client";
@@ -26,7 +27,7 @@ function harness(initial: Row | null = row(), options: { anchorError?: Error; up
     stored = { ...(stored ?? row()), ...data, version: (stored?.version ?? 0) + 1 };
     return stored;
   };
-  const tx = {
+  const tx = { ...journeyTransactionDouble(),
     async $queryRaw(sql: TemplateStringsArray, ...values: unknown[]) {
       const text = sql.join("?"); trace.push({ kind: "sql", sql: text, values, tx: active });
       if (text.includes("pg_advisory_xact_lock") && options.anchorError) throw options.anchorError;
