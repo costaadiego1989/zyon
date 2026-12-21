@@ -15,7 +15,32 @@ export class PrismaRecoveryTemplateLifecycleRepository implements RecoveryLifecy
 
   get steps() { return this; }
 
-  async saveStep(merchantId: string, authorId: string, edit: RecoveryStepEdit, wabaId: string | null) {
+  async stepRevisions(merchantId: string, step: number) {
+    const rows = await this.prisma.recoveryTemplateSelection.findMany({
+      where: { merchantId, step }, select: { channel: true, revision: true },
+    });
+    return {
+      email: rows.find(row => row.channel === "email")?.revision ?? 0,
+      whatsapp: rows.find(row => row.channel === "whatsapp")?.revision ?? 0,
+    };
+  }
+
+  saveStep(merchantId: string, authorId: string, edit: RecoveryStepEdit, wabaId: string | null) {
+    return this.insertVersion(merchantId, authorId, edit, wabaId);
+  }
+
+  async restoreStep(merchantId: string, authorId: string, source: RecoveryTemplateVersion, expectedRevision: number, checkedAt: Date) {
+    if (source.merchantId !== merchantId || (source.channel !== "email" && source.channel !== "whatsapp")) {
+      throw new BadRequestException("approved_version_not_found");
+    }
+    return this.insertVersion(merchantId, authorId, {
+      expectedRevision, step: source.step, channel: source.channel, subject: source.subject ?? undefined, body: source.body,
+      tone: source.tone as RecoveryStepEdit["tone"], customTone: source.customTone ?? undefined,
+    }, source.wabaId, { source, checkedAt });
+  }
+
+  private async insertVersion(merchantId: string, authorId: string, edit: RecoveryStepEdit, wabaId: string | null,
+    restore?: { source: RecoveryTemplateVersion; checkedAt: Date }) {
     const { step, channel, expectedRevision } = edit;
     if (![0, 1, 2].includes(step)) throw new BadRequestException("invalid_recovery_step");
     if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0 || expectedRevision >= 2_147_483_647) {
@@ -29,6 +54,14 @@ export class PrismaRecoveryTemplateLifecycleRepository implements RecoveryLifecy
     const conflict = () => new ConflictException("template_revision_conflict");
     try {
       return await this.prisma.$transaction(async tx => {
+        if (restore && prepared) {
+          const { source } = restore;
+          const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM recovery_template_versions
+            WHERE id = ${source.id} AND merchant_id = ${merchantId} AND step = ${step} AND channel = 'whatsapp'
+              AND status = 'approved' AND content_sid = ${source.contentSid} AND waba_id = ${wabaId}
+              AND language = 'pt_BR' AND meta_body = ${prepared.metaBody} AND body = ${body} FOR SHARE`;
+          if (locked.length !== 1) throw new ConflictException("previous_template_not_approved");
+        }
         const version = await tx.recoveryTemplateVersion.create({ data: {
           ...scope, revision, authorId, ...style, body, subject,
           variableMap: prepared?.variableMap ?? {}, metaBody: prepared?.metaBody ?? null,
@@ -36,10 +69,13 @@ export class PrismaRecoveryTemplateLifecycleRepository implements RecoveryLifecy
           contentHash: createHash("sha256").update(JSON.stringify([channel, subject, body])).digest("hex"),
           wabaId: prepared ? wabaId : null, status: prepared ? (wabaId ? "draft" : "waiting_connection") : "active",
           nextCheckAt: prepared ? new Date() : null,
+          ...(restore && prepared ? {
+            contentSid: restore.source.contentSid, status: "approved", lastCheckedAt: restore.checkedAt,
+          } : {}),
         } });
         // Both the unique version and the expected selection must agree. A lost
         // race rolls back all writes, including an initial edit of an empty step.
-        const selection = prepared ? { revision, candidateRevision: revision } :
+        const selection = prepared && !restore ? { revision, candidateRevision: revision } :
           { revision, activeRevision: revision, candidateRevision: null };
         if (expectedRevision === 0) {
           await tx.recoveryTemplateSelection.create({ data: { ...scope, ...selection } });

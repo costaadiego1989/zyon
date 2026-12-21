@@ -2,7 +2,7 @@ import { isAuthenticationTemplateType } from "../../domain/catalog/template-type
 import { prepareSalesWhatsApp, salesDefaults, salesTemplateType, validateSalesEdit } from "../../domain/sales-template-content.js";
 import { BadRequestException, ConflictException, Inject, Injectable } from "@nestjs/common";
 import { createHash } from "node:crypto";
-import { RECOVERY_TEMPLATE_LIFECYCLE_REPOSITORY, type RecoveryLifecycleRepository, type RecoveryTemplateInitializer, type RecoveryLifecycleRecord, type RecoveryStepEdit } from "../../domain/ports/recovery-template-lifecycle.port.js";
+import { RECOVERY_TEMPLATE_LIFECYCLE_REPOSITORY, type RecoveryLifecycleRepository, type RecoveryTemplateInitializer, type RecoveryLifecycleRecord, type RecoveryStepEdit, type RecoveryStepRestore } from "../../domain/ports/recovery-template-lifecycle.port.js";
 import { TEMPLATE_SUBMISSION_PORT, type TemplateSubmissionPort } from "../../domain/ports/template-submission.port.js";
 import { WHATSAPP_CONFIG_REPOSITORY, type WhatsAppConfigRepository } from "../../../whatsapp-channel/domain/ports/whatsapp-config-repository.port.js";
 import { connectedMetaCloudRecoveryCredentials, isApprovedSalesTemplate } from "../../domain/services/recovery-whatsapp-policy.js";
@@ -79,6 +79,34 @@ export class RecoveryTemplateLifecycleUseCase implements RecoveryTemplateInitial
       whatsapp: { body: channel === "whatsapp" ? input.body : pair.whatsapp.body, revision: input.revision } }, type);
     const result = await this.record(merchantId, type, channel);
     return { ...result, metaRevision: (await this.repo.read(merchantId, type)).whatsapp.metaRevision };
+  }
+
+  async restoreStep(merchantId: string, authorId: string, input: RecoveryStepRestore) {
+    const steps = this.repo.steps;
+    if (!steps) throw new Error("recovery_steps_unavailable");
+    if (!input.versionId || typeof input.versionId !== "string") throw new BadRequestException("approved_version_not_found");
+    const source = await steps.stepVersion(merchantId, input.versionId);
+    if (!source || source.step !== input.step || source.channel !== input.channel || source.merchantId !== merchantId) {
+      throw new BadRequestException("approved_version_not_found");
+    }
+    const revisions = await steps.stepRevisions(merchantId, input.step);
+    if (input.expectedRevision !== revisions[input.channel]) throw new ConflictException("template_revision_conflict");
+    if (input.channel === "whatsapp") {
+      if (source.status !== "approved" || !source.contentSid || !source.metaBody || source.language !== "pt_BR") {
+        throw new BadRequestException("previous_template_not_approved");
+      }
+      if (!source.wabaId || !await this.currentAccount(merchantId, source.wabaId)) {
+        throw new BadRequestException("template_account_mismatch");
+      }
+      const status = await this.submission.syncStatus(merchantId, source.contentSid, {
+        wabaId: source.wabaId, fresh: true, language: source.language, body: source.metaBody, category: "MARKETING",
+      });
+      if (status.status !== "approved" || status.contentSid !== source.contentSid) {
+        throw new BadRequestException("previous_template_not_approved");
+      }
+      if (!await this.currentAccount(merchantId, source.wabaId)) throw new ConflictException("template_connection_changed");
+    }
+    return steps.restoreStep(merchantId, authorId, source, input.expectedRevision, new Date());
   }
 
   async restore(merchantId: string, type: string, revision: number, expectedRevision: number) {

@@ -22,7 +22,11 @@ export interface RecoveryStepEdit {
   body: string;
 }
 
+export type RecoveryStepRestore = Pick<RecoveryStepEdit, "step" | "channel" | "expectedRevision"> & { versionId: string };
+
 export interface RecoveryStepRepository {
+  stepRevisions(merchantId: string, step: number): Promise<{ email: number; whatsapp: number }>;
+  restoreStep(merchantId: string, authorId: string, source: RecoveryTemplateVersion, expectedRevision: number, checkedAt: Date): Promise<RecoveryTemplateVersion>;
   saveStep(merchantId: string, authorId: string, edit: RecoveryStepEdit, wabaId: string | null): Promise<RecoveryTemplateVersion>;
   stepVersion(merchantId: string, id: string): Promise<RecoveryTemplateVersion | null>;
   dueSteps(now: Date): Promise<RecoveryTemplateVersion[]>;

@@ -106,3 +106,72 @@ test("account changed inside the adapter blocks the POST even after the monitor 
   assert.equal(row.candidate?.wabaId, "123456789");
   assert.equal(row.candidate?.reason, "template_account_mismatch");
 });
+
+test("restoring version one after three publishes four using fresh verification without mutating one or submitting again", async t => {
+  const { service, state, posts, gets, selected, repo } = await fixture(t);
+  const lifecycle = service();
+  state.status = "APPROVED";
+  const first = await lifecycle.saveStep("store-a", "initial", draft);
+  for (const expectedRevision of [1, 2]) {
+    await lifecycle.saveStep("store-a", "editor", { ...draft, expectedRevision, body: "Mudança " + expectedRevision + " {{link}}", tone: "direct" });
+  }
+  assert.equal((await selected()).activeRevision, 3);
+  const reads = gets.length;
+  const restored = await lifecycle.restoreStep("store-a", "restorer", { step: 1, channel: "whatsapp", versionId: first.id, expectedRevision: 3 });
+  assert.equal(gets.length, reads + 1);
+  assert.equal(posts.length, 3);
+  assert.notEqual(restored.id, first.id);
+  assert.equal(restored.revision, 4);
+  assert.equal(restored.authorId, "restorer");
+  assert.equal(restored.body, first.body);
+  assert.equal(restored.contentSid, first.contentSid);
+  assert.deepEqual(restored.variableMap, first.variableMap);
+  assert.equal(restored.tone, "friendly");
+  assert.equal(restored.status, "approved");
+  assert.equal((await selected()).active?.id, restored.id);
+  assert.equal((await selected()).candidateRevision, null);
+  assert.deepEqual(await repo.stepVersion("store-a", first.id), first);
+});
+
+test("foreign id, wrong channel or step, stale edits, paused status and changed WABA cannot overwrite the selection", async t => {
+  const { service, state, selected, prisma, posts } = await fixture(t);
+  state.status = "APPROVED";
+  const lifecycle = service();
+  const original = await lifecycle.saveStep("store-a", "editor", draft);
+  await lifecycle.saveStep("store-a", "editor", { ...draft, expectedRevision: 1, body: "Nova {{link}}" });
+  const before = await selected();
+  const input = { step: 1, channel: "whatsapp", versionId: original.id, expectedRevision: 2 } as const;
+  const restore = () => lifecycle.restoreStep("store-a", "editor", input);
+  await assert.rejects(lifecycle.restoreStep("store-b", "editor", input), /version_not_found/);
+  await assert.rejects(lifecycle.restoreStep("store-a", "editor", { ...input, step: 0 }), /version_not_found/);
+  await assert.rejects(lifecycle.restoreStep("store-a", "editor", { ...input, channel: "email" }), /version_not_found/);
+  await assert.rejects(lifecycle.restoreStep("store-a", "editor", { ...input, expectedRevision: 1 }), /template_revision_conflict/);
+  state.status = "PAUSED";
+  await assert.rejects(restore(), /previous_template_not_approved/);
+  state.status = "APPROVED";
+  state.switchOnRead = state.reads + 3;
+  await assert.rejects(restore(), /template_connection_changed/);
+  await assert.rejects(restore(), /template_account_mismatch/);
+  assert.equal(posts.length, 2);
+  assert.deepEqual(await selected(), before);
+  assert.equal(await prisma.recoveryTemplateVersion.count(), 2);
+});
+
+test("email restoration copies subject and custom tone, requires current revision and leaves WhatsApp untouched", async t => {
+  const { service, posts, gets, prisma } = await fixture(t);
+  const lifecycle = service();
+  const email = { ...draft, channel: "email", subject: "Primeiro assunto", tone: "custom", customTone: "Fale com calma" } as const;
+  const first = await lifecycle.saveStep("store-a", "editor", email);
+  await lifecycle.saveStep("store-a", "editor", { ...email, subject: "Novo assunto", expectedRevision: 1 });
+  const input = { step: 1, channel: "email", versionId: first.id, expectedRevision: 2 } as const;
+  const result = await lifecycle.restoreStep("store-a", "restorer", input);
+  await assert.rejects(lifecycle.restoreStep("store-a", "restorer", input), /template_revision_conflict/);
+  assert.equal(result.revision, 3);
+  assert.equal(result.subject, "Primeiro assunto");
+  assert.equal(result.customTone, "Fale com calma");
+  assert.equal(result.body, draft.body);
+  assert.equal(result.status, "active");
+  assert.equal((await prisma.recoveryTemplateSelection.findFirstOrThrow()).activeRevision, 3);
+  assert.equal(await prisma.recoveryTemplateVersion.count({ where: { channel: "whatsapp" } }), 0);
+  assert.deepEqual([posts.length, gets.length], [0, 0]);
+});
