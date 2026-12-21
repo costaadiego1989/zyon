@@ -51,7 +51,7 @@ function visit(width, exercise, staff=false) {
     if (path==="/checkout/funnel/loja/journeys/sessions") {
       const sessions=rows.filter(r=> (!filters.adId || filters.adId===r.adId) && (!filters.campaignId || filters.campaignId===r.campaignId)
         && (filters.channel==="all" || filters.channel===r.channel)).map((r,i)=>({
-          journeyId:"private-"+i,entryChannel:r.channel,stage:r.paid?"payment_confirmed":"entry",
+          journeyId:"private-"+i,entryChannel:r.channel,campaignId:r.campaignId,adId:r.adId,stage:r.paid?"payment_confirmed":"entry",
           lastActivityAt:"2026-12-21T12:15:00Z",abandonmentScore:null,
         }));
       return {json:{sessions,total:sessions.length,page:1,pageSize:10,filters,
@@ -145,6 +145,12 @@ test("Zyon_FUN_13",async()=>{
 });
 test("Zyon_ADS_09",async()=>{
   for(const width of [360,1280]) await visit(width,async(page,requests)=>{
+    const activity=page.getByRole("region",{name:"Atividade recente"});
+    const entries=activity.locator("tbody tr");
+    await expect(entries).toHaveCount(3);
+    await expect(entries.nth(0)).toContainText(/Verão.*summer.*Anúncio A.*500/);
+    await expect(entries.nth(1)).toContainText(/Storefront.*Verão.*summer.*Verão.*501/);
+    await expect(entries.nth(2)).toContainText(/Natal.*old.*Anúncio não identificado/);
     await selectAd(page,"500");
     await expect(stage(page,"payment_confirmed")).toHaveText("1");
     await expect(ad(page).locator("option:checked")).toHaveText(/Anúncio A.*500/);
@@ -181,6 +187,7 @@ test("Zyon_SAFE_08",async()=>{
     await visit(width,async(page)=>{
       await expect(stage(page,"entry")).toHaveText("3");
       await expect(campaign(page)).toHaveCount(0);
+      await expect(page.getByRole("region",{name:"Atividade recente"})).not.toContainText(/summer|501|Anúncio A|Origem publicitária/);
       await expect(page.locator(".funnel-page")).not.toContainText("Verão");
     },true);
   }

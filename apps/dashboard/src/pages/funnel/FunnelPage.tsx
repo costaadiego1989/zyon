@@ -109,7 +109,7 @@ function JourneyReport({ me }: { me: MerchantProfile }) {
             {vm.breakdown !== "none" && <FunnelBreakdown breakdowns={vm.groups} dimension={vm.breakdown} />}
           </div>}
         </>}
-        <ActiveSessionsList activity={vm.activity} error={vm.activityError}
+        <ActiveSessionsList origins={vm.origins} activity={vm.activity} error={vm.activityError}
           onPage={vm.setActivePage} retry={vm.refreshActivity} />
       </section>
     </div>

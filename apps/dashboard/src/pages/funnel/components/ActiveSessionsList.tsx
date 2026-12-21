@@ -1,8 +1,9 @@
-import type { ActiveJourneys } from "@zyon/shared-types";
+import type { ActiveJourney, ActiveJourneys, SalesJourneyFunnel } from "@zyon/shared-types";
 import { Button } from "../../../components/Button.js";
 import { DataPanel } from "../../../components/DataPanel.js";
 type ActivityProps = {
   activity: ActiveJourneys | null;
+  origins?: SalesJourneyFunnel["origins"];
   error: string | null;
   onPage: (page: number) => void;
   retry: () => void;
@@ -17,6 +18,16 @@ const channels = { storefront: "Storefront", whatsapp: "WhatsApp", unknown: "Can
 const hour = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", {
   timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit",
 });
+
+function EntryOrigin({ session, origins }: { session: ActiveJourney; origins: NonNullable<ActivityProps["origins"]> }) {
+  const { campaignId, adId } = session;
+  if (!campaignId) return <>Origem não identificada</>;
+  const source = origins.find(entry => entry.campaignId === campaignId && entry.adId === adId);
+  return <>
+    <div>{source?.campaignName ?? "Campanha"} · ID {campaignId}</div>
+    <div>{adId ? (source?.adName ?? "Anúncio") + " · ID " + adId : "Anúncio não identificado"}</div>
+  </>;
+}
 
 export function ActiveSessionsList(props: ActivityProps) {
   const { activity, error, onPage, retry } = props;
@@ -33,11 +44,12 @@ export function ActiveSessionsList(props: ActivityProps) {
           </p> :
             <div className="journey-table" role="region" tabIndex={0} aria-label="Atividade recente">
               <table>
-                <thead><tr><th>Entrada</th><th>Etapa</th><th>Última atividade</th><th>Risco de abandono</th></tr></thead>
+                <thead><tr><th>Entrada</th><th>Etapa</th>{props.origins && <th>Origem publicitária</th>}<th>Última atividade</th><th>Risco de abandono</th></tr></thead>
                 <tbody>{activity.sessions.map(session => (
                   <tr key={session.journeyId}>
                     <td>{channels[session.entryChannel]}</td>
                     <td>{stages[session.stage]}</td>
+                    {props.origins && <td><EntryOrigin session={session} origins={props.origins}/></td>}
                     <td>{hour(session.lastActivityAt)}</td>
                     <td>{session.abandonmentScore == null ? "—" : Math.round(session.abandonmentScore * 100) + "%"}</td>
                   </tr>
