@@ -19,3 +19,13 @@
 .finance-insights summary { cursor:pointer; font-weight:600; }
 .finance-insights table { width:100%; text-align:left; font-size:0.875rem; border-spacing:0 10px; }
 .finance-insights th,.finance-insights td { padding-right:12px; white-space:nowrap; }
+
+@media (max-width: 640px) {
+  .finance-page__tabs > .tab-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .finance-page__tabs > .tab-bar .tab-bar__tab { min-width: 0; padding-inline: 4px; white-space: normal; }
+}

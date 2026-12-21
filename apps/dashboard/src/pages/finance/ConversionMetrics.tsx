@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Button } from "../../components/Button.js";
 import { DashboardHttpError } from "../../api/http/error.js";
 import type { DashboardApi } from "../../hooks/useApi.js";
@@ -218,9 +218,15 @@ function Numbers({
     });
   return (
     <>
-      <dl style={{ ...grid, margin: 0 }}>
+      <dl
+        style={{
+          ...grid,
+          margin: 0,
+          gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,120px),1fr))",
+        }}
+      >
         {Object.entries(stats).map(([label, value]) => (
-          <div key={label}>
+          <div key={label} style={{ minWidth: 0, overflowWrap: "anywhere" }}>
             <dt style={{ color: "var(--color-text-muted)", fontSize: 13 }}>
               {label}
             </dt>
