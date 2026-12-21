@@ -91,7 +91,10 @@ function commercialIntent(input: IncomingMessageInput, session: WhatsAppSessionE
   }
   const text = body.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   if (isHumanSupportDiscussion(body)
-    || /\b(nao|suporte|recibo|rastre\w*|meu pedido|reembolso|troca\w*|cancel\w*|devol\w*|garantia|nota fiscal)\b/.test(text)) return false;
+    || /\b(suporte|recibo|rastre\w*|meu pedido|reembolso|troca\w*|cancel\w*|devol\w*|garantia|nota fiscal)\b/.test(text)
+    || /\b(paguei|foi cobrado|ja comprei|(?:compra|pedido) (?:anterior|passad[ao]|de ontem|que fiz))\b/.test(text)) return false;
+  // Negating a purchase is different from mentioning a missing account.
+  if (/\bnao (?:tenho interesse|(?:quero|desejo|pretendo|vou|posso|gostaria de) (?:mais )?(?:comprar|encomendar|ver|fazer|adicionar|conhecer)|comprar|encomendar)\b/.test(text)) return false;
   return /\b(comprar|encomendar|adicionar ao carrinho|fazer (um )?pedido|quanto custa|qual (o )?(preco|valor)|tenho interesse|estou procurando|quero (ver |conhecer |saber mais sobre )?(os |um |uma )?(produtos?|catalogo|ofertas?))\b/.test(text);
 }
 

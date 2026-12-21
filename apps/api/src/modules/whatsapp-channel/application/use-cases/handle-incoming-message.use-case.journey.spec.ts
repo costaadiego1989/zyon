@@ -51,11 +51,21 @@ test("Zyon_FUN_02", async t => {
   assert.ok(entry.bindings.some(b => b.sessionKind === "conversation" && b.sessionId === "origin"));
   assert.equal(await f.prisma.salesJourneyEvent.count(), 1);
   assert.equal(await f.prisma.storefrontCart.count(), 0);
+
+  for (const [index, text] of ["Quero comprar duas camisas, mas não tenho cadastro.",
+    "Não tenho cadastro e quero comprar uma jaqueta"].entries()) {
+    f.session.conversationState!.conversationId = "new-buyer-" + index;
+    await f.execute(await f.input(text));
+    await f.project();
+    assert.equal(await f.prisma.salesJourney.count({ where: { entryChannel: "whatsapp" } }), 2 + index);
+  }
 });
 
 test("Zyon_FUN_03", async t => {
   const f = await setup(t);
-  for (const body of ["Oi", "Quero falar com o suporte", "Rastrear meu pedido", "Trocar o produto comprado", "Recibo", "Não quero comprar"]) {
+  for (const body of ["Oi", "Quero falar com o suporte", "Rastrear meu pedido", "Trocar o produto comprado", "Recibo", "Não quero comprar",
+    "Qual o valor que paguei na compra de ontem?", "Qual o preço do pedido anterior?",
+    "Não tenho interesse em encomendar", "Não quero mais comprar esse produto"]) {
     await f.execute(await f.input(body));
   }
   f.session.postSaleContext = { orderId: "order", stage: "awaiting_nps" } as never;
