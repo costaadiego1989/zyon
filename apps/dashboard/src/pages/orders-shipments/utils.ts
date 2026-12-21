@@ -86,7 +86,7 @@ export function filterOrdersByPeriod(
   if (!start && !end) return orders;
 
   return orders.filter((order) => {
-    const dateKey = dateKeyInDashboardTimeZone(order.completed_at ?? order.cancelled_at ?? "");
+    const dateKey = dateKeyInDashboardTimeZone(order.paid_at ?? order.completed_at ?? order.cancelled_at ?? "");
     return Boolean(dateKey && (!start || dateKey >= start) && (!end || dateKey <= end));
   });
 }

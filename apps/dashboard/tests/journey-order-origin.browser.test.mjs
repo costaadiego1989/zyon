@@ -173,3 +173,26 @@ test("Zyon_SAFE_02",async()=>{
     assert.ok(!requests.some(r=>r.pathname.includes("/meta-ads-agent/campaigns/")));
   },{staff:true});
 });
+
+async function ordersReport(rows, exercise) {
+  for (const width of [360,1280]) await openPanel({width,tab:"shipments",respond(path) {
+    if(path==="/orders") return {json:{data:rows,next_cursor:null}};
+  }},async page=>{
+    await page.getByRole("button",{name:"Todos",exact:true}).click();
+    await exercise(page,page.locator(".stat-card-group"));
+  });
+}
+
+test("Orders report uses the approval day in Brasilia for a late payment",async()=>{
+  await ordersReport([{...order,completed_at:"2026-12-18T13:00:00Z",paid_at:"2026-12-20T02:59:59Z"}],async(page,stats)=>{
+    await expect(stats).toContainText("120,00");
+    const from=page.getByLabel("Data inicial"),to=page.getByLabel("Data final");
+    await from.fill("2026-12-18");
+    await to.fill("2026-12-18");
+    await expect(stats).not.toContainText("120,00");
+    await to.fill("2026-12-19");
+    await from.fill("2026-12-19");
+    await expect(stats).toContainText("120,00");
+    await expect(page.getByText(/data de confirmação do pagamento.*Brasília/i)).toBeVisible();
+  });
+});

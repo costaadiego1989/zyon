@@ -143,6 +143,7 @@ function OrdersShipmentsView({ me,apiBaseUrl }: { me: MerchantProfile;apiBaseUrl
 
       {vm.message && !vm.expandedOrderId ? <div className="panel-error orders-feedback" role="alert"><span>{vm.message}</span><Button variant="outline" size="sm" disabled={vm.busy} onClick={() => void vm.reload()}>Tentar novamente</Button></div> : null}
 
+      <p className="muted">Por data de confirmação do pagamento, no horário de Brasília. Sem essa data, usamos a conclusão do pedido.</p>
       <PeriodFilter
         presets={[{ key: "all", label: "Todos" }, { key: "today", label: "Hoje" }, { key: "7d", label: "Últimos 7 dias" }, { key: "15d", label: "Últimos 15 dias" }, { key: "30d", label: "Últimos 30 dias" }]}
         active={period}
