@@ -42,7 +42,9 @@ export class RecoveryFollowUpJob implements OnModuleInit, OnModuleDestroy {
     if (this.timer) clearInterval(this.timer);
   }
 
-  async runOnce(now = new Date()): Promise<void> {
+  async runOnce(at?: Date): Promise<void> {
+    const clock = () => at ?? new Date();
+    const now = clock();
     if (this.running) return;
     this.running = true;
     try {
@@ -51,14 +53,15 @@ export class RecoveryFollowUpJob implements OnModuleInit, OnModuleDestroy {
         orderBy: [{ dueAt: "asc" }, { step: "asc" }, { id: "asc" }], take: 50,
       });
       for (const row of due) {
-        try { await this.process(row, now); }
-        catch { this.logger.error("recovery-follow-up: processing failed; durable dispatch state preserved", { followUpId: row.id }); }
+        try { await this.process(row, clock); }
+        catch { this.logger.error("recovery-follow-up: processing failed; durable dispatch state preserved", { step: row.step, reason: "recovery_processing_failed" }); }
       }
     } catch { this.logger.error("recovery-follow-up: due query failed"); }
     finally { this.running = false; }
   }
 
-  private async process(row: DueFollowUp, now: Date) {
+  private async process(row: DueFollowUp, clock: () => Date) {
+    const now = clock();
     if (row.expiresAt <= now) {
       await this.prisma.recoveryFollowUp.updateMany({ where: { id: row.id, status: "pending" }, data: { status: "cancelled", reason: "contact_window_expired" } });
       return;
@@ -80,6 +83,13 @@ export class RecoveryFollowUpJob implements OnModuleInit, OnModuleDestroy {
       if (!context) { await this.cancelCampaign(row, "recovery_no_longer_eligible"); return; }
       // A new link is generated for every step; a three-day-old token is never reused.
       link = await this.links.execute({ merchantId: row.merchantId, sessionId: row.sessionId });
+      if (this.consent.reserveCommercial && !await this.consent.reserveCommercial({
+        merchantId: row.merchantId, globalUserId: row.attempt.globalUserId, dispatchKey: `recovery:${row.sessionId}:${row.step}`,
+      })) {
+        await this.prisma.recoveryFollowUp.updateMany({ where: { id: row.id, status: "dispatching" },
+          data: { status: "cancelled", reason: "commercial_limit_reached" } });
+        return;
+      }
     } catch {
       await this.prisma.recoveryFollowUp.updateMany({ where: { id: row.id, status: "dispatching" }, data: { status: "failed", reason: "pre_dispatch_validation_unavailable" } });
       return;
@@ -88,7 +98,7 @@ export class RecoveryFollowUpJob implements OnModuleInit, OnModuleDestroy {
     let result;
     try {
       result = await this.sender.execute({
-        merchantId: row.merchantId, correlationId: row.id, type: "cart_recovery",
+        merchantId: row.merchantId, correlationId: row.id, type: "cart_recovery", recoveryStep: row.step,
         toPhone: context.phone, fallbackEmail: context.email,
         variables: { buyerName: context.name, storeName: context.storeName, link },
         emailSubject: `${context.storeName} | Continue de onde parou`,
@@ -96,8 +106,11 @@ export class RecoveryFollowUpJob implements OnModuleInit, OnModuleDestroy {
         assertDispatchAuthorized: async (channel) => {
           const current = await this.prisma.recoveryFollowUp.findUnique({ where: { id: row.id }, select: { status: true } });
           const latest = await this.authorizedContext(row);
-          if (current?.status !== "dispatching" || !latest || channel === "whatsapp" && !latest.phone
-            || channel === "email" && !latest.email) throw new Error("recovery_authority_changed");
+          if (current?.status !== "dispatching" || row.expiresAt <= clock() || !latest
+            || channel === "whatsapp" && (!latest.phone || latest.phone !== context.phone)
+            || channel === "email" && (!latest.email || latest.email !== context.email)) {
+            throw new Error("recovery_authority_changed");
+          }
         },
       });
     } catch {
@@ -107,8 +120,11 @@ export class RecoveryFollowUpJob implements OnModuleInit, OnModuleDestroy {
     const uncertain = result.status === "uncertain" || result.status === "sent" && !accepted;
     await this.prisma.recoveryFollowUp.updateMany({ where: { id: row.id, status: "dispatching" }, data: {
       status: accepted ? "sent" : uncertain ? "unknown" : result.status === "failed" ? "failed" : "cancelled",
+      ...(result.templateRevision && result.status !== "skipped" && (result.channel === "whatsapp_template" || result.channel === "email")
+        ? { templateMerchantId: row.merchantId, templateStep: row.step, templateRevision: result.templateRevision,
+          templateChannel: result.channel === "whatsapp_template" ? "whatsapp" : "email" } : {}),
       channel: result.channel, providerMessageId: result.messageId || null,
-      reason: result.reason ?? null, fallbackReason: result.fallbackReason ?? null, sentAt: accepted ? now : null,
+      reason: result.reason ?? null, fallbackReason: result.fallbackReason ?? null, sentAt: accepted ? clock() : null,
     } });
     if (uncertain || result.reason === "notification_authority_changed") await this.cancelPending(row, uncertain ? "provider_acceptance_unknown" : "recovery_no_longer_eligible");
   }
@@ -119,8 +135,8 @@ export class RecoveryFollowUpJob implements OnModuleInit, OnModuleDestroy {
       || !attempt.lastBuyerActivityAt || !attempt.sentAt || row.step < 1 || row.step > 2) return null;
     const session = await this.sessions.getSession(row.merchantId, row.sessionId);
     if (!session || session.globalUserId !== attempt.globalUserId
-      || new Date(session.updatedAt).getTime() !== attempt.lastBuyerActivityAt.getTime()
-      || !await this.eligibility.isStillEligible(session)) return null;
+      || new Date(session.updatedAt).getTime() > attempt.lastBuyerActivityAt.getTime()
+      || !await this.eligibility.isStillEligible(session, attempt.lastBuyerActivityAt)) return null;
     const strategy = await this.preferences.getConfig(row.merchantId);
     if (!strategy || strategy.active_strategy !== (attempt.strategyJson as { type?: unknown })?.type) return null;
     const account = await this.buyers.findByGlobalUserId(attempt.globalUserId);

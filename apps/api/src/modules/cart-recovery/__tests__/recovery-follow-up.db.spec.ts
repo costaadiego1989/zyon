@@ -1,4 +1,14 @@
-import test from "node:test";
+import test, { type TestContext } from "node:test";
+import { recoveryFlow } from "./recovery-flow.js";
+import { idleFixture } from "../../whatsapp-channel/application/services/__tests__/idle-recovery.fixture.js";
+import { PrismaCheckoutRepository } from "../../checkout/infrastructure/prisma/prisma-checkout.repository.js";
+import { AttemptCartRecoveryUseCase } from "../application/use-cases/attempt-cart-recovery.use-case.js";
+import { GenerateRecoveryLinkUseCase } from "../application/use-cases/generate-recovery-link.use-case.js";
+import { RecoveryLinkTokenService } from "../domain/recovery-link-token.service.js";
+import { RecoveryResumeOriginService } from "../application/services/recovery-resume-origin.service.js";
+import { SendWhatsAppMessageUseCase } from "../../whatsapp-templates/application/use-cases/send-whatsapp-message.use-case.js";
+import { PrismaWhatsAppTemplateRepository } from "../../whatsapp-templates/infrastructure/repositories/prisma-whatsapp-template.repository.js";
+import { RecoveryVersionResolver } from "../application/services/recovery-version-resolver.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
@@ -237,4 +247,200 @@ test("recovery reliability on disposable PostgreSQL", async t => {
     await db.merchant.deleteMany({ where: { id: { in: owned } } });
     await db.$disconnect();
   }
+});
+
+async function followUpFlow(t: TestContext) {
+  const f = await recoveryFlow(t);
+  const { prisma, input, sessions, attempts, consent, save, sender, links, state, start, now } = f;
+  for (const step of [0, 1, 2]) {
+    await save(step, 1);
+    await save(step, 1, "email");
+  }
+  await f.first().execute(input);
+  const buyer = { globalUserId: input.globalUserId, phone: input.buyerPhone, email: input.buyerEmail, displayName: input.buyerName };
+  const scanner = new RecoveryScannerJob(sessions, attempts, null as never, null as never, null as never, prisma, f.first());
+  const job = () => new RecoveryFollowUpJob(prisma, sessions,
+    { findByGlobalUserId: async () => buyer } as never, consent as never, sender, links, scanner,
+    { getConfig: async () => ({ active_strategy: input.forcedStrategy!.type }) } as never);
+  const run = async (hours: number) => {
+    state.time = start + hours * hour;
+    await Promise.all([job().runOnce(now()), job().runOnce(now())]);
+  };
+  const steps = () => prisma.recoveryFollowUp.findMany({ orderBy: { step: "asc" } });
+  return { ...f, buyer, run, steps, job };
+}
+
+test("Zyon_TPL_09", async t => {
+  const f = await followUpFlow(t);
+  await f.save(1, 2);
+  await f.run(24);
+  await f.save(2, 2);
+  await f.save(2, 3);
+  await f.run(72);
+  assert.deepEqual(f.posts.map(p => p.template.name), ["step_0_v1", "step_1_v2", "step_2_v3"]);
+  const links = f.posts.map(p => new URL(p.template.components[0].parameters[1].text));
+  assert.equal(new Set(links.map(l => l.href)).size, 3);
+  for (const [step, hours] of [0, 24, 72].entries()) {
+    const issuedAt = (f.start + hours * hour) / 1000;
+    const token = links[step].searchParams.get("recovery");
+    assert.equal(links[step].pathname, "/store/casa");
+    assert.deepEqual(f.tokens.verify(token, issuedAt), { ...f.scope, issuedAt, expiresAt: issuedAt + 72 * 3600 });
+    assert.throws(() => f.tokens.verify(token, issuedAt + 72 * 3600), /recovery_link_invalid_or_expired/);
+  }
+  assert.deepEqual((await f.steps()).map(r => [r.status, r.templateMerchantId, r.templateStep, r.templateChannel, r.templateRevision]),
+    [["sent", "store-a", 1, "whatsapp", 2], ["sent", "store-a", 2, "whatsapp", 3]]);
+  assert.equal(await f.prisma.recoveryAttempt.count(), 1);
+  assert.deepEqual(f.state.reserved, ["recovery:cart-a:0", "recovery:cart-a:1", "recovery:cart-a:2"]);
+});
+
+test("Zyon_REC_03", async t => {
+  for (const change of ["payment", "resume", "empty", "revoke", "recipient"]) {
+    const f = await followUpFlow(t);
+    const check = f.meta.syncStatus.bind(f.meta);
+    f.meta.syncStatus = async (...args) => {
+      if (change === "payment") await f.sql.query("INSERT INTO payment_intents VALUES ('paid','store-a','cart-a','approved') ON CONFLICT DO NOTHING");
+      if (change === "resume") await f.prisma.checkoutSession.update({ where: f.where, data: { updatedAt: f.now() } });
+      if (change === "empty") await f.prisma.checkoutSession.update({ where: f.where, data: { cart: { items: [] }, updatedAt: f.input.lastBuyerActivityAt } });
+      if (change === "revoke") f.state.allowed.clear();
+      if (change === "recipient") f.buyer.phone = "+5511999992222";
+      return check(...args);
+    };
+    await f.run(24);
+    assert.equal(f.posts.length, 1, change);
+    assert.equal(f.emails.length, 0, change);
+    assert.equal((await f.steps())[0].status, "cancelled", change);
+    assert.equal((await f.steps())[0].reason, "notification_authority_changed", change);
+    assert.ok(f.checks.some(c => c[1] === "step_1_v1"), change);
+  }
+});
+
+test("Zyon_REC_04", async t => {
+  for (const change of ["payment", "checkout", "empty", "whatsapp"]) {
+    const f = await followUpFlow(t);
+    if (change === "payment") await f.sql.query("INSERT INTO payment_intents VALUES ('paid','store-a','cart-a','approved')");
+    if (change === "checkout") await f.prisma.checkoutSession.update({ where: f.where, data: { updatedAt: f.now() } });
+    if (change === "empty") await f.prisma.checkoutSession.update({ where: f.where, data: { cart: { items: [] }, updatedAt: f.input.lastBuyerActivityAt } });
+    if (change === "whatsapp") await f.prisma.whatsAppSession.create({ data: {
+      merchantId: f.input.merchantId, buyerPhone: "5511999991111", deviceId: "META_CLOUD:qa", lastActivityAt: new Date(f.start + hour),
+    } });
+    await f.run(24);
+    assert.deepEqual((await f.steps()).map(row => row.status), ["cancelled", "cancelled"], change);
+    await f.run(72);
+    assert.equal(f.posts.length, 1, change);
+    assert.equal(f.emails.length, 0, change);
+  }
+});
+
+test("Zyon_REC_05", async t => {
+  const f = await followUpFlow(t);
+  f.state.allowed.delete("whatsapp");
+  await f.save(1, 2, "email");
+  await f.run(24);
+  f.state.allowed.delete("email");
+  await f.run(72);
+  assert.equal(f.posts.length, 1);
+  assert.equal(f.emails.length, 1);
+  assert.match(f.emails[0], /Etapa 1 v2 para Ana/);
+  assert.deepEqual((await f.steps()).map(row => [row.status, row.templateChannel, row.templateRevision]),
+    [["sent", "email", 2], ["cancelled", null, null]]);
+});
+
+test("Zyon_REC_07", async t => {
+  const f = await idleFixture(t);
+  const { db, merchantId, scope, old, advance } = f;
+  const where = { merchantId_sessionId: scope };
+  const items = [{ sku: "book", quantity: 1 }];
+  const globalUserId = scope.sessionId;
+  await db.checkoutSession.update({ where, data: { cart: { items }, updatedAt: old } });
+  await db.storefrontCart.create({ data: { ...scope, items, expiresAt: new Date(Date.now() + 72 * hour) } });
+  try {
+    await f.job().scan();
+    assert.equal(f.requests.length, 1);
+    assert.equal((await f.rows())[0].state, "sent");
+    assert.equal(await db.recoveryAttempt.count({ where: scope }), 0);
+    advance(120_000);
+    const sessions = new PrismaCheckoutRepository(db);
+    const attempts = new PrismaRecoveryAttemptRepository(db);
+    const versions = new PrismaRecoveryTemplateLifecycleRepository(db);
+    const shared = new PrismaWhatsAppTemplateRepository(db);
+    const resolver = new RecoveryVersionResolver(versions, shared, { createAndSubmit: async () => assert.fail(), syncStatus: async () => assert.fail() });
+    const emails: string[] = [];
+    const sender = new SendWhatsAppMessageUseCase(shared, undefined, undefined, { async send(mail) {
+      emails.push(mail.html);
+      return { status: "sent", messageId: "email-" + emails.length };
+    } }, undefined, db, resolver);
+    const links = new GenerateRecoveryLinkUseCase(db, sessions, new RecoveryLinkTokenService("test-only-synthetic-recovery-secret"),
+      new RecoveryResumeOriginService(db, { findById: async () => ({ ...f.config, whatsappNumber: "+5511999993333" }) } as never));
+    const consent = { canContact: async () => true, reserveCommercial: async () => true };
+    const first = new AttemptCartRecoveryUseCase(attempts, { now: () => new Date(Date.now()) }, sender,
+      () => links.execute(scope), consent);
+    for (const step of [0, 1, 2]) await versions.saveStep(merchantId, "editor", {
+      step, channel: "email", expectedRevision: 0, subject: "Loja", body: "Etapa " + step + " {{link}}", tone: "direct",
+    }, null);
+    const strategy = { type: "personalized_cross_sell" as const, suggested_skus: [] };
+    const email = "test@example.invalid";
+    const result = await first.execute({ ...scope, globalUserId, buyerEmail: email, lastBuyerActivityAt: old,
+      forcedStrategy: strategy, abandonmentScore: .8, events: ["idle_30_seconds"],
+      buyerHistory: { known_buyer: false, discount_sensitivity: "low", recent_skus: [] },
+      merchantRules: { allowFreeShipping: false, maxDiscountPercent: 0 } });
+    assert.equal(result.created, true);
+    const scanner = new RecoveryScannerJob(sessions, attempts, null as never, null as never, null as never, db, first);
+    const scoped = db.$extends({ query: { recoveryFollowUp: { findMany({ args, query }) {
+      return query({ ...args, where: { ...args.where, merchantId } });
+    } } } }) as unknown as PrismaClient;
+    const job = () => new RecoveryFollowUpJob(scoped, sessions, { findByGlobalUserId: async () => ({ globalUserId, email }) } as never,
+      consent as never, sender, links, scanner, { getConfig: async () => ({ active_strategy: strategy.type }) } as never);
+    for (const elapsed of [24, 48, 1, 24]) {
+      advance(elapsed * hour);
+      await Promise.all([job().runOnce(new Date(Date.now())), job().runOnce(new Date(Date.now()))]);
+    }
+    assert.deepEqual(emails.map(html => html.match(/Etapa [0-2]/)?.[0]), ["Etapa 0", "Etapa 1", "Etapa 2"]);
+    assert.equal(await db.recoveryFollowUp.count({ where: { ...scope, status: "sent" } }), 2);
+    assert.equal(await db.recoveryMessage.count({ where: { merchantId, status: "accepted" } }), 3);
+    assert.equal(f.requests.length, 1);
+  } finally {
+    await db.recoveryMessage.deleteMany({ where: { merchantId } });
+    await db.recoveryAttempt.deleteMany({ where: scope });
+    await db.storefrontCart.deleteMany({ where: scope });
+    assert.equal(await db.recoveryMessage.count({ where: { merchantId } }), 0);
+    assert.equal(await db.recoveryAttempt.count({ where: scope }), 0);
+  }
+});
+
+test("a transport timeout prevents replay and a later send after restart", async t => {
+  const f = await followUpFlow(t);
+  f.state.timeout = true;
+  await f.run(24);
+  await f.run(25);
+  await f.run(72);
+  assert.equal(f.posts.length, 2);
+  assert.equal(f.emails.length, 0);
+  assert.deepEqual((await f.steps()).map(r => [r.status, r.templateRevision]), [["unknown", 1], ["cancelled", null]]);
+});
+
+test("a long outage expires step one before resolving only the last approved revision", async t => {
+  const f = await followUpFlow(t);
+  await f.run(72);
+  assert.deepEqual(f.posts.map(post => post.template.name), ["step_0_v1", "step_2_v1"]);
+  assert.deepEqual((await f.steps()).map(r => r.status), ["cancelled", "sent"]);
+});
+
+test("minute polling never dispatches outside the two windows or after a denied commercial reservation", async t => {
+  const f = await followUpFlow(t);
+  const timer = t.mock.method(globalThis, "setInterval", () => ({}));
+  const worker = f.job();
+  worker.onModuleInit();
+  worker.onModuleDestroy();
+  assert.equal(timer.mock.calls[0].arguments[1], 60_000);
+  timer.mock.restore();
+  await f.run(23);
+  assert.deepEqual((await f.steps()).map(r => r.status), ["pending", "pending"]);
+  f.consent.reserveCommercial = async () => false;
+  await f.run(24);
+  assert.equal((await f.steps())[0].reason, "commercial_limit_reached");
+  f.consent.reserveCommercial = async () => true;
+  await f.run(96);
+  assert.equal((await f.steps())[1].reason, "contact_window_expired");
+  assert.equal(f.posts.length, 1);
+  assert.equal(f.emails.length, 0);
 });
