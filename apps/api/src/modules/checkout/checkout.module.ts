@@ -49,6 +49,8 @@ import { TrackCheckoutEventUseCase } from "./application/use-cases/track-checkou
 import { UpdateOrderTrackingUseCase } from "./application/use-cases/update-order-tracking.use-case.js";
 import { UpdateCartUseCase } from "./application/use-cases/update-cart.use-case.js";
 import { UpdateCrossStoreCartUseCase } from "./application/use-cases/update-cross-store-cart.use-case.js";
+import { SalesJourneyController } from "./presentation/http/sales-journey.controller.js";
+import { GetSalesJourneyFunnelUseCase } from "./application/use-cases/get-sales-journey-funnel.use-case.js";
 import { GetFunnelUseCase } from "./application/use-cases/get-funnel.use-case.js";
 import { GetFunnelSessionsUseCase } from "./application/use-cases/get-funnel-sessions.use-case.js";
 import { CheckoutCustomerService } from "./application/services/checkout-customer.service.js";
@@ -136,7 +138,7 @@ import { WhatsAppTemplatesModule } from "../whatsapp-templates/whatsapp-template
     NotificationsModule,
     WhatsAppTemplatesModule,
   ],
-  controllers: [CheckoutController],
+  controllers: [CheckoutController, SalesJourneyController],
   providers: [
     ProductAnalyticsGuard,
     { provide: PublicServiceBookingReader, useFactory: (prisma: PrismaClient) => new PublicServiceBookingReader(prisma), inject: [PRISMA_CLIENT] },
@@ -204,6 +206,7 @@ import { WhatsAppTemplatesModule } from "../whatsapp-templates/whatsapp-template
     GetTimeseriesUseCase,
     GetMerchantRulesUseCase,
     UpdateMerchantRulesUseCase,
+    GetSalesJourneyFunnelUseCase,
     GetFunnelUseCase,
     GetFunnelSessionsUseCase,
     AgentRulesContextAdapter,

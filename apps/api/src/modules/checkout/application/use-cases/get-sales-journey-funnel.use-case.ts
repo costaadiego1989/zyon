@@ -117,6 +117,24 @@ async function population(
   return { ...summary(data, range, now), breakdowns };
 }
 
+async function historicalCoverage(tx: Prisma.TransactionClient, merchantId: string, range: Range) {
+  const first = await tx.salesJourney.findFirst({
+    where: { merchantId }, orderBy: { enteredAt: "asc" }, select: { enteredAt: true },
+  });
+  // Older telemetry lacks canonical identity. Preserve the legacy reports
+  // independently so no historical session is silently promoted to a journey.
+  const earlier = !first || first.enteredAt > range.from
+    ? await tx.checkoutEvent.findFirst({
+      where: { merchantId, occurredAt: { gte: range.from, lte: range.to, lt: first?.enteredAt } },
+      select: { id: true },
+    }) : null;
+  const id = encodeURIComponent(merchantId);
+  return {
+    firstEntryAt: first?.enteredAt.toISOString() ?? null, hasEarlierHistory: !!earlier,
+    legacyPaths: { checkout: "/checkout/funnel/" + id, storefront: "/storefront/funnel/" + id },
+  };
+}
+
 @Injectable()
 export class GetSalesJourneyFunnelUseCase {
   constructor(@Inject(PRISMA_CLIENT) private readonly prisma: PrismaClient) {}
@@ -135,6 +153,7 @@ export class GetSalesJourneyFunnelUseCase {
       const origins = media ? await journeyOrigins(tx, merchantId) : undefined;
       return {
         ...current, previous, origins, timeZone: DASHBOARD_TIME_ZONE,
+        coverage: await historicalCoverage(tx, merchantId, range),
         processedAt: progress?.processedAt.toISOString() ?? null,
         filters: { period, channel: "all" as const, breakdown: "none" as const, compare: false, ...filters },
       };
