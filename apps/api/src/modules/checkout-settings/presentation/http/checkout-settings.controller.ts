@@ -30,7 +30,9 @@ import { EntityTagService } from "../../../../shared/http/entity-tag.service.js"
 import { Idempotent } from "../../../../shared/http/idempotency/idempotent.decorator.js";
 import { PublicRoute } from "../../../../shared/tenant/tenant.guard.js";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
-import { findMerchantAgentRule } from "../../../agent-rules/infrastructure/find-merchant-agent-rule.js";
+import {
+  AGENT_RULES_REPOSITORY, type AgentRulesRepository,
+} from "../../../agent-rules/domain/ports/agent-rules-repository.port.js";
 import { idlePolicyFor } from "../../domain/idle-policy.js";
 import { RequireTenantAccess } from "../../../integrations/presentation/http/tenant-access.decorator.js";
 import { TenantAccessGuard } from "../../../integrations/presentation/http/tenant-access.guard.js";
@@ -163,12 +165,12 @@ export class CheckoutSettingsController {
     private readonly resetSettings: ResetCheckoutSettingsUseCase,
     private readonly getContext: GetCheckoutSettingsContextUseCase,
     private readonly entityTags: EntityTagService,
-    @Inject(PRISMA_CLIENT) private readonly prisma?: PrismaClient,
+    @Inject(AGENT_RULES_REPOSITORY) private readonly agentRules?: Pick<AgentRulesRepository, "getDefault">,
   ) {}
 
   private async currentSettings(merchantId: string) {
     const settings = await this.getSettings.execute(merchantId);
-    const rule = this.prisma && await findMerchantAgentRule(this.prisma, merchantId);
+    const rule = await this.agentRules?.getDefault(merchantId);
     const identity = rule?.identity;
     const agent: { tone?: string; persona?: string } = {};
     if (identity && typeof identity === "object" && !Array.isArray(identity)) {

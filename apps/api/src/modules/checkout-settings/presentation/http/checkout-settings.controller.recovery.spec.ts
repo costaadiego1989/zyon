@@ -5,9 +5,12 @@ import type { AddressInfo } from "node:net";
 import test, { type TestContext } from "node:test";
 import { Module, ValidationPipe } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
+import { checkoutSettingsEndpoints } from "../../../../../../dashboard/src/api/endpoints/checkout-settings.js";
 import { EntityTagService } from "../../../../shared/http/entity-tag.service.js";
 import { ProblemDetailsFilter } from "../../../../shared/http/problem-details.filter.js";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
+import { AGENT_RULES_REPOSITORY } from "../../../agent-rules/domain/ports/agent-rules-repository.port.js";
+import { PrismaAgentRulesRepository } from "../../../agent-rules/infrastructure/prisma-agent-rules.repository.js";
 import { AuthCookieService } from "../../../auth/domain/services/auth-cookie.service.js";
 import { JwtService } from "../../../auth/domain/services/jwt.service.js";
 import { AuthenticateMerchantApiKeyService } from "../../../integrations/application/authenticate-merchant-api-key.service.js";
@@ -37,6 +40,7 @@ async function setup(t: TestContext) {
       GetCheckoutSettingsUseCase, GetCheckoutSettingsContextUseCase, ResetCheckoutSettingsUseCase,
       UpdateCheckoutSettingsUseCase, EntityTagService,
       { provide: PRISMA_CLIENT, useValue: prisma },
+      { provide: AGENT_RULES_REPOSITORY, useValue: new PrismaAgentRulesRepository(prisma) },
       { provide: CHECKOUT_SETTINGS_REPOSITORY, useValue: repo },
       { provide: JwtService, useValue: jwt },
       { provide: AuthCookieService, useValue: new AuthCookieService() },
@@ -47,11 +51,12 @@ async function setup(t: TestContext) {
   })
   class TestModule {}
   const app = await NestFactory.create(TestModule, { logger: false, abortOnError: false });
+  app.setGlobalPrefix("v1");
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
   app.useGlobalFilters(new ProblemDetailsFilter());
   await app.listen(0, "127.0.0.1");
   t.after(() => app.close());
-  const endpoint = "http://127.0.0.1:" + (app.getHttpServer().address() as AddressInfo).port + "/checkout-settings";
+  const endpoint = "http://127.0.0.1:" + (app.getHttpServer().address() as AddressInfo).port + "/v1/checkout-settings";
   const owner = await issue("owner");
   const auth = (token: string): Record<string, string> => token ? { authorization: "Bearer " + token } : {};
   const get = (token = owner, query = "") => fetch(endpoint + query, { headers: auth(token) });
@@ -62,7 +67,7 @@ async function setup(t: TestContext) {
   return { repo, sql, prisma, endpoint, issue, owner, get, put };
 }
 
-const fixed = { channel: "storefront", expectedRevision: 0, mode: "fixed", text: "Precisa de ajuda?" };
+const fixed = { channel: "storefront", expectedRevision: 0, mode: "fixed", text: "Precisa de ajuda?" } as const;
 const ai = { channel: "whatsapp", expectedRevision: 0, mode: "ai", tone: "inherit" };
 
 test("Zyon_IDL_07", async t => {
@@ -256,4 +261,22 @@ test("a disabled trigger publishes no fixed message", async t => {
   assert.equal(body.enabledTriggers.includes("idle_30_seconds"), false);
   assert.equal(body.triggerMessages.idle_30_seconds, undefined);
   assert.equal(JSON.stringify(body).includes(fixed.text), false);
+});
+
+test("the real dashboard client round trips both channels and keeps a conflicting draft against the live HTTP contract", async t => {
+  const { endpoint, owner, repo } = await setup(t);
+  const api = checkoutSettingsEndpoints(new URL(endpoint).origin, (input, init) => {
+    const headers = new Headers(init?.headers);
+    headers.set("authorization", "Bearer " + owner);
+    return fetch(input, { ...init, headers });
+  });
+  const first = await api.getCheckoutSettings();
+  const saved = await api.patchCheckoutSettings({ idlePolicy: fixed }, first.etag);
+  const draft = { idlePolicy: { channel: "whatsapp", expectedRevision: 0, mode: "ai", tone: "inherit" } } as const;
+  await assert.rejects(api.patchCheckoutSettings(draft, first.etag), { status: 412 });
+  assert.equal((await repo.get("store-a"))?.interventionPolicy.idlePolicies?.whatsapp, undefined);
+  const next = await api.patchCheckoutSettings(draft, saved.etag);
+  assert.deepEqual(next.idle?.storefront, { mode: "fixed", text: fixed.text, revision: 1 });
+  assert.deepEqual(next.idle?.whatsapp, { mode: "ai", tone: "inherit", revision: 1 });
+  assert.deepEqual(await api.getCheckoutSettings(), next);
 });

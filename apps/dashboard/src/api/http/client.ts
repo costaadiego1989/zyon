@@ -103,6 +103,10 @@ export async function dashboardJson<T>(
   fetchImpl?: typeof fetch
 ): Promise<T> {
   const res = await dashboardFetch(apiBaseUrl, path, init, fetchImpl);
+  return readDashboardJson<T>(res, path);
+}
+
+export async function readDashboardJson<T>(res: Response, path: string): Promise<T> {
   const text = await res.text();
   if (!res.ok) {
     if (res.status === 401 && !path.includes("/embed/")) {

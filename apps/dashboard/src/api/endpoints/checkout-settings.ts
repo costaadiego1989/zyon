@@ -1,11 +1,24 @@
-import { dashboardFetch, dashboardJson } from "../http/client.js";
+import type { IdleChannel, ResolvedIdlePolicy } from "@zyon/shared-types";
+import { dashboardFetch, dashboardJson, readDashboardJson } from "../http/client.js";
 import { reportError } from "../../lib/observability/error-reporter.js";
 import type { CheckoutSettings, CheckoutSettingsPatch } from "../types.js";
 
+export type CheckoutEditorSettings = CheckoutSettings & {
+  etag?: string;
+  idle?: Record<IdleChannel, ResolvedIdlePolicy> & { agent: { tone?: string; persona?: string } };
+};
+
 export function checkoutSettingsEndpoints(base: string, f: typeof fetch) {
+  async function editorRequest(init: Parameters<typeof dashboardFetch>[2]): Promise<CheckoutEditorSettings> {
+    const path = "/checkout-settings";
+    const response = await dashboardFetch(base, path, init, f);
+    const settings = await readDashboardJson<CheckoutEditorSettings>(response, path);
+    return { ...settings, etag: response.headers.get("etag")?.replace(/^W\//i, "") };
+  }
+
   return {
-    getCheckoutSettings(): Promise<CheckoutSettings> {
-      return dashboardJson(base, "/checkout-settings", { method: "GET", cache: "no-store" }, f);
+    getCheckoutSettings(): Promise<CheckoutEditorSettings> {
+      return editorRequest({ method: "GET", cache: "no-store" });
     },
 
     async appendCheckoutRule(rule: CheckoutSettings["advancedRules"][number]): Promise<CheckoutSettings> {
@@ -21,7 +34,14 @@ export function checkoutSettingsEndpoints(base: string, f: typeof fetch) {
       }, f);
     },
 
-    async patchCheckoutSettings(patch: CheckoutSettingsPatch): Promise<CheckoutSettings> {
+    async patchCheckoutSettings(patch: CheckoutSettingsPatch, etag?: string): Promise<CheckoutEditorSettings> {
+      // An idle edit belongs to the snapshot shown in the editor. Never
+      // substitute a newer snapshot or a wildcard after a failed read.
+      if (patch.idlePolicy || etag !== undefined) {
+        const revision = etag?.replace(/^W\//i, "");
+        if (!revision || !/^"[^"\r\n]+"$/.test(revision)) throw new Error("checkout_settings_revision_required");
+        return editorRequest({ method: "PUT", headers: { "If-Match": revision }, jsonBody: patch });
+      }
       let ifMatchValue = "*";
       try {
         // This read is the concurrency baseline for the following PUT. It must
@@ -42,11 +62,11 @@ export function checkoutSettingsEndpoints(base: string, f: typeof fetch) {
         // Best-effort ETag lookup; PUT will still run with "If-Match: *".
         reportError({ source: "checkout-settings.patch.etag", error: err, severity: "warning" });
       }
-      return dashboardJson(base, "/checkout-settings", {
+      return editorRequest({
         method: "PUT",
         headers: { "If-Match": ifMatchValue },
         jsonBody: patch,
-      }, f);
+      });
     },
   };
 }
