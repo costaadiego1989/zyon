@@ -53,6 +53,10 @@ export class EmbedTokenService {
     this.secret = secret ?? { value: embedSecret() };
   }
 
+  signWhatsAppConversion(payload: string): string {
+    return createHmac("sha256", this.secret.value).update("whatsapp:checkout:conversion:v1:").update(payload).digest("hex");
+  }
+
   sign(claims: EmbedTokenClaims): string {
     const payload = Buffer.from(JSON.stringify(claims), "utf8").toString("base64url");
     const sig = createHmac("sha256", this.secret.value).update(payload).digest("base64url");

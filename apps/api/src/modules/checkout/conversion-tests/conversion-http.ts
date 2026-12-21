@@ -89,5 +89,5 @@ export async function http(t: TestContext, controller: Type, view: () => Convers
       },
       body: JSON.stringify(body),
     });
-  return { request, claims, getSession, session_id };
+  return { request, claims, getSession, session_id, scope, service, tokens };
 }

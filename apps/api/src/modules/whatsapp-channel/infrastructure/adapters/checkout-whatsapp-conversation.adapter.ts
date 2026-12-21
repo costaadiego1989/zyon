@@ -1,3 +1,5 @@
+import { answerConversion } from "../../application/services/whatsapp-conversion-buttons.js";
+import { ConversionResponseService } from "../../../checkout/application/services/conversion-response.service.js";
 import { requestedProduct, welcomeProducts } from "../repositories/whatsapp-showcase.js";
 import { Logger, BadGatewayException, BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, Optional, UnprocessableEntityException } from "@nestjs/common";
 import { SendChatMessageUseCase } from "../../../checkout/application/use-cases/send-chat-message.use-case.js";
@@ -80,6 +82,7 @@ export class CheckoutWhatsAppConversationAdapter implements WhatsAppConversation
     @Optional() private readonly benefits?: WhatsAppCheckoutBenefitsService,
     @Optional() @Inject(STOREFRONT_TELEMETRY_PORT) private readonly telemetry?: StorefrontTelemetryPort,
     @Optional() private readonly serviceBooking?: WhatsAppServiceBookingService,
+    @Optional() private readonly conversionResponses?: ConversionResponseService,
   ) {}
 
   async respondServiceBooking(input: Parameters<NonNullable<WhatsAppConversationPort["respondServiceBooking"]>>[0]): Promise<WhatsAppStructuredResponse> {
@@ -233,14 +236,35 @@ export class CheckoutWhatsAppConversationAdapter implements WhatsAppConversation
     // verified phone/cart owner may command a monetary operation in its session.
     const cashbackCommand = !input.action && !input.attachmentContext && this.cashback ? parseCashbackCommand(input.message) : null;
     const benefitCommand = !input.action && !input.attachmentContext && this.benefits ? parseWhatsAppBenefitCommand(input.message) : null;
-    if (cashbackCommand || benefitCommand) {
+    const conversion = input.action?.kind === "tool" && input.action.tool === "checkout_conversion" ? input.action.args : undefined;
+    if (conversion || cashbackCommand || benefitCommand) {
       if (!identitySession || !boundBuyer || identitySession.globalUserId !== boundBuyer.globalUserId) {
         return { agentMessage: "Confirme sua identidade no pedido para consultar e usar benefícios desta conta.",
           quickReplies: ["Ver carrinho"], blocks: [], merchantName: config.name, state };
       }
-      const commandResponse = cashbackCommand
+      let conversionReply: { agentMessage: string; quickReplies: string[] } | undefined;
+      if (conversion) {
+        const quickReplies = ["Continuar compra"];
+        try {
+          if (!this.embedTokens || !this.conversionResponses || identitySession.sessionId !== state.checkoutSessionId ||
+            identitySession.cart.cart_ref !== state.conversationId || state.stage !== "checkout") {
+            throw new ForbiddenException("whatsapp_conversion_owner_required");
+          }
+          const result = await answerConversion(this.embedTokens, this.conversionResponses, {
+            merchantId: input.merchantId, sessionId: identitySession.sessionId,
+          }, conversion);
+          conversionReply = {
+            agentMessage: result.decision === "decline" ? "Oferta recusada." :
+              result.kind === "coupon" ? "Cupom aplicado." : "Complemento adicionado.",
+            quickReplies,
+          };
+        } catch {
+          conversionReply = { agentMessage: "Não foi possível confirmar essa oferta. Confira o resumo atualizado.", quickReplies };
+        }
+      }
+      const commandResponse = conversionReply ?? (cashbackCommand
         ? await respondToCashbackCommand(this.cashback!, identitySession, input.message, input.messageId)
-        : await this.benefits!.respond(identitySession, input.message);
+        : await this.benefits!.respond(identitySession, input.message));
       if (commandResponse) {
         const current = await this.sessions.getSession(input.merchantId, identitySession.sessionId);
         if (!current || current.globalUserId !== identitySession.globalUserId) throw new ForbiddenException("whatsapp_checkout_buyer_changed");
