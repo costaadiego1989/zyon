@@ -380,6 +380,9 @@ export class CheckoutSettingsEditorPatchDto extends CheckoutSettingsPatchDto {
 }
 
 export class WidgetConfigDto {
+  @ApiProperty({ description: "Public Storefront idle mode, revision and enabled fixed message" })
+  idlePolicy!: { mode: "legacy" | "fixed" | "ai"; revision: number; text?: string };
+
   @ApiPropertyOptional({ type: CheckoutAssistanceDto })
   assistance?: CheckoutAssistanceDto;
 

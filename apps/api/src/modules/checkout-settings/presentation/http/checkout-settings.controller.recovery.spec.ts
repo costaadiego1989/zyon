@@ -21,6 +21,8 @@ import { CheckoutSettingsController, CheckoutSettingsPublicController } from "./
 
 async function setup(t: TestContext) {
   const { prisma, sql } = await checkoutSettingsDatabase(t);
+  await sql.query("ALTER TABLE merchants ADD COLUMN budget_mode_enabled boolean DEFAULT false");
+  await sql.query("CREATE TABLE merchant_rules(merchant_id text PRIMARY KEY, max_discount_percent decimal)");
   const repo = new PrismaCheckoutSettingsRepository(prisma);
   const sessions = new Map<string, unknown>();
   const jwt = new JwtService(randomBytes(32).toString("hex"), 3600, {
@@ -187,4 +189,71 @@ test("read access is scoped to the authenticated merchant and an invalid session
   const result = await other.json();
   assert.deepEqual(result.idle.storefront, { mode: "legacy", revision: 0 });
   assert.equal(JSON.stringify(result).includes(fixed.text), false);
+});
+
+async function widgetFixture(t: TestContext) {
+  const fixture = await setup(t);
+  const { endpoint, get, put, prisma } = fixture;
+  await prisma.agentRule.create({ data: {
+    merchantId: "store-a", scope: "merchant_default", agentId: "default",
+    identity: { persona: "private-agent", tone: "technical", email: "agent@example.test" },
+    capabilities: {}, guardrails: {}, checkoutSettings: {},
+  } });
+  const initial = await get();
+  const triggerRules = (await initial.json()).triggerRules;
+  const rule = triggerRules.find((item: { trigger: string }) => item.trigger === "idle_30_seconds");
+  Object.assign(rule, { message: "old-idle", couponCode: "obsolete" });
+  const first = await put({ triggerRules, idlePolicy: { ...fixed, channel: "whatsapp", text: "private-whatsapp" } },
+    initial.headers.get("etag"));
+  assert.equal(first.status, 200);
+  const widget = (query = "?merchantId=store-a") => fetch(endpoint + "/widget-config" + query);
+  return { ...fixture, widget, tag: first.headers.get("etag"), triggerRules };
+}
+
+test("widget exposes the effective fixed text and never appends an old coupon or the other channel's data", async t => {
+  const { put, widget, tag } = await widgetFixture(t);
+  const saved = await put({ idlePolicy: fixed }, tag);
+  assert.equal(saved.status, 200);
+  const response = await widget();
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body.idlePolicy, { mode: "fixed", revision: 1, text: fixed.text });
+  assert.deepEqual(body.triggerMessages.idle_30_seconds, { message: fixed.text });
+  assert.equal(body.idleSeconds, 180);
+  assert.doesNotMatch(JSON.stringify(body), /private-whatsapp|private-agent|agent@example|old-idle|obsolete|technical/);
+});
+
+test("contextual widget returns only public mode and revision, suppressing the legacy message and private instructions", async t => {
+  const { put, widget, tag } = await widgetFixture(t);
+  const saved = await put({ idlePolicy: { ...ai, channel: "storefront", tone: "custom", customTone: "private-style" } }, tag);
+  assert.equal(saved.status, 200);
+  const body = await (await widget()).json();
+  assert.deepEqual(body.idlePolicy, { mode: "ai", revision: 1 });
+  assert.equal(body.triggerMessages.idle_30_seconds, undefined);
+  assert.doesNotMatch(JSON.stringify(body), /private-|old-idle|obsolete|agent@example|technical|customTone|whatsapp/);
+});
+
+test("widget preserves the legacy trigger and rejects missing, ambiguous and non-storefront requests", async t => {
+  const { widget } = await widgetFixture(t);
+  const body = await (await widget()).json();
+  assert.deepEqual(body.idlePolicy, { mode: "legacy", revision: 0 });
+  assert.deepEqual(body.triggerMessages.idle_30_seconds, { message: "old-idle", couponCode: "obsolete" });
+  for (const query of ["", "?merchantId=", "?merchantId=store-a&merchantId=store-b", "?merchantId=store-a&channel=whatsapp"]) {
+    const response = await widget(query);
+    assert.equal(response.status, 400);
+    assert.doesNotMatch(await response.text(), /private-|old-idle/);
+  }
+  const other = await widget("?merchantId=store-b");
+  assert.equal(other.status, 200);
+  assert.doesNotMatch(await other.text(), /private-|old-idle/);
+});
+
+test("a disabled trigger publishes no fixed message", async t => {
+  const { put, widget, tag, triggerRules } = await widgetFixture(t);
+  triggerRules.find((item: { trigger: string }) => item.trigger === "idle_30_seconds").enabled = false;
+  assert.equal((await put({ idlePolicy: fixed, triggerRules }, tag)).status, 200);
+  const body = await (await widget()).json();
+  assert.equal(body.enabledTriggers.includes("idle_30_seconds"), false);
+  assert.equal(body.triggerMessages.idle_30_seconds, undefined);
+  assert.equal(JSON.stringify(body).includes(fixed.text), false);
 });

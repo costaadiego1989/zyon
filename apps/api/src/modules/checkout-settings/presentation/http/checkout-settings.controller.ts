@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   ForbiddenException,
@@ -71,9 +72,23 @@ export class CheckoutSettingsPublicController {
   @Get("widget-config")
   @PublicRoute()
   async getWidgetConfig(
-    @Query("merchantId") merchantId: string,
+    @Query("merchantId") merchantId: unknown,
+    @Query("channel") channel?: unknown,
   ): Promise<WidgetConfigDto> {
+    if (typeof merchantId !== "string" || !merchantId.trim() || (channel !== undefined && channel !== "storefront")) {
+      throw new BadRequestException("invalid_widget_scope");
+    }
     const settings = await this.getSettings.execute(merchantId);
+    const idle = idlePolicyFor(settings.interventionPolicy, "storefront");
+    const enabled = settings.triggerRules.filter(rule => rule.enabled);
+    const triggerMessages: NonNullable<WidgetConfigDto["triggerMessages"]> = {};
+    for (const rule of enabled) {
+      if (rule.trigger === "idle_30_seconds" && idle.mode !== "legacy") {
+        if (idle.mode === "fixed") triggerMessages[rule.trigger] = { message: idle.text };
+      } else if (rule.message) {
+        triggerMessages[rule.trigger] = { message: rule.message, couponCode: rule.couponCode };
+      }
+    }
     const merchant = await this.prisma.merchant.findUnique({ where: { id: merchantId }, select: { budgetModeEnabled: true } });
 
     // Merchant hard cap on total discount (from merchant rules). The widget uses
@@ -104,14 +119,13 @@ export class CheckoutSettingsPublicController {
       cartPresentationMode: settings.widgetBehavior.cartPresentationMode ?? "floating",
       budgetModeEnabled: merchant?.budgetModeEnabled ?? false,
       openWidgetOnTrigger: settings.widgetBehavior.openWidgetOnTrigger,
-      enabledTriggers: settings.triggerRules
-        .filter((rule) => rule.enabled)
-        .map((rule) => rule.trigger),
-      triggerMessages: Object.fromEntries(
-        settings.triggerRules
-          .filter((rule: any) => rule.enabled && rule.message)
-          .map((rule: any) => [rule.trigger, { message: rule.message, couponCode: rule.couponCode }])
-      ),
+      enabledTriggers: enabled.map(rule => rule.trigger),
+      triggerMessages,
+      idlePolicy: {
+        mode: idle.mode,
+        revision: idle.revision,
+        ...(idle.mode === "fixed" && triggerMessages.idle_30_seconds ? { text: idle.text } : {}),
+      },
       suppressedSteps: settings.suppressionRules.suppressedSteps,
       blockedRegions: settings.suppressionRules.blockedRegions,
       minimumCartValue: settings.suppressionRules.minimumCartValue,

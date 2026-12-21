@@ -26,6 +26,7 @@ export interface WidgetConfig {
   handoffChannels: string[];
   cooldownSeconds?: number;
   idleSeconds?: number;
+  idlePolicy?: { mode: "legacy" | "fixed" | "ai"; revision: number; text?: string };
   maxInterventionsPerSession?: number;
   maxDiscountPercent?: number;
   progressiveDiscount?: { enabled: boolean; stages: Record<string, number> };
