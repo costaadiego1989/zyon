@@ -36,7 +36,7 @@ export function FunnelMetrics(props: JourneyProps | FunnelMetricsProps) {
       <StatCard label="Pedidos pagos" value={metrics.paidOrders} note="Na janela de conversão" />
       {registration ? <StatCard label="Cadastro concluído"
         value={journeyPercent(registration.registrationPercent)}
-        note={registration.registrations + " de " + total + " jornadas"} />
+        note={registration.registrations + " de " + total + (total === 1 ? " jornada" : " jornadas")} />
         : <StatCard label="Checkouts iniciados" value={total} />}
     </StatCardGroup>
     <div className="journey-window">

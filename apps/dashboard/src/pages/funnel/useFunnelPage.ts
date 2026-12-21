@@ -8,7 +8,6 @@ import { reportError } from "../../hooks/useErrorReporter.js";
 export type FunnelPeriod = "today" | "7d" | "30d" | "90d";
 export type FunnelBreakdownDimension = "none" | "device" | "buyer_type" | "payment_method";
 export type FunnelSource = "storefront" | "checkout";
-export type FunnelPlan = "CHECKOUT_ONLY" | "STORE_ONLY" | "BOTH" | "API";
 
 export interface FunnelStep {
   name: string;
@@ -68,45 +67,6 @@ export interface FunnelData {
   previous?: FunnelPreviousPeriod;
 }
 
-export interface FunnelSession {
-  sessionId: string;
-  buyerPhone?: string;
-  buyerEmail?: string;
-  buyerName?: string;
-  buyerHint?: string;
-  stage: string;
-  lastActivityAt: string;
-  abandonmentScore: number;
-}
-
-export interface FunnelSessionsResponse {
-  sessions: FunnelSession[];
-  total: number;
-  status?: "active" | "all";
-}
-
-export interface FunnelPageVM {
-  period: FunnelPeriod;
-  setPeriod: (p: FunnelPeriod) => void;
-  dateRange: { from: string; to: string };
-  setDateRange: (r: { from: string; to: string }) => void;
-  breakdown: FunnelBreakdownDimension;
-  setBreakdown: (b: FunnelBreakdownDimension) => void;
-  compareEnabled: boolean;
-  setCompareEnabled: (v: boolean) => void;
-  funnelSource: FunnelSource;
-  setFunnelSource: (s: FunnelSource) => void;
-  showSourceTabs: boolean;
-  data: FunnelData | null;
-  sessions: FunnelSession[];
-  loading: boolean;
-  sessionsLoading: boolean;
-  sessionsError: string | null;
-  error: string | null;
-  refresh: () => void;
-  exportCsv: () => void;
-}
-
 /**
  * Steps that belong to the store journey context.
  * Store journey: session → product view → cart → registration/login flow.
@@ -147,35 +107,17 @@ function filterFunnelByContext(data: FunnelData, source: FunnelSource): FunnelDa
 
 // ── Hook ─────────────────────────────────────────────────────────────────────
 
-export function useFunnelPage(props: {
-  apiBaseUrl: string;
-  merchantId: string;
-  merchantName?: string;
-  plan?: FunnelPlan;
-}): FunnelPageVM {
-  const { merchantId, merchantName, plan } = props;
+export function useHistoryReport(merchantId: string, selection: ReturnType<typeof useJourneyFunnelPage>) {
   const api = useApi();
-  const resolvedPlan = plan === "CHECKOUT_ONLY" ? "BOTH" : (plan ?? "BOTH");
-  const showSourceTabs = resolvedPlan === "BOTH";
-  const [funnelSource, setFunnelSource] = useState<FunnelSource>("storefront");
-  const [period, setPeriod] = useState<FunnelPeriod>("7d");
-  const [dateRange, setDateRange] = useState({ from: "", to: "" });
-  const [breakdown, setBreakdown] = useState<FunnelBreakdownDimension>("none");
-  const [compareEnabled, setCompareEnabled] = useState(false);
+  const { period, dateRange, breakdown, compareEnabled } = selection;
+  const funnelSource = selection.checkout ? "checkout" : "storefront";
   const [revision, setRevision] = useState(0);
   const funnelKey = JSON.stringify([merchantId, funnelSource, period, dateRange, breakdown, compareEnabled, revision]);
-  const sessionsKey = JSON.stringify([merchantId, funnelSource, revision]);
   const [funnelState, setFunnelState] = useState<{
     key: string; data: FunnelData | null; loading: boolean; error: string | null;
   }>({ key: "", data: null, loading: true, error: null });
-  const [sessionsState, setSessionsState] = useState<{
-    key: string; sessions: FunnelSession[]; loading: boolean; error: string | null;
-  }>({ key: "", sessions: [], loading: true, error: null });
-
   // Keyed state hides the previous merchant/source immediately, before effects run.
   const current = funnelState.key === funnelKey ? funnelState : { data: null, loading: true, error: null };
-  const live = sessionsState.key === sessionsKey ? sessionsState : { sessions: [], loading: true, error: null };
-
   useEffect(() => {
     let cancelled = false;
     setFunnelState({ key: funnelKey, data: null, loading: true, error: null });
@@ -204,28 +146,6 @@ export function useFunnelPage(props: {
     return () => { cancelled = true; };
   }, [api, funnelKey, merchantId, funnelSource, period, breakdown, compareEnabled, dateRange.from, dateRange.to]);
 
-  useEffect(() => {
-    let cancelled = false;
-    let requestId = 0;
-    setSessionsState({ key: sessionsKey, sessions: [], loading: true, error: null });
-    const fetchSessions = async () => {
-      const request = ++requestId;
-      try {
-        const json: FunnelSessionsResponse = funnelSource === "storefront"
-          ? await api.getStorefrontFunnelSessions(merchantId)
-          : await api.getCheckoutFunnelSessions(merchantId);
-        if (!cancelled && request === requestId) setSessionsState({ key: sessionsKey, sessions: json.sessions, loading: false, error: null });
-      } catch (error) {
-        if (cancelled || request !== requestId) return;
-        reportError({ source: "funnel.useFunnelPage.fetchSessions", error, context: { merchantId, funnelSource } });
-        setSessionsState({ key: sessionsKey, sessions: [], loading: false, error: "Não foi possível atualizar as sessões recentes." });
-      }
-    };
-    void fetchSessions();
-    const timer = setInterval(() => void fetchSessions(), 30_000);
-    return () => { cancelled = true; clearInterval(timer); };
-  }, [api, merchantId, funnelSource, sessionsKey]);
-
   const refresh = useCallback(() => setRevision(value => value + 1), []);
   const data = current.data;
   const exportCsv = useCallback(() => {
@@ -241,19 +161,16 @@ export function useFunnelPage(props: {
     const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = ["funil", merchantName ?? merchantId, funnelSource, data.period.from.slice(0, 10), data.period.to.slice(0, 10)].join("-") + ".csv";
+    link.download = ["funil", merchantId, funnelSource, data.period.from.slice(0, 10), data.period.to.slice(0, 10)].join("-") + ".csv";
     link.click();
     URL.revokeObjectURL(url);
-  }, [data, merchantId, merchantName, funnelSource]);
+  }, [data, merchantId, funnelSource]);
 
-  return { period, setPeriod, dateRange, setDateRange, breakdown, setBreakdown,
-    compareEnabled, setCompareEnabled, funnelSource, setFunnelSource, showSourceTabs,
-    data, sessions: live.sessions, loading: current.loading, error: current.error,
-    sessionsLoading: live.loading, sessionsError: live.error, refresh, exportCsv };
+  return { ...current, refresh, exportCsv };
 }
 
 type Reading<T> = { key: string; data: T | null; error: string | null };
-const allChannels = { channel: "all" } as const;
+const allChannels: JourneyOriginFilters = { channel: "all" };
 
 export function useJourneyFunnelPage({ merchantId, media }: { merchantId: string; media: boolean }) {
   const api = useApi();
@@ -274,7 +191,8 @@ export function useJourneyFunnelPage({ merchantId, media }: { merchantId: string
   const setActivePage = (page: number) => select({ scope, origin, page });
   const common = JSON.stringify([scope, origin, revision]);
   const key = JSON.stringify([common, period, dateRange, breakdown, compareEnabled]);
-  const activeKey = JSON.stringify([common, page]);
+  const [liveRevision, reloadActivity] = useState(0);
+  const activeKey = JSON.stringify([common, page, liveRevision]);
   const [history, setHistory] = useState<Reading<SalesJourneyFunnel>>();
   const [live, setLive] = useState<Reading<ActiveJourneys>>();
   const report = history?.key === key ? history.data : null;
@@ -349,6 +267,7 @@ export function useJourneyFunnelPage({ merchantId, media }: { merchantId: string
     period, setPeriod, dateRange, setDateRange, breakdown, setBreakdown, compareEnabled, setCompareEnabled,
     checkout, setCheckout, origin, setOrigin, origins: media ? report?.origins : undefined,
     metrics, previous, groups, report, error, loading: !report && !error,
-    activity, activityError, setActivePage, refresh: () => setRevision(value => value + 1), exportCsv,
+    activity, activityError, setActivePage, refreshActivity: () => reloadActivity(value => value + 1),
+    refresh: () => setRevision(value => value + 1), exportCsv,
   };
 }
