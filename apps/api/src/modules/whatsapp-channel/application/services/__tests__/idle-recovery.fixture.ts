@@ -1,3 +1,5 @@
+import { GenerateNudgeUseCase } from "../../../../storefront/application/use-cases/generate-nudge.use-case.js";
+import type { NudgeCopyInput } from "../../../../storefront/domain/ports/conversation.port.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { TestContext } from "node:test";
 import { createPrismaClient } from "../../../../../shared/persistence/prisma-client.js";
@@ -63,7 +65,17 @@ export async function idleFixture(t: TestContext) {
     interventionPolicy: { idleSeconds: 180 }, triggerRules: [{ trigger: "idle_30_seconds", enabled: true }] } });
   const handoff = new PrismaWhatsAppHandoffRepository(db);
   const fence = new WhatsAppAiDispatchFence(db, handoff, new WhatsAppTurnContext());
-  const adapter = new MetaCloudSenderAdapter({ findById: async () => config } as never);
-  const job = () => new WhatsAppIdleJob(db, handoff, fence, adapter);
-  return { db, job, advance, requests, rows, activity, scope, merchantId, configId, id, old, inbox, adapter, config, handoff, fence };
+  const adapter = new MetaCloudSenderAdapter({ findById: (key: string) => db.whatsAppChannelConfig.findUnique({ where: { id: key } }) } as never);
+  const generated: NudgeCopyInput[] = [];
+  const options = { generate: async (_input: NudgeCopyInput) => "Quer ajuda com a escolha?" };
+  const nudges = new GenerateNudgeUseCase({ generateNudge: async (input: NudgeCopyInput) => {
+    generated.push(input);
+    return { schemaVersion: 1, merchantId: input.merchantId, requestId: input.reviewRequestId, reviewId: randomUUID(),
+      offerIndex: null, message: await options.generate(input) };
+  } } as never, db);
+  const job = () => new WhatsAppIdleJob(db, handoff, fence, adapter, nudges);
+  const policy = (whatsapp: { mode: "ai"; tone: string; revision: number } | { mode: "fixed"; text: string; revision: number },
+    timing = {}) => db.checkoutSetting.update({ where: { merchantId }, data: { interventionPolicy: {
+      idleSeconds: 180, ...timing, idlePolicies: { whatsapp, storefront: { mode: "fixed", text: "Somente site", revision: 5 } } } } });
+  return { db, job, generated, options, policy, advance, requests, rows, activity, scope, merchantId, configId, id, old, inbox, adapter, config, handoff, fence };
 }

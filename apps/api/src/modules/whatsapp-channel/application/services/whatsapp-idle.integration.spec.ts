@@ -1,3 +1,4 @@
+import { GenerateNudgeUseCase } from "../../../storefront/application/use-cases/generate-nudge.use-case.js";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import test, { after, type TestContext } from "node:test";
@@ -62,7 +63,8 @@ async function fixture(t: TestContext, scenario: string) {
     if (scenario === "resumed") await db.whatsAppSession.update({ where: { id }, data: { lastActivityAt: new Date() } });
     return config;
   } } as never);
-  return { requests, adapter, handoff, fence, merchantId, configId, providerAccountId: accountId, old, id, job: new WhatsAppIdleJob(db, handoff, fence, adapter) };
+  const nudges = new GenerateNudgeUseCase({ generateNudge: () => assert.fail("unexpected legacy generation") } as never, db);
+  return { requests, adapter, handoff, fence, nudges, merchantId, configId, providerAccountId: accountId, old, id, job: new WhatsAppIdleJob(db, handoff, fence, adapter, nudges) };
 }
 
 for (const scenario of ["browsing", "cart", "early", "handoff", "paid", "pending", "expired", "disabled", "manual", "stale", "resumed"])
@@ -93,6 +95,7 @@ test("idle resolves the official sender and locked session through the channel b
   const fixtureData = await fixture(t, "cart");
   @Module({ providers: [
     WhatsAppIdleJob,
+    { provide: GenerateNudgeUseCase, useValue: fixtureData.nudges },
     { provide: PRISMA_CLIENT, useValue: db },
     { provide: WhatsAppAiDispatchFence, useValue: fixtureData.fence },
     { provide: WHATSAPP_HANDOFF_READER, useValue: fixtureData.handoff },

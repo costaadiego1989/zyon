@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import type { CheckoutInterventionPolicy } from "@zyon/shared-types";
+import { GenerateNudgeUseCase } from "../../../storefront/application/use-cases/generate-nudge.use-case.js";
 import { idlePolicyFor } from "../../../checkout-settings/domain/idle-policy.js";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
@@ -10,9 +11,10 @@ import { WHATSAPP_HANDOFF_READER, type WhatsAppHandoffReader } from "../../domai
 import { whatsappE164 } from "../../domain/services/whatsapp-phone.js";
 import { WHATSAPP_SENDER_PORT, type WhatsAppSenderPort, type WhatsAppSendResult } from "../../domain/ports/whatsapp-sender.port.js";
 
-type Candidate = { whatsappSessionId: string; merchantId: string; configId: string; inboxId: string; id: string };
+type Candidate = { whatsappSessionId: string; deviceId: string; merchantId: string; configId: string; inboxId: string; id: string };
 // A generation has up to 15 seconds. Only pre-submission reservations may expire.
 const reservationMs = 30_000;
+const maxDispatches = 4;
 const object = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {};
 const positive = (v: unknown, fallback: number) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : fallback;
@@ -25,16 +27,18 @@ export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
   private timer?: ReturnType<typeof setInterval>;
   private running?: Promise<void>;
   private stopped = false;
+  private readonly active = new Set<string>();
 
   constructor(@Inject(PRISMA_CLIENT) private readonly db: PrismaClient,
     @Inject(WHATSAPP_HANDOFF_READER) private readonly handoff: WhatsAppHandoffReader,
     @Inject(WhatsAppAiDispatchFence) private readonly fence: WhatsAppAiDispatchFence,
-    @Inject(WHATSAPP_SENDER_PORT) private readonly sender: WhatsAppSenderPort) {}
+    @Inject(WHATSAPP_SENDER_PORT) private readonly sender: WhatsAppSenderPort,
+    @Inject(GenerateNudgeUseCase) private readonly nudges: GenerateNudgeUseCase) {}
 
   onModuleInit() {
     this.timer = setInterval(() => {
-      this.running ??= this.scan().catch(() => this.logger.error("whatsapp_idle_scan_failed"))
-        .finally(() => { this.running = undefined; });
+      const scan = this.scan().catch(() => this.logger.error("whatsapp_idle_scan_failed"));
+      this.running = Promise.all([this.running, scan]).then(() => undefined);
     }, 15_000);
     this.timer.unref();
   }
@@ -50,7 +54,7 @@ export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
     const now = new Date(Date.now());
     const expired = new Date(now.getTime() - reservationMs);
     const candidates = await this.db.$queryRaw<Candidate[]>(Prisma.sql`
-      SELECT w.id AS "whatsappSessionId", w.merchant_id AS "merchantId", i.config_id AS "configId",
+      SELECT w.id AS "whatsappSessionId", w.device_id AS "deviceId", w.merchant_id AS "merchantId", i.config_id AS "configId",
         i.id AS "inboxId", key.id
       FROM whatsapp_sessions w
       LEFT JOIN checkout_settings s ON s.merchant_id = w.merchant_id
@@ -72,14 +76,20 @@ export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
         AND (s.merchant_id IS NULL OR s.trigger_rules @> '[{"trigger":"idle_30_seconds","enabled":true}]'::jsonb)
         AND NOT EXISTS (SELECT 1 FROM whatsapp_deliveries d WHERE d.id = key.id
           AND NOT (d.state = 'idle_reserved' AND d.provider_message_id IS NULL AND d.updated_at <= ${expired}::timestamp))
-      ORDER BY w.last_activity_at DESC, w.id LIMIT 100`);
-    for (const candidate of candidates) {
-      if (this.stopped) return;
-      try { await this.dispatch(candidate); }
-      catch (error) {
-        if ((error as { code?: string })?.code !== "P2002") this.logger.warn("whatsapp_idle_dispatch_unavailable");
+      ORDER BY w.last_activity_at, w.id LIMIT 100`);
+    // A slow generation must not block other sessions or the next scheduled scan.
+    const worker = async () => {
+      while (!this.stopped && this.active.size < maxDispatches) {
+        const candidate = candidates.shift();
+        if (!candidate) return;
+        if (this.active.has(candidate.id)) continue;
+        this.active.add(candidate.id);
+        try { await this.dispatch(candidate); }
+        catch { this.logger.warn("whatsapp_idle_dispatch_unavailable"); }
+        finally { this.active.delete(candidate.id); }
       }
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(maxDispatches, candidates.length) }, worker));
   }
 
   private suppress(reason: string): undefined {
@@ -147,9 +157,7 @@ export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
     const { revision } = idlePolicyFor(policy as unknown as CheckoutInterventionPolicy, "whatsapp");
     return { scope: connection.scope, conversationId: state.conversationId, stage, revision,
       settingsVersion: settings?.updatedAt.getTime(), lastActivity: session.lastActivityAt.getTime(),
-      cartUpdatedAt: checkout?.updatedAt.getTime(), cartVersion: checkout?.version, text: hasCart
-      ? "Quer ajuda para conferir os itens do carrinho ou tirar uma dúvida antes de finalizar?"
-      : "Posso ajudar a encontrar um produto ou esclarecer alguma dúvida?" };
+      cartUpdatedAt: checkout?.updatedAt.getTime(), cartVersion: checkout?.version };
   }
 
   private async dispatch(candidate: Candidate) {
@@ -157,24 +165,37 @@ export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
     const processingToken = randomUUID();
     const key = { id, merchantId, configId };
     const attempt = await this.db.$transaction(async tx => {
-      const current = await this.eligible(tx, candidate);
-      if (!current) return;
       const now = Date.now();
-      const data = { deviceId: current.scope.deviceId, processingToken, state: "idle_reserved",
-        createdAt: new Date(now), updatedAt: new Date(now),
-        response: { kind: "idle_notification", conversationId: current.conversationId, providerAccountId: current.scope.accountId } };
+      const data = { deviceId: candidate.deviceId, processingToken, state: "idle_reserved",
+        createdAt: new Date(now), updatedAt: new Date(now) };
       // The inbox key identifies one verified buyer turn, independent of policy revisions.
       const reserved = await tx.whatsAppDelivery.createMany({ data: { ...key, ...data }, skipDuplicates: true });
-      if (reserved.count) return current;
-      const renewed = await tx.whatsAppDelivery.updateMany({ where: { ...key, state: "idle_reserved",
-        providerMessageId: null, updatedAt: { lte: new Date(now - reservationMs) } }, data });
-      if (renewed.count) return current;
+      if (!reserved.count) {
+        const renewed = await tx.whatsAppDelivery.updateMany({ where: { ...key, state: "idle_reserved",
+          providerMessageId: null, updatedAt: { lte: new Date(now - reservationMs) } }, data });
+        if (!renewed.count) return;
+      }
+      const current = await this.eligible(tx, candidate);
+      if (!current) await tx.whatsAppDelivery.deleteMany({ where: { ...key, processingToken, state: "idle_reserved" } });
+      return current;
     });
     if (!attempt) return;
+    const unsubmitted = { ...key, processingToken, providerMessageId: null };
+    let text: string;
+    try {
+      const composed = await this.nudges.executeIdle({ merchantId, channel: "whatsapp", stage: attempt.stage,
+        expectedRevision: attempt.revision });
+      if (composed.stage !== attempt.stage || composed.revision !== attempt.revision) throw new Error("idle_revision_conflict");
+      text = composed.message;
+    } catch {
+      await this.db.whatsAppDelivery.deleteMany({ where: { ...unsubmitted, state: "idle_reserved" } });
+      return this.suppress("composition_invalidated");
+    }
     // Commit the durable send barrier before the adapter can initiate a request.
     const submission = await this.db.whatsAppDelivery.updateMany({ where: { ...key, processingToken,
       state: "idle_reserved", updatedAt: { gt: new Date(Date.now() - reservationMs) } },
-      data: { state: "sending", createdAt: new Date(Date.now()) } });
+      data: { state: "sending", createdAt: new Date(Date.now()),
+        response: { kind: "idle_notification", conversationId: attempt.conversationId, providerAccountId: attempt.scope.accountId } } });
     if (!submission.count) return;
     let started = false;
     const frame: WhatsAppSubmission = { requestScope: attempt.scope, startRequest: async (request, start) => {
@@ -201,11 +222,16 @@ export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
     let result: WhatsAppSendResult;
     try {
       result = await withWhatsAppSubmission(frame, () => this.sender.sendText({ provider: "META_CLOUD",
-        deviceId: attempt.scope.deviceId, toNumber: attempt.scope.recipient!, correlationId: id, text: attempt.text }));
+        deviceId: attempt.scope.deviceId, toNumber: attempt.scope.recipient!, correlationId: id, text }));
     } catch { result = { messageId: "", status: "unknown" }; }
-    const accepted = started && result.status === "sent" && !!result.messageId;
-    await this.db.whatsAppDelivery.updateMany({ where: { id, merchantId, configId, processingToken, state: "sending", providerMessageId: null },
-      data: { state: accepted ? "sent" : !started ? "suppressed" : result.status === "failed" ? "notification_delivery_failed" : "submission_unknown",
+    const sending = { ...unsubmitted, state: "sending" };
+    if (!started) {
+      await this.db.whatsAppDelivery.deleteMany({ where: sending });
+      return;
+    }
+    const accepted = result.status === "sent" && !!result.messageId;
+    await this.db.whatsAppDelivery.updateMany({ where: sending,
+      data: { state: accepted ? "sent" : result.status === "failed" ? "notification_delivery_failed" : "submission_unknown",
         providerMessageId: accepted ? result.messageId : null } });
   }
 }
