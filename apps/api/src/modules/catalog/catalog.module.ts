@@ -79,6 +79,7 @@ import { RevertProductContentUseCase } from "./application/use-cases/revert-prod
 import { ProductContentHistoryController } from "./presentation/http/product-content.controller.js";
 import { TenantStorefrontCatalogAdapter } from "./infrastructure/tenant-storefront-catalog.adapter.js";
 import { DefaultCrossSellResolverAdapter } from "./infrastructure/default-cross-sell-resolver.adapter.js";
+import { CATALOG_CACHE } from "./domain/ports/catalog-cache.port.js";
 import { CatalogCacheService } from "./infrastructure/cache/catalog-cache.service.js";
 import { PrismaProductRepository } from "./infrastructure/repositories/prisma-product.repository.js";
 import { PrismaServiceProfessionalRepository } from "./infrastructure/repositories/prisma-service-professional.repository.js";
@@ -143,6 +144,7 @@ import { ListMerchantProductReviewsUseCase } from "./application/use-cases/list-
     TenantStorefrontCatalogAdapter,
     DefaultCrossSellResolverAdapter,
     CatalogCacheService,
+    { provide: CATALOG_CACHE, useExisting: CatalogCacheService },
     SearchStorefrontProductsUseCase,
     AddStorefrontItemUseCase,
     EmbeddingService,
