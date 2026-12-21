@@ -2,10 +2,11 @@
 import {
   ANALYTICS_REPOSITORY_PORT,
   type ConversionQuery,
-  type PrismaAnalyticsRepository,
-} from "../../infrastructure/repositories/prisma-analytics.repository.js";
+  type ConversionReportPort,
+  type ConversionSession,
+} from "../../domain/ports/checkout-conversion-report.port.js";
 
-type Sessions = Awaited<ReturnType<PrismaAnalyticsRepository["conversion"]>>;
+type Sessions = ConversionSession[];
 const stages: Record<string, string> = {
   cart_viewed: "cart",
   product_viewed: "cart",
@@ -92,7 +93,7 @@ export function conversionReport(rows: Sessions) {
 export class GetCheckoutConversionUseCase {
   constructor(
     @Inject(ANALYTICS_REPOSITORY_PORT)
-    private readonly repo: Pick<PrismaAnalyticsRepository, "conversion">
+    private readonly repo: ConversionReportPort
   ) {}
   async execute(merchantId: string, query: ConversionQuery) {
     return conversionReport(await this.repo.conversion(merchantId, query));

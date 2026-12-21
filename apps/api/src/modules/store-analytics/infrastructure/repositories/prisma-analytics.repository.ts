@@ -1,9 +1,5 @@
 import { z } from "zod";
-import type {
-  ConversionFeature,
-  ConversionStrategy,
-  ConversionChannel,
-} from "@zyon/shared-types";
+import type { ConversionQuery, ConversionReportPort } from "../../domain/ports/checkout-conversion-report.port.js";
 import {
   conversionMetadata,
   type ConversionMetadata,
@@ -11,13 +7,6 @@ import {
 import { Injectable, Logger } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
 
-export type ConversionQuery = {
-  from: Date;
-  to: Date;
-  channel?: ConversionChannel;
-  strategy?: ConversionStrategy;
-  feature?: ConversionFeature;
-};
 const orderLines = z.array(
   z.object({
     variantId: z.string().nullish(),
@@ -58,7 +47,7 @@ export interface ProductMetricRow {
   conversionRate: number;
 }
 
-export const ANALYTICS_REPOSITORY_PORT = "AnalyticsRepositoryPort";
+export { ANALYTICS_REPOSITORY_PORT } from "../../domain/ports/checkout-conversion-report.port.js";
 
 export interface AnalyticsRepositoryPort {
   getDailyMetrics(merchantId: string, from: Date, to: Date): Promise<DailyMetric[]>;
@@ -77,7 +66,7 @@ export interface AnalyticsRepositoryPort {
 }
 
 @Injectable()
-export class PrismaAnalyticsRepository implements AnalyticsRepositoryPort {
+export class PrismaAnalyticsRepository implements AnalyticsRepositoryPort, ConversionReportPort {
   private readonly logger = new Logger(PrismaAnalyticsRepository.name);
 
   constructor(private readonly prisma: PrismaClient) {}
