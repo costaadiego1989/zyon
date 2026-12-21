@@ -1,3 +1,4 @@
+import { ConversionMetrics } from "./ConversionMetrics.js";
 import { PanelHeader, kickerStyle } from "./PanelHeader.js";
 import { FinanceInsights } from "./FinanceInsights.js";
 import { PERIOD_TABS, rangeFor, type RangePreset } from "./period.js";
@@ -44,8 +45,15 @@ const MAIN_TABS = [
 ];
 export function FinancePage({ apiBaseUrl, me }: { apiBaseUrl: string; me: MerchantProfile | null }) {
   const api = useMemo(() => createDashboardApi({ baseUrl: apiBaseUrl }), [apiBaseUrl]);
-  const initialRange = useMemo(() => rangeFor("30d"), []);
-  const [tab, setTab] = useState<FinanceTab>("overview");
+  const linkedPeriod = useMemo(() => {
+    const params = new URLSearchParams(window.location.hash.split("?")[1]);
+    const from = params.get("from"), to = params.get("to");
+    const date = /^\d{4}-\d{2}-\d{2}$/;
+    return params.get("tab") === "reports" && from && to && date.test(from) && date.test(to) && from <= to ? { from, to } : null;
+  }, []);
+  const initialRange = useMemo(() => linkedPeriod ?? rangeFor("30d"), [linkedPeriod]);
+  const [refresh, setRefresh] = useState(0);
+  const [tab, setTab] = useState<FinanceTab>(linkedPeriod ? "reports" : "overview");
   const [preset, setPreset] = useState<RangePreset>("30d");
   const [from, setFrom] = useState(initialRange.from);
   const [to, setTo] = useState(initialRange.to);
@@ -196,7 +204,7 @@ export function FinancePage({ apiBaseUrl, me }: { apiBaseUrl: string; me: Mercha
       from={from}
       to={to}
       onDate={editDate}
-      action={<Button variant="outline" onClick={() => { void loadSummary(); void loadPayouts(); if (tab === "transactions") void loadTransactions(); }} disabled={summaryLoading || payoutsLoading || transactionsLoading}><RefreshCw size={14} /> Atualizar</Button>}
+      action={<Button variant="outline" onClick={() => { void loadSummary(); void loadPayouts(); if (tab === "reports") setRefresh(n => n + 1); if (tab === "transactions") void loadTransactions(); }} disabled={summaryLoading || payoutsLoading || transactionsLoading}><RefreshCw size={14} /> Atualizar</Button>}
     />
   );
 
@@ -220,6 +228,7 @@ export function FinancePage({ apiBaseUrl, me }: { apiBaseUrl: string; me: Mercha
       {tab!=="commissions"&&(tab !== "overview" || !validPeriod || summaryError) ? periodFilter : null}
       {tab === "overview" && validPeriod && !summaryError && (summaryLoading ? <PageLoader /> : summary ? <Overview summary={summary} payouts={payouts} payoutsLoading={payoutsLoading} payoutsError={payoutsError} onTransactions={() => setTab("transactions")} onRetryPayouts={loadPayouts} periodFilter={periodFilter} /> : null)}
       {tab === "transactions" && validPeriod && <Transactions summary={summary} loading={transactionsLoading} error={transactionsError} result={transactions} type={transactionFilter} onType={(value) => { setTransactionFilter(value); setPage(1); }} method={method} onMethod={(value) => { setMethod(value); setPage(1); }} methods={availableMethods} search={search} onSearch={(value) => { setSearch(value); setPage(1); }} onPage={setPage} onRetry={loadTransactions} onSelect={setSelected} onClear={() => { setSearch(""); setMethod(""); setTransactionFilter("all"); setPage(1); }} />}
+      {tab === "reports" && validPeriod && <ConversionMetrics key={me.id} api={api} merchantId={me.id} from={from} to={to} resetPeriod={() => applyPreset("30d")} refresh={refresh} />}
       {tab === "reports" && <Reports period={validPeriod ? { from, to, time_zone: summary?.period.time_zone ?? "America/Sao_Paulo" } : undefined} exporting={exporting || !validPeriod} onExport={downloadCsv} />}
       <Modal isOpen={Boolean(selected)} title={selected?.kind === "refund" ? "Reembolso confirmado" : "Pedido concluído"} subtitle="Confira a movimentação e os registros do provedor." presentation="center" size="lg" onClose={() => setSelected(null)} footer={<Button variant="outline" onClick={() => setSelected(null)}>Fechar</Button>}>{selected ? <TransactionDetails transaction={selected} allocationHistory={allocationHistory} allocationHistoryLoading={allocationHistoryLoading} allocationHistoryError={allocationHistoryError} onRetryHistory={() => setHistoryReload(current => current + 1)} /> : null}</Modal>
     </div>
