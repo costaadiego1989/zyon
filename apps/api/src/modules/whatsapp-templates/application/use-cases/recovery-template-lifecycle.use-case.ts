@@ -115,6 +115,11 @@ export class RecoveryTemplateLifecycleUseCase implements RecoveryTemplateInitial
     await this.processRows(rows, at);
   }
 
+  private async currentAccount(merchantId: string, wabaId: string) {
+    const config = await this.configs.findByMerchantId(merchantId).catch(() => null);
+    return connectedMetaCloudRecoveryCredentials(config, merchantId)?.wabaId === wabaId;
+  }
+
   private async processRows(rows: RecoveryLifecycleRecord[], at?: Date) {
     const clock = () => at ?? new Date();
     const started = Date.now();
@@ -143,7 +148,7 @@ export class RecoveryTemplateLifecycleUseCase implements RecoveryTemplateInitial
         if (creating) {
           const prepared = prepareSalesWhatsApp(row.type, row.body);
           const identity = createHash("sha256").update(row.merchantId).digest("hex").slice(0, 20);
-          const result = await this.submission.createAndSubmit({
+          let result = await this.submission.createAndSubmit({
             merchantId: row.merchantId,
             ...(row.stepVersion ? {
               friendlyName: `recovery_s${row.stepVersion.step}_v${row.metaRevision}_${identity}`,
@@ -152,6 +157,16 @@ export class RecoveryTemplateLifecycleUseCase implements RecoveryTemplateInitial
             ...(row.type === "buyer_whatsapp_link_otp" ? { authenticationExpirationMinutes: 5 as const } : {}),
             language: "pt_BR", category: prepared.category, metaBody: prepared.metaBody, sampleVariables: prepared.sampleVariables,
           });
+          if (row.stepVersion && result.status === "approved") {
+            // A creation response does not echo the approved body. Read the
+            // actual model before making even an immediate approval eligible.
+            const sid = result.contentSid;
+            const proof = sid && await this.submission.syncStatus(row.merchantId, sid, {
+              wabaId: connection.wabaId, fresh: true, language: "pt_BR", category: prepared.category, body: prepared.metaBody,
+            });
+            result = proof && proof.contentSid === sid && await this.currentAccount(row.merchantId, connection.wabaId)
+              ? proof : { status: "submission_unknown", contentSid: sid };
+          }
           const uncertain = result.status === "unknown" || result.status === "submission_unknown";
           const state = uncertain ? "submission_unknown" : result.status;
           await this.repo.complete(row, {
@@ -160,10 +175,11 @@ export class RecoveryTemplateLifecycleUseCase implements RecoveryTemplateInitial
             nextCheckAt: uncertain && !result.contentSid ? null : new Date(clock().getTime() + (result.retryAfterMs ?? 60_000)),
           }, true);
         } else if (row.twilioContentSid) {
-          const result = await this.submission.syncStatus(row.merchantId, row.twilioContentSid, { ...(row.stepVersion ? { wabaId: connection.wabaId } : {}), language: row.metaLanguage ?? "pt_BR", body: row.metaTemplateBody ?? "", category: row.metaCategory ?? undefined, ...(row.type === "buyer_whatsapp_link_otp" ? { authenticationExpirationMinutes: 5 as const } : {}) });
+          const result = await this.submission.syncStatus(row.merchantId, row.twilioContentSid, { ...(row.stepVersion ? { wabaId: connection.wabaId, fresh: row.metaStatus !== "approved" } : {}), language: row.metaLanguage ?? "pt_BR", body: row.metaTemplateBody ?? "", category: row.metaCategory ?? undefined, ...(row.type === "buyer_whatsapp_link_otp" ? { authenticationExpirationMinutes: 5 as const } : {}) });
           const known = ["approved", "submitted", "rejected", "paused", "disabled"].includes(result.status);
           // Never apply a response for another content revision.
-          const valid = known && result.contentSid === row.twilioContentSid;
+          const valid = known && result.contentSid === row.twilioContentSid
+            && (!row.stepVersion || await this.currentAccount(row.merchantId, connection.wabaId));
           await this.repo.complete(row, {
             status: valid ? result.status : row.metaStatus ?? "draft", wabaId: valid ? connection.wabaId : undefined,
             reason: valid ? result.rejectionReason ?? null : undefined,

@@ -170,15 +170,43 @@ export class PrismaRecoveryTemplateLifecycleRepository implements RecoveryLifecy
       const version = record.stepVersion;
       const claimToken = record.metaClaimToken;
       if (!claimToken) return;
-      await this.prisma.recoveryTemplateVersion.updateMany({
-        where: {
-          id: version.id, merchantId: version.merchantId, step: version.step, channel: "whatsapp", revision: version.revision,
-          wabaId: version.wabaId, claimToken, status: submitting ? "submitting" : version.status, contentSid: version.contentSid,
-        },
-        data: {
-          wabaId: version.wabaId ?? patch.wabaId, status: patch.status, reason: patch.reason,
-          contentSid: patch.contentSid, lastCheckedAt: patch.checkedAt, nextCheckAt: patch.nextCheckAt, claimToken: null,
-        },
+      const scope = { merchantId: version.merchantId, step: version.step, channel: "whatsapp" };
+      const revision = version.revision;
+      const sid = patch.contentSid ?? version.contentSid;
+      const approved = patch.status === "approved" && !!patch.checkedAt;
+      if (approved && (!sid || !patch.wabaId || (version.wabaId && version.wabaId !== patch.wabaId)
+        || (version.contentSid && version.contentSid !== sid) || version.language !== "pt_BR"
+        || prepareSalesWhatsApp("cart_recovery", version.body).metaBody !== version.metaBody)) return;
+      await this.prisma.$transaction(async tx => {
+        const updated = await tx.recoveryTemplateVersion.updateMany({
+          where: {
+            ...scope, revision, id: version.id, wabaId: version.wabaId, claimToken,
+            status: submitting ? "submitting" : version.status, contentSid: version.contentSid,
+            language: version.language, metaBody: version.metaBody, contentHash: version.contentHash,
+          },
+          data: {
+            wabaId: version.wabaId ?? patch.wabaId, status: patch.status, reason: patch.reason,
+            contentSid: patch.contentSid, lastCheckedAt: patch.checkedAt, nextCheckAt: patch.nextCheckAt, claimToken: null,
+          },
+        });
+        if (updated.count !== 1) return;
+        if (approved) {
+          // A superseded approval belongs in history only.
+          await tx.recoveryTemplateSelection.updateMany({
+            where: { ...scope, revision, candidateRevision: revision },
+            data: { activeRevision: revision, candidateRevision: null },
+          });
+        } else if (["paused", "disabled", "rejected", "submitted"].includes(patch.status)) {
+          await tx.recoveryTemplateSelection.updateMany({
+            where: { ...scope, activeRevision: revision }, data: { activeRevision: null },
+          });
+          // An invalidated current revision can recover on a later check, but
+          // must not displace a newer candidate.
+          await tx.recoveryTemplateSelection.updateMany({
+            where: { ...scope, revision, activeRevision: null, candidateRevision: null },
+            data: { candidateRevision: revision },
+          });
+        }
       });
       return;
     }
