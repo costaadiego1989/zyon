@@ -1,9 +1,15 @@
-import { Body, Controller, Get, Header, Post, Put, Req, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Header, Post, Put, Req, UseGuards } from "@nestjs/common";
 import { TenantGuard } from "../../../../shared/tenant/tenant.guard.js";
 import { AuthGuard, currentUser } from "../../../auth/presentation/auth.guard.js";
-import { RecoveryTemplateLifecycleUseCase } from "../../../whatsapp-templates/application/use-cases/recovery-template-lifecycle.use-case.js";
+import type { RecoveryStepEdit } from "../../../whatsapp-templates/domain/ports/recovery-template-lifecycle.port.js";
+import { publicRecoveryVersion, RecoveryTemplateLifecycleUseCase } from "../../../whatsapp-templates/application/use-cases/recovery-template-lifecycle.use-case.js";
 import { GenerateRecoveryTemplatesUseCase } from "../../application/use-cases/generate-recovery-templates.use-case.js";
 import { RateLimit } from "../../../../shared/rate-limit/rate-limit.decorators.js";
+
+function hasOnlyFields(body: unknown, fields: string[]) {
+  return !!body && typeof body === "object" && !Array.isArray(body) &&
+    Object.keys(body).every(key => fields.includes(key));
+}
 
 @Controller("cart-recovery/templates")
 @UseGuards(AuthGuard, TenantGuard)
@@ -16,7 +22,15 @@ export class RecoveryTemplatesController {
   @Header("Cache-Control", "no-store")
   get(@Req() req: { user?: unknown }) { return this.lifecycle.get(currentUser(req).merchantId); }
   @Put()
-  save(@Req() req: { user?: unknown }, @Body() body: unknown) { return this.lifecycle.save(currentUser(req).merchantId, body); }
+  save(@Req() req: { user?: unknown }, @Body() body: unknown) {
+    const { merchantId, userId } = currentUser(req);
+    if (hasOnlyFields(body, ["email", "whatsapp", "merchantId"])) return this.lifecycle.save(merchantId, body);
+    if (!hasOnlyFields(body, ["step", "channel", "expectedRevision", "tone", "customTone", "subject", "body"])) {
+      throw new BadRequestException("invalid_template");
+    }
+    // The lifecycle validates the channel content, tone and revision before creating a version.
+    return this.lifecycle.saveStep(merchantId, userId, body as RecoveryStepEdit).then(publicRecoveryVersion);
+  }
   @Post("restore")
   async restore(@Req() req: { user?: unknown }, @Body() body: { revision: number; expectedRevision: number }) {
     return this.lifecycle.restore(currentUser(req).merchantId, "cart_recovery", body.revision, body.expectedRevision);

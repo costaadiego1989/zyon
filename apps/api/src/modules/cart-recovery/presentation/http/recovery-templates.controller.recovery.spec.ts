@@ -126,3 +126,72 @@ test("GET refuses foreign scope, invalid sessions and unauthorized roles before 
   assert.equal((await request("GET", undefined, owner, "?merchantId=store-b")).status, 403);
   assert.equal(await prisma.postSaleMessageTemplate.count(), 0);
 });
+
+test("PUT saves one channel and reports Meta analysis independently of an invalid sibling draft", async t => {
+  const { request, issue, prisma, state } = await setup(t);
+  const saved = await request("PUT", whatsapp, await issue("admin"));
+  assert.equal(saved.status, 200);
+  const version = await saved.json();
+  assert.doesNotMatch(JSON.stringify(version), privateFields);
+  assert.deepEqual({ step: version.step, channel: version.channel, revision: version.revision, status: version.status },
+    { step: 1, channel: "whatsapp", revision: 1, status: "submitted" });
+  assert.equal((await prisma.recoveryTemplateVersion.findUniqueOrThrow({ where: { id: version.id } })).authorId, "admin");
+  const invalid = await request("PUT", { ...email, body: "Link ausente" });
+  assert.equal(invalid.status, 400);
+  assert.equal((await invalid.json()).code, "recovery_link_required");
+  const data = await (await request("GET")).json();
+  assert.deepEqual(data.steps[1].whatsapp.candidate, version);
+  assert.equal(data.steps[1].email.revision, 0);
+  assert.equal(data.steps[2].whatsapp.revision, 0);
+  assert.equal(state.submissions, 1);
+});
+
+test("PUT preserves the latest email revision when an outdated editor saves and never submits email", async t => {
+  const { request, prisma, state } = await setup(t);
+  const original = { ...email, step: 0, tone: "custom", customTone: "Fale com calma" };
+  const first = await request("PUT", original);
+  assert.equal(first.status, 200);
+  const conflict = await request("PUT", { ...original, body: "Outro {{link}}" });
+  assert.equal(conflict.status, 409);
+  assert.equal((await conflict.json()).code, "template_revision_conflict");
+  const { steps } = await (await request("GET")).json();
+  assert.deepEqual(steps[0].email.active, await first.json());
+  assert.equal(steps[0].email.active.customTone, original.customTone);
+  assert.equal(steps[0].email.active.body, email.body);
+  assert.equal(steps[0].email.active.status, "active");
+  assert.equal(steps[0].whatsapp.revision, 0);
+  assert.equal(await prisma.recoveryTemplateVersion.count(), 1);
+  assert.equal(state.submissions, 0);
+});
+
+test("PUT rejects malformed, unauthorized and ambiguous step writes before affecting legacy or history", async t => {
+  const { request, issue, owner, prisma, state } = await setup(t);
+  assert.equal((await request("PUT", whatsapp, "")).status, 401);
+  assert.equal((await request("PUT", whatsapp, await issue("seller"))).status, 403);
+  assert.equal((await request("PUT", whatsapp, owner, "?mid=store-b")).status, 403);
+  assert.equal((await request("PUT", { ...whatsapp, merchantId: "store-b" })).status, 403);
+  for (const patch of [
+    { step: 3 }, { step: "1" }, { step: null }, { step: undefined }, { channel: "sms" },
+    { expectedRevision: -1 }, { expectedRevision: "0" }, { tone: "wrong" }, { tone: "custom" },
+    { status: "approved" }, { authorId: "admin" }, { body: "{{link}} {{coupon}}" },
+    { email, whatsapp: { body: whatsapp.body, revision: 1 } },
+  ]) {
+    assert.equal((await request("PUT", { ...whatsapp, ...patch })).status, 400);
+  }
+  assert.equal(await prisma.recoveryTemplateVersion.count(), 0);
+  assert.equal(await prisma.postSaleMessageTemplate.count(), 0);
+  assert.equal(state.submissions, 0);
+});
+
+test("legacy PUT updates only the shared pair, never the existing last reminder", async t => {
+  const { request, lifecycle, prisma } = await setup(t);
+  const reminder = await lifecycle.saveStep("store-a", "owner", { ...email, step: 2 });
+  const legacy = { email: { subject: "Legado", body: "Compartilhado {{link}}" }, whatsapp: { body: whatsapp.body, revision: 1 } };
+  const response = await request("PUT", legacy);
+  assert.equal(response.status, 200);
+  const data = await (await request("GET")).json();
+  assert.deepEqual(data.email, legacy.email);
+  assert.equal(data.whatsapp.revision, 2);
+  assert.equal(data.steps[2].email.active.id, reminder.id);
+  assert.equal(await prisma.recoveryTemplateVersion.count(), 1);
+});
