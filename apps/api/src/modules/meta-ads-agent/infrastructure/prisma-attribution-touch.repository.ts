@@ -1,3 +1,4 @@
+import { rejectJourneyOrigin } from "../../checkout/application/services/journey-event-writer.js";
 import { persistJourneyEvent } from "../../../shared/persistence/journey-event.js";
 import { sessionKey } from "../../checkout/domain/services/journey-link.js";
 import type { JourneyOrigin } from "../../checkout/application/services/journey-origin.js";
@@ -33,7 +34,10 @@ async function journalStoreTouch(tx: Prisma.TransactionClient,state: MetaAdsStor
 
 export class PrismaAttributionTouchRepository implements AttributionTouchRepository {
  private readonly repo:PrismaMetaAdsRepository;
- constructor(private readonly db:PrismaClient,private readonly clock:Clock=()=>new Date(),journal=false){this.repo=new PrismaMetaAdsRepository(db,journal ? journalStoreTouch : undefined);}
+ constructor(private readonly db:PrismaClient,private readonly clock:Clock=()=>new Date(),private readonly journal=false){this.repo=new PrismaMetaAdsRepository(db,journal ? journalStoreTouch : undefined);}
+ async rejectStoreOrigin(merchantId: string, reason: "invalid_origin" | "missing_consent") {
+  if (this.journal) await rejectJourneyOrigin(this.db, merchantId, "storefront", reason);
+ }
  async capture(merchantId:string,receipt:AttributionReceipt,idempotencyKey:string):Promise<AttributionTouch>{
   requireIdentifier(merchantId);requireIdentifier(receipt.campaignId);requireIdentifier(receipt.sessionId);requireIdentifier(idempotencyKey);
   const key=`attribution-touch:${receipt.sessionId}:${idempotencyKey}`,digest=stableDigest({campaignId:receipt.campaignId,sessionId:receipt.sessionId,source:receipt.source,ad:receipt.adReference??null});

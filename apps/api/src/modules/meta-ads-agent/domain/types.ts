@@ -151,6 +151,7 @@ export interface AttributionTouch extends AttributionReceipt {
   idempotencyKey: string;
 }
 export interface AttributionTouchRepository {
+  rejectStoreOrigin?(merchantId: string, reason: "invalid_origin" | "missing_consent"): Promise<void>;
   capture(merchantId: string, receipt: AttributionReceipt, idempotencyKey: string): Promise<AttributionTouch>;
   byId(merchantId: string, id: string): Promise<AttributionTouch | null>;
   eligible(merchantId: string, sessionIds: string[], since: string, until: string): Promise<AttributionTouch[]>;

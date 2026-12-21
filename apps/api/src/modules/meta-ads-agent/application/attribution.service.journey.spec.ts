@@ -351,3 +351,24 @@ test("a payment status change alone never authorizes a new purchase signal", asy
   assert.equal((purchase.creditedOrigin as {touchId:string}).touchId,click.id);
   assert.equal((await f.repo.read(merchant)).purchases?.order.signalStatus,"not_authorized");
 });
+
+test("Zyon_SAFE_10", async t => {
+  const {service,prisma} = await sale(t);
+  const token = "v2.12345678-1234-1234-1234-123456789012";
+  for (const sessionId of ["cart", "other-cart"]) {
+    await assert.rejects(service.captureStore(merchant, {...input, sessionId, token}),
+      {code:"attribution_origin_invalid", status:403});
+  }
+  const dest = await service.adDestination(merchant, "local", canonical);
+  await dest.bind("501");
+  await assert.rejects(service.captureStore(merchant,
+    {...input, consent:false, token:new URL(dest.url).searchParams.get("zyon_ad")!}),
+    {code:"attribution_consent_invalid", status:403});
+  const rows = await prisma.salesJourneyRejection.findMany({orderBy:{reason:"asc"}});
+  assert.deepEqual(rows.map(({merchantId,channel,reason,count}) => ({merchantId,channel,reason,count})), [
+    {merchantId:merchant,channel:"storefront",reason:"invalid_origin",count:2},
+    {merchantId:merchant,channel:"storefront",reason:"missing_consent",count:1},
+  ]);
+  assert.doesNotMatch(JSON.stringify(rows), /12345678|cart/);
+  assert.equal(await prisma.salesJourneyEvent.count(), 0);
+});

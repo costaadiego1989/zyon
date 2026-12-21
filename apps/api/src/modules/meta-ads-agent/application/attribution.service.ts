@@ -84,6 +84,20 @@ export class AttributionService {
     return campaign;
   }
   async captureStore(merchantId: string, input: StoreOrigin): Promise<AttributionReceipt> {
+    requireIdentifier(merchantId);
+    requireIdentifier(input.sessionId);
+    try {
+      return await this.captureStoreOrigin(merchantId, input);
+    } catch (error) {
+      if (error instanceof MetaAdsError && ["attribution_origin_invalid", "attribution_consent_invalid", "invalid_identifier"].includes(error.code)) {
+        const reason = error.code === "attribution_consent_invalid" ? "missing_consent" : "invalid_origin";
+        // A counter failure must preserve the original validation response.
+        await this.touches?.rejectStoreOrigin?.(merchantId, reason).catch(() => undefined);
+      }
+      throw error;
+    }
+  }
+  private async captureStoreOrigin(merchantId: string, input: StoreOrigin): Promise<AttributionReceipt> {
     if (typeof input.token !== "string" || input.token.length > 300) throw new MetaAdsError("attribution_origin_invalid", 403);
     const { campaignId, adReference } = await this.storeOrigin(merchantId, input.token);
     const clientUserAgent = typeof input.clientUserAgent === "string" && input.clientUserAgent.length <= 1024 && !/[\r\n\x00]/.test(input.clientUserAgent) ? input.clientUserAgent : null;
