@@ -82,6 +82,8 @@ enum PublicSourceWorkStatus {
 }
 
 model Merchant {
+  recoveryTemplateVersions RecoveryTemplateVersion[]
+  recoveryTemplateSelections RecoveryTemplateSelection[]
   technicalSupportTickets PlatformSupportTicket[]
   shoppingWorkspaces BuyerShoppingWorkspace[]
   billingReceivables BillingReceivable[]
@@ -3150,6 +3152,11 @@ model RecoveryMessage {
 }
 
 model RecoveryAttempt {
+  templateMerchantId String? @map("template_merchant_id")
+  templateStep       Int?    @map("template_step")
+  templateChannel    String? @map("template_channel")
+  templateRevision   Int?    @map("template_revision")
+  templateVersion    RecoveryTemplateVersion? @relation(fields: [templateMerchantId, templateStep, templateChannel, templateRevision], references: [merchantId, step, channel, revision], onDelete: SetNull, onUpdate: NoAction, map: "recovery_attempts_template_fkey")
   id                String                @id @default(cuid())
   merchantId        String                @map("merchant_id")
   sessionId         String                @map("session_id")
@@ -3177,6 +3184,11 @@ model RecoveryAttempt {
 /// Two durable reminders for a new accepted cart recovery: +24h and +72h.
 /// A claimed dispatch is never automatically replayed after a crash.
 model RecoveryFollowUp {
+  templateMerchantId String? @map("template_merchant_id")
+  templateStep       Int?    @map("template_step")
+  templateChannel    String? @map("template_channel")
+  templateRevision   Int?    @map("template_revision")
+  templateVersion    RecoveryTemplateVersion? @relation(fields: [templateMerchantId, templateStep, templateChannel, templateRevision], references: [merchantId, step, channel, revision], onDelete: SetNull, onUpdate: NoAction, map: "recovery_follow_ups_template_fkey")
   id                String   @id @default(cuid())
   merchantId        String   @map("merchant_id")
   sessionId         String   @map("session_id")
@@ -3429,6 +3441,58 @@ model WhatsAppSession {
   @@index([merchantId, status])
   @@index([lastActivityAt])
   @@map("whatsapp_sessions")
+}
+
+/// Step zero is the first contact. Steps one and two match RecoveryFollowUp.
+model RecoveryTemplateVersion {
+  id             String   @id @default(cuid())
+  merchantId     String   @map("merchant_id")
+  step           Int
+  channel        String
+  revision       Int
+  authorId       String   @map("author_id")
+  tone           String
+  customTone     String?  @map("custom_tone")
+  subject        String?
+  body           String
+  variableMap    Json     @map("variable_map")
+  contentHash    String   @map("content_hash")
+  metaBody       String?  @map("meta_body")
+  language       String?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  wabaId         String?  @map("waba_id")
+  contentSid     String?  @map("content_sid")
+  status         String   @default("draft")
+  reason         String?
+  claimToken     String?  @map("claim_token")
+  lastCheckedAt  DateTime? @map("last_checked_at")
+  nextCheckAt    DateTime? @map("next_check_at")
+
+  merchant       Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  activeFor      RecoveryTemplateSelection[] @relation("ActiveRecoveryTemplate")
+  candidateFor   RecoveryTemplateSelection[] @relation("CandidateRecoveryTemplate")
+  attempts       RecoveryAttempt[]
+  followUps      RecoveryFollowUp[]
+
+  @@unique([merchantId, step, channel, revision], map: "recovery_template_versions_scope_key")
+  @@index([nextCheckAt, status, wabaId], map: "recovery_template_versions_poll_idx")
+  @@map("recovery_template_versions")
+}
+
+model RecoveryTemplateSelection {
+  merchantId         String @map("merchant_id")
+  step               Int
+  channel            String
+  revision           Int
+  activeRevision     Int? @map("active_revision")
+  candidateRevision  Int? @map("candidate_revision")
+  merchant           Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  active             RecoveryTemplateVersion? @relation("ActiveRecoveryTemplate", fields: [merchantId, step, channel, activeRevision], references: [merchantId, step, channel, revision], onDelete: NoAction, onUpdate: NoAction, map: "recovery_template_active_fkey")
+  candidate          RecoveryTemplateVersion? @relation("CandidateRecoveryTemplate", fields: [merchantId, step, channel, candidateRevision], references: [merchantId, step, channel, revision], onDelete: NoAction, onUpdate: NoAction, map: "recovery_template_candidate_fkey")
+
+  @@id([merchantId, step, channel])
+  @@map("recovery_template_selections")
 }
 
 model PostSaleMessageTemplate {
