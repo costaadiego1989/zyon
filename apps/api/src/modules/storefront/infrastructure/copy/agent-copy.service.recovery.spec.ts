@@ -58,20 +58,24 @@ test("review outage and inconclusive review each return only the cart fallback",
   }
 });
 
-test("generation and review share fifteen seconds even with an uncooperative transport", async t => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  for (const stalled of [1, 2]) {
-    const f = fixture(valid, "ALLOW", stalled);
-    const result = f.service.generateNudge(input);
-    await f.waiting;
-    t.mock.timers.tick(14_999);
-    assert.equal(f.calls[stalled - 1].signal?.aborted, false);
-    t.mock.timers.tick(1);
-    assert.equal(f.calls[stalled - 1].signal?.aborted, true);
-    assert.equal(await result, fallback);
-    f.release();
-    await new Promise<void>(resolve => setImmediate(resolve));
-    assert.equal(f.calls.length, stalled);
+test("Zyon_IDL_10", async t => {
+  for (const idleChannel of ["storefront", "whatsapp"] as const) {
+    await t.test(idleChannel + " generation and review share fifteen seconds even with an uncooperative transport", async t => {
+      t.mock.timers.enable({ apis: ["setTimeout"] });
+      for (const stalled of [1, 2]) {
+        const f = fixture(valid, "ALLOW", stalled);
+        const result = f.service.generateNudge({ ...input, idleChannel });
+        await f.waiting;
+        t.mock.timers.tick(14_999);
+        assert.equal(f.calls[stalled - 1].signal?.aborted, false);
+        t.mock.timers.tick(1);
+        assert.equal(f.calls[stalled - 1].signal?.aborted, true);
+        assert.equal(await result, fallback);
+        f.release();
+        await new Promise<void>(resolve => setImmediate(resolve));
+        assert.equal(f.calls.length, stalled);
+      }
+    });
   }
 });
 
