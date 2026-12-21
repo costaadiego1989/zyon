@@ -1,4 +1,5 @@
 import React from "react";
+import type { JourneyMetrics, JourneySegment } from "@zyon/shared-types";
 import { TrendingUp, Users, AlertTriangle, Clock } from "lucide-react";
 import { StatCard, StatCardGroup } from "../../overview/components/StatCard.js";
 import type { FunnelData } from "../useFunnelPage.js";
@@ -7,7 +8,49 @@ interface FunnelMetricsProps {
   data: FunnelData;
 }
 
-export function FunnelMetrics({ data }: FunnelMetricsProps): React.ReactElement {
+interface JourneyProps {
+  metrics: JourneyMetrics;
+  previous?: JourneyMetrics | null;
+  registration?: Pick<JourneySegment, "registrations" | "registrationPercent">;
+  timeZone: string;
+  processedAt: string | null;
+}
+
+export function journeyPercent(value: number | null) {
+  return value == null ? "—" : value.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%";
+}
+
+export function FunnelMetrics(props: JourneyProps | FunnelMetricsProps) {
+  if ("data" in props) return <LegacyMetrics data={props.data} />;
+  const { metrics, registration, previous, timeZone, processedAt } = props;
+  const total = metrics.totalJourneys;
+  const sync = processedAt && new Date(processedAt).toLocaleString("pt-BR", {
+    timeZone, dateStyle: "short", timeStyle: "short",
+  });
+  return <>
+    <StatCardGroup columns={4}>
+      <StatCard label="Conversão em venda" primary value={journeyPercent(metrics.conversionPercent)}
+        note={total ? "Pagamento em até 7 dias" : "Nenhuma jornada no recorte"} />
+      <StatCard label="Jornadas convertidas" value={metrics.convertedJourneys + " de " + total}
+        note={registration ? "Por data de entrada" : "Com checkout iniciado"} />
+      <StatCard label="Pedidos pagos" value={metrics.paidOrders} note="Na janela de conversão" />
+      {registration ? <StatCard label="Cadastro concluído"
+        value={journeyPercent(registration.registrationPercent)}
+        note={registration.registrations + " de " + total + " jornadas"} />
+        : <StatCard label="Checkouts iniciados" value={total} />}
+    </StatCardGroup>
+    <div className="journey-window">
+      {previous && <p><strong>Período anterior{previous.partial && " (parcial)"}</strong> · {previous.totalJourneys} jornadas
+        {" · "}{journeyPercent(previous.conversionPercent)} de conversão · {previous.paidOrders} pedidos pagos</p>}
+      <p>{metrics.partial && <strong>Resultado parcial. </strong>}
+        Consideramos pagamentos até {metrics.windowHours} horas após a entrada.
+        {metrics.partial && " Algumas jornadas ainda podem converter."}</p>
+      <p>{sync ? "Dados consolidados até " + sync : "Aguardando sincronização"} · {timeZone}</p>
+    </div>
+  </>;
+}
+
+function LegacyMetrics({ data }: FunnelMetricsProps): React.ReactElement {
   const { totalSessions, overallConversion, transitions, steps, previous } = data;
 
   let biggestDropOff = 0;
