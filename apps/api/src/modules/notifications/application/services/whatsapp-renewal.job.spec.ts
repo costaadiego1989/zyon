@@ -93,3 +93,30 @@ test("sandbox startup previews the schedule without claiming notices or sending 
     else process.env.RAILWAY_ENVIRONMENT_NAME=previous;
   }
 });
+
+test("the renewal job uses its injected repository and does not deliver during a sandbox preview", async () => {
+  const { NestFactory } = await import("@nestjs/core");
+  const { Module } = await import("@nestjs/common");
+  const { WHATSAPP_RENEWAL } = await import("../../domain/ports/whatsapp-renewal.port.js");
+  const { EMAIL_SENDER_PORT } = await import("../../domain/ports/email-sender.port.js");
+  const activity: string[] = [];
+  @Module({ providers: [
+    WhatsAppRenewalJob,
+    { provide: WHATSAPP_RENEWAL, useValue: {
+      candidates: async () => { activity.push("preview"); return []; },
+      claim: async () => { activity.push("claim"); },
+    } },
+    { provide: EMAIL_SENDER_PORT, useValue: { send: async () => { activity.push("send"); } } },
+  ] })
+  class RenewalFixture {}
+  const saved = process.env.RAILWAY_ENVIRONMENT_NAME;
+  process.env.RAILWAY_ENVIRONMENT_NAME = "sandbox";
+  try {
+    const app = await NestFactory.createApplicationContext(RenewalFixture, { logger: false, abortOnError: false });
+    await app.close();
+    assert.deepEqual(activity, ["preview"]);
+  } finally {
+    if (saved === undefined) delete process.env.RAILWAY_ENVIRONMENT_NAME;
+    else process.env.RAILWAY_ENVIRONMENT_NAME = saved;
+  }
+});

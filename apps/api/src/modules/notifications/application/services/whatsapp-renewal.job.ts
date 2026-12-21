@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { EMAIL_SENDER_PORT, type EmailSenderPort } from "../../domain/ports/email-sender.port.js";
 import { renewalEmail, renewalNotice } from "../../domain/whatsapp-renewal.js";
-import { PrismaWhatsAppRenewalRepository } from "../../infrastructure/repositories/prisma-whatsapp-renewal.repository.js";
+import { WHATSAPP_RENEWAL, type WhatsAppRenewalPort } from "../../domain/ports/whatsapp-renewal.port.js";
 
 @Injectable()
 export class WhatsAppRenewalJob implements OnModuleInit, OnModuleDestroy {
@@ -9,7 +9,7 @@ export class WhatsAppRenewalJob implements OnModuleInit, OnModuleDestroy {
   private running = false;
   private readonly logger = new Logger(WhatsAppRenewalJob.name);
 
-  constructor(private readonly repo: PrismaWhatsAppRenewalRepository,
+  constructor(@Inject(WHATSAPP_RENEWAL) private readonly repo: WhatsAppRenewalPort,
     @Inject(EMAIL_SENDER_PORT) private readonly email: EmailSenderPort) {}
 
   onModuleInit() {

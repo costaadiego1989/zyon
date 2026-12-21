@@ -1,13 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { PrismaClient } from "@prisma/client";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
-import type { renewalNotice } from "../../domain/whatsapp-renewal.js";
-
-type Notice = NonNullable<ReturnType<typeof renewalNotice>>;
-type Candidate = { id: string; merchantId: string; deadline: string };
+import type { RenewalCandidate as Candidate, RenewalNotice as Notice, WhatsAppRenewalPort } from "../../domain/ports/whatsapp-renewal.port.js";
 
 @Injectable()
-export class PrismaWhatsAppRenewalRepository {
+export class PrismaWhatsAppRenewalRepository implements WhatsAppRenewalPort {
   constructor(@Inject(PRISMA_CLIENT) private readonly prisma: PrismaClient) {}
 
   // Project the ISO deadline only. Authorization material never leaves the channel.
