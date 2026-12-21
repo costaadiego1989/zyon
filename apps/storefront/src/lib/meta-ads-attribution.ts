@@ -8,6 +8,7 @@ interface ClientOptions {
 const identifier = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9_-]{1,160}$/.test(value);
 const validCookie = (value: string | undefined) => value && /^fb\.\d\.\d{10,16}\.[A-Za-z0-9._-]{1,500}$/.test(value) ? value : undefined;
 export class MetaAdsAttributionClient {
+  private readonly attempts = new Map<string, string>();
   private readonly known = new Set<string>();
   private readonly pending = new Set<string>();
   private readonly events = new Set<string>();
@@ -26,19 +27,26 @@ export class MetaAdsAttributionClient {
       if (raw && Array.isArray(raw.conversations) && Array.isArray(raw.pending) && Array.isArray(raw.events)) {
         for (const id of raw.conversations.filter(identifier)) this.known.add(id);
         for (const id of raw.pending.filter(identifier)) this.pending.add(id);
+        for (const [key, value] of Object.entries(raw.attempts ?? {})) {
+          if (/^[a-f0-9]{64}$/.test(key) && identifier(value)) this.attempts.set(key, value);
+        }
         if (options.consent()) {
           this.token = typeof raw.token === "string" && raw.token.length <= 300 ? raw.token : null;
           if(Array.isArray(raw.origins))for(const key of raw.origins.filter(identifier).slice(-1000))this.origins.add(key);
           else if(this.token)for(const id of this.known)this.legacyTokens.set(id,this.token);
           for (const id of raw.events.filter(identifier).slice(-1000)) this.events.add(id);
-        } else { for (const id of this.known) this.pending.add(id); this.known.clear(); }
+        } else {
+          for (const id of [...this.known, ...this.attempts.values()]) this.pending.add(id);
+          this.known.clear();
+          this.attempts.clear();
+        }
       }
     } catch { /* Unavailable tab storage never blocks shopping. */ }
   }
   private persist(): void {
     try {
-      if (!this.known.size && !this.pending.size && !this.events.size && !this.token) this.options.storage.removeItem(this.key);
-      else this.options.storage.setItem(this.key, JSON.stringify({ token: this.token, conversations: [...this.known], pending: [...this.pending], events: [...this.events].slice(-1000),origins:[...this.origins].slice(-1000) }));
+      if (!this.attempts.size && !this.known.size && !this.pending.size && !this.events.size && !this.token) this.options.storage.removeItem(this.key);
+      else this.options.storage.setItem(this.key, JSON.stringify({ attempts: Object.fromEntries(this.attempts), token: this.token, conversations: [...this.known], pending: [...this.pending], events: [...this.events].slice(-1000),origins:[...this.origins].slice(-1000) }));
     } catch { /* Keep consent withdrawal pending in memory when storage is unavailable. */ }
   }
   pendingRevocations(): number { return this.pending.size; }
@@ -52,12 +60,17 @@ export class MetaAdsAttributionClient {
     const click=url.searchParams.get('fbclid');
     if(click&& !/^[A-Za-z0-9_-]{1,500}$/.test(click))return;
     const epoch=this.epoch;
-    const fingerprint=JSON.stringify([conversationId,token,click]);
+    const fingerprint=JSON.stringify([token.startsWith("v2.") ? this.options.merchantId : conversationId, token, click]);
     const existing=this.captures.get(fingerprint);if(existing)return existing;
     const operation=(async()=>{
       const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(fingerprint));
       const key=Array.from(new Uint8Array(hash),value=>value.toString(16).padStart(2,'0')).join('');
       if(!this.options.consent()||epoch!==this.epoch||this.origins.has(key))return;
+      const previous = this.attempts.get(key);
+      if (previous && previous !== conversationId) return;
+      // The server can accept a request whose reply is lost. Retain a revocation target before sending.
+      this.attempts.set(key, conversationId);
+      this.persist();
       return this.captureOnce(conversationId,token,click,key);
     })().catch(()=>undefined).finally(()=>{this.captures.delete(fingerprint);});
     this.captures.set(fingerprint,operation);return operation;
@@ -70,7 +83,8 @@ export class MetaAdsAttributionClient {
     const response = await this.options.send(conversationId, "attribution", { token, consent: true, consentVersion: this.options.consentVersion, ...(fbc ? { fbc } : {}), ...(fbp ? { fbp } : {}) },{idempotencyKey:key}) as { receiptId?: unknown } | null;
     if (typeof response?.receiptId !== "string") return;
     if (!this.options.consent() || epoch !== this.epoch) { this.pending.add(conversationId); this.persist(); await this.retryRevocations(); return; }
-    this.known.add(conversationId); this.origins.add(key);this.legacyTokens.delete(conversationId);this.token = token; this.persist();
+    this.attempts.delete(key);
+    this.known.add(conversationId); this.origins.add(key);this.legacyTokens.delete(conversationId);this.token = token.startsWith("v2.") ? null : token; this.persist();
   }
   async purchase(detail: unknown): Promise<void> {
     if (!this.options.consent() || this.pending.size || !detail || typeof detail !== "object") return;
@@ -91,7 +105,9 @@ export class MetaAdsAttributionClient {
     this.events.add(response.eventId); this.persist();
   }
   async revoke(): Promise<void> {
-    this.epoch++; for (const id of this.known) this.pending.add(id);
+    this.epoch++;
+    for (const id of [...this.known, ...this.attempts.values()]) this.pending.add(id);
+    this.attempts.clear();
     this.known.clear(); this.events.clear(); this.done.clear();this.origins.clear();this.legacyTokens.clear(); this.token = null; this.persist(); await this.retryRevocations();
   }
   private async retryRevocations(): Promise<void> {

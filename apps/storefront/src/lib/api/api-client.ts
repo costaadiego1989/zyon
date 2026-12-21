@@ -1,3 +1,4 @@
+import { hasOptionalCookieConsent } from "../storefront-consent";
 import { parsePostAddCartResponse } from '../post-cart-suggestions';
 /**
  * STOREFRONT API CLIENT
@@ -132,10 +133,13 @@ export const checkoutApi = {
     const pending = conversationStarts.get(key);
     if (pending) return pending;
     const start = (async () => {
+      const entry = typeof document !== "undefined" && typeof window !== "undefined" && window.location?.href && hasOptionalCookieConsent()
+        ? new URL(window.location.href).searchParams.get("zyon_ad") : null;
       const result = await safeFetch("/api/storefront-conversations", {
         method: "POST",
         body: JSON.stringify({
           merchant_id: merchantId,
+          ...(entry && entry.length <= 300 ? {ad_consent: true, entry_reference: entry} : {}),
           customer_id: data.customerId,
           items: data.items,
         }),

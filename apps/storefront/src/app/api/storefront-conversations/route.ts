@@ -3,6 +3,8 @@ import { normalizedLoopbackRequestOrigin } from "../../../lib/normalized-loopbac
 
 interface ConversationStartBody {
   merchant_id?: unknown;
+  ad_consent?: unknown;
+  entry_reference?: unknown;
 }
 
 function validMerchantId(value: unknown): value is string {
@@ -61,7 +63,11 @@ export async function POST(request: Request) {
         "X-Internal-Service-Token": serviceToken,
         "X-Trusted-Storefront-Origin": origin,
       },
-      body: JSON.stringify({ merchant_id: body.merchant_id.trim() }),
+      body: JSON.stringify({
+        merchant_id: body.merchant_id.trim(),
+        ...(body.ad_consent === true && typeof body.entry_reference === "string" && body.entry_reference.length <= 300
+          && /^[A-Za-z0-9_-]+[.][A-Za-z0-9_-]+$/.test(body.entry_reference) ? {entry_reference: body.entry_reference} : {}),
+      }),
       cache: "no-store",
       signal: AbortSignal.timeout(10000),
     });
