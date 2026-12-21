@@ -4,6 +4,7 @@ import {
 } from "@nestjs/swagger";
 import { Type } from "class-transformer";
 import {
+  IsObject,
   IsArray,
   IsBoolean,
   IsIn,
@@ -279,6 +280,11 @@ class HandoffDto {
 }
 
 export class CheckoutSettingsPatchDto {
+  @ApiPropertyOptional({ type: Object })
+  @IsOptional()
+  @IsObject()
+  conversion?: import("@zyon/shared-types").ConversionSettings;
+
   @ApiPropertyOptional({ enum: ["silent_until_trigger", "proactive", "manual_only"] })
   @IsOptional()
   @IsIn(["silent_until_trigger", "proactive", "manual_only"])
