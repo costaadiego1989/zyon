@@ -23,8 +23,9 @@ function first(dates: (Date | null)[]): Date | null {
 
 export async function projectJourneyEvent(tx: Transaction, event: SalesJourneyEvent, processedAt: Date): Promise<void> {
   const { merchantId, sessionKind, sessionId, revision, stage, channel, occurredAt, sequence } = event;
-  // An authenticated referral can precede any commercial intent.
-  if (stage === "ad_referral") return;
+  // Referrals can precede intent. Refund reconciliation neither starts
+  // a new journey nor changes the confirmed payment or buyer activity.
+  if (stage === "ad_referral" || stage === "refund_confirmed") return;
   if (event.orderId) {
     const previous = await tx.salesJourneyPurchase.findUnique({
       where: { merchantId_orderId: { merchantId, orderId: event.orderId } }

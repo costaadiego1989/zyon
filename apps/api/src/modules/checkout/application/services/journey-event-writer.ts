@@ -3,7 +3,7 @@ import { readStoredServiceOrigin } from "../../../../shared/bookings/service-che
 import { persistJourneyEvent } from "../../../../shared/persistence/journey-event.js";
 import { resolve, sessionKey, type JourneyBinding } from "../../domain/services/journey-link.js";
 
-const stages = ["entry", "ad_referral", "product_viewed", "cart_added", "cart_removed", "cart_cleared", "checkout_started", "payment_selected", "payment_confirmed"] as const;
+const stages = ["entry", "ad_referral", "product_viewed", "cart_added", "cart_removed", "cart_cleared", "checkout_started", "payment_selected", "payment_confirmed", "refund_confirmed"] as const;
 const rejectionReasons = ["invalid_event", "invalid_binding", "invalid_origin", "missing_consent", "unverified_account"] as const;
 
 type JourneyChannel = "whatsapp" | "storefront" | null;
@@ -44,7 +44,7 @@ export async function appendJourneyEvent(tx: Prisma.TransactionClient, evidence:
     || (expiresAt !== undefined && (!(expiresAt instanceof Date) || !Number.isFinite(expiresAt.getTime())))
     || (stage === "ad_referral" ? channel !== "whatsapp" || session.sessionKind !== "conversation"
       || !evidence.whatsappSessionId || !/^\d{1,40}$/.test(evidence.referralAdId ?? "") : evidence.referralAdId !== undefined)
-    || (stage === "payment_confirmed" ? !orderId?.trim() : orderId !== undefined)) {
+    || (stage === "payment_confirmed" || stage === "refund_confirmed" ? !orderId?.trim() : orderId !== undefined)) {
     return rejectJourneyOrigin(tx, merchantId, channel, "invalid_event");
   }
   try {
