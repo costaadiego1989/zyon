@@ -196,3 +196,16 @@ test("Orders report uses the approval day in Brasilia for a late payment",async(
     await expect(page.getByText(/data de confirmação do pagamento.*Brasília/i)).toBeVisible();
   });
 });
+
+test("Orders report keeps revenue and averages in their own currencies",async()=>{
+  const usd={...order,id:"dollars",currency:"USD",total:1700};
+  await ordersReport([order,usd],async(_page,stats)=>{
+    await expect(stats).toContainText(/US\$\s*17,00/);
+    await expect(stats).toContainText(/R\$\s*120,00/);
+    await expect(stats).not.toContainText(/137,00|68,50/);
+  });
+  await ordersReport([usd],async(_page,stats)=>{
+    await expect(stats).toContainText(/ReceitaUS\$\s*17,00/);
+    await expect(stats).toContainText(/Ticket MédioUS\$\s*17,00/);
+  });
+});

@@ -86,6 +86,16 @@ function OrdersShipmentsView({ me,apiBaseUrl }: { me: MerchantProfile;apiBaseUrl
   }, [filteredOrders, search, view]);
   const metrics = useMemo(() => computeOrderMetrics(filteredOrders), [filteredOrders]);
 
+  function monetaryStat(field: "totalRevenue" | "averageOrderValue") {
+    if (!vm.hasLoaded) return { value: "R$ 0" };
+    const amount = metrics[field];
+    if (amount !== null) return { value: formatMinor(amount, metrics.byCurrency[0]?.currency ?? "BRL") };
+    return {
+      value: "Por moeda",
+      note: metrics.byCurrency.map(group => formatMinor(group[field], group.currency)).join(" · "),
+    };
+  }
+
   function handleDragStart(e: React.DragEvent, entry: BoardEntry) {
     if (vm.busy) return;
     setDraggedOrder(entry);
@@ -136,9 +146,9 @@ function OrdersShipmentsView({ me,apiBaseUrl }: { me: MerchantProfile;apiBaseUrl
       <StatCardGroup>
         <StatCard label="Pedidos" value={vm.hasLoaded ? metrics.totalOrders : 0} icon={<ShoppingCart size={16} />} />
         <StatCard label="Aprovados" value={vm.hasLoaded ? Math.round(metrics.approvalRate * 100) + "%" : "0%"} icon={<CheckCircle size={16} />} accent="var(--color-success)" />
-        <StatCard label="Receita" value={vm.hasLoaded ? formatMinor(metrics.totalRevenue, "BRL") : "R$ 0"} icon={<DollarSign size={16} />} accent="var(--color-brand)" />
+        <StatCard label="Receita" {...monetaryStat("totalRevenue")} icon={<DollarSign size={16} />} accent="var(--color-brand)" />
         <StatCard label="Rastreados" value={vm.hasLoaded ? metrics.trackedCount : 0} icon={<Truck size={16} />} />
-        <StatCard label="Ticket Médio" value={vm.hasLoaded ? formatMinor(metrics.averageOrderValue, "BRL") : "R$ 0"} icon={<Receipt size={16} />} accent="var(--color-brand)" />
+        <StatCard label="Ticket Médio" {...monetaryStat("averageOrderValue")} icon={<Receipt size={16} />} accent="var(--color-brand)" />
       </StatCardGroup>
 
       {vm.message && !vm.expandedOrderId ? <div className="panel-error orders-feedback" role="alert"><span>{vm.message}</span><Button variant="outline" size="sm" disabled={vm.busy} onClick={() => void vm.reload()}>Tentar novamente</Button></div> : null}
