@@ -57,7 +57,11 @@ export class CheckoutConversionService {
       const ids = input.cart.items.flatMap(item => item.product_id ? [item.product_id] : []);
       if (view.action?.kind === "complement") ids.push(view.action.productId);
       const review = conversionReview(input.merchantId, ids, data.reviews);
-      if (review) view.review = review;
+      if (review) {
+        const productName = input.cart.items.find(i => i.product_id === review.productId)?.name ??
+          (view.action?.kind === "complement" && view.action.productId === review.productId ? view.action.name : undefined);
+        view.review = productName ? { ...review, productName } : review;
+      }
     }
     return view;
   }

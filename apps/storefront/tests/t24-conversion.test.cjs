@@ -17,3 +17,8 @@ test('T24-um incentivo, avaliação pública, condições e pagamento independen
    await page.getByText('Pagar').click();
  }
 });
+
+test("T28-C42-nome do produto avaliado",async t=>{
+ const page=await render(t,"ConversionPanel",{view:{review:{productName:"Livro",text:"Gostei"}}},["ConversionBenefits","ConversionPromotion"]);
+ assert.match(await page.innerText("blockquote"),/Livro/);
+});

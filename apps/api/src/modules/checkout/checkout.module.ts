@@ -129,7 +129,10 @@ import { ConversionSnapshotService } from "./application/services/conversion-sna
 import { ConversionResponseService } from "./application/services/conversion-response.service.js";
 import { CheckoutConversionService } from "./application/services/checkout-conversion.service.js";
 
+import { ConversionPreviewService } from "./application/services/conversion-preview.service.js";
 export const conversionProviders = [
+  { provide: ConversionPreviewService, inject: [PRISMA_CLIENT, CheckoutConversionService],
+    useFactory: (db: PrismaClient, evaluator: CheckoutConversionService) => new ConversionPreviewService(db,evaluator) },
   { provide: ConversionCouponService, inject: [ApplyCouponUseCase],
     useFactory: (apply: ApplyCouponUseCase) => new ConversionCouponService(apply) },
   { provide: ConversionPricingService, inject: [PRISMA_CLIENT, StartCheckoutUseCase, CheckoutCommercialBenefitsService, ConversionCouponService],

@@ -12,7 +12,7 @@ export default function ConversionPanel({ view, respond }: { view?: ConversionVi
     <ConversionBenefits view={view} />
     {view.payment?.map(term => <span key={term}>{term}</span>)}
     {view.review && <blockquote style={{ margin: 0, paddingLeft: 12, borderLeft: "3px solid var(--aacp-accent, #0f766e)" }}>
-      <small>Avaliação de cliente</small><br />“{view.review.text}”
+      <small>Avaliação de cliente{view.review.productName && " · " + view.review.productName}</small><br />“{view.review.text}”
     </blockquote>}
     {view.action && <ConversionPromotion action={view.action} countdown={view.countdown} respond={respond} />}
   </section>;

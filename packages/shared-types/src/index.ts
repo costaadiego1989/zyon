@@ -1199,9 +1199,23 @@ export type ConversionAction = {
   revision: string;
   expiresAt?: string;
 } & (
-  | { kind: "coupon"; code: string; benefit: string }
-  | { kind: "complement"; productId: string; name: string; priceCents: number }
+  | { kind: "coupon"; code: string; benefit: string; discountCents?: number }
+  | { kind: "complement"; productId: string; variantId?: string; name: string; priceCents: number }
 );
+
+export interface ConversionPreviewRequest {
+  policy: ConversionPolicy;
+  channel: ConversionChannel;
+  variantId?: string;
+  quantity: number;
+  acceptedOffer?: string;
+}
+export interface ConversionPreviewResult {
+  products: { variantId: string; name: string; sku: string; available: number }[];
+  items: { variantId: string; name: string; quantity: number; priceCents: number }[];
+  totalCents: number;
+  view?: ConversionView;
+}
 
 export interface ConversionView {
   strategy: ConversionStrategy;
@@ -1209,7 +1223,7 @@ export interface ConversionView {
   shipping?: ConversionProgress;
   cashback?: ConversionProgress & { projectedCents: number };
   payment?: string[];
-  review?: { productId: string; text: string };
+  review?: { productId: string; productName?: string; text: string };
   action?: ConversionAction;
   countdown?: boolean;
 }

@@ -226,6 +226,7 @@ export class ConversionPricingService implements ConversionQuotePort {
           {
             kind: "coupon",
             code: coupon.code,
+            ...(input.preview && { discountCents: amount }),
             revision,
             offerId: identity(key, amount, freight, coupon.ends_at),
             benefit:
@@ -280,6 +281,7 @@ export class ConversionPricingService implements ConversionQuotePort {
         revision,
         priceCents,
         productId: item.product_id,
+        variantId: item.variant_id,
         name: item.name,
       };
       if (quote) this.quotes.set(action, quote);
