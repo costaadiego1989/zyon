@@ -1,5 +1,6 @@
 **/node_modules/
 **/dist/
+/apps/api/dist-test/
 **/.cache/
 pnpm-debug.log
 .env
