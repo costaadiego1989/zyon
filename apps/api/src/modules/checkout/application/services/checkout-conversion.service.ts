@@ -1,3 +1,5 @@
+import {conversionFeatures} from "@zyon/shared-types";
+import type {ConversionEventsService} from "./conversion-events.service.js";
 import { Logger } from "@nestjs/common";
 import type { CheckoutSettings, ConversionPolicy, ConversionView } from "@zyon/shared-types";
 import { rankOffers } from "../../domain/services/conversion-ranking.js";
@@ -11,7 +13,7 @@ interface ConversionSettingsReader {
 export class CheckoutConversionService {
   private readonly logger = new Logger(CheckoutConversionService.name);
 
-  constructor(private readonly settings: ConversionSettingsReader, private readonly snapshots: ConversionSnapshotService) {}
+  constructor(private readonly settings: ConversionSettingsReader, private readonly snapshots: ConversionSnapshotService, private readonly events?: ConversionEventsService) {}
 
   async evaluate(input: ConversionInput, draft?: ConversionPolicy): Promise<ConversionView | undefined> {
     let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -33,6 +35,12 @@ export class CheckoutConversionService {
 
   private async project(input: ConversionInput, draft?: ConversionPolicy): Promise<ConversionView | undefined> {
     const policy = input.preview && draft ? draft : (await this.settings.get(input.merchantId))?.conversion?.[input.channel];
+    if (!input.preview) {
+      await this.events?.record(input,"conversion_started",{
+        channel:input.channel,strategy:policy?.strategy??"savings",features:conversionFeatures.filter(feature=>policy?.features[feature]),
+        stage:input.paymentMethod?"payment":input.shipping?"shipping":"cart",
+      });
+    }
     if (!policy || !Object.values(policy.features).some(Boolean)) return undefined;
     const { features, strategy } = policy;
     const data = await this.snapshots.read(input, features.complement);

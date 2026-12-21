@@ -130,7 +130,9 @@ import { ConversionResponseService } from "./application/services/conversion-res
 import { CheckoutConversionService } from "./application/services/checkout-conversion.service.js";
 
 import { ConversionPreviewService } from "./application/services/conversion-preview.service.js";
+import { ConversionEventsService } from "./application/services/conversion-events.service.js";
 export const conversionProviders = [
+  { provide: ConversionEventsService, inject: [PRISMA_CLIENT],useFactory:(db:PrismaClient)=>new ConversionEventsService(db) },
   { provide: ConversionPreviewService, inject: [PRISMA_CLIENT, CheckoutConversionService],
     useFactory: (db: PrismaClient, evaluator: CheckoutConversionService) => new ConversionPreviewService(db,evaluator) },
   { provide: ConversionCouponService, inject: [ApplyCouponUseCase],
@@ -145,9 +147,9 @@ export const conversionProviders = [
   { provide: ConversionSnapshotService, inject: [ConversionPricingService, CHECKOUT_CROSS_SELL_RECOMMENDER],
     useFactory: (pricing: ConversionPricingService, recommender: CheckoutCrossSellRecommenderPort) =>
       new ConversionSnapshotService(pricing, recommender) },
-  { provide: CheckoutConversionService, inject: [CHECKOUT_SETTINGS_REPOSITORY, ConversionSnapshotService],
-    useFactory: (settings: CheckoutSettingsRepository, snapshot: ConversionSnapshotService) =>
-      new CheckoutConversionService(settings, snapshot) },
+  { provide: CheckoutConversionService, inject: [CHECKOUT_SETTINGS_REPOSITORY, ConversionSnapshotService,ConversionEventsService],
+    useFactory: (settings: CheckoutSettingsRepository, snapshot: ConversionSnapshotService, events:ConversionEventsService) =>
+      new CheckoutConversionService(settings, snapshot,events) },
   { provide: ConversionResponseService, inject: [PRISMA_CLIENT, CheckoutConversionService, ConversionPricingService],
     useFactory: (db: PrismaClient, evaluator: CheckoutConversionService, pricing: ConversionPricingService) =>
       new ConversionResponseService(db, evaluator, pricing) },
@@ -299,7 +301,7 @@ import { ConversionPreviewController } from "../checkout-settings/presentation/h
     PaymentApprovedHandler
   ],
   exports: [
-    CheckoutConversionService, ConversionResponseService,
+    CheckoutConversionService, ConversionResponseService, ConversionEventsService,
     PublicServiceBookingReader,
     ServiceBookingService,
     ConfirmServiceAppointmentUseCase,

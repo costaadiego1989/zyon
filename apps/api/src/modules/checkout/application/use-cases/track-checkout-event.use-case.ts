@@ -46,7 +46,7 @@ export class TrackCheckoutEventUseCase {
     }
     // Completion is recorded by CompleteOrderUseCase after approved-payment validation.
     // Browser telemetry must never authorize conversion or reset abandonment state.
-    if (input.event === "order_completed" || input.event === "auth_identity_confirmed" || String(input.event) === "strategy_incentive_stage"
+    if (String(input.event).startsWith("conversion_") || input.event === "order_completed" || input.event === "auth_identity_confirmed" || String(input.event) === "strategy_incentive_stage"
       || String(input.event) === NORMAL_COMMERCIAL_BENEFIT_EVENT || String(input.event) === "buyer_identity_detached"
       || String(input.event) === WHATSAPP_RECOVERY_ORIGIN_EVENT) {
       throw new BadRequestException("checkout_event_server_only");
