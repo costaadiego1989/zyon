@@ -1,5 +1,9 @@
 import { STOREFRONT_COPY_FALLBACK, copyMessageSchema, nudgePublicOutputSchema, nudgeOfferSuffix } from "../contracts/storefront-copy.schemas.js";
 
+export function idleFallback(stage?: "cart" | "browsing"): string {
+  return stage === "cart" ? "Posso ajudar você a revisar a compra?" : STOREFRONT_COPY_FALLBACK;
+}
+
 export function safeCopyFallback(value: unknown): string {
   const parsed = nudgePublicOutputSchema.safeParse({ message: value });
   // Select an owned template by exact identity. Never grade arbitrary fallback

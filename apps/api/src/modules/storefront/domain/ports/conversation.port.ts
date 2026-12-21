@@ -76,6 +76,7 @@ export type StorefrontDeferredContext = () => Promise<{
 export type NudgeTrigger = "idle_30_seconds" | "exit_intent_detected";
 
 export interface NudgeCopyInput {
+  idleChannel?: "storefront" | "whatsapp";
   reviewRequestId?: string;
   merchantId: string;
   trigger: NudgeTrigger;

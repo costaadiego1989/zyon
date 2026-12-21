@@ -14,6 +14,7 @@ export const variantCopyInputSchema = z.strictObject({
 });
 export const generateNudgeInputSchema = z.strictObject({ merchant_id: merchantId, trigger, stage, fallback });
 export const nudgeCopyInputSchema = z.strictObject({
+  idleChannel: z.enum(["storefront", "whatsapp"]).optional(),
   reviewRequestId: z.uuid().optional(),
   merchantId, trigger, stage, fallback, experimentSystemPrompt: style,
   agentTone: z.string().max(4000).optional(), availableOffers: z.array(z.string().trim().min(1).max(500)).max(100),
