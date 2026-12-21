@@ -132,10 +132,13 @@ export class PrismaNormalCheckoutCrossSellAdapter implements NormalCheckoutCross
     });
   }
   async accept(rawScope:unknown,rawRequest:unknown){
+    return this.transaction(tx => this.acceptInTransaction(tx, rawScope, rawRequest));
+  }
+  async acceptInTransaction(tx: Prisma.TransactionClient, rawScope:unknown,rawRequest:unknown){
     const scope=normalCheckoutCrossSellScopeSchema.parse(rawScope),request=normalCheckoutCrossSellAcceptanceSchema.parse(rawRequest);
     if(request.expected_quote.merchantId!==scope.merchantId||request.expected_quote.sessionId!==scope.sessionId)return requireNormalCrossSellReview();
     const requestHash=normalCrossSellHash({suggestion_id:request.suggestion_id,accepted_skus:[...request.accepted_skus].sort(),expected_quote:request.expected_quote});
-    return this.transaction(async tx=>{
+    {
       await this.benefits?.lockInTransaction(tx,scope.merchantId);
       await lockNormalCheckoutCrossSell(tx,scope);
       await tx.$queryRaw`SELECT id FROM cross_sell_suggestions WHERE merchant_id=${scope.merchantId} AND session_id=${scope.sessionId} AND id=${request.suggestion_id} FOR UPDATE`;
@@ -182,7 +185,7 @@ export class PrismaNormalCheckoutCrossSellAdapter implements NormalCheckoutCross
       await tx.outboxMessage.create({data:{eventId,eventType:"cross-sell.offer.accepted",schemaVersion:1,merchantId:scope.merchantId,
         occurredAt:current.now,correlationId:eventId,causationId:suggestion.id,producer:"cross-sell",payload:payload as unknown as Prisma.InputJsonValue}});
       return ack;
-    });
+    }
   }
   async read(rawScope:unknown,expected?:CheckoutSession):Promise<CheckoutSession>{
     const scope=normalCheckoutCrossSellScopeSchema.parse(rawScope);

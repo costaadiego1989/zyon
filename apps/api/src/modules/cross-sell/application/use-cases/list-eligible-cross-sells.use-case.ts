@@ -14,6 +14,7 @@ import { CorrelationIdStorage } from "../../../../shared/logger/correlation-id.s
 import { GetBuyerPurchaseContextUseCase } from "../../../buyer-purchase-history/application/buyer-purchase-history.use-cases.js";
 
 export type ListEligibleCrossSellsInput = {
+  preview?: boolean;
   session_id: string;
   merchant_id: string;
   cart: Cart;
@@ -116,6 +117,13 @@ export class ListEligibleCrossSellsUseCase {
           ];
         }
       }
+    }
+
+    if (input.preview) {
+      return ranked.map(r => CrossSellSuggestionEntity.create({
+        session_id: input.session_id, merchant_id: input.merchant_id, promo_id: r.promo_id,
+        ranked_items: r.ranked_items, agent_copy: "", computed_discount: r.discount_percent,
+      }).snapshot());
     }
 
     // P2 fix: load existing pending suggestions for this session so we can

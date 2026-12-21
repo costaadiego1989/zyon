@@ -23,7 +23,7 @@ export class CheckoutCrossSellRecommender implements CheckoutCrossSellRecommende
     const touchpoint = (input as any).touchpoint as string | undefined;
     if (touchpoint && !this.isTouchpointActive(config, touchpoint)) return [];
 
-    if (config.limits.cooldownSeconds > 0) {
+    if (!input.conversionMode && config.limits.cooldownSeconds > 0) {
       try {
         const lastSuggestion = await this.prisma.crossSellSuggestion.findFirst({
           where: { sessionId: input.session_id, merchantId: input.merchant_id },
@@ -47,6 +47,7 @@ export class CheckoutCrossSellRecommender implements CheckoutCrossSellRecommende
       session_id: input.session_id,
       cart: input.cart,
       enabled_strategies: config.strategies,
+      preview: input.conversionMode === "preview",
     });
 
     const max = config.limits.maxSuggestionsPerSession;

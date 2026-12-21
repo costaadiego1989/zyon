@@ -44,6 +44,7 @@ export class ConversionSnapshotService {
   async read(input: ConversionInput, suggest: boolean) {
     const suggestions = suggest && !input.chargeActive ? await this.recommender.suggest({
       merchant_id: input.merchantId, session_id: input.sessionId, cart: input.cart, touchpoint: "pre_payment",
+      conversionMode: input.preview ? "preview" : "checkout",
     }) : [];
     const ids = new Set([...input.cart.items, ...suggestions].flatMap(p => p.product_id ? [p.product_id] : []));
     const quote = await this.port.quote(input, [...ids], suggestions);

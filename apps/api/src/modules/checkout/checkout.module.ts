@@ -1,3 +1,8 @@
+import { readExistingPrismaMerchantRules } from "../merchant/infrastructure/prisma-merchant.repository.js";
+import { PrismaCouponRepository } from "../coupons/infrastructure/repositories/prisma-coupon.repository.js";
+import { RulesEngineDiscountAdapter } from "../coupons/infrastructure/adapters/rules-engine-discount.adapter.js";
+import { PrismaNormalCheckoutCrossSellAdapter } from "../cross-sell/infrastructure/repositories/prisma-normal-checkout-cross-sell.adapter.js";
+import { lockNormalCheckoutCrossSell } from "../cross-sell/infrastructure/repositories/prisma-normal-checkout-cross-sell.authority.js";
 import { StrategyAiBudget } from "../revenue-manager/infrastructure/strategy-ai-budget.js";
 import { checkoutReviewInput } from "./infrastructure/adapters/checkout-semantic-review.js";
 import { FISCAL_ORDER_COMMIT_FACTORY, type FiscalOrderCommitFactory } from "../fiscal/fiscal-runtime.ports.js";
@@ -115,6 +120,36 @@ import { ConversationRateLimitService } from "./application/services/conversatio
 import { NotificationsModule } from "../notifications/notifications.module.js";
 import { WhatsAppTemplatesModule } from "../whatsapp-templates/whatsapp-templates.module.js";
 
+import { ApplyCouponUseCase } from "../coupons/application/use-cases/apply-coupon.use-case.js";
+import { CHECKOUT_SETTINGS_REPOSITORY, type CheckoutSettingsRepository } from "../checkout-settings/domain/ports/checkout-settings-repository.port.js";
+import { CHECKOUT_CROSS_SELL_RECOMMENDER, type CheckoutCrossSellRecommenderPort } from "./domain/ports/cross-sell-recommender.port.js";
+import { ConversionPricingService } from "./application/services/conversion-pricing.service.js";
+import { ConversionCouponService } from "./application/services/conversion-coupon.service.js";
+import { ConversionSnapshotService } from "./application/services/conversion-snapshot.service.js";
+import { ConversionResponseService } from "./application/services/conversion-response.service.js";
+import { CheckoutConversionService } from "./application/services/checkout-conversion.service.js";
+
+export const conversionProviders = [
+  { provide: ConversionCouponService, inject: [ApplyCouponUseCase],
+    useFactory: (apply: ApplyCouponUseCase) => new ConversionCouponService(apply) },
+  { provide: ConversionPricingService, inject: [PRISMA_CLIENT, StartCheckoutUseCase, CheckoutCommercialBenefitsService, ConversionCouponService],
+    useFactory: (db: PrismaClient, start: StartCheckoutUseCase, commercial: CheckoutCommercialBenefitsService, coupon: ConversionCouponService) =>
+      new ConversionPricingService(db, start, commercial, coupon, {
+        coupons: new PrismaCouponRepository(db), discounts: new RulesEngineDiscountAdapter(),
+        rules: id => readExistingPrismaMerchantRules(db, id), lock: lockNormalCheckoutCrossSell,
+        crossSell: new PrismaNormalCheckoutCrossSellAdapter(db, commercial),
+      }) },
+  { provide: ConversionSnapshotService, inject: [ConversionPricingService, CHECKOUT_CROSS_SELL_RECOMMENDER],
+    useFactory: (pricing: ConversionPricingService, recommender: CheckoutCrossSellRecommenderPort) =>
+      new ConversionSnapshotService(pricing, recommender) },
+  { provide: CheckoutConversionService, inject: [CHECKOUT_SETTINGS_REPOSITORY, ConversionSnapshotService],
+    useFactory: (settings: CheckoutSettingsRepository, snapshot: ConversionSnapshotService) =>
+      new CheckoutConversionService(settings, snapshot) },
+  { provide: ConversionResponseService, inject: [PRISMA_CLIENT, CheckoutConversionService, ConversionPricingService],
+    useFactory: (db: PrismaClient, evaluator: CheckoutConversionService, pricing: ConversionPricingService) =>
+      new ConversionResponseService(db, evaluator, pricing) },
+];
+
 @Module({
   imports: [
     ServiceSlotHoldsModule,
@@ -137,6 +172,7 @@ import { WhatsAppTemplatesModule } from "../whatsapp-templates/whatsapp-template
   ],
   controllers: [CheckoutController],
   providers: [
+    ...conversionProviders,
     ProductAnalyticsGuard,
     { provide: PublicServiceBookingReader, useFactory: (prisma: PrismaClient) => new PublicServiceBookingReader(prisma), inject: [PRISMA_CLIENT] },
     { provide: ServiceBookingService, useFactory: (prisma: PrismaClient, start: StartCheckoutUseCase, holds: ServiceSlotHoldsService, authority: CheckoutCartAuthorityService) => new ServiceBookingService(prisma, start, holds, undefined, authority), inject: [PRISMA_CLIENT, StartCheckoutUseCase, ServiceSlotHoldsService, CheckoutCartAuthorityService] },
@@ -257,6 +293,7 @@ import { WhatsAppTemplatesModule } from "../whatsapp-templates/whatsapp-template
     PaymentApprovedHandler
   ],
   exports: [
+    CheckoutConversionService, ConversionResponseService,
     PublicServiceBookingReader,
     ServiceBookingService,
     ConfirmServiceAppointmentUseCase,
