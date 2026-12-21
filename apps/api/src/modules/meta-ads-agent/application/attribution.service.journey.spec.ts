@@ -85,6 +85,8 @@ test("unconfirmed ad, mismatched account and foreign destination fail closed, le
   await assert.rejects(f.service.captureStore(merchant, {...input, token}));
 });
 
+import { JourneyRetention } from "../../checkout/infrastructure/jobs/journey-retention.js";
+import { CampaignSalesQueryService } from "./campaign-sales-query.service.js";
 import { JourneyProjector } from "../../checkout/infrastructure/jobs/journey-projector.js";
 import { InMemoryDomainEventBus } from "../../../shared/events/in-memory-domain-event-bus.js";
 import { journeyDatabase } from "../../checkout/__tests__/journey-database.js";
@@ -143,7 +145,7 @@ async function sale(t: import("node:test").TestContext, external = false) {
   const completed = () => bridge.completed({merchantId:merchant,eventType:"order.completed",payload:{external_order_id:"external"}});
   const purchase = () => prisma.salesJourneyPurchase.findFirstOrThrow({where:{merchantId:merchant,orderId:"order"}});
   const reconcile = () => service.reconcilePurchase(merchant,"order");
-  return {prisma,sql,repo,state,append,capture,completed,purchase,reconcile,service,verifier,bus,bridge};
+  return {prisma,sql,repo,state,append,capture,completed,purchase,reconcile,service,verifier,bus,bridge,commerce,clock};
 }
 
 test("Zyon_ORD_08", async t => {
@@ -181,6 +183,32 @@ test("Zyon_ORD_08", async t => {
   assert.equal(refreshed?.attribution?.touchId,click.id);
   assert.equal(f.state.sent,1);
   assert.equal(await f.prisma.salesJourneyPurchase.count(),1);
+
+  const expires = new Date(started + 72 * 3600000);
+  await f.sql.query("INSERT INTO storefront_carts(id,merchant_id,session_id,expires_at) VALUES ('c',$1,'cart',$2)", [merchant,expires.toISOString()]);
+  const retention = new JourneyRetention(f.prisma);
+  const projector = new JourneyProjector(f.prisma,f.bus);
+  assert.equal((await retention.expire(expires)).removed,1);
+  assert.equal((await retention.expire(expires)).removed,0);
+  await projector.apply(merchant);
+  await f.completed();
+  await f.reconcile();
+  await projector.apply(merchant);
+  assert.deepEqual(await f.purchase(),original);
+  const retained=await f.prisma.salesJourney.findMany({where:{merchantId:merchant},include:{bindings:true}});
+  assert.equal(retained.length,1);
+  assert.equal(retained[0].entryChannel,"whatsapp");
+  assert.equal(retained[0].entryAdId,"500");
+  assert.equal(retained[0].bindings.some(b=>b.sessionKind==="cart" || b.parentKind==="cart"),false);
+  assert.equal(await f.prisma.salesJourneyEvent.count({where:{merchantId:merchant,OR:[{sessionKind:"cart"},{parentKind:"cart"}]}}),0);
+  const sales = new CampaignSalesQueryService({repo:f.repo,commerce:f.commerce,journeys:f.prisma.salesJourneyPurchase,
+    clock:f.clock,timezone:async()=>"America/Sao_Paulo"});
+  const summary = await sales.sales(merchant,"local",{since:"2026-12-21",until:"2026-12-21"});
+  assert.deepEqual(summary.byAd?.map(r=>[r.adId,r.confirmedRevenueCents]),[["501",10000]]);
+  // An explicit deletion of the order source must still remove the purchase.
+  await retention.forget({merchantId:merchant,sessionKind:"checkout",sessionId:"checkout",revision:0});
+  await projector.apply(merchant);
+  assert.equal(await f.prisma.salesJourneyPurchase.count(),0);
 });
 
 test("external-only accounts reconcile pending evidence once without authorizing a purchase signal", async t => {
