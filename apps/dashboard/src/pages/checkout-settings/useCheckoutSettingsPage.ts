@@ -105,7 +105,7 @@ export function useCheckoutSettingsPage(props: {
     }
     setBusy(true);
     try {
-      const s = await api.patchCheckoutSettings(draftChangesToPatch(draft, settings));
+      const s = await api.patchCheckoutSettings(draftChangesToPatch(draft, settings), settings);
       const d = settingsToDraft(s);
       setSettings(s);
       setDraft(d);
@@ -125,6 +125,7 @@ export function useCheckoutSettingsPage(props: {
   function restoreDefaults() {
     setDraft({ ...savedDraft, ...DEFAULT_DRAFT,
       // Presentation belongs to the store; this page cannot change hidden settings.
+      conversion: savedDraft?.conversion ?? {},
       mode: savedDraft?.mode ?? DEFAULT_DRAFT.mode,
       openWidgetOnTrigger: savedDraft?.openWidgetOnTrigger ?? DEFAULT_DRAFT.openWidgetOnTrigger,
       startMinimized: savedDraft?.startMinimized ?? DEFAULT_DRAFT.startMinimized,
