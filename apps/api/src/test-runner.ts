@@ -1,3 +1,4 @@
+import "./modules/checkout/conversion-tests/t25-conversion.spec.js";
 import "./modules/checkout/conversion-tests/t10-conversion.spec.js";
 import "./modules/checkout/conversion-tests/t9-conversion.spec.js";
 import "./modules/checkout/conversion-tests/t8-conversion.spec.js";
