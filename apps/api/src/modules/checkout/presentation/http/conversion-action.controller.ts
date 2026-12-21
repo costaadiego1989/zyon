@@ -1,4 +1,7 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Post, Req, UseGuards } from "@nestjs/common";
+import { CHECKOUT_EXPERIENCE_CONFIG, type CheckoutExperienceConfig } from "../../domain/checkout-experience.config.js";
+import { buildExperienceFromSession } from "../../application/services/checkout-experience.service.js";
+import { CashbackService } from "../../../cashback/application/cashback.service.js";
+import { Inject, Optional, BadRequestException, Body, Controller, ForbiddenException, Post, Req, UseGuards } from "@nestjs/common";
 import { z } from "zod";
 import {
   EmbedCheckoutGuardHelper,
@@ -20,8 +23,10 @@ const responseSchema = z.strictObject({
 @Controller("embed/checkout/conversion")
 export class ConversionActionController {
   constructor(
+    @Inject(CHECKOUT_EXPERIENCE_CONFIG) private readonly config: CheckoutExperienceConfig,
     private readonly guards: EmbedCheckoutGuardHelper,
-    private readonly responses: ConversionResponseService
+    private readonly responses: ConversionResponseService,
+    @Optional() private readonly cashback?: CashbackService
   ) {}
   @Post()
   @RequireEmbedScope("checkout:start")
@@ -33,11 +38,24 @@ export class ConversionActionController {
     if (!embed.scopes?.includes(action.kind === "coupon" ? "coupons:apply" : "offers:apply"))
       throw new ForbiddenException("embed_scope_not_granted");
     await this.guards.assertSessionBelongsToEmbedMerchant(embed, sessionId);
-    return this.responses.respond({
+    const result = await this.responses.respond({
       ...action,
       sessionId,
       merchantId: embed.merchantId,
       channel: embed.whatsappCheckoutSessionId ? "whatsapp" : "storefront",
     });
+    if (action.decision === "decline") return result;
+    const session = await this.guards.loadSession(embed.merchantId, sessionId);
+    if (!session) return result;
+    const { items, totals, shipping, applied_benefits, stage, commercial_benefits_version, commercial_notices } =
+      buildExperienceFromSession(session, {
+        serviceFee: this.config.platformFeeBrl,
+        cashbackCents: await this.cashback?.checkoutCashbackCents(session),
+      });
+    return {
+      ...result,
+      persistenceVersion: session.persistenceVersion,
+      experience: { items, totals, shipping, applied_benefits, stage, commercial_benefits_version, commercial_notices },
+    };
   }
 }

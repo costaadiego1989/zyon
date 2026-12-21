@@ -1,3 +1,4 @@
+import { CheckoutConversion } from "./CheckoutConversion";
 import { PerimeterBorder } from "./PerimeterBorder";
 import { useState, useRef, useEffect } from "react";
 import {
@@ -264,6 +265,7 @@ export function ChatPanel() {
             </div>
           </div>
         )}
+        <CheckoutConversion />
         <div ref={chatEndRef} />
       </div>
 

@@ -1,3 +1,4 @@
+import type { ConversionAction, ConversionView } from "@zyon/shared-types";
 import { CheckoutApiError } from "./checkout-api-error";
 import type { ServiceBookingReadAccess, ServiceBookingAccess } from "./service-booking";
 import { commercialNoticesSchema, normalCheckoutCrossSellHttpQuoteSchema, normalCheckoutCrossSellQuoteSchema, normalCheckoutCrossSellHttpAcceptanceSchema,
@@ -610,6 +611,34 @@ export class CheckoutSession {
     this.experience = response.experience;
     this.paymentRevision += 1;
     return response;
+  }
+
+  async readConversion(signal: AbortSignal): Promise<ConversionView | undefined> {
+    this.assertSession();
+    const url = this.embedBaseUrl + "/embed/checkout/conversion?session_id=" + encodeURIComponent(this.sessionId!);
+    const res = await fetch(url, { signal, headers: this.headers(), cache: "no-store" });
+    if (!res.ok) return;
+    return (await res.json()).conversion;
+  }
+
+  async answerConversion({ kind, offerId, revision }: ConversionAction, decision: "accept" | "decline") {
+    this.assertSession();
+    const session_id = this.sessionId;
+    const res = await fetch(this.embedBaseUrl + "/embed/checkout/conversion", {
+      method: "POST", headers: this.headers(),
+      body: JSON.stringify({ session_id, offerId, revision, kind, decision }),
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!res.ok) throw new Error("conversion_unavailable");
+    if (decision === "decline") return;
+    const result = await res.json() as { experience: Experience; persistenceVersion: number };
+    if (this.sessionId !== session_id || !(result.persistenceVersion > Number(revision))) {
+      throw new Error("conversion_stale");
+    }
+    cartFromExperience(result.experience);
+    this.experience = result.experience;
+    this.paymentRevision = Math.max(this.paymentRevision + 1, result.persistenceVersion);
+    return this.experience;
   }
 
   async quoteCrossSell(suggestionId: string, targets: NormalCheckoutCrossSellTargetSelection[]): Promise<NormalCheckoutCrossSellQuote> {

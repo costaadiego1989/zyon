@@ -41,6 +41,7 @@ export function CheckoutLayout({ forcedTheme, onClose }: CheckoutLayoutProps = {
   const brand = useCheckoutStore((s) => s.brand);
   const agent = useCheckoutStore((s) => s.agent);
   const cart = useCheckoutStore((s) => s.cart);
+  const conversionActive = useCheckoutStore((s) => s.conversionActive);
   const activeDiscount = useCheckoutStore((s) => s.activeDiscount);
   const dismissDiscount = useCheckoutStore((s) => s.dismissDiscount);
   const resetSession = useCheckoutStore((s) => s.resetSession);
@@ -390,7 +391,7 @@ export function CheckoutLayout({ forcedTheme, onClose }: CheckoutLayoutProps = {
                   overflow: "hidden",
                 }}
               >
-                {activeDiscount && (
+                {activeDiscount && !conversionActive && (
                   <DiscountBanner
                     stage={activeDiscount.stage}
                     percent={activeDiscount.percent}

@@ -1673,6 +1673,8 @@ function CryptoChainSelectBlock({ data }: { data?: Record<string, unknown> }) {
 }
 
 export function BlockRenderer({ block }: { block: ChatBlock }) {
+  const conversionActive = useCheckoutStore((s) => s.conversionActive);
+  if (conversionActive && (block.type === "cross_sell" || block.type === "offer_coupon")) return null;
   switch (block.type) {
     case "service_booking":
       return <CheckoutServiceBookingBlock data={block.data} />;

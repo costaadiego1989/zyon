@@ -1,3 +1,4 @@
+import { CHECKOUT_EXPERIENCE_CONFIG } from "../domain/checkout-experience.config.js";
 import { Module, type Type } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import type { TestContext } from "node:test";
@@ -65,6 +66,7 @@ export async function http(t: TestContext, controller: Type, view: () => Convers
     controllers: [controller],
     providers: [
       EmbedCheckoutGuardHelper,
+      { provide: CHECKOUT_EXPERIENCE_CONFIG, useValue: { platformFeeBrl: 1.5 } },
       { provide: CHECKOUT_REPOSITORY, useValue: { getSession } },
       { provide: EmbedTokenService, useValue: tokens },
       { provide: CheckoutConversionService, useValue: evaluator },
