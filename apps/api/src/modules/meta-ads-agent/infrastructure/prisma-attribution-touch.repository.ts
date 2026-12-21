@@ -12,6 +12,7 @@ export class PrismaAttributionTouchRepository implements AttributionTouchReposit
   const marker=`attribution-touch-session:${receipt.sessionId}`;
   const revoked=`attribution-revoked:${receipt.sessionId}`;
   return this.repo.mutate(merchantId,[key,marker,revoked],(state,records)=>{
+   if (receipt.adReference && (!receipt.consent || records.has(revoked))) throw new MetaAdsError("attribution_consent_invalid", 403);
    const existing=records.get(key)?.payload as AttributionTouch|undefined;
    if(existing){if(stableDigest({campaignId:existing.campaignId,sessionId:existing.sessionId,source:existing.source,ad:existing.adReference??null})!==digest)throw new MetaAdsError('attribution_touch_conflict',409);return{result:existing};}
    const sequence=(state.attributionObservationSequence??0)+1;if(!Number.isSafeInteger(sequence))throw new MetaAdsError('attribution_sequence_unavailable',503);

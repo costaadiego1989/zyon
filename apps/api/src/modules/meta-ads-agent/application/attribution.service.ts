@@ -5,7 +5,7 @@ import {resolveLastClick} from '../domain/last-click-attribution.js';
 import type { ConnectionService } from "./connection.service.js";
 
 interface ConsentInput { sessionId: string; consent: boolean; consentVersion: string; idempotencyKey?:string; }
-interface StoreOrigin extends ConsentInput { token: string; fbc?: string | null; fbp?: string | null; clientUserAgent?: string | null; }
+interface StoreOrigin extends ConsentInput { entryReference?: boolean; token: string; fbc?: string | null; fbp?: string | null; clientUserAgent?: string | null; }
 interface WhatsappOrigin extends ConsentInput { adId: string; ctwaClid?: string; }
 const eventId = (merchantId: string, orderId: string) => `zyon_purchase_${createHash("sha256").update(JSON.stringify([merchantId, orderId])).digest("hex")}`;
 const cookie = (value: unknown) => typeof value === "string" && /^fb\.\d\.\d{10,16}\.[A-Za-z0-9._-]{1,500}$/.test(value) ? value : null;
@@ -86,7 +86,7 @@ export class AttributionService {
     if (typeof input.token !== "string" || input.token.length > 300) throw new MetaAdsError("attribution_origin_invalid", 403);
     const { campaignId, adReference } = await this.storeOrigin(merchantId, input.token);
     const clientUserAgent = typeof input.clientUserAgent === "string" && input.clientUserAgent.length <= 1024 && !/[\r\n\x00]/.test(input.clientUserAgent) ? input.clientUserAgent : null;
-    return this.capture(merchantId, campaignId, "store", input, { fbc: cookie(input.fbc), fbp: cookie(input.fbp), ctwaClid: null, clientUserAgent }, adReference);
+    return this.capture(merchantId, campaignId, "store", input, { fbc: cookie(input.fbc), fbp: cookie(input.fbp), ctwaClid: null, clientUserAgent }, adReference, input.entryReference);
   }
   /** Called only by the authenticated provider ingress bridge, never by a public request body. */
   async captureWhatsapp(merchantId: string, input: WhatsappOrigin): Promise<AttributionReceipt> {
@@ -96,15 +96,17 @@ export class AttributionService {
     await this.campaign(merchantId, campaign.id);
     return this.capture(merchantId, campaign.id, "whatsapp", input, { fbc: null, fbp: null, ctwaClid: input.ctwaClid ?? null });
   }
-  private async capture(merchantId: string, campaignId: string, source: AttributionReceipt["source"], input: ConsentInput, identifiers: Pick<AttributionReceipt, "fbc" | "fbp" | "ctwaClid" | "clientUserAgent">, adReference?: AttributionReceipt["adReference"]): Promise<AttributionReceipt> {
+  private async capture(merchantId: string, campaignId: string, source: AttributionReceipt["source"], input: ConsentInput, identifiers: Pick<AttributionReceipt, "fbc" | "fbp" | "ctwaClid" | "clientUserAgent">, adReference?: AttributionReceipt["adReference"], entryReference?: boolean): Promise<AttributionReceipt> {
     requireIdentifier(input.sessionId);
     if(input.idempotencyKey!==undefined)requireIdentifier(input.idempotencyKey);
     if (typeof input.consent !== "boolean" || typeof input.consentVersion !== "string" || !/^[A-Za-z0-9._-]{1,80}$/.test(input.consentVersion)) throw new MetaAdsError("attribution_consent_invalid");
     const consent=input.consent&&!await this.repo.getRecord(merchantId,`attribution-revoked:${input.sessionId}`);
-    const now = this.clock().toISOString(); const receipt: AttributionReceipt = { ...(adReference ? {adReference} : {}), id: requireIdentifier(this.id()), campaignId, sessionId: input.sessionId, consent, consentVersion: input.consentVersion, grantedAt: now, revokedAt: null, source,
+    if (adReference && !consent) throw new MetaAdsError("attribution_consent_invalid", 403);
+    const now = this.clock().toISOString(); const receipt: AttributionReceipt = { ...(source === "store" ? {entryReference: !!entryReference} : {}), ...(adReference ? {adReference} : {}), id: requireIdentifier(this.id()), campaignId, sessionId: input.sessionId, consent, consentVersion: input.consentVersion, grantedAt: now, revokedAt: null, source,
       fbc: consent ? identifiers.fbc : null, fbp: consent ? identifiers.fbp : null, ctwaClid: consent ? identifiers.ctwaClid : null, clientUserAgent: consent ? identifiers.clientUserAgent ?? null : null };
     const key = `attribution-session:${input.sessionId}`;
     const first=await this.repo.mutate(merchantId, [key,`attribution-revoked:${input.sessionId}`], (_state, records) => {
+      if (adReference && records.has(`attribution-revoked:${input.sessionId}`)) throw new MetaAdsError("attribution_consent_invalid", 403);
       if(records.has(`attribution-revoked:${input.sessionId}`)){receipt.consent=false;receipt.fbc=null;receipt.fbp=null;receipt.ctwaClid=null;receipt.clientUserAgent=null;}
       const existing = records.get(key)?.payload as AttributionReceipt | undefined;
       return existing ? { result: existing } : { result: receipt, records: [{ key, kind: "attribution", payload: receipt, createdAt: now }] };

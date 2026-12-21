@@ -355,6 +355,7 @@ export interface CatalogImagePort {
 export interface PreparationGenerationAuthority {preparationId:string;intentDigest:string;}
 export type GenerationAuthorizer=(merchantId:string,authority:PreparationGenerationAuthority,campaign:MetaAdsCampaign)=>Promise<void>;
 export interface AttributionReceipt {
+  entryReference?: boolean;
   adReference?: { accountId: string; remoteCampaignId: string; adSetId: string; adId: string };
   originSessionId?: string;
   id: string;

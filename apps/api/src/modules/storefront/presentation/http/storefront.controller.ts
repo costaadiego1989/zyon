@@ -8,7 +8,7 @@ import type { StorefrontCartLineSelector } from "../../domain/ports/storefront-c
 import { storefrontCartLineSelectionLabel } from "../../domain/services/storefront-cart-line-identity.js";
 import { AiUserRateLimitService } from "../../../../shared/http/ai-user-rate-limit.service.js";
 import { HttpException, HttpStatus } from "@nestjs/common";
-import { RealtimeCapabilityService } from "../../../../shared/auth/realtime-capability.js";
+import { entryDigest, RealtimeCapabilityService } from "../../../../shared/auth/realtime-capability.js";
 import { NonProductionRoute, ProductionDisabledRoute, ProductionRoute } from "../../../../shared/http/non-production-route.js";
 import { AuthGuard } from "../../../auth/presentation/auth.guard.js";
 import { MerchantOwnershipGuard } from "../../../auth/presentation/merchant-ownership.guard.js";
@@ -55,6 +55,7 @@ import { CHECKOUT_CROSS_SELL_RECOMMENDER, type CheckoutCrossSellRecommenderPort 
 import { StorefrontServiceBookingBridge } from "../../application/services/storefront-service-booking.bridge.js";
 
 export interface StartConversationRequest {
+  entry_reference?: string;
   merchant_id: string;
   initial_message?: string;
   ai_user_token?: string;
@@ -204,6 +205,7 @@ export class StorefrontController {
       purpose: "storefront-conversation",
       merchantId: result.merchant_id,
       resourceId: result.conversation_id,
+      entryDigest: entryDigest(body.entry_reference),
       origin: storefrontOrigin(request),
       aiUserId: identity.userId,
     });
