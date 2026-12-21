@@ -852,6 +852,7 @@ export interface UpdateOrderTrackingResponse {
 
 export type CheckoutDomainEventType =
   | "checkout.session.started"
+  | "checkout.journey.recorded"
   | "checkout.event.tracked"
   | "checkout.abandonment.scored"
   | "checkout.abandoned"
