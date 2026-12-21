@@ -60,3 +60,16 @@ test("T22-C41-timed complement keeps its promotion deadline on both channels", a
   assert.equal(expired?.action, undefined);
   assert.deepEqual(expired?.payment, ["Pix"]);
 });
+
+test("T11-C20-decline removes the offer on subsequent reads and leaves Pix available", async t => {
+  const { scope, evaluator, responses, input } = await timedOffer(t);
+  const first = await evaluator.evaluate(input);
+  assert.equal(first?.action?.kind, "complement");
+  await responses.respond({ ...scope, revision: "0", kind: "complement", channel: "storefront",
+    decision: "decline", offerId: first!.action!.offerId });
+  for (const channel of ["storefront", "whatsapp"] as const) {
+    const next = await evaluator.evaluate({ ...input, channel });
+    assert.equal(next?.action, undefined);
+    assert.deepEqual(next?.payment, ["Pix"]);
+  }
+});
