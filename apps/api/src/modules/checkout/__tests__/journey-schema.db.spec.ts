@@ -55,3 +55,17 @@ test("a replay cannot replace the original event or duplicate the canonical purc
   await assert.rejects(db.salesJourneyPurchase.create({ data: purchase }), { code: "P2002" });
   assert.equal(await db.salesJourneyPurchase.count({ where: { merchantId } }), 1);
 });
+
+test("the deployment history contains the same four journey migrations as the integration database", async () => {
+  const root = new URL("../../../../prisma/", import.meta.url);
+  for (const migration of [
+    "20261221100000_sales_journeys",
+    "20261221110000_sales_journey_retention",
+    "20261221120000_journey_referrals",
+    "20261221130000_journey_ad_evidence",
+  ]) {
+    const sql = async (directory: string) =>
+      (await readFile(new URL(`${directory}/${migration}/migration.sql`, root), "utf8")).replaceAll("\r\n", "\n");
+    assert.equal(await sql("deploy-migrations"), await sql("migrations"), migration);
+  }
+});
