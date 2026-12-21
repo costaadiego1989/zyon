@@ -13,6 +13,7 @@ export async function journeyDatabase(t: TestContext) {
     "20260815000000_storefront_cart_persistence",
     "20261221100000_sales_journeys",
     "20261221110000_sales_journey_retention",
+    "20261221120000_journey_referrals",
   ]) {
     await db.sql.query(await readFile(new URL(`../../../../prisma/migrations/${migration}/migration.sql`, import.meta.url), "utf8"));
   }

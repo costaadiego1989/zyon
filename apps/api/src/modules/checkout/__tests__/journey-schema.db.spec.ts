@@ -14,6 +14,8 @@ async function migrate(t: TestContext) {
   t.after(() => db.close());
   await db.prisma.metaAdsAgentStore.create({ data: { merchantId, state: legacy } });
   await db.sql.query(await readFile(new URL("../../../../prisma/migrations/20261221100000_sales_journeys/migration.sql", import.meta.url), "utf8"));
+  await db.sql.query("CREATE TABLE whatsapp_sessions(id text PRIMARY KEY, merchant_id text NOT NULL)");
+  await db.sql.query(await readFile(new URL("../../../../prisma/migrations/20261221120000_journey_referrals/migration.sql", import.meta.url), "utf8"));
   return db.prisma;
 }
 

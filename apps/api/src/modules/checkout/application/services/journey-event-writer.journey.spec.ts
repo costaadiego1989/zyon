@@ -21,7 +21,7 @@ test("Zyon_ADS_08", async t => {
   assert.deepEqual(events[0], {
     merchantId, eventId, occurredAt, sequence: events[0].sequence, stage: "entry", channel: "whatsapp",
     sessionKind: "conversation", sessionId: "conversation-a", revision: 0, orderId: null, parentKind: null,
-    parentSessionId: null, parentRevision: null, appliedAt: null, expiresAt: null
+    parentSessionId: null, parentRevision: null, appliedAt: null, expiresAt: null, referralAdId: null, whatsappSessionId: null
   });
   const rows = await prisma.outboxMessage.findMany({
     select: { eventId: true, merchantId: true, occurredAt: true, eventType: true, payload: true }

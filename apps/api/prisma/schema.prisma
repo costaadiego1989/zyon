@@ -722,6 +722,8 @@ model SalesJourneyPurchase {
 }
 
 model SalesJourneyEvent {
+  referralAdId      String? @map("referral_ad_id")
+  whatsappSessionId String? @map("whatsapp_session_id")
   merchantId      String    @map("merchant_id")
   eventId         String    @map("event_id")
   sequence        BigInt    @default(autoincrement())
@@ -744,6 +746,7 @@ model SalesJourneyEvent {
   @@index([merchantId, sessionKind, sessionId, revision], map: "sales_journey_events_session_idx")
   @@index([merchantId, parentKind, parentSessionId, parentRevision], map: "sales_journey_events_parent_idx")
   @@index([expiresAt])
+  @@index([merchantId, whatsappSessionId], map: "sales_journey_events_wa_idx")
   @@map("sales_journey_events")
 }
 
