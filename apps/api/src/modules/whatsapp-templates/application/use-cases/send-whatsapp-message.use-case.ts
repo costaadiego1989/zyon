@@ -150,6 +150,10 @@ export class SendWhatsAppMessageUseCase {
             phone: input.toPhone ?? null, recipient: normalizeRecoveryRecipient(input.toPhone!) ?? input.toPhone!,
             body: (template.metaTemplateBody ?? template.body).replace(/\{\{(\d+)\}\}/g, (_, key: string) => variables[key] ?? ""),
             subject: null, template: template.twilioContentSid,
+            step: input.recoveryStep,
+            template_source: selection && selection.source !== "none" ? selection.source : undefined,
+            template_revision: version.templateRevision,
+            providerAccountId: selection ? connection.phoneNumberId : undefined,
           }, config!.id) : null;
           try {
             const result = await this.templateSender.sendTemplate({
@@ -203,6 +207,7 @@ export class SendWhatsAppMessageUseCase {
 
   private async sendEmail(input: SendWhatsAppMessageInput): Promise<SendWhatsAppMessageResult> {
     let templateRevision: number | undefined;
+    let templateSource: "step" | "legacy" | undefined;
     let selectedId: string | undefined;
     const step = this.versions && input.type === "cart_recovery" ? input.recoveryStep : undefined;
     if (input.fallbackEmail && this.email) {
@@ -212,6 +217,7 @@ export class SendWhatsAppMessageUseCase {
         if (selection && !selection.allowEmail) return { channel: "none", status: "skipped", reason: selection.reason };
         template = selection ? selection.template : await this.templates.findByMerchantAndType(input.merchantId, input.type, "email");
         selectedId = template?.id;
+        if (selection && selection.source !== "none") templateSource = selection.source;
         if (selection?.source === "step") templateRevision = template?.metaRevision;
       }
       catch { return { channel: "none", status: "skipped", reason: "email_template_unavailable" }; }
@@ -231,6 +237,7 @@ export class SendWhatsAppMessageUseCase {
       const recordId = journal ? await journal.prepare(input.merchantId, input.correlationId!, "email", {
         name: String(input.variables?.buyerName ?? "") || null, email: input.fallbackEmail,
         phone: input.toPhone ?? null, recipient: input.fallbackEmail, body: input.freeformText,
+        step, template_source: templateSource, template_revision: templateRevision,
         subject: resolveTemplateEmailSubject(input.type, input.emailSubject, input.variables), template: null,
       }) : null;
       if (step !== undefined) {

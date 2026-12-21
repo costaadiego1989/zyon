@@ -10,6 +10,10 @@ export interface RecoveryMessageSnapshot {
   body: string;
   subject: string | null;
   template: string | null;
+  step?: number;
+  template_source?: "legacy" | "step";
+  template_revision?: number;
+  providerAccountId?: string;
 }
 export interface RecoveryMessageRow {
   id: string; correlation_id: string; channel: string; snapshot: string;
@@ -72,6 +76,9 @@ export class RecoveryMessageJournal {
     if (!correlations.length) return [];
     const rows = await this.db.$queryRaw<RecoveryMessageRow[]>(Prisma.sql`SELECT * FROM recovery_messages
       WHERE merchant_id = ${merchantId} AND correlation_id IN (${Prisma.join(correlations)}) ORDER BY created_at ASC, id ASC`);
-    return rows.map(({ snapshot, ...row }) => ({ ...row, ...JSON.parse(decryptPii(snapshot)) as RecoveryMessageSnapshot }));
+    return rows.map(({ snapshot, ...row }) => {
+      const { providerAccountId: _account, ...content } = JSON.parse(decryptPii(snapshot)) as RecoveryMessageSnapshot;
+      return { ...row, ...content };
+    });
   }
 }

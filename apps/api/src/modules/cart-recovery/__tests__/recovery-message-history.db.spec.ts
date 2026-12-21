@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Prisma, PrismaClient } from "@prisma/client";
+import { dispatchFixture } from "./recovery-dispatch.js";
 import { RecoveryMessageJournal } from "../infrastructure/recovery-message-journal.js";
 import { RecoveryAttemptDetailsService } from "../application/recovery-attempt-details.service.js";
 import { SendWhatsAppMessageUseCase } from "../../whatsapp-templates/application/use-cases/send-whatsapp-message.use-case.js";
@@ -84,4 +85,69 @@ test("recovery history on isolated local PostgreSQL", async t => {
     await db.recoveryAttempt.deleteMany({ where: { merchantId: { in: [merchantId, foreign] } } });
     await db.buyerAccount.deleteMany({ where: { globalUserId: buyerId } }); await db.merchant.deleteMany({ where: { id: { in: [merchantId, foreign] } } }); await db.$disconnect();
   }
+});
+
+const input = {
+  type: "cart_recovery" as const, merchantId: "store-a", correlationId: "rec_protected", recoveryStep: 2,
+  variables: { buyerName: "Ana", storeName: "Casa", link: "https://shop.invalid/cart" },
+  toPhone: "+5511999991111", fallbackEmail: "buyer@example.invalid", async assertDispatchAuthorized() {},
+};
+
+test("Zyon_MSG_08", async t => {
+  const { templates, configs, prisma, resolver, save } = await dispatchFixture(t);
+  await save(2, 1);
+  const router = new SendWhatsAppMessageUseCase(templates, {
+    async sendTemplate() { return { status: "sent", messageId: "wamid.protected" }; },
+  }, undefined, undefined, configs, prisma, resolver);
+  await router.execute(input);
+  await save(2, 2);
+  const row = await prisma.recoveryMessage.findFirstOrThrow({ where: { correlationId: input.correlationId } });
+  assert.match(row.snapshot, /^pii_v1:/);
+  assert.doesNotMatch(row.snapshot, /Ana|shop.invalid|5511999991111|template_revision|step_2_v1/);
+  const journal = new RecoveryMessageJournal(prisma);
+  const [sent] = await journal.list("store-a", [input.correlationId]);
+  assert.equal(sent.step, 2);
+  assert.equal(sent.template_revision, 1);
+  assert.equal(sent.template_source, "step");
+  assert.equal(sent.body, "Etapa 2 v1 para Ana em https://shop.invalid/cart");
+  assert.equal(sent.template, "step_2_v1");
+  assert.deepEqual(await journal.list("store-b", [input.correlationId]), []);
+  await prisma.recoveryMessage.delete({ where: { id: row.id } });
+  assert.deepEqual(await journal.list("store-a", [input.correlationId]), []);
+});
+
+test("email keeps separate snapshots of the skipped and accepted revisions", async t => {
+  const { templates, prisma, resolver, save } = await dispatchFixture(t);
+  await save(2, 1, "email");
+  const delivered: string[] = [];
+  const router = new SendWhatsAppMessageUseCase(templates, undefined, undefined, {
+    async send(mail) { delivered.push(mail.subject); return { status: "sent", messageId: "mail" }; },
+  }, undefined, prisma, resolver);
+  let checks = 0;
+  await router.execute({ ...input, async assertDispatchAuthorized() { if (++checks === 1) await save(2, 2, "email"); } });
+  const rows = await new RecoveryMessageJournal(prisma).list("store-a", [input.correlationId]);
+  assert.deepEqual(delivered, ["Loja Casa 2"]);
+  assert.deepEqual(rows.map(m => [m.step, m.template_revision, m.template_source, m.status, m.body]), [
+    [2, 1, "step", "skipped", "Etapa 2 v1 para Ana em https://shop.invalid/cart"],
+    [2, 2, "step", "accepted", "Etapa 2 v2 para Ana em https://shop.invalid/cart"],
+  ]);
+});
+
+test("only an explicit shared selection identifies a legacy template", async t => {
+  const { templates, prisma, resolver } = await dispatchFixture(t);
+  const router = new SendWhatsAppMessageUseCase(templates, undefined, undefined, {
+    async send() { return { status: "sent", messageId: "mail" }; },
+  }, undefined, prisma, resolver);
+  await router.execute({ ...input, freeformText: "Retome em https://shop.invalid/cart" });
+  await prisma.postSaleMessageTemplate.create({ data: { merchantId: "store-a", channel: "email", type: "cart_recovery",
+    name: "Carrinho", body: "Visite {{link}}", subject: "Retome", isActive: true } });
+  await router.execute({ ...input, recoveryStep: 0, correlationId: "rec_shared" });
+  const journal = new RecoveryMessageJournal(prisma);
+  const [free] = await journal.list("store-a", [input.correlationId]);
+  const [shared] = await journal.list("store-a", ["rec_shared"]);
+  assert.equal(free.step, 2);
+  assert.equal(free.template_source, undefined);
+  assert.equal(shared.step, 0);
+  assert.equal(shared.template_source, "legacy");
+  assert.equal(shared.template_revision, undefined);
 });
