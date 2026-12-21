@@ -4,7 +4,9 @@ import { randomBytes } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import test, { type TestContext } from "node:test";
 import { Module, ValidationPipe } from "@nestjs/common";
-import { NestFactory } from "@nestjs/core";
+import { APP_GUARD, NestFactory } from "@nestjs/core";
+import { RateLimitGuard } from "../../../../shared/http/rate-limit.guard.js";
+import { DistributedRateLimitStore } from "../../../../shared/http/rate-limit.store.js";
 import { ProblemDetailsFilter } from "../../../../shared/http/problem-details.filter.js";
 import { AuthCookieService } from "../../../auth/domain/services/auth-cookie.service.js";
 import { JwtService } from "../../../auth/domain/services/jwt.service.js";
@@ -19,6 +21,15 @@ import { RecoveryTemplatesController } from "./recovery-templates.controller.js"
 const whatsapp = { step: 1, channel: "whatsapp", expectedRevision: 0, tone: "friendly", body: "Confira {{link}} aqui." } as const;
 const email = { step: 1, channel: "email", expectedRevision: 0, tone: "direct", subject: "Seu carrinho", body: "Visite {{link}}" } as const;
 const privateFields = /merchantId|claimToken|wabaId|authorId|contentSid|contentHash|metaBody|variableMap|store-b|secret-/;
+
+const draftRequest = {
+  step: 1, tones: { email: { expectedRevision: 0, tone: "custom", customTone: "Tom leve" },
+    whatsapp: { expectedRevision: 0, tone: "technical" } },
+} as const;
+const draft = {
+  email: { subject: "Reveja seu pedido na {{storeName}}", body: "Oi {{buyerName}}. Visite a {{storeName}} em {{link}}." },
+  whatsapp: { body: "Olá {{buyerName}}. A {{storeName}} convida a revisar {{link}} aqui." },
+};
 
 async function setup(t: TestContext) {
   const { prisma } = await recoveryDatabase(t);
@@ -39,11 +50,27 @@ async function setup(t: TestContext) {
     async createAndSubmit() { return { contentSid: "secret-id-" + ++state.submissions, status: state.status }; },
     async syncStatus(_, contentSid) { return { contentSid, status: state.status }; },
   }, configs);
+  const prompts: string[] = [];
+  const generator = new GenerateRecoveryTemplatesUseCase({
+    async complete() { throw new Error("unexpected_unstructured"); },
+    async completeStructured(request) {
+      const input = request.messages[1].content;
+      const review = request.purpose === "semantic_review";
+      if (!review) prompts.push(input);
+      const result = review ? { reviewId: JSON.parse(input).reviewId, verdict: "ALLOW", confidence: 1, reason: "SUPPORTED", claims: [] } : draft;
+      return { content: JSON.stringify({ schemaVersion: 1, ...result }), finishReason: "stop", usageKnown: true,
+        usage: { promptTokens: 20, completionTokens: 8, totalTokens: 28 } };
+    },
+  }, { async getProfile() { return { name: "Fixture" }; } } as never, lifecycle);
   @Module({
     controllers: [RecoveryTemplatesController],
     providers: [
       { provide: RecoveryTemplateLifecycleUseCase, useValue: lifecycle },
-      { provide: GenerateRecoveryTemplatesUseCase, useValue: {} },
+      { provide: GenerateRecoveryTemplatesUseCase, useValue: generator },
+      { provide: DistributedRateLimitStore, useFactory: () => new DistributedRateLimitStore({
+        production: false, ipMax: 600, tenantMax: 60, windowMs: 60_000,
+      }) },
+      { provide: APP_GUARD, useClass: RateLimitGuard },
       { provide: JwtService, useValue: jwt },
       { provide: AuthCookieService, useValue: new AuthCookieService() },
     ],
@@ -61,7 +88,8 @@ async function setup(t: TestContext) {
     method, body: JSON.stringify(body),
     headers: { ...(token ? { authorization: "Bearer " + token } : {}), "content-type": "application/json" },
   });
-  return { prisma, lifecycle, state, issue, request, owner, origin };
+  const generate = (input: unknown, token = owner) => request("POST", input, token, "/generate");
+  return { prisma, lifecycle, state, issue, request, owner, origin, prompts, generate };
 }
 
 test("GET keeps the shared copy and identifies legacy defaults for every unedited step without creating versions", async t => {
@@ -194,4 +222,58 @@ test("legacy PUT updates only the shared pair, never the existing last reminder"
   assert.equal(data.whatsapp.revision, 2);
   assert.equal(data.steps[2].email.active.id, reminder.id);
   assert.equal(await prisma.recoveryTemplateVersion.count(), 1);
+});
+
+test("POST generate allows three previews and blocks the fourth before consuming another generation", async t => {
+  const { generate, state, prompts, prisma } = await setup(t);
+  const responses = [];
+  for (const step of [0, 1, 2]) responses.push(await generate({ ...draftRequest, step }));
+  const blocked = await generate(draftRequest);
+  assert.equal(blocked.status, 429);
+  assert.equal((await blocked.json()).code, "rate_limited");
+  assert.equal(blocked.headers.get("x-ratelimit-limit"), "3");
+  const retryAfter = Number(blocked.headers.get("retry-after"));
+  assert.ok(retryAfter >= 1 && retryAfter <= 60);
+  assert.equal(prompts.length, 3);
+  for (const [step, response] of responses.entries()) {
+    assert.equal(response.status, 201);
+    assert.deepEqual(await response.json(), { source: "ai", step, ...draft });
+    const prompt = JSON.parse(prompts[step]);
+    assert.equal(prompt.step, step);
+    assert.deepEqual(prompt.tones, { email: "Tom leve", whatsapp: "technical" });
+  }
+  assert.equal(state.submissions, 0);
+  assert.equal(await prisma.recoveryTemplateVersion.count(), 0);
+  assert.equal(await prisma.postSaleMessageTemplate.count(), 0);
+  assert.equal(await prisma.recoveryAttempt.count(), 0);
+});
+
+test("POST generate rejects stale and invalid step or tone without using the model", async t => {
+  const { generate, lifecycle, prompts } = await setup(t);
+  assert.equal((await generate({ ...draftRequest, step: "1" })).status, 400);
+  const invalid = { ...draftRequest.tones.email, tone: "not_a_tone" };
+  assert.equal((await generate({ ...draftRequest, tones: { ...draftRequest.tones, email: invalid } })).status, 400);
+  await lifecycle.saveStep("store-a", "editor", email);
+  const response = await generate(draftRequest);
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).code, "template_revision_conflict");
+  assert.deepEqual(prompts, []);
+});
+
+test("POST generate rejects invalid sessions, foreign scopes and insufficient permissions", async t => {
+  const { generate, issue, prompts } = await setup(t);
+  assert.equal((await generate(draftRequest, "")).status, 401);
+  assert.equal((await generate(draftRequest, await issue("staff"))).status, 403);
+  assert.equal((await generate({ ...draftRequest, merchantId: "store-b" })).status, 403);
+  assert.deepEqual(prompts, []);
+});
+
+test("only an empty generation request uses the legacy contract, partial scopes and contact fields fail closed", async t => {
+  const { generate, prompts } = await setup(t);
+  assert.deepEqual(await (await generate({})).json(), { source: "ai", ...draft });
+  assert.equal((await generate({ step: 1 })).status, 400);
+  const tones = { ...draftRequest.tones, email: { ...draftRequest.tones.email, contact: "private" } };
+  assert.equal((await generate({ step: 1, tones })).status, 400);
+  assert.equal(prompts.length, 1);
+  assert.equal(JSON.parse(prompts[0]).step, undefined);
 });

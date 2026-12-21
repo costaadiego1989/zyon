@@ -3,8 +3,8 @@ import { TenantGuard } from "../../../../shared/tenant/tenant.guard.js";
 import { AuthGuard, currentUser } from "../../../auth/presentation/auth.guard.js";
 import type { RecoveryStepEdit } from "../../../whatsapp-templates/domain/ports/recovery-template-lifecycle.port.js";
 import { publicRecoveryVersion, RecoveryTemplateLifecycleUseCase } from "../../../whatsapp-templates/application/use-cases/recovery-template-lifecycle.use-case.js";
-import { GenerateRecoveryTemplatesUseCase } from "../../application/use-cases/generate-recovery-templates.use-case.js";
-import { RateLimit } from "../../../../shared/rate-limit/rate-limit.decorators.js";
+import { GenerateRecoveryTemplatesUseCase, type RecoveryDraftTones } from "../../application/use-cases/generate-recovery-templates.use-case.js";
+import { RateLimit } from "../../../../shared/http/rate-limit.guard.js";
 
 function hasOnlyFields(body: unknown, fields: string[]) {
   return !!body && typeof body === "object" && !Array.isArray(body) &&
@@ -36,6 +36,17 @@ export class RecoveryTemplatesController {
     return this.lifecycle.restore(currentUser(req).merchantId, "cart_recovery", body.revision, body.expectedRevision);
   }
   @Post("generate")
-  @RateLimit(3, 60_000)
-  generate(@Req() req: { user?: unknown }) { return this.generator.execute(currentUser(req).merchantId); }
+  @RateLimit(3)
+  generate(@Req() req: { user?: unknown }, @Body() body?: { step: number; tones: RecoveryDraftTones }) {
+    const { merchantId } = currentUser(req);
+    if (body === undefined || hasOnlyFields(body, [])) return this.generator.execute(merchantId);
+    if (!hasOnlyFields(body, ["step", "tones"]) || !hasOnlyFields(body.tones, ["email", "whatsapp"])) {
+      throw new BadRequestException("invalid_recovery_tone");
+    }
+    for (const tone of [body.tones.email, body.tones.whatsapp]) {
+      if (!hasOnlyFields(tone, ["expectedRevision", "tone", "customTone"])) throw new BadRequestException("invalid_recovery_tone");
+      if (!Number.isSafeInteger(tone.expectedRevision) || tone.expectedRevision < 0) throw new BadRequestException("invalid_template_revision");
+    }
+    return this.generator.execute(merchantId, body.step, body.tones);
+  }
 }
