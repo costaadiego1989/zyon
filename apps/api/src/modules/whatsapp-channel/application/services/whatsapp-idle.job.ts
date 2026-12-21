@@ -1,3 +1,4 @@
+import { hasCartItems } from "../../../../shared/commerce/cart-items.js";
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import type { CheckoutInterventionPolicy } from "@zyon/shared-types";
 import { GenerateNudgeUseCase } from "../../../storefront/application/use-cases/generate-nudge.use-case.js";
@@ -152,7 +153,7 @@ export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
     const connection = this.fence.idleConnection(locked, { merchantId, configId, deviceId: session.deviceId,
       provider: config.provider, accountId, recipient });
     if (connection.kind !== "ready") return this.suppress("connection_changed");
-    const hasCart = Array.isArray(cart.items) && cart.items.length > 0;
+    const hasCart = hasCartItems(cart.items);
     const stage = hasCart ? "cart" as const : "browsing" as const;
     const { revision } = idlePolicyFor(policy as unknown as CheckoutInterventionPolicy, "whatsapp");
     return { scope: connection.scope, conversationId: state.conversationId, stage, revision,

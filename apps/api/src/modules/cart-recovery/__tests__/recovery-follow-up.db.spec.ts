@@ -332,6 +332,15 @@ test("Zyon_REC_03", async t => {
 });
 
 test("Zyon_REC_04", async t => {
+  await t.test("zero quantity cancels a campaign even when the item is still listed", async t => {
+    const f = await followUpFlow(t);
+    await f.prisma.checkoutSession.update({ where: f.where, data: {
+      cart: { cart_ref: "cart-a", items: [{ sku: "sku", quantity: 0 }] }, updatedAt: f.input.lastBuyerActivityAt } });
+    await f.run(24);
+    assert.deepEqual((await f.steps()).map(row => row.status), ["cancelled", "cancelled"]);
+    assert.equal(f.posts.length, 1);
+    assert.equal(f.emails.length, 0);
+  });
   for (const change of ["payment", "checkout", "empty", "whatsapp"]) {
     const f = await followUpFlow(t);
     if (change === "payment") await f.sql.query("INSERT INTO payment_intents VALUES ('paid','store-a','cart-a','approved')");

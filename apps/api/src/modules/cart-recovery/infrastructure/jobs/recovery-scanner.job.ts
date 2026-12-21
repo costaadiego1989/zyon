@@ -1,3 +1,4 @@
+import { hasCartItems } from "../../../../shared/commerce/cart-items.js";
 import { Injectable, Inject, Logger, Optional, OnModuleInit, OnModuleDestroy } from "@nestjs/common";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { createHash } from "node:crypto";
@@ -230,7 +231,7 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
           } });
           if (!session || session.triggerAgent || !Number.isFinite(session.abandonmentScore)) return;
           const items = (session.cart as { items?: unknown[] } | null)?.items;
-          if (!Array.isArray(items) || items.length === 0) return;
+          if (!hasCartItems(items)) return;
           const lastActivity = Math.max(whatsapp.lastActivityAt.getTime(), session.updatedAt.getTime());
           const setting = await tx.checkoutSetting.findUnique({ where: { merchantId: candidate.merchantId }, select: { interventionPolicy: true } });
           if (Date.now() - lastActivity < this.idleSeconds(setting?.interventionPolicy) * 1000) return;
@@ -267,7 +268,7 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
 
   private async hasShoppingCart(db: Pick<Prisma.TransactionClient, "storefrontCart">, merchantId: string, sessionId: string): Promise<boolean> {
     const cart = await db.storefrontCart.findUnique({ where: { merchantId_sessionId: { merchantId, sessionId } }, select: { items: true, expiresAt: true } });
-    return !!cart && cart.expiresAt.getTime() > Date.now() && Array.isArray(cart.items) && cart.items.length > 0;
+    return !!cart && cart.expiresAt.getTime() > Date.now() && hasCartItems(cart.items);
   }
 
   private async hasPendingWhatsAppInput(db: Pick<Prisma.TransactionClient, "whatsAppWebhookInbox">,
@@ -477,7 +478,7 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
     if (!current || current.globalUserId !== scanned.globalUserId ||
       new Date(current.updatedAt).getTime() !== new Date(scanned.updatedAt).getTime()) return null;
     const items = (current.cart as { items?: unknown[] } | null | undefined)?.items;
-    if (!Array.isArray(items) || items.length === 0) {
+    if (!hasCartItems(items)) {
       this.logger.debug("recovery-scanner: cart is empty at dispatch", { merchantId: current.merchantId, sessionId: current.sessionId });
       return null;
     }

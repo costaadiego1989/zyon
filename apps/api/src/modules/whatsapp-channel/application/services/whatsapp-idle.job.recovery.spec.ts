@@ -216,3 +216,14 @@ test("uma geração pendente não impede um aviso simultâneo em outra loja", { 
   }
   assert.deepEqual(second.requests.map(req => req.text.body), [fixed.text, "Ajuda da primeira loja"]);
 });
+
+test("Zyon_IDL_09", async t => {
+  const f = await idleFixture(t);
+  await f.policy({ mode: "ai", tone: "friendly", revision: 1 });
+  await f.db.checkoutSession.update({ where: { merchantId_sessionId: f.scope }, data: {
+    cart: { items: [{ sku: "empty", quantity: 0 }] }, updatedAt: f.old } });
+  f.options.generate = async () => { throw new Error("generation_unavailable"); };
+  await f.job().scan();
+  assert.deepEqual(f.generated.map(call => call.stage), ["browsing"]);
+  assert.deepEqual(f.requests.map(req => req.text.body), ["Posso ajudar você a escolher?"]);
+});
