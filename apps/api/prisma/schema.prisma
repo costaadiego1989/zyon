@@ -636,6 +636,7 @@ model AgentRule {
 }
 
 model CheckoutSetting {
+  conversion         Json?
   id                 String   @id @default(cuid())
   merchantId         String   @unique @map("merchant_id")
   mode               String
@@ -677,6 +678,7 @@ model CheckoutSession {
   createdAt        DateTime @map("created_at")
   updatedAt        DateTime @map("updated_at")
 
+  conversionDecisions CheckoutConversionDecision[]
   events           CheckoutEvent[]
   authorizedOffers AuthorizedOffer[]
   acceptedOffers   AcceptedOffer[]
@@ -775,6 +777,20 @@ model CheckoutChatPaymentResolution {
   @@unique([requestId, merchantId, sessionId], map: "chat_payment_resolution_request_scope_key")
   @@index([merchantId, sessionId, resolvedAt], map: "chat_payment_resolution_scope_idx")
   @@map("checkout_chat_payment_resolutions")
+}
+
+model CheckoutConversionDecision {
+  merchantId String   @map("merchant_id")
+  sessionId  String   @map("session_id")
+  offerId    String   @map("offer_id")
+  decision   String
+  result     Json
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  session CheckoutSession @relation(fields: [merchantId, sessionId], references: [merchantId, sessionId], onDelete: Cascade)
+
+  @@id([merchantId, sessionId, offerId])
+  @@map("checkout_conversion_decisions")
 }
 
 model CheckoutEvent {

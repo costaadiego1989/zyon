@@ -5,6 +5,6 @@
     "noEmitOnError": true,
     "incremental": false
   },
-  "include": ["src/test-runner.ts"],
+  "include": ["src/test-runner.ts", "src/modules/checkout/conversion-tests/*.spec.ts"],
   "exclude": ["node_modules", "dist", "dist-test"]
 }
