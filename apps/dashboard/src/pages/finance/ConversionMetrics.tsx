@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import "./conversion-metrics.css";
+import { panelTitleStyle } from "./PanelHeader.js";
 import { Button } from "../../components/Button.js";
 import { DashboardHttpError } from "../../api/http/error.js";
 import type { DashboardApi } from "../../hooks/useApi.js";
@@ -105,7 +106,7 @@ export function ConversionMetrics({
       }}
       aria-label="Conversão do checkout"
     >
-      <h2 style={{ margin: 0, fontSize: "1.1rem" }}>Conversão do checkout</h2>
+      <h2 style={{ ...panelTitleStyle, margin: 0 }}>Conversão do checkout</h2>
       {detail ? (
         <div className="conversion-metrics__filters">
           {(Object.keys(dimensions) as (keyof typeof dimensions)[]).map(
