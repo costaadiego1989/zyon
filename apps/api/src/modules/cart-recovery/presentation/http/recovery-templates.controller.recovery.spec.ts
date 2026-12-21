@@ -1,0 +1,128 @@
+import "reflect-metadata";
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import type { AddressInfo } from "node:net";
+import test, { type TestContext } from "node:test";
+import { Module, ValidationPipe } from "@nestjs/common";
+import { NestFactory } from "@nestjs/core";
+import { ProblemDetailsFilter } from "../../../../shared/http/problem-details.filter.js";
+import { AuthCookieService } from "../../../auth/domain/services/auth-cookie.service.js";
+import { JwtService } from "../../../auth/domain/services/jwt.service.js";
+import type { WhatsAppConfigRepository } from "../../../whatsapp-channel/domain/ports/whatsapp-config-repository.port.js";
+import { RecoveryTemplateLifecycleUseCase } from "../../../whatsapp-templates/application/use-cases/recovery-template-lifecycle.use-case.js";
+import type { TemplateSubmissionStatus } from "../../../whatsapp-templates/domain/ports/template-submission.port.js";
+import { PrismaRecoveryTemplateLifecycleRepository } from "../../../whatsapp-templates/infrastructure/repositories/prisma-recovery-template-lifecycle.repository.js";
+import { recoveryDatabase } from "../../__tests__/recovery-database.js";
+import { GenerateRecoveryTemplatesUseCase } from "../../application/use-cases/generate-recovery-templates.use-case.js";
+import { RecoveryTemplatesController } from "./recovery-templates.controller.js";
+
+const whatsapp = { step: 1, channel: "whatsapp", expectedRevision: 0, tone: "friendly", body: "Confira {{link}} aqui." } as const;
+const email = { step: 1, channel: "email", expectedRevision: 0, tone: "direct", subject: "Seu carrinho", body: "Visite {{link}}" } as const;
+const privateFields = /merchantId|claimToken|wabaId|authorId|contentSid|contentHash|metaBody|variableMap|store-b|secret-/;
+
+async function setup(t: TestContext) {
+  const { prisma } = await recoveryDatabase(t);
+  const repo = new PrismaRecoveryTemplateLifecycleRepository(prisma);
+  const sessions = new Map<string, unknown>();
+  const jwt = new JwtService(randomBytes(32).toString("hex"), 3600, {
+    createSession(value: { id: string }) { sessions.set(value.id, value); return true; },
+    findActiveSession(id: string) { return sessions.get(id); },
+  } as never);
+  const issue = (role: "owner" | "admin" | "staff" | "seller", merchantId = "store-a") =>
+    jwt.issue({ userId: role, merchantId, role, email: "fixture@example.test" });
+  const state = { account: "123456789", status: "submitted" as TemplateSubmissionStatus["status"], submissions: 0 };
+  const configs = { async findByMerchantId(merchantId: string) {
+    return { id: "cfg", merchantId, enabled: true, status: "ACTIVE", provider: "META_CLOUD",
+      credentials: { accessToken: "secret-token", wabaId: state.account, phoneNumberId: "987654321" } };
+  } } as unknown as WhatsAppConfigRepository;
+  const lifecycle = new RecoveryTemplateLifecycleUseCase(repo, {
+    async createAndSubmit() { return { contentSid: "secret-id-" + ++state.submissions, status: state.status }; },
+    async syncStatus(_, contentSid) { return { contentSid, status: state.status }; },
+  }, configs);
+  @Module({
+    controllers: [RecoveryTemplatesController],
+    providers: [
+      { provide: RecoveryTemplateLifecycleUseCase, useValue: lifecycle },
+      { provide: GenerateRecoveryTemplatesUseCase, useValue: {} },
+      { provide: JwtService, useValue: jwt },
+      { provide: AuthCookieService, useValue: new AuthCookieService() },
+    ],
+  })
+  class TestModule {}
+  const app = await NestFactory.create(TestModule, { logger: false, abortOnError: false });
+  app.setGlobalPrefix("v1");
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
+  app.useGlobalFilters(new ProblemDetailsFilter());
+  await app.listen(0, "127.0.0.1");
+  t.after(() => app.close());
+  const origin = "http://127.0.0.1:" + (app.getHttpServer().address() as AddressInfo).port;
+  const owner = await issue("owner");
+  const request = (method: string, body?: unknown, token = owner, suffix = "") => fetch(origin + "/v1/cart-recovery/templates" + suffix, {
+    method, body: JSON.stringify(body),
+    headers: { ...(token ? { authorization: "Bearer " + token } : {}), "content-type": "application/json" },
+  });
+  return { prisma, lifecycle, state, issue, request, owner, origin };
+}
+
+test("GET keeps the shared copy and identifies legacy defaults for every unedited step without creating versions", async t => {
+  const { request, issue, prisma, lifecycle } = await setup(t);
+  await lifecycle.save("store-a", { email, whatsapp: { body: whatsapp.body, revision: 1 } });
+  const response = await request("GET", undefined, await issue("admin"));
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  const data = await response.json();
+  assert.deepEqual(data.email, { subject: email.subject, body: email.body });
+  assert.equal(data.whatsapp.body, whatsapp.body);
+  assert.equal(data.whatsapp.revision, 2);
+  assert.equal(data.effectiveChannel, "email");
+  const legacy = { revision: 0, source: "legacy", active: null, candidate: null, history: [] };
+  assert.deepEqual(data.steps, [0, 1, 2].map(step => ({ step, email: legacy, whatsapp: legacy })));
+  assert.equal(await prisma.recoveryTemplateVersion.count(), 0);
+});
+
+test("GET separates active and candidate from the same snapshot, ordered history and account validity", async t => {
+  const { request, prisma, lifecycle, state } = await setup(t);
+  state.status = "approved";
+  const first = await lifecycle.saveStep("store-a", "secret-author", whatsapp);
+  state.status = "submitted";
+  const next = await lifecycle.saveStep("store-a", "secret-editor", {
+    ...whatsapp, expectedRevision: 1, tone: "custom", customTone: "Tom suave", body: "Novo {{link}} aqui.",
+  });
+  await prisma.recoveryTemplateVersion.update({ where: { id: next.id }, data: { claimToken: "secret-ticket" } });
+  const mail = await lifecycle.saveStep("store-a", "secret-author", email);
+  await lifecycle.saveStep("store-b", "secret-author", { ...email, body: "store-b {{link}}" });
+  const data = await (await request("GET")).json();
+  assert.doesNotMatch(JSON.stringify(data), privateFields);
+  assert.equal(data.steps[0].email.source, "legacy");
+  assert.equal(data.steps[2].whatsapp.source, "legacy");
+  const step = data.steps[1];
+  assert.equal(step.whatsapp.revision, 2);
+  assert.equal(step.whatsapp.source, "step");
+  assert.equal(step.whatsapp.active.id, first.id);
+  assert.equal(step.whatsapp.active.status, "approved");
+  assert.equal(step.whatsapp.active.body, first.body);
+  assert.deepEqual(step.whatsapp.candidate, {
+    id: next.id, step: 1, channel: "whatsapp", revision: 2, tone: "custom", customTone: "Tom suave",
+    body: next.body, subject: null, status: "submitted", reason: null, createdAt: next.createdAt.toISOString(),
+  });
+  assert.deepEqual(step.whatsapp.history, [step.whatsapp.candidate, step.whatsapp.active]);
+  assert.equal(step.email.active.id, mail.id);
+  assert.equal(step.email.active.subject, email.subject);
+  assert.equal(step.email.candidate, null);
+  state.account = "88888888";
+  const changed = (await (await request("GET")).json()).steps[1];
+  assert.equal(changed.whatsapp.active, null);
+  assert.equal(changed.whatsapp.candidate.status, "disabled");
+  assert.equal(changed.whatsapp.candidate.reason, "template_account_mismatch");
+  assert.equal(changed.email.active.id, mail.id);
+});
+
+test("GET refuses foreign scope, invalid sessions and unauthorized roles before initializing templates", async t => {
+  const { request, issue, owner, prisma } = await setup(t);
+  for (const token of ["", "invalid"]) assert.equal((await request("GET", undefined, token)).status, 401);
+  for (const role of ["staff", "seller"] as const) {
+    assert.equal((await request("GET", undefined, await issue(role))).status, 403);
+  }
+  assert.equal((await request("GET", undefined, owner, "?merchantId=store-b")).status, 403);
+  assert.equal(await prisma.postSaleMessageTemplate.count(), 0);
+});

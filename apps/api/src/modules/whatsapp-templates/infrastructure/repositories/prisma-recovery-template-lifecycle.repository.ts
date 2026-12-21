@@ -15,6 +15,14 @@ export class PrismaRecoveryTemplateLifecycleRepository implements RecoveryLifecy
 
   get steps() { return this; }
 
+  async stepHistory(merchantId: string) {
+    const [selections, versions] = await this.prisma.$transaction([
+      this.prisma.recoveryTemplateSelection.findMany({ where: { merchantId } }),
+      this.prisma.recoveryTemplateVersion.findMany({ where: { merchantId }, orderBy: { revision: "desc" } }),
+    ], { isolationLevel: "RepeatableRead" });
+    return { selections, versions };
+  }
+
   async stepRevisions(merchantId: string, step: number) {
     const rows = await this.prisma.recoveryTemplateSelection.findMany({
       where: { merchantId, step }, select: { channel: true, revision: true },

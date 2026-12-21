@@ -9,6 +9,11 @@ import { connectedMetaCloudRecoveryCredentials, isApprovedSalesTemplate } from "
 
 import type { RecoveryTemplateVersion } from "@prisma/client";
 
+export function publicRecoveryVersion(version: RecoveryTemplateVersion) {
+  const { id, step, channel, revision, tone, customTone, body, subject, status, reason, createdAt } = version;
+  return { id, step, channel, revision, tone, customTone, body, subject, status, reason, createdAt };
+}
+
 function stepRecord(version: RecoveryTemplateVersion): RecoveryLifecycleRecord {
   return {
     stepVersion: version, id: version.id, merchantId: version.merchantId, type: "cart_recovery", name: "cart_recovery",
@@ -36,15 +41,39 @@ export class RecoveryTemplateLifecycleUseCase implements RecoveryTemplateInitial
     await this.ensure(merchantId, type);
     const { email, whatsapp } = await this.repo.read(merchantId, type);
     const config = await this.configs.findByMerchantId(merchantId).catch(() => null);
-    const connected = !!connectedMetaCloudRecoveryCredentials(config, merchantId);
+    const connection = connectedMetaCloudRecoveryCredentials(config, merchantId);
+    const connected = !!connection;
+    const steps = type === "cart_recovery" && this.repo.steps
+      ? await this.readSteps(merchantId, connection?.wabaId) : undefined;
     const status = !connected && ["draft", "waiting_connection"].includes(whatsapp.metaStatus ?? "draft") ? "waiting_connection" : whatsapp.metaStatus ?? "draft";
     return {
       email: { subject: email.subject ?? "", body: email.body },
       suggested: salesDefaults(type),
+      ...(steps ? { steps } : {}),
       whatsapp: { body: whatsapp.body, revision: whatsapp.metaRevision, status, rejectionReason: whatsapp.metaRejectionReason, approvedVersions: (whatsapp.metaApprovedVersions ?? []).map(v => ({ revision: v.revision, body: v.body })) },
       whatsappConnected: connected,
-      effectiveChannel: isApprovedSalesTemplate(whatsapp, merchantId, type, connectedMetaCloudRecoveryCredentials(config, merchantId)?.wabaId ?? "") && connected ? "whatsapp_template" as const : "email" as const,
+      effectiveChannel: isApprovedSalesTemplate(whatsapp, merchantId, type, connection?.wabaId ?? "") && connected ? "whatsapp_template" as const : "email" as const,
     };
+  }
+
+  private async readSteps(merchantId: string, wabaId?: string) {
+    const { selections, versions } = await this.repo.steps!.stepHistory(merchantId);
+    const read = (step: number, channel: "email" | "whatsapp") => {
+      const selection = selections.find(s => s.step === step && s.channel === channel);
+      const history = versions.filter(v => v.step === step && v.channel === channel).map(version => {
+        const view = publicRecoveryVersion(version);
+        if (channel === "whatsapp" && version.wabaId && version.wabaId !== wabaId) {
+          view.status = wabaId ? "disabled" : "waiting_connection";
+          view.reason = wabaId ? "template_account_mismatch" : null;
+        }
+        return view;
+      });
+      const active = history.find(v => v.revision === selection?.activeRevision &&
+        v.status === (channel === "whatsapp" ? "approved" : "active")) ?? null;
+      const candidate = history.find(v => v.revision === selection?.candidateRevision) ?? null;
+      return { revision: selection?.revision ?? 0, source: active ? "step" : "legacy", active, candidate, history };
+    };
+    return [0, 1, 2].map(step => ({ step, email: read(step, "email"), whatsapp: read(step, "whatsapp") }));
   }
 
   async save(merchantId: string, value: unknown, type = "cart_recovery") {
