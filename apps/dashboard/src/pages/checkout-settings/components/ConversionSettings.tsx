@@ -1,3 +1,5 @@
+import { ApiContext } from "../../../hooks/useApi.js";
+import { ConversionPreview } from "./ConversionPreview.js";
 import React, { useEffect, useState } from "react";
 import { SlidersHorizontal, Sparkles } from "lucide-react";
 import {
@@ -79,6 +81,7 @@ export function ConversionSettings({
   onChange: (settings: Settings) => void;
   disabled: boolean;
 }) {
+  const api = React.useContext(ApiContext);
   const [channel, setChannel] = useState<ConversionChannel>("storefront");
   const policy = conversionPolicy(value, channel);
   const [notice, setNotice] = useState("");
@@ -170,6 +173,9 @@ export function ConversionSettings({
             Ativar recomendados
           </Button>
         </div>
+        {api && !disabled && (
+          <ConversionPreview value={value} initialChannel={channel} simulate={api.previewConversion} />
+        )}
         {notice && (
           <div className="cfg-help" role="status">
             {notice}

@@ -29,10 +29,15 @@ export async function settingsFixture(page?: React.ReactNode) {
   } as CheckoutSettings;
   let revision = 1,
     failure = false;
+  const previews:unknown[]=[];
   const writes: CheckoutSettingsPatch[] = [];
   const api = createDashboardApi({
     baseUrl: "https://api.example.test",
     fetchImpl: async (_url, init) => {
+      if(init?.method==="POST"&&String(_url).endsWith("/checkout-settings/conversion-preview")){
+        previews.push(JSON.parse(String(init.body)));
+        return Response.json({products:[],items:[],totalCents:0});
+      }
       if (init?.method === "PUT") {
         if (failure) return new Response("{}", { status: 500 });
         if (new Headers(init.headers).get("If-Match") !== '"v' + revision + '"')
@@ -59,6 +64,7 @@ export async function settingsFixture(page?: React.ReactNode) {
   }
   await mount(<ApiContext.Provider value={api}>{page ?? <Hook />}</ApiContext.Provider>);
   return {
+    previews,
     writes,
     get vm() {
       return vm;

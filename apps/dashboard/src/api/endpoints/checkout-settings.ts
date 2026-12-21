@@ -5,6 +5,9 @@ import type { CheckoutSettings, CheckoutSettingsPatch } from "../types.js";
 
 export function checkoutSettingsEndpoints(base: string, f: typeof fetch) {
   return {
+    previewConversion(request: import("@zyon/shared-types").ConversionPreviewRequest): Promise<import("@zyon/shared-types").ConversionPreviewResult> {
+      return dashboardJson(base, "/checkout-settings/conversion-preview", {method:"POST",jsonBody:request}, f);
+    },
     getCheckoutSettings(): Promise<CheckoutSettings> {
       return dashboardJson(base, "/checkout-settings", { method: "GET", cache: "no-store" }, f);
     },
