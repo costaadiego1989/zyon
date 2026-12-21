@@ -6,6 +6,7 @@ import { STOREFRONT_CONVERSATION_PORT, type StorefrontConversationPort, type Nud
 import { COUPON_REPOSITORY, type CouponRepository } from "../../../coupons/domain/ports/coupon-repository.port.js";
 import { MERCHANT_REPOSITORY, type MerchantRepository } from "../../../merchant/domain/ports/merchant-repository.port.js";
 import { generateNudgeInputSchema, nudgeCopyInputSchema, nudgePublicOutputSchema, reviewedNudgeCopySchema, nudgeOfferSuffix } from "../../domain/contracts/storefront-copy.schemas.js";
+import { resolveIdleStyle } from "../../domain/idle-policy.js";
 import { safeCopyFallback } from "../../domain/services/storefront-copy-policy.js";
 import { NOOP_STOREFRONT_USE_CASE_OBSERVATION, STOREFRONT_USE_CASE_OBSERVATION, type StorefrontUseCaseObservation,
   type StorefrontObservationBoundary } from "../../domain/ports/storefront-use-case-observation.port.js";
@@ -47,7 +48,7 @@ export class GenerateNudgeUseCase {
       return safe;
     });
     const experimentSystemPrompt = await this.resolveExperimentPrompt(input.merchant_id);
-    const agentTone = experimentSystemPrompt ? undefined : await this.resolveAgentTone(input.merchant_id);
+    const identity = experimentSystemPrompt ? undefined : await this.resolveIdentity(input.merchant_id);
     const availableOffers = await this.resolveAvailableOffers(input.merchant_id);
 
     const context = await this.validate("context", () => nudgeCopyInputSchema.safeParse({
@@ -55,8 +56,7 @@ export class GenerateNudgeUseCase {
       merchantId: input.merchant_id,
       trigger: input.trigger,
       stage: input.stage,
-      experimentSystemPrompt,
-      agentTone,
+      ...resolveIdleStyle(undefined, identity, experimentSystemPrompt),
       availableOffers,
       fallback,
     }), "invalid_context", "fallback");
@@ -215,11 +215,10 @@ export class GenerateNudgeUseCase {
     }
   }
 
-  private async resolveAgentTone(merchantId: string): Promise<string | undefined> {
+  private async resolveIdentity(merchantId: string) {
     try {
       const rule = await this.prisma.agentRule.findFirst({ where: { merchantId }, select: { identity: true } });
-      const identity = rule?.identity as { tone?: string; persona?: string } | null;
-      return identity?.persona || identity?.tone || undefined;
+      return rule?.identity as { tone?: unknown; persona?: unknown } | null;
     } catch {
       return undefined;
     }
