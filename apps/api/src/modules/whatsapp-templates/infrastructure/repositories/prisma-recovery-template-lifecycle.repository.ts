@@ -1,17 +1,61 @@
-import { prepareSalesWhatsApp, salesDefaults, salesTemplateType } from "../../domain/sales-template-content.js";
+import { prepareSalesWhatsApp, salesDefaults, salesTemplateType, validateRecoveryChannel, validateRecoveryTone } from "../../domain/sales-template-content.js";
 import { buildCatalog } from "../../domain/catalog/template-catalog.js";
 import { WHATSAPP_TEMPLATE_TYPES } from "../../domain/catalog/template-types.js";
 import type { ApprovedTemplateVersion } from "../../domain/ports/whatsapp-template-repository.port.js";
-import { ConflictException, Inject, Injectable } from "@nestjs/common";
-import { randomUUID } from "node:crypto";
+import { BadRequestException, ConflictException, Inject, Injectable } from "@nestjs/common";
+import { createHash, randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
 import { type RecoveryTemplateEdit } from "../../domain/recovery-template-content.js";
-import type { RecoveryLifecycleRecord, RecoveryLifecycleRepository } from "../../domain/ports/recovery-template-lifecycle.port.js";
+import type { RecoveryLifecycleRecord, RecoveryLifecycleRepository, RecoveryStepEdit } from "../../domain/ports/recovery-template-lifecycle.port.js";
 
 @Injectable()
 export class PrismaRecoveryTemplateLifecycleRepository implements RecoveryLifecycleRepository {
   constructor(@Inject(PRISMA_CLIENT) private readonly prisma: PrismaClient) {}
+
+  get steps() { return this; }
+
+  async saveStep(merchantId: string, authorId: string, edit: RecoveryStepEdit, wabaId: string | null) {
+    const { step, channel, expectedRevision } = edit;
+    if (![0, 1, 2].includes(step)) throw new BadRequestException("invalid_recovery_step");
+    if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0 || expectedRevision >= 2_147_483_647) {
+      throw new BadRequestException("invalid_template_revision");
+    }
+    const style = validateRecoveryTone(edit);
+    const { body, subject = null } = validateRecoveryChannel(channel, edit);
+    const prepared = channel === "whatsapp" ? prepareSalesWhatsApp("cart_recovery", body) : null;
+    const scope = { merchantId, step, channel };
+    const revision = expectedRevision + 1;
+    const conflict = () => new ConflictException("template_revision_conflict");
+    try {
+      return await this.prisma.$transaction(async tx => {
+        const version = await tx.recoveryTemplateVersion.create({ data: {
+          ...scope, revision, authorId, ...style, body, subject,
+          variableMap: prepared?.variableMap ?? {}, metaBody: prepared?.metaBody ?? null,
+          language: prepared ? "pt_BR" : null,
+          contentHash: createHash("sha256").update(JSON.stringify([channel, subject, body])).digest("hex"),
+          wabaId: prepared ? wabaId : null, status: prepared ? (wabaId ? "draft" : "waiting_connection") : "active",
+          nextCheckAt: prepared ? new Date() : null,
+        } });
+        // Both the unique version and the expected selection must agree. A lost
+        // race rolls back all writes, including an initial edit of an empty step.
+        const selection = prepared ? { revision, candidateRevision: revision } :
+          { revision, activeRevision: revision, candidateRevision: null };
+        if (expectedRevision === 0) {
+          await tx.recoveryTemplateSelection.create({ data: { ...scope, ...selection } });
+        } else {
+          const updated = await tx.recoveryTemplateSelection.updateMany({
+            where: { ...scope, revision: expectedRevision }, data: selection,
+          });
+          if (updated.count !== 1) throw conflict();
+        }
+        return version;
+      });
+    } catch (error) {
+      if (error && typeof error === "object" && "code" in error && error.code === "P2002") throw conflict();
+      throw error;
+    }
+  }
 
   async ensure(merchantId: string, type = "cart_recovery"): Promise<void> {
     const defaults = salesDefaults(type);

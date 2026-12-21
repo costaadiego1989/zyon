@@ -10,7 +10,22 @@ export interface RecoveryLifecycleRecord extends WhatsAppTemplateRecord {
   metaLastCheckedAt: Date | null;
   metaClaimToken?: string | null;
 }
+export interface RecoveryStepEdit {
+  step: number;
+  channel: "email" | "whatsapp";
+  expectedRevision: number;
+  tone: import("@zyon/shared-types").IdleTone;
+  customTone?: string;
+  subject?: string;
+  body: string;
+}
+
+export interface RecoveryStepRepository {
+  saveStep(merchantId: string, authorId: string, edit: RecoveryStepEdit, wabaId: string | null): Promise<import("@prisma/client").RecoveryTemplateVersion>;
+}
+
 export interface RecoveryLifecycleRepository {
+  readonly steps?: RecoveryStepRepository;
   ensure(merchantId: string, type?: string): Promise<void>;
   read(merchantId: string, type?: string): Promise<{ email: RecoveryLifecycleRecord; whatsapp: RecoveryLifecycleRecord }>;
   save(merchantId: string, input: RecoveryTemplateEdit, type?: string): Promise<void>;
