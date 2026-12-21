@@ -6,6 +6,7 @@ import { cartApi } from "@/lib/api/api-client";
 
 interface NativeCartPanelProps {
   merchantId?: string;
+  assistance?: string;
   budgetModeEnabled?: boolean;
   onCheckout: () => void | Promise<void>;
   onViewCart: () => void;
@@ -18,6 +19,7 @@ interface NativeCartPanelProps {
 }
 export default function NativeCartPanel({
   merchantId,
+  assistance,
   budgetModeEnabled = false,
   onCheckout,
   onViewCart,
@@ -98,6 +100,7 @@ export default function NativeCartPanel({
       />}
       <CartSheet
         open={sheetOpen}
+        assistance={assistance?.replace(/\*\*/g, "")}
         cart={{
           cartId: cart.cartId,
           items: cart.items.map((item) => ({

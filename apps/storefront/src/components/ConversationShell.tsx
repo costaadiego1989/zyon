@@ -1067,7 +1067,7 @@ export default function ConversationShell({
                   );
                 }
                 return (
-                  <div key={m.id} data-latest-agent={m === messages.at(-1) || undefined} style={{ display: "flex", flexShrink: 0, gap: "9px", alignItems: "flex-start", maxWidth: isFullWidth ? "100%" : "min(82%, 520px)", alignSelf: "flex-start", animation: "bubble-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both", width: isFullWidth ? "100%" : undefined }}>
+                  <div key={m.id} role={m.ephemeral ? "status" : undefined} data-latest-agent={m === messages.at(-1) || undefined} style={{ display: "flex", flexShrink: 0, gap: "9px", alignItems: "flex-start", maxWidth: isFullWidth ? "100%" : "min(82%, 520px)", alignSelf: "flex-start", animation: "bubble-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both", width: isFullWidth ? "100%" : undefined }}>
                     {/* Per-message agent orb — use the animated PulseAgentOrb (float +
                         ring + blinking eyes) so it moves like the widget, instead of a
                         static gradient dot. */}
@@ -1188,6 +1188,7 @@ export default function ConversationShell({
       {effectiveMode === "chat" && (
         <CheckoutWidgetPanel
           merchantId={merchantId}
+          assistance={messages.at(-1)?.ephemeral ? messages.at(-1)?.text : undefined}
           budgetModeEnabled={budgetModeEnabled}
           onCheckout={async () => {
             beginCheckout();

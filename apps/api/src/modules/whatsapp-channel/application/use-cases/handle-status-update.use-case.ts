@@ -30,6 +30,7 @@ interface MetaReceiptInput {
   merchantId: string; configId: string; messageId: string; status: string;
   correlationId?: string; timestamp?: string; errorCode?: number; providerAccountId?: string;
 }
+const IDLE_CORRELATION = /^idle_notification:[a-f0-9]{64}$/;
 const SERVICE_CORRELATION = /^service_notification:[a-f0-9]{64}$/;
 const ORDER_CORRELATION = /^order_notification:[a-f0-9]{64}$/;
 const CAMPAIGN_CORRELATION = /^campaign_ready:[a-f0-9]{64}$/;
@@ -52,7 +53,7 @@ export class HandleStatusUpdateUseCase {
     if(typeof input.correlationId==='string'&&CAMPAIGN_CORRELATION.test(input.correlationId)){
       await this.receiveCampaignReadyReceipt(input);return;
     }
-    if (input.correlationId !== undefined && SERVICE_CORRELATION.test(input.correlationId)) {
+    if (input.correlationId !== undefined && (SERVICE_CORRELATION.test(input.correlationId) || IDLE_CORRELATION.test(input.correlationId))) {
       await this.receiveServiceNotificationReceipt(input); return;
     }
     if (input.correlationId === undefined || ORDER_CORRELATION.test(input.correlationId)) {
@@ -190,7 +191,7 @@ export class HandleStatusUpdateUseCase {
     },{maxWait:20000,timeout:20000});
   }
 
-  /** Authenticated canonical service notices have their own purpose/ledger and
+  /** Authenticated service notices and idle assistance have their own ledger and
    * never reopen a conversation inbox or send another notification. */
   private async receiveServiceNotificationReceipt(input: MetaReceiptInput): Promise<void> {
     if (!Object.hasOwn(ORDER_RECEIPT_RANK, input.status) || typeof input.messageId !== "string" || !input.messageId || input.messageId.length > 1024
@@ -199,22 +200,25 @@ export class HandleStatusUpdateUseCase {
     if (!this.prisma) throw new Error("whatsapp_receipt_store_unavailable");
     await this.prisma.$transaction(async tx => {
       const selector = input.correlationId !== undefined ? Prisma.sql`"id" = ${input.correlationId}`
-        : Prisma.sql`"provider_message_id" = ${input.messageId} AND "id" LIKE 'service_notification:%'`;
+        : Prisma.sql`"provider_message_id" = ${input.messageId} AND ("id" LIKE 'service_notification:%' OR "id" LIKE 'idle_notification:%')`;
       const rows = await tx.$queryRaw<Array<{ id: string; merchant_id: string; config_id: string; state: string; response: unknown; provider_message_id: string | null }>>(Prisma.sql`
         SELECT "id", "merchant_id", "config_id", "state", "response", "provider_message_id" FROM "whatsapp_deliveries"
         WHERE "merchant_id"=${input.merchantId} AND "config_id"=${input.configId} AND ${selector} LIMIT 2 FOR UPDATE`);
       if (rows.length !== 1) return;
       const row = rows[0]!;
-      if (!SERVICE_CORRELATION.test(row.id) || row.merchant_id !== input.merchantId || row.config_id !== input.configId
+      const idle = IDLE_CORRELATION.test(row.id);
+      if ((!idle && !SERVICE_CORRELATION.test(row.id)) || row.merchant_id !== input.merchantId || row.config_id !== input.configId
         || !["sending", "submission_unknown", "sent", "notification_delivery_failed"].includes(row.state)
         || row.provider_message_id !== null && row.provider_message_id !== input.messageId
         || input.correlationId === undefined && row.provider_message_id !== input.messageId) return;
       const m = row.response;
       if (!m || typeof m !== "object" || Array.isArray(m)) return;
       const metadata = m as Record<string, unknown>;
-      if (metadata.kind !== "service_notification" || metadata.type !== "service_appointment_notice" || typeof metadata.appointmentId !== "string"
-        || !metadata.appointmentId || typeof metadata.sourceEventId !== "string" || !["text", "media"].includes(String(metadata.part))
-        || typeof metadata.providerAccountId !== "string" || !metadata.providerAccountId || metadata.providerAccountId !== input.providerAccountId) return;
+      if (idle) {
+        if (metadata.kind !== "idle_notification" || typeof metadata.conversationId !== "string" || !metadata.conversationId) return;
+      } else if (metadata.kind !== "service_notification" || metadata.type !== "service_appointment_notice" || typeof metadata.appointmentId !== "string"
+        || !metadata.appointmentId || typeof metadata.sourceEventId !== "string" || !["text", "media"].includes(String(metadata.part))) return;
+      if (typeof metadata.providerAccountId !== "string" || !metadata.providerAccountId || metadata.providerAccountId !== input.providerAccountId) return;
       const previous = metadata.receipt as Record<string, unknown> | undefined;
       if (previous !== undefined && (!previous || previous.messageId !== input.messageId || typeof previous.status !== "string"
         || !Object.hasOwn(ORDER_RECEIPT_RANK, previous.status) || ORDER_RECEIPT_RANK[previous.status]! >= ORDER_RECEIPT_RANK[input.status]!)) return;

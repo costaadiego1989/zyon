@@ -381,6 +381,12 @@ export class WhatsAppAiDispatchFence {
     return row;
   }
 
+  matchesCompletedTurn(locked: LockedWhatsAppConversation, inboxId: string, response: Record<string, unknown>): boolean {
+    const original = readAiAuthority(response.aiAuthority);
+    return !!original && original.inboxId === inboxId && response.phase === "complete" &&
+      matchesAiAuthority(this.snapshot(locked), original, response.ownContextReceipt);
+  }
+
   private snapshot({ session, config, binding }: LockedWhatsAppConversation): AiConversationSnapshot {
     const state = record(session.conversationState), credentials = record(config.credentials);
     const account = config.provider === "META_CLOUD" ? credentials.phoneNumberId : config.provider === "TWILIO"

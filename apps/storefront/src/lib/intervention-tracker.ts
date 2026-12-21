@@ -20,7 +20,13 @@ function set(key: string, value: number): void {
   } catch {
   }
 }
-export function canFireTrigger(merchantId: string, trigger: string, cooldownMs: number): boolean {
+function sessionCountKey(merchantId: string, conversationId?: string | null) {
+  return "aacp_interventions_" + JSON.stringify([merchantId, conversationId ?? null]);
+}
+
+export function canFireTrigger(merchantId: string, trigger: string, cooldownMs: number,
+  conversationId?: string | null, sessionLimit = 3): boolean {
+  if (get(sessionCountKey(merchantId, conversationId)) >= sessionLimit) return false;
   const lastKey = `${COOLDOWN_PREFIX}${merchantId}_${trigger}`;
   const last = get(lastKey);
   if (last && Date.now() - last < cooldownMs) return false;
@@ -28,7 +34,9 @@ export function canFireTrigger(merchantId: string, trigger: string, cooldownMs: 
   const count = get(`${COUNT_PREFIX}${merchantId}_${trigger}`);
   return count < cap;
 }
-export function recordTriggerFired(merchantId: string, trigger: string): void {
+export function recordTriggerFired(merchantId: string, trigger: string, conversationId?: string | null): void {
+  const key = sessionCountKey(merchantId, conversationId);
+  set(key, get(key) + 1);
   set(`${COOLDOWN_PREFIX}${merchantId}_${trigger}`, Date.now());
   const countKey = `${COUNT_PREFIX}${merchantId}_${trigger}`;
   set(countKey, get(countKey) + 1);

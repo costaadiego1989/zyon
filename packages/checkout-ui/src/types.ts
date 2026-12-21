@@ -32,6 +32,7 @@ export interface CartSheetProps {
   open: boolean;
   updating?: boolean;
   error?: string | null;
+  assistance?: string;
   cart: CartState;
   mode?: "checkout" | "budget";
   onClose: () => void;

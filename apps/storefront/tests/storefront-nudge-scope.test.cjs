@@ -27,6 +27,18 @@ function fixture({ deferredUpdater = false } = {}) {
     fire: () => module.exports.handleFireNudge(params), invalidate: () => { current = false; },
     settle: async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); } };
 }
+test('an enabled custom idle message appears once in the cart even when generation is unavailable', () => {
+  const f = fixture();
+  f.params.stage = 'cart';
+  f.params.widgetConfig = { enabledTriggers: ['idle_30_seconds'], triggerMessages: { idle_30_seconds: { message: 'Quer ajuda?' } } };
+  f.fire();
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.effects.find(e => e[0] === 'messages')[1][0].text, 'Quer ajuda?');
+  const disabled = fixture();
+  disabled.params.widgetConfig = { enabledTriggers: [] }; disabled.fire();
+  assert.deepEqual(disabled.effects, []);
+});
+
 for (const outcome of ['success', 'error', 'timer']) test(`stale ${outcome} nudge cannot append a message or clear another scope loading`, async () => {
   const f = fixture(); f.fire(); assert.equal(f.calls.length, 1);
   f.invalidate(); f.effects.length = 0;

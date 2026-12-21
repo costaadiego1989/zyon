@@ -126,7 +126,7 @@ export function useConversationViewModel(
   const [buyerHubOpen, setBuyerHubOpen] = useState(false);
   const supportNavigationRef = useRef(false);
   const latestBuyerMessage = messages.filter(message => message.role === "user").at(-1)?.text?.trim().toLowerCase();
-  supportNavigationRef.current = supportOpen || buyerHubOpen || ["meus dados", "faq", "falar com humano",
+  supportNavigationRef.current = humanHandoff || marketingChoiceRequired || supportOpen || buyerHubOpen || ["meus dados", "faq", "falar com humano",
     "reportar problema", "status do pedido", "rastrear pedido", "suporte"].includes(latestBuyerMessage ?? "");
   const [cartDrawerForceOpen, setCartDrawerForceOpen] = useState(false);
   const [showBuyerAuth, setShowBuyerAuth] = useState(false);
@@ -532,7 +532,8 @@ export function useConversationViewModel(
   const fireNudge = useCallback(
     (triggerEvent: "idle_30_seconds" | "exit_intent_detected") => {
       const scope = scopeRef.current;
-      if (!scope.mounted || scope.merchantId !== merchantId || sendingRef.current !== null || supportNavigationRef.current) return;
+      if (!scope.mounted || scope.merchantId !== merchantId || supportNavigationRef.current) return;
+      if (sendingRef.current !== null) return "busy";
       const ownedConversationId = conversationIdRef.current;
       const token = {};
       const previous = nudgeGenerationRef.current;

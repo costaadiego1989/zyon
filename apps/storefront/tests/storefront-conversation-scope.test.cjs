@@ -39,7 +39,7 @@ function runtime(options={}) {
       if(summaries.length&&summaries[0].data.cartId!==(scope.cartId??scope.conversationId))return false;
       cartContext.updateFromBlocks(blocks);return true;
     };}};
-  const context=vm.createContext({console,Date,Promise,setTimeout,clearTimeout,sessionStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)},process:{env:{}}});
+  const context=vm.createContext({console,Date,Promise,crypto:require("node:crypto").webcrypto,setTimeout,clearTimeout,sessionStorage:{getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)},process:{env:{}}});
   const stubs={react,'@/lib/api/api-client':{checkoutApi:api},'@/lib/buyer-auth':{getValidBuyer:()=>null},
     '@/lib/conversation-access':{ConversationSessionExpiredError:class extends Error{},conversationAccessHeaders:()=>({Authorization:'Bearer synthetic-proof'}),ensureConversationAccess:async id=>options.access?.(id),conversationAccessMatchesCurrentOrigin:()=>true,forgetConversationAccess(){}},
     '@/lib/storefront-read-ui-action':{cloneStorefrontReadUiAction:value=>value,assertStorefrontReadUiAction(){}},

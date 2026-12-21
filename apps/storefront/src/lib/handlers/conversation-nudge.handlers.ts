@@ -12,8 +12,8 @@ export interface FireNudgeParams {
   setMode: (mode: "intro" | "chat") => void;
   setMessages: (updater: (prev: Message[]) => Message[]) => void;
   setIsLoading: (value: boolean) => void;
-  canFireTrigger: (mid: string, event: string, cooldown: number) => boolean;
-  recordTriggerFired: (mid: string, event: string) => void;
+  canFireTrigger: (mid: string, event: string, cooldown: number, conversationId?: string | null, sessionLimit?: number) => boolean;
+  recordTriggerFired: (mid: string, event: string, conversationId?: string | null) => void;
   /** Owned merchant/conversation/nudge generation, independent of cart totals. */
   isCurrent?: () => boolean;
   /** Acquire generation only after policy permits this trigger. */
@@ -55,20 +55,22 @@ export function handleFireNudge(params: FireNudgeParams) {
   };
 
   const mid = merchantId || "";
-  if (agentMode === "manual_only") return;
+  if (agentMode === "manual_only" || widgetConfig?.mode === "manual_only") return;
+  if (Array.isArray(widgetConfig?.enabledTriggers) && !widgetConfig.enabledTriggers.includes(triggerEvent)) return;
 
   const cooldownMs = (widgetConfig?.cooldownSeconds ?? 120) * 1000;
-  if (!canFireTrigger(mid, triggerEvent, cooldownMs)) return;
+  if (!canFireTrigger(mid, triggerEvent, cooldownMs, conversationId, widgetConfig?.maxInterventionsPerSession)) return;
 
-  const fallback = resolveFallback(stage, widgetConfig, triggerEvent);
+  const custom = widgetConfig?.triggerMessages?.[triggerEvent]?.message?.trim();
+  const fallback = custom ? resolveFallback("browsing", widgetConfig, triggerEvent) : resolveFallback(stage, widgetConfig, triggerEvent);
   if (!fallback) return;
 
   params.onAdmitted?.();
   if (!isCurrent()) return;
-  recordTriggerFired(mid, triggerEvent);
+  recordTriggerFired(mid, triggerEvent, conversationId);
   setMode("chat");
 
-  if (!mid || !conversationId) {
+  if (custom || !mid || !conversationId) {
     appendMessage(fallback);
     return;
   }
