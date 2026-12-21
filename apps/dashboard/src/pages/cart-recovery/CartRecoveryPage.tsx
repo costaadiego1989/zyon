@@ -44,6 +44,14 @@ export function CartRecoveryPage(props: CartRecoveryPageProps) {
   const vm = useCartRecoveryPage();
   const {metrics, loading, error, retry} = vm;
   const [tab, setTab] = useState("overview");
+  const attempts = React.useRef<HTMLDivElement>(null);
+  function showAttempts() {
+    setTab("overview");
+    requestAnimationFrame(() => {
+      attempts.current?.focus({ preventScroll: true });
+      attempts.current?.scrollIntoView({ block: "start" });
+    });
+  }
 
   if (!props.me) {
     return (
@@ -72,6 +80,7 @@ export function CartRecoveryPage(props: CartRecoveryPageProps) {
           activeTab={tab}
           onTabChange={setTab}
         />
+        {tab === "messages" && <Button variant="ghost" size="sm" onClick={showAttempts}>Ver tentativas</Button>}
       </div>
 
       <div hidden={tab !== "messages"} role="tabpanel" id="recovery-messages" aria-labelledby="recovery-messages-tab">
@@ -109,7 +118,9 @@ export function CartRecoveryPage(props: CartRecoveryPageProps) {
       )}
 
       <RecoveryStrategyEditor vm={vm} />
-      <RecoveryAttemptsPanel />
+      <div ref={attempts} tabIndex={-1} role="region" aria-label="Histórico de recuperação">
+        <RecoveryAttemptsPanel />
+      </div>
       </div>
 
     </div>
