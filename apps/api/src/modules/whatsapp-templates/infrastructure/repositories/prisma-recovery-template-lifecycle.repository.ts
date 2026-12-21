@@ -4,7 +4,7 @@ import { WHATSAPP_TEMPLATE_TYPES } from "../../domain/catalog/template-types.js"
 import type { ApprovedTemplateVersion } from "../../domain/ports/whatsapp-template-repository.port.js";
 import { BadRequestException, ConflictException, Inject, Injectable } from "@nestjs/common";
 import { createHash, randomUUID } from "node:crypto";
-import type { PrismaClient } from "@prisma/client";
+import type { PrismaClient, RecoveryTemplateVersion } from "@prisma/client";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
 import { type RecoveryTemplateEdit } from "../../domain/recovery-template-content.js";
 import type { RecoveryLifecycleRecord, RecoveryLifecycleRepository, RecoveryStepEdit } from "../../domain/ports/recovery-template-lifecycle.port.js";
@@ -55,6 +55,21 @@ export class PrismaRecoveryTemplateLifecycleRepository implements RecoveryLifecy
       if (error && typeof error === "object" && "code" in error && error.code === "P2002") throw conflict();
       throw error;
     }
+  }
+
+  stepVersion(merchantId: string, id: string) {
+    return this.prisma.recoveryTemplateVersion.findFirst({ where: { merchantId, id } });
+  }
+
+  dueSteps(now: Date) {
+    return this.prisma.recoveryTemplateVersion.findMany({
+      where: { channel: "whatsapp", nextCheckAt: { lte: now }, OR: [
+        { candidateFor: { some: {} } }, { activeFor: { some: {} } },
+        // Finish reconciling already submitted revisions even after a later edit.
+        { status: { in: ["submitted", "submitting", "submission_unknown"] } },
+      ] },
+      orderBy: [{ nextCheckAt: "asc" }, { id: "asc" }], take: 50,
+    });
   }
 
   async ensure(merchantId: string, type = "cart_recovery"): Promise<void> {
@@ -127,6 +142,20 @@ export class PrismaRecoveryTemplateLifecycleRepository implements RecoveryLifecy
 
   async claim(record: RecoveryLifecycleRecord, now: Date, submitting: boolean): Promise<boolean> {
     const token = randomUUID();
+    const version = record.stepVersion;
+    if (version) {
+      const result = await this.prisma.recoveryTemplateVersion.updateMany({
+        where: {
+          id: version.id, merchantId: version.merchantId, step: version.step, channel: "whatsapp",
+          revision: version.revision, status: version.status, wabaId: version.wabaId,
+          contentSid: version.contentSid, claimToken: version.claimToken, nextCheckAt: version.nextCheckAt,
+          ...(submitting ? { candidateFor: { some: {} } } : {}),
+        },
+        data: { claimToken: token, nextCheckAt: new Date(now.getTime() + 5 * 60_000), ...(submitting ? { status: "submitting" } : {}) },
+      });
+      if (result.count === 1) record.metaClaimToken = token;
+      return result.count === 1;
+    }
     const prepared = submitting ? prepareSalesWhatsApp(record.type, record.body) : null;
     const result = await (this.prisma as any).postSaleMessageTemplate.updateMany({
       where: { id: record.id, merchantId: record.merchantId, metaRevision: record.metaRevision, metaStatus: record.metaStatus, metaNextCheckAt: record.metaNextCheckAt },
@@ -137,6 +166,22 @@ export class PrismaRecoveryTemplateLifecycleRepository implements RecoveryLifecy
   }
 
   async complete(record: RecoveryLifecycleRecord, patch: { status: string; wabaId?: string; contentSid?: string | null; reason?: string | null; checkedAt?: Date; nextCheckAt: Date | null }, submitting: boolean): Promise<void> {
+    if (record.stepVersion) {
+      const version = record.stepVersion;
+      const claimToken = record.metaClaimToken;
+      if (!claimToken) return;
+      await this.prisma.recoveryTemplateVersion.updateMany({
+        where: {
+          id: version.id, merchantId: version.merchantId, step: version.step, channel: "whatsapp", revision: version.revision,
+          wabaId: version.wabaId, claimToken, status: submitting ? "submitting" : version.status, contentSid: version.contentSid,
+        },
+        data: {
+          wabaId: version.wabaId ?? patch.wabaId, status: patch.status, reason: patch.reason,
+          contentSid: patch.contentSid, lastCheckedAt: patch.checkedAt, nextCheckAt: patch.nextCheckAt, claimToken: null,
+        },
+      });
+      return;
+    }
     await this.prisma.$transaction(async (tx: any) => {
       const result = await tx.postSaleMessageTemplate.updateMany({
         where: { id: record.id, merchantId: record.merchantId, metaRevision: record.metaRevision, metaClaimToken: record.metaClaimToken, metaStatus: submitting ? "submitting" : record.metaStatus, twilioContentSid: record.twilioContentSid },

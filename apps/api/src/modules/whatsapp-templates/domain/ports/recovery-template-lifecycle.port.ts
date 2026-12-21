@@ -1,3 +1,4 @@
+import type { RecoveryTemplateVersion } from "@prisma/client";
 import type { RecoveryTemplateEdit } from "../recovery-template-content.js";
 import type { WhatsAppTemplateRecord } from "./whatsapp-template-repository.port.js";
 
@@ -5,6 +6,7 @@ export const RECOVERY_TEMPLATE_LIFECYCLE_REPOSITORY = Symbol("RecoveryTemplateLi
 export const RECOVERY_TEMPLATE_INITIALIZER = Symbol("RecoveryTemplateInitializer");
 export interface RecoveryTemplateInitializer { ensure(merchantId: string): Promise<void> }
 export interface RecoveryLifecycleRecord extends WhatsAppTemplateRecord {
+  stepVersion?: RecoveryTemplateVersion;
   metaRevision: number;
   metaNextCheckAt: Date | null;
   metaLastCheckedAt: Date | null;
@@ -21,7 +23,9 @@ export interface RecoveryStepEdit {
 }
 
 export interface RecoveryStepRepository {
-  saveStep(merchantId: string, authorId: string, edit: RecoveryStepEdit, wabaId: string | null): Promise<import("@prisma/client").RecoveryTemplateVersion>;
+  saveStep(merchantId: string, authorId: string, edit: RecoveryStepEdit, wabaId: string | null): Promise<RecoveryTemplateVersion>;
+  stepVersion(merchantId: string, id: string): Promise<RecoveryTemplateVersion | null>;
+  dueSteps(now: Date): Promise<RecoveryTemplateVersion[]>;
 }
 
 export interface RecoveryLifecycleRepository {

@@ -6,6 +6,7 @@ export const TEMPLATE_SUBMISSION_PORT = Symbol("TemplateSubmissionPort");
 
 export interface SubmitTemplateInput {
   merchantId: string;
+  expectedWabaId?: string;
   friendlyName: string;
   language: string;
   /** positional body, e.g. "Oi {{1}}! Use {{2}}". */
@@ -30,5 +31,5 @@ export interface TemplateSubmissionStatus {
 
 export interface TemplateSubmissionPort {
   createAndSubmit(input: SubmitTemplateInput): Promise<TemplateSubmissionStatus>;
-  syncStatus(merchantId: string, contentSid: string, expected?: { language: string; body: string; category?: string; authenticationExpirationMinutes?: 5 | 10 }): Promise<TemplateSubmissionStatus>;
+  syncStatus(merchantId: string, contentSid: string, expected?: { wabaId?: string; fresh?: boolean; language: string; body: string; category?: string; authenticationExpirationMinutes?: 5 | 10 }): Promise<TemplateSubmissionStatus>;
 }

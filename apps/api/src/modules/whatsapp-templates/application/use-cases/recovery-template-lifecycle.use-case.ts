@@ -2,10 +2,25 @@ import { isAuthenticationTemplateType } from "../../domain/catalog/template-type
 import { prepareSalesWhatsApp, salesDefaults, salesTemplateType, validateSalesEdit } from "../../domain/sales-template-content.js";
 import { BadRequestException, ConflictException, Inject, Injectable } from "@nestjs/common";
 import { createHash } from "node:crypto";
-import { RECOVERY_TEMPLATE_LIFECYCLE_REPOSITORY, type RecoveryLifecycleRepository, type RecoveryTemplateInitializer } from "../../domain/ports/recovery-template-lifecycle.port.js";
+import { RECOVERY_TEMPLATE_LIFECYCLE_REPOSITORY, type RecoveryLifecycleRepository, type RecoveryTemplateInitializer, type RecoveryLifecycleRecord, type RecoveryStepEdit } from "../../domain/ports/recovery-template-lifecycle.port.js";
 import { TEMPLATE_SUBMISSION_PORT, type TemplateSubmissionPort } from "../../domain/ports/template-submission.port.js";
 import { WHATSAPP_CONFIG_REPOSITORY, type WhatsAppConfigRepository } from "../../../whatsapp-channel/domain/ports/whatsapp-config-repository.port.js";
 import { connectedMetaCloudRecoveryCredentials, isApprovedSalesTemplate } from "../../domain/services/recovery-whatsapp-policy.js";
+
+import type { RecoveryTemplateVersion } from "@prisma/client";
+
+function stepRecord(version: RecoveryTemplateVersion): RecoveryLifecycleRecord {
+  return {
+    stepVersion: version, id: version.id, merchantId: version.merchantId, type: "cart_recovery", name: "cart_recovery",
+    channel: version.channel, body: version.body, subject: version.subject, isActive: true,
+    metaCategory: "MARKETING", metaLanguage: version.language, metaTemplateBody: version.metaBody,
+    metaVariableMap: version.variableMap as Record<string, string>,
+    twilioContentSid: version.contentSid, metaStatus: version.status, metaRejectionReason: version.reason,
+    metaWabaId: version.wabaId, metaRevision: version.revision, metaNextCheckAt: version.nextCheckAt,
+    metaLastCheckedAt: version.lastCheckedAt, metaClaimToken: version.claimToken,
+    createdAt: version.createdAt, updatedAt: version.createdAt,
+  };
+}
 
 @Injectable()
 export class RecoveryTemplateLifecycleUseCase implements RecoveryTemplateInitializer {
@@ -45,6 +60,16 @@ export class RecoveryTemplateLifecycleUseCase implements RecoveryTemplateInitial
     return (await this.repo.read(merchantId, type))[channel];
   }
 
+  async saveStep(merchantId: string, authorId: string, edit: RecoveryStepEdit) {
+    if (!this.repo.steps) throw new Error("recovery_steps_unavailable");
+    const config = edit.channel === "whatsapp" ? await this.configs.findByMerchantId(merchantId) : null;
+    const connection = connectedMetaCloudRecoveryCredentials(config, merchantId);
+    const version = await this.repo.steps.saveStep(merchantId, authorId, edit, connection?.wabaId ?? null);
+    if (version.channel === "email" || !connection) return version;
+    await this.processRows([stepRecord(version)]);
+    return await this.repo.steps.stepVersion(merchantId, version.id) ?? version;
+  }
+
   async saveChannel(merchantId: string, type: string, channel: string, input: { body: string; subject?: string; revision?: number }) {
     await this.record(merchantId, type, channel);
     const pair = await this.repo.read(merchantId, type);
@@ -82,10 +107,15 @@ export class RecoveryTemplateLifecycleUseCase implements RecoveryTemplateInitial
   }
 
   async processDue(at?: Date) {
-    await this.processRows(await this.repo.due(at ?? new Date()), at);
+    const now = at ?? new Date();
+    const shared = await this.repo.due(now);
+    const steps = this.repo.steps ? await this.repo.steps.dueSteps(now) : [];
+    const rows = [...shared, ...steps.map(stepRecord)];
+    rows.sort((a, b) => (a.metaNextCheckAt?.getTime() ?? 0) - (b.metaNextCheckAt?.getTime() ?? 0));
+    await this.processRows(rows, at);
   }
 
-  private async processRows(rows: import("../../domain/ports/recovery-template-lifecycle.port.js").RecoveryLifecycleRecord[], at?: Date) {
+  private async processRows(rows: RecoveryLifecycleRecord[], at?: Date) {
     const clock = () => at ?? new Date();
     const started = Date.now();
     for (const row of rows) {
@@ -114,7 +144,11 @@ export class RecoveryTemplateLifecycleUseCase implements RecoveryTemplateInitial
           const prepared = prepareSalesWhatsApp(row.type, row.body);
           const identity = createHash("sha256").update(row.merchantId).digest("hex").slice(0, 20);
           const result = await this.submission.createAndSubmit({
-            merchantId: row.merchantId, friendlyName: `${row.type}_${identity}_v${row.metaRevision}`,
+            merchantId: row.merchantId,
+            ...(row.stepVersion ? {
+              friendlyName: `recovery_s${row.stepVersion.step}_v${row.metaRevision}_${identity}`,
+              expectedWabaId: connection.wabaId,
+            } : { friendlyName: `${row.type}_${identity}_v${row.metaRevision}` }),
             ...(row.type === "buyer_whatsapp_link_otp" ? { authenticationExpirationMinutes: 5 as const } : {}),
             language: "pt_BR", category: prepared.category, metaBody: prepared.metaBody, sampleVariables: prepared.sampleVariables,
           });
@@ -126,7 +160,7 @@ export class RecoveryTemplateLifecycleUseCase implements RecoveryTemplateInitial
             nextCheckAt: uncertain && !result.contentSid ? null : new Date(clock().getTime() + (result.retryAfterMs ?? 60_000)),
           }, true);
         } else if (row.twilioContentSid) {
-          const result = await this.submission.syncStatus(row.merchantId, row.twilioContentSid, { language: row.metaLanguage ?? "pt_BR", body: row.metaTemplateBody ?? "", category: row.metaCategory ?? undefined, ...(row.type === "buyer_whatsapp_link_otp" ? { authenticationExpirationMinutes: 5 as const } : {}) });
+          const result = await this.submission.syncStatus(row.merchantId, row.twilioContentSid, { ...(row.stepVersion ? { wabaId: connection.wabaId } : {}), language: row.metaLanguage ?? "pt_BR", body: row.metaTemplateBody ?? "", category: row.metaCategory ?? undefined, ...(row.type === "buyer_whatsapp_link_otp" ? { authenticationExpirationMinutes: 5 as const } : {}) });
           const known = ["approved", "submitted", "rejected", "paused", "disabled"].includes(result.status);
           // Never apply a response for another content revision.
           const valid = known && result.contentSid === row.twilioContentSid;
