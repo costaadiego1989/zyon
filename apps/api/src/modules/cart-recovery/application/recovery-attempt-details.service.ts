@@ -11,6 +11,20 @@ const contact = (value: unknown): string | null => {
   return isPiiEncrypted(value) ? decryptPii(value) : value;
 };
 
+type Message = Awaited<ReturnType<RecoveryMessageJournal["list"]>>[number];
+
+function effective(messages: Message[], correlationId: string, channel: string | null) {
+  const matching = messages.filter(m => m.correlation_id === correlationId && m.status !== "skipped");
+  return matching.find(m => m.channel === channel) ?? matching.at(-1);
+}
+
+// Historical rows have no selection. Never infer one from today's active template.
+function version(message: Message | undefined, step: number, revision?: number | null) {
+  const selected = message?.template_source;
+  const recorded = selected === "legacy" ? null : message?.template_revision ?? revision ?? null;
+  return { step, template_revision: recorded, template_source: selected ?? (recorded ? "step" as const : null) };
+}
+
 @Injectable()
 export class RecoveryAttemptDetailsService {
   constructor(@Inject(PRISMA_CLIENT) private readonly db: PrismaClient) {}
@@ -33,9 +47,8 @@ export class RecoveryAttemptDetailsService {
     return { total, data: rows.map(row => {
       const account = accounts.find(a => a.globalUserId === row.globalUserId);
       const customer = sessions.find(s => s.sessionId === row.sessionId && s.globalUserId === row.globalUserId)?.customer as { name?: string; email?: string; phone?: string } | null;
-      const sent = messages.filter(m => m.correlation_id === row.id);
-      const message = sent.find(m => m.channel === row.channel) ?? sent.at(-1);
-      return { id: row.id, session_id: row.sessionId, strategy: (row.strategyJson as { type?: string })?.type ?? "",
+      const message = effective(messages, row.id, row.channel);
+      return { id: row.id, ...version(message, 0, row.templateRevision), session_id: row.sessionId, strategy: (row.strategyJson as { type?: string })?.type ?? "",
         status: row.status, channel: row.channel, created_at: row.createdAt, sent_at: row.sentAt,
         customer: message ? { name: message.name, email: message.email, phone: message.phone }
           : { name: contact(account?.displayName) ?? contact(customer?.name), email: contact(account?.email) ?? contact(customer?.email), phone: contact(account?.phone) ?? contact(customer?.phone) },
@@ -48,15 +61,20 @@ export class RecoveryAttemptDetailsService {
     const row = await this.db.recoveryAttempt.findFirst({ where: { id, merchantId }, include: { followUps: { where: { merchantId }, orderBy: { step: "asc" } } } });
     if (!row) throw new NotFoundException("recovery_attempt_not_found");
     const metadata = row.deliveryMetadata as { providerMessageId?: string; reason?: string; fallbackReason?: string } | null;
-    const messages = await new RecoveryMessageJournal(this.db).list(merchantId, [id, ...row.followUps.map(f => f.id)]);
-    return { id, session_id: row.sessionId, status: row.status, channel: row.channel,
+    const records = await new RecoveryMessageJournal(this.db).list(merchantId, [id, ...row.followUps.map(f => f.id)]);
+    const stepOf = (m: Message) => row.followUps.find(f => f.id === m.correlation_id)?.step ?? 0;
+    const suppressed = records.filter(m => m.status === "skipped").map(m => ({
+      id: m.id, step: stepOf(m), channel: m.channel, reason: m.reason, created_at: m.created_at,
+    }));
+    const messages = records.filter(m => m.status !== "skipped").map(m => ({ ...m, ...version(m, stepOf(m)) }));
+    return { id, ...version(effective(records, id, row.channel), 0, row.templateRevision), session_id: row.sessionId, status: row.status, channel: row.channel,
       strategy: (row.strategyJson as { type?: string })?.type ?? "", created_at: row.createdAt,
       sent_at: row.sentAt, recovered_at: row.recoveredAt, recovered_order_id: row.recoveredOrderId,
       abandonment_reason: row.abandonmentReason, last_activity_at: row.lastBuyerActivityAt,
       reason: metadata?.reason ?? null, fallback_reason: metadata?.fallbackReason ?? null,
       provider_message_id: metadata?.providerMessageId ?? null,
-      messages,
-      follow_ups: row.followUps.map(f => ({ id: f.id, step: f.step, due_at: f.dueAt, sent_at: f.sentAt,
+      messages, suppressed,
+      follow_ups: row.followUps.map(f => ({ id: f.id, ...version(effective(records, f.id, f.channel), f.step, f.templateRevision), due_at: f.dueAt, sent_at: f.sentAt,
         status: f.status, channel: f.channel, reason: f.reason, fallback_reason: f.fallbackReason, provider_message_id: f.providerMessageId })),
     };
   }
