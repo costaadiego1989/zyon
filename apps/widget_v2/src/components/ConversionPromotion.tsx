@@ -4,8 +4,8 @@ import { money } from "./ConversionBenefits";
 
 export type Respond = (action: ConversionAction, decision: "accept" | "decline") => Promise<void>;
 
-export default function ConversionPromotion({ action, countdown, respond }: {
-  action: ConversionAction; countdown?: boolean; respond: Respond;
+export default function ConversionPromotion({ action, countdown, respond, expose }: {
+  action: ConversionAction; countdown?: boolean; respond: Respond; expose?: (action: ConversionAction) => void;
 }) {
   const deadline = action.expiresAt ? Date.parse(action.expiresAt) : Infinity;
   const [now, setNow] = useState(Date.now);
@@ -19,6 +19,30 @@ export default function ConversionPromotion({ action, countdown, respond }: {
   }, [deadline]);
   const sent = useRef<string>();
   const [answered, setAnswered] = useState<string>();
+  const element = useRef<HTMLDivElement>(null);
+  const seen = useRef(new Set<string>());
+  useEffect(() => {
+    const node = element.current;
+    if (!node || !expose || seen.current.has(action.offerId) || typeof IntersectionObserver === "undefined") return;
+    let visible = false;
+    const report = () => {
+      if (!visible || document.visibilityState !== "visible" || !node.isConnected ||
+          seen.current.has(action.offerId) || deadline <= Date.now() || getComputedStyle(node).visibility !== "visible") return;
+      seen.current.add(action.offerId);
+      expose(action);
+    };
+    const observer = new IntersectionObserver(entries => {
+      const entry = entries[entries.length - 1];
+      visible = !!entry && entry.isIntersecting && entry.intersectionRatio > 0;
+      report();
+    });
+    observer.observe(node);
+    document.addEventListener("visibilitychange", report);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", report);
+    };
+  }, [action, deadline, expose]);
   function answer(decision: "accept" | "decline") {
     if (sent.current === action.offerId || deadline <= Date.now()) return;
     sent.current = action.offerId;
@@ -28,7 +52,7 @@ export default function ConversionPromotion({ action, countdown, respond }: {
   if (answered === action.offerId || !(deadline > now)) return null;
   const seconds = Math.ceil((deadline - now) / 1000);
   const coupon = action.kind === "coupon";
-  return <div style={{ display: "grid", gap: 8, overflowWrap: "anywhere" }}>
+  return <div ref={element} style={{ display: "grid", gap: 8, overflowWrap: "anywhere" }}>
     <strong>{coupon ? action.benefit : action.name}</strong>
     <span>{coupon ? <>Cupom <b>{action.code}</b></> : money(action.priceCents)}</span>
     {countdown && Number.isFinite(seconds) && <time dateTime={action.expiresAt}>

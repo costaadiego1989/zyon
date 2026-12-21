@@ -1,8 +1,8 @@
-import type { ConversionView } from "@zyon/shared-types";
+import type { ConversionView, ConversionAction } from "@zyon/shared-types";
 import ConversionBenefits from "./ConversionBenefits";
 import ConversionPromotion, { type Respond } from "./ConversionPromotion";
 
-export default function ConversionPanel({ view, respond }: { view?: ConversionView; respond: Respond }) {
+export default function ConversionPanel({ view, respond, expose }: { view?: ConversionView; respond: Respond; expose?: (action: ConversionAction) => void }) {
   if (!view || !(view.review || view.payment?.length || view.action || view.savingsCents ||
     view.shipping?.gapCents || view.shipping?.state === "applied" || view.cashback?.gapCents || view.cashback?.projectedCents)) return null;
   return <section aria-label="Benefícios da compra" style={{
@@ -14,6 +14,6 @@ export default function ConversionPanel({ view, respond }: { view?: ConversionVi
     {view.review && <blockquote style={{ margin: 0, paddingLeft: 12, borderLeft: "3px solid var(--aacp-accent, #0f766e)" }}>
       <small>Avaliação de cliente{view.review.productName && " · " + view.review.productName}</small><br />“{view.review.text}”
     </blockquote>}
-    {view.action && <ConversionPromotion action={view.action} countdown={view.countdown} respond={respond} />}
+    {view.action && <ConversionPromotion action={view.action} countdown={view.countdown} respond={respond} expose={expose} />}
   </section>;
 }

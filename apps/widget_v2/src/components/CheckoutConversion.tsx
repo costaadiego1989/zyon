@@ -59,6 +59,7 @@ export function CheckoutConversion() {
 
   return <>
     {message && <span role="status">{message}</span>}
-    {ready && <ConversionPanel view={view} respond={respond} />}
+    {ready && <ConversionPanel view={view} respond={respond}
+      expose={action => { void api?.exposeConversion(action).catch(() => undefined); }} />}
   </>;
 }

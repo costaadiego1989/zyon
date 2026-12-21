@@ -621,6 +621,15 @@ export class CheckoutSession {
     return (await res.json()).conversion;
   }
 
+  async exposeConversion({ offerId, revision }: ConversionAction) {
+    this.assertSession();
+    await fetch(this.embedBaseUrl + "/embed/checkout/conversion/exposure", {
+      method: "POST", headers: this.headers(),
+      body: JSON.stringify({ session_id: this.sessionId, offerId, revision }),
+      signal: AbortSignal.timeout(5000),
+    });
+  }
+
   async answerConversion({ kind, offerId, revision }: ConversionAction, decision: "accept" | "decline") {
     this.assertSession();
     const session_id = this.sessionId;
