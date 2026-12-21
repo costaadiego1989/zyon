@@ -8,6 +8,7 @@ export async function recoveryDatabase(t: TestContext,
   const apply = async (migration: string) =>
     db.sql.query(await readFile(new URL(`../../../../prisma/migrations/${migration}/migration.sql`, import.meta.url), "utf8"));
   await apply("20260820000002_add_7_autonomous_feature_tables");
+  await apply("20260906130000_recovery_attempt_claims");
   await apply("20261123153000_cart_recovery_follow_ups");
   await apply("20260825180000_add_post_sale_templates_and_context");
   await apply("20260905120000_recovery_template_lifecycle");

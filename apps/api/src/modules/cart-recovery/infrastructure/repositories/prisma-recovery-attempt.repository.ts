@@ -43,6 +43,7 @@ export class PrismaRecoveryAttemptRepository implements RecoveryAttemptRepositor
         where: { id: attempt.id },
         create: this.toCreateData(attempt),
         update: {
+          ...this.templateReference(attempt),
           status: attempt.status,
           channel: attempt.channel,
           sentAt: attempt.sentAt,
@@ -156,12 +157,21 @@ export class PrismaRecoveryAttemptRepository implements RecoveryAttemptRepositor
       recoveredOrderId: row.recoveredOrderId,
       createdAt: row.createdAt,
       lastBuyerActivityAt: row.lastBuyerActivityAt,
+      templateRevision: row.templateRevision,
       deliveryMetadata: row.deliveryMetadata as RecoveryDeliveryMetadata | null | undefined,
     });
   }
 
+  private templateReference(attempt: RecoveryAttempt) {
+    if (!attempt.props.templateRevision || !["email", "whatsapp_template"].includes(attempt.channel)) return {};
+    return { templateMerchantId: attempt.merchantId, templateRevision: attempt.props.templateRevision,
+      templateStep: 0, templateChannel: attempt.channel === "email" ? "email" : "whatsapp" };
+  }
+
   private toCreateData(attempt: RecoveryAttempt) {
     return {
+      ...this.templateReference(attempt),
+      createdAt: attempt.createdAt,
       id: attempt.id,
       merchantId: attempt.merchantId,
       sessionId: attempt.sessionId,
