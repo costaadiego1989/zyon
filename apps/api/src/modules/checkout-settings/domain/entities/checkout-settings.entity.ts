@@ -13,6 +13,8 @@ import type {
 import { CheckoutSettingsValidationError } from "../checkout-settings.errors.js";
 import { DEFAULT_CHECKOUT_ASSISTANCE } from "@zyon/shared-types";
 
+import { validateIdleSeconds } from "../idle-policy.js";
+
 const ALLOWED_TRIGGERS: CheckoutTriggerName[] = [
   "shipping_objection_detected",
   "coupon_field_clicked",
@@ -226,9 +228,7 @@ export class CheckoutSettingsEntity {
       !Object.prototype.hasOwnProperty.call(DEFAULT_CHECKOUT_ASSISTANCE, key) || typeof value !== "boolean")) {
       throw new CheckoutSettingsValidationError("checkout_assistance_invalid");
     }
-    if (idleSeconds !== undefined && (!Number.isInteger(idleSeconds) || idleSeconds < 10 || idleSeconds > 3600)) {
-      throw new CheckoutSettingsValidationError("idle_seconds_out_of_range");
-    }
+    if (idleSeconds !== undefined) validateIdleSeconds(idleSeconds);
     if (this.props.interventionPolicy.cooldownSeconds < 30) throw new CheckoutSettingsValidationError("cooldown_too_low");
     if (this.props.interventionPolicy.maxInterventionsPerSession < 1) throw new CheckoutSettingsValidationError("max_interventions_too_low");
     if (this.props.interventionPolicy.maxInterventionsPerSession > 10) throw new CheckoutSettingsValidationError("max_interventions_too_high");
