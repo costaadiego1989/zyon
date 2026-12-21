@@ -8,14 +8,7 @@ import { semanticReviewJsonSchema } from "@zyon/contracts";
 import { storefrontCopyPromptV1, storefrontNudgePromptV1 } from "../../domain/prompts/storefront-copy.v1.js";
 import { observeStorefrontChat, recordStorefrontDecision } from "../observability/storefront-observation.js";
 
-// Drop contact details before generation and never forward a leaked candidate for review.
-const personalData = /(?:\p{N}[\s().+\-]*){6}|@|[/\\]|\.[a-z]{2,}\b/iu;
-
-function idleStyle(value?: string): string | undefined {
-  const style = value?.trim();
-  if (!style || !personalData.test(style)) return style;
-  return style.split(/[;,\n·]/u).filter(part => !personalData.test(part)).join(" ").trim();
-}
+import { personalData, safeCopyStyle } from "../../../../shared/llm/copy-style.js";
 
 export class AgentCopyService {
   constructor(private readonly copyProvider: Pick<OpenRouterProvider, "chat">,
@@ -64,7 +57,7 @@ export class AgentCopyService {
     // A public listing alone proves no entitlement for the current cart.
     if (context.idleChannel) context.availableOffers = [];
     const reference = context.idleChannel ? context.agentTone : context.experimentSystemPrompt?.trim() || context.agentTone;
-    const styleReference = idleStyle(reference);
+    const styleReference = safeCopyStyle(reference);
     const fallback = context.idleChannel ? idleFallback(context.stage) : safeFallback;
     if (!styleReference || context.availableOffers.some(offer => personalData.test(offer))) return fallback;
     const deadline = new AbortController();

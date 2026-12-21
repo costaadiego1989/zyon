@@ -60,6 +60,11 @@ export class RecoveryTemplateLifecycleUseCase implements RecoveryTemplateInitial
     return (await this.repo.read(merchantId, type))[channel];
   }
 
+  stepRevisions(merchantId: string, step: number) {
+    if (!this.repo.steps) throw new Error("recovery_steps_unavailable");
+    return this.repo.steps.stepRevisions(merchantId, step);
+  }
+
   async saveStep(merchantId: string, authorId: string, edit: RecoveryStepEdit) {
     if (!this.repo.steps) throw new Error("recovery_steps_unavailable");
     const config = edit.channel === "whatsapp" ? await this.configs.findByMerchantId(merchantId) : null;

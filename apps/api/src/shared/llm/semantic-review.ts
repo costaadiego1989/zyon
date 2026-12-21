@@ -90,7 +90,13 @@ export const semanticReviewPrompt = {
 };
 
 function reviewMessages(input: unknown, reviewId: string): StructuredChatRequest["messages"] {
-  return [{ role: "system", content: JSON.stringify(semanticReviewPrompt) },
+  // Recovery drafts keep URLs out of both model calls. Omit only the dialect
+  // URI in the textual prompt, preserving the schema and verdict validation.
+  const scope = input as Partial<SemanticReviewInput> | null;
+  const prompt = scope?.scope === "recovery" && scope.kind === "template"
+    ? { ...semanticReviewPrompt, outputContract: { ...semanticReviewPrompt.outputContract, $schema: undefined } }
+    : semanticReviewPrompt;
+  return [{ role: "system", content: JSON.stringify(prompt) },
     { role: "user", content: JSON.stringify({ ...(input as object), reviewId }) }];
 }
 /** Exact serialized messages with a UUID-sized placeholder, including escaping. */
