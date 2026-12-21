@@ -2,7 +2,7 @@ import { Inject, Injectable, NotFoundException, Optional } from "@nestjs/common"
 import type { PrismaClient } from "@prisma/client";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
 import { MERCHANT_REPOSITORY, type MerchantRepository } from "../../../merchant/domain/ports/merchant-repository.port.js";
-import { catalogOffers } from "../../../storefront/infrastructure/tool-handlers/shopping-recommendation.handler.js";
+import { catalogOffers } from "../../../storefront/application/services/shopping-recommendation.service.js";
 import type { ProductEntity } from "../../domain/entities/product.entity.js";
 import type { ProductRepositoryPort } from "../../domain/ports/product-repository.port.js";
 
