@@ -127,14 +127,7 @@ export function ConversionSettings({
           {Object.entries(strategies).map(([key, label]) => (
             <label
               key={key}
-              style={{
-                display: "flex",
-                alignItems: "baseline",
-                gap: 10,
-                paddingBlock: 9,
-                cursor: "pointer",
-                fontSize: "0.9rem",
-              }}
+              className="cfg-conversion-strategy"
             >
               <input
                 type="radio"
@@ -146,7 +139,7 @@ export function ConversionSettings({
                   onChange(editConversion(value, channel, { strategy: key as ConversionStrategy }));
                 }}
               />
-              {label}
+              <span>{label}</span>
             </label>
           ))}
         </fieldset>

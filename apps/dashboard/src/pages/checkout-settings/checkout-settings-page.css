@@ -1165,3 +1165,27 @@
   .cfg-footer { flex-direction: column; align-items: stretch; }
   .cfg-footer-left { justify-content: space-between; }
 }
+
+/* Keep the native choice aligned when the strategy label wraps. */
+label.cfg-conversion-strategy {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 0;
+  margin: 0;
+  font-size: 0.9rem;
+  text-align: left;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.cfg-conversion-strategy input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--color-brand);
+}
+.cfg-conversion-strategy:has(:disabled) { cursor: not-allowed; }
