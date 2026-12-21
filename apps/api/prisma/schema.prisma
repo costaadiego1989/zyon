@@ -172,6 +172,11 @@ model Merchant {
   appointmentAudits        AppointmentAudit[]
   whatsappHandoffBindings  WhatsAppHandoffBinding[]
   publicSourceWork         PublicSourceWork[]
+  salesJourneys            SalesJourney[]
+  salesJourneyEvents       SalesJourneyEvent[]
+  salesJourneyProgress     SalesJourneyProgress?
+  salesJourneyRejections   SalesJourneyRejection[]
+  salesJourneyExclusions   SalesJourneyExclusion[]
 
   @@index([billingAccountMerchantId])
 
@@ -650,6 +655,125 @@ model CheckoutSetting {
 
   @@index([merchantId])
   @@map("checkout_settings")
+}
+
+model SalesJourney {
+  merchantId          String    @map("merchant_id")
+  id                  String    @default(cuid())
+  enteredAt           DateTime  @db.Timestamptz(3) @map("entered_at")
+  entrySequence       BigInt    @map("entry_sequence")
+  entryChannel        String?   @map("entry_channel")
+  entryCampaignId     String?   @map("entry_campaign_id")
+  entryAdId           String?   @map("entry_ad_id")
+  entryTouchId        String?   @map("entry_touch_id")
+  productViewedAt     DateTime? @db.Timestamptz(3) @map("product_viewed_at")
+  cartAddedAt         DateTime? @db.Timestamptz(3) @map("cart_added_at")
+  checkoutStartedAt   DateTime? @db.Timestamptz(3) @map("checkout_started_at")
+  paymentSelectedAt   DateTime? @db.Timestamptz(3) @map("payment_selected_at")
+  paymentConfirmedAt  DateTime? @db.Timestamptz(3) @map("payment_confirmed_at")
+  lastActivityAt      DateTime  @db.Timestamptz(3) @map("last_activity_at")
+  processedAt         DateTime  @db.Timestamptz(3) @map("processed_at")
+  merchant            Merchant  @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  bindings            SalesJourneyBinding[]
+  purchases           SalesJourneyPurchase[]
+
+  @@id([merchantId, id])
+  @@index([merchantId, enteredAt])
+  @@index([merchantId, entryChannel, enteredAt])
+  @@index([merchantId, entryCampaignId, entryAdId, enteredAt], map: "sales_journeys_origin_idx")
+  @@index([merchantId, lastActivityAt])
+  @@map("sales_journeys")
+}
+
+model SalesJourneyBinding {
+  merchantId      String @map("merchant_id")
+  sessionKind     String @map("session_kind")
+  sessionId       String @map("session_id")
+  revision        Int    @default(0)
+  journeyId       String @map("journey_id")
+  parentKind      String? @map("parent_kind")
+  parentSessionId String? @map("parent_session_id")
+  parentRevision  Int?    @map("parent_revision")
+  journey         SalesJourney @relation(fields: [merchantId, journeyId], references: [merchantId, id], onDelete: Cascade)
+
+  @@id([merchantId, sessionKind, sessionId, revision])
+  @@index([merchantId, journeyId])
+  @@map("sales_journey_bindings")
+}
+
+// Amounts stay in the reconciled purchase. This is the canonical order link.
+model SalesJourneyPurchase {
+  merchantId         String    @map("merchant_id")
+  orderId            String    @map("order_id")
+  journeyId          String    @map("journey_id")
+  paidAt             DateTime  @db.Timestamptz(3) @map("paid_at")
+  creditedCampaignId String?   @map("credited_campaign_id")
+  creditedAdId       String?   @map("credited_ad_id")
+  entryOrigin        Json?     @map("entry_origin")
+  creditedOrigin     Json?     @map("credited_origin")
+  attributionRule    String?   @map("attribution_rule")
+  frozenAt           DateTime? @db.Timestamptz(3) @map("frozen_at")
+  journey            SalesJourney @relation(fields: [merchantId, journeyId], references: [merchantId, id], onDelete: Cascade)
+
+  @@id([merchantId, orderId])
+  @@index([merchantId, journeyId, paidAt])
+  @@index([merchantId, creditedCampaignId, creditedAdId, paidAt], map: "sales_journey_purchases_credit_idx")
+  @@map("sales_journey_purchases")
+}
+
+model SalesJourneyEvent {
+  merchantId      String    @map("merchant_id")
+  eventId         String    @map("event_id")
+  sequence        BigInt    @default(autoincrement())
+  occurredAt      DateTime  @db.Timestamptz(3) @map("occurred_at")
+  channel         String?
+  stage           String
+  sessionKind     String    @map("session_kind")
+  sessionId       String    @map("session_id")
+  revision        Int       @default(0)
+  parentKind      String?   @map("parent_kind")
+  parentSessionId String?   @map("parent_session_id")
+  parentRevision  Int?      @map("parent_revision")
+  orderId         String?   @map("order_id")
+  appliedAt       DateTime? @db.Timestamptz(3) @map("applied_at")
+  expiresAt       DateTime? @db.Timestamptz(3) @map("expires_at")
+  merchant        Merchant  @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@id([merchantId, eventId])
+  @@index([merchantId, appliedAt, sequence])
+  @@index([merchantId, sessionKind, sessionId, revision], map: "sales_journey_events_session_idx")
+  @@index([merchantId, parentKind, parentSessionId, parentRevision], map: "sales_journey_events_parent_idx")
+  @@index([expiresAt])
+  @@map("sales_journey_events")
+}
+
+model SalesJourneyProgress {
+  merchantId  String   @id @map("merchant_id")
+  sequence    BigInt
+  processedAt DateTime @db.Timestamptz(3) @map("processed_at")
+  merchant    Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@map("sales_journey_progress")
+}
+
+model SalesJourneyRejection {
+  merchantId String @map("merchant_id")
+  channel    String
+  reason     String
+  count      Int @default(1)
+  merchant   Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@id([merchantId, channel, reason])
+  @@map("sales_journey_rejections")
+}
+
+model SalesJourneyExclusion {
+  merchantId String @map("merchant_id")
+  sourceHash String @map("source_hash")
+  merchant   Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@id([merchantId, sourceHash])
+  @@map("sales_journey_exclusions")
 }
 
 model CheckoutSession {
