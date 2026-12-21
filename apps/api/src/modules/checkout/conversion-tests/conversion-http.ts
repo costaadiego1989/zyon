@@ -13,9 +13,10 @@ import { ConversionResponseService } from "../application/services/conversion-re
 import { createPrismaClient } from "../../../shared/persistence/prisma-client.js";
 import { PRISMA_CLIENT } from "../../../shared/persistence/persistence.module.js";
 import { toCheckoutSession } from "../domain/services/checkout-session-projection.js";
+import {ConversionEventsService} from "../application/services/conversion-events.service.js";
 import type { ConversionView } from "@zyon/shared-types";
 
-export async function http(t: TestContext, controller: Type, view: () => ConversionView | undefined) {
+export async function http(t: TestContext, controller: Type, view: () => ConversionView | undefined,suffix="") {
   const url = new URL(process.env.TEST_DATABASE_URL!);
   assert.equal(url.hostname, "127.0.0.1");
   const db = createPrismaClient(url.href);
@@ -72,13 +73,14 @@ export async function http(t: TestContext, controller: Type, view: () => Convers
       { provide: CheckoutConversionService, useValue: evaluator },
       { provide: ConversionResponseService, useValue: service },
       { provide: PRISMA_CLIENT, useValue: db },
+      {provide:ConversionEventsService,useValue:new ConversionEventsService(db)},
     ],
   })
   class HttpApp {}
   const app = await NestFactory.create(HttpApp, { logger: false, abortOnError: false });
   await app.listen(0, "127.0.0.1");
   t.after(() => app.close());
-  const base = (await app.getUrl()) + "/embed/checkout/conversion";
+  const base = (await app.getUrl()) + "/embed/checkout/conversion"+suffix;
   const request = (body?: unknown, token = claims) =>
     fetch(base + (body ? "" : "?session_id=" + session_id), {
       method: body ? "POST" : "GET",
@@ -89,5 +91,5 @@ export async function http(t: TestContext, controller: Type, view: () => Convers
       },
       body: JSON.stringify(body),
     });
-  return { request, claims, getSession, session_id, scope, service, tokens };
+  return { db,request, claims, getSession, session_id, scope, service, tokens };
 }
