@@ -1,4 +1,6 @@
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
+import type { CheckoutInterventionPolicy } from "@zyon/shared-types";
+import { idlePolicyFor } from "../../../checkout-settings/domain/idle-policy.js";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
@@ -80,6 +82,11 @@ export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  private suppress(reason: string): undefined {
+    this.logger.log({ stage: "idle", reason });
+    return undefined;
+  }
+
   private async eligible(tx: Prisma.TransactionClient, candidate: Candidate) {
     if (this.stopped) return;
     const { merchantId, configId, inboxId } = candidate;
@@ -90,10 +97,10 @@ export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
     if (!recipient || config.provider !== "META_CLOUD" || !config.enabled || config.status !== "ACTIVE" ||
       session.status !== "active" || locked.binding && locked.binding.mode !== "ai" ||
       !["store", "checkout"].includes(String(state.stage)) || typeof state.conversationId !== "string" ||
-      state.buyerHub || state.buyerHubIdentity || state.payment || state.serviceBooking || session.postSaleContext) return;
+      state.buyerHub || state.buyerHubIdentity || state.payment || state.serviceBooking || session.postSaleContext) return this.suppress("session_unavailable");
     const turn = await tx.whatsAppWebhookInbox.findFirst({ where: { id: inboxId, merchantId, configId, deviceId: session.deviceId,
       kind: "message", status: "processed" } });
-    if (!turn) return;
+    if (!turn) return this.suppress("invalid_turn");
     const payload = object(turn.payload), response = object(turn.responseState);
     const now = Date.now();
     if (payload.merchantId !== merchantId || payload.deviceId !== session.deviceId || payload.ignored === true ||
@@ -102,39 +109,45 @@ export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
       now - payload.timestamp >= 86400000 || typeof payload.fromNumber !== "string" || whatsappE164(payload.fromNumber) !== recipient ||
       response.sessionId !== session.id || response.sessionApplied !== true || response.purpose || response.offerConsent ||
       !Array.isArray(response.sent) || !response.sent.length || Object.values(object(response.receipts)).some(r => object(r).status === "failed") ||
-      !this.fence.matchesCompletedTurn(locked, inboxId, response)) return;
+      !this.fence.matchesCompletedTurn(locked, inboxId, response)) return this.suppress("invalid_turn");
     if (await tx.whatsAppWebhookInbox.findFirst({ where: { merchantId, configId, streamKey: turn.streamKey, kind: "message",
       OR: [{ status: { in: ["processing", "pending", "blocked"] } }, { createdAt: { gt: turn.createdAt } },
-        { createdAt: turn.createdAt, id: { gt: turn.id } }] }, select: { id: true } })) return;
+        { createdAt: turn.createdAt, id: { gt: turn.id } }] }, select: { id: true } })) return this.suppress("new_input");
     const settings = await tx.checkoutSetting.findUnique({ where: { merchantId } });
     const policy = object(settings?.interventionPolicy);
     const seconds = positive(policy.idleSeconds, 180);
     if (settings && (settings.mode === "manual_only" || !Array.isArray(settings.triggerRules) ||
-      !settings.triggerRules.some(rule => object(rule).trigger === "idle_30_seconds" && object(rule).enabled === true))) return;
+      !settings.triggerRules.some(rule => object(rule).trigger === "idle_30_seconds" && object(rule).enabled === true))) return this.suppress("trigger_disabled");
     const sessionId = session.checkoutSessionId ?? state.conversationId;
     const scope = { merchantId, sessionId };
     const checkout = await tx.checkoutSession.findUnique({ where: { merchantId_sessionId: scope } });
     const elapsed = now - Math.max(session.lastActivityAt.getTime(), checkout?.updatedAt.getTime() ?? 0, payload.timestamp);
-    if (seconds < 10 || seconds > 3600 || elapsed < seconds * 1000 || elapsed > (seconds + 90) * 1000 ||
-      await tx.completedOrder.findFirst({ where: scope, select: { id: true } }) ||
-      await tx.paymentIntent.findFirst({ where: { ...scope, status: "approved" }, select: { id: true } }) ||
-      await tx.recoveryAttempt.findFirst({ where: scope, select: { id: true } })) return;
+    if (seconds < 10 || seconds > 3600 || elapsed < seconds * 1000 || elapsed > (seconds + 90) * 1000)
+      return this.suppress("outside_interval");
+    if (await tx.completedOrder.findFirst({ where: scope, select: { id: true } }) ||
+      await tx.paymentIntent.findFirst({ where: { ...scope, status: "approved" }, select: { id: true } }))
+      return this.suppress("paid");
+    if (await tx.recoveryAttempt.findFirst({ where: scope, select: { id: true } })) return this.suppress("recovery_started");
     const cart = object(checkout?.cart);
     const suppression = object(settings?.suppressionRules);
     if (Array.isArray(suppression.suppressedSteps) && suppression.suppressedSteps.includes(state.stage) ||
-      Number(suppression.minimumCartValue ?? 0) > Number(cart.total ?? 0)) return;
+      Number(suppression.minimumCartValue ?? 0) > Number(cart.total ?? 0)) return this.suppress("suppressed_step");
     const previous = await tx.whatsAppDelivery.findMany({ where: { merchantId, configId, id: { startsWith: "idle_notification:", not: candidate.id },
       state: { in: ["sending", "submission_unknown", "sent", "notification_delivery_failed"] },
       response: { path: ["conversationId"], equals: state.conversationId } }, select: { createdAt: true }, orderBy: { createdAt: "desc" } });
     if (previous.length >= positive(policy.maxInterventionsPerSession, 3) ||
-      previous.length && now - previous[0]!.createdAt.getTime() < positive(policy.cooldownSeconds, 120) * 1000) return;
+      previous.length && now - previous[0]!.createdAt.getTime() < positive(policy.cooldownSeconds, 120) * 1000) return this.suppress("session_limit");
     const accountId = object(response.aiAuthority).accountId;
-    if (typeof accountId !== "string") return;
+    if (typeof accountId !== "string") return this.suppress("invalid_turn");
     const connection = this.fence.idleConnection(locked, { merchantId, configId, deviceId: session.deviceId,
       provider: config.provider, accountId, recipient });
-    if (connection.kind !== "ready") return;
+    if (connection.kind !== "ready") return this.suppress("connection_changed");
     const hasCart = Array.isArray(cart.items) && cart.items.length > 0;
-    return { scope: connection.scope, conversationId: state.conversationId, text: hasCart
+    const stage = hasCart ? "cart" as const : "browsing" as const;
+    const { revision } = idlePolicyFor(policy as unknown as CheckoutInterventionPolicy, "whatsapp");
+    return { scope: connection.scope, conversationId: state.conversationId, stage, revision,
+      settingsVersion: settings?.updatedAt.getTime(), lastActivity: session.lastActivityAt.getTime(),
+      cartUpdatedAt: checkout?.updatedAt.getTime(), cartVersion: checkout?.version, text: hasCart
       ? "Quer ajuda para conferir os itens do carrinho ou tirar uma dúvida antes de finalizar?"
       : "Posso ajudar a encontrar um produto ou esclarecer alguma dúvida?" };
   }
@@ -166,11 +179,18 @@ export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
     let started = false;
     const frame: WhatsAppSubmission = { requestScope: attempt.scope, startRequest: async (request, start) => {
       const box = await this.db.$transaction(async tx => {
+        // Retain the current channel and policy through synchronous request initiation.
+        await tx.$queryRaw(Prisma.sql`SELECT id FROM whatsapp_channel_configs
+          WHERE id = ${configId} AND merchant_id = ${merchantId} FOR SHARE`);
+        await tx.$queryRaw(Prisma.sql`SELECT merchant_id FROM checkout_settings
+          WHERE merchant_id = ${merchantId} FOR SHARE`);
         const live = await this.eligible(tx, candidate);
-        if (!live || live.text !== attempt.text || live.conversationId !== attempt.conversationId || started ||
-          request.messageId !== id || Object.entries(live.scope).some(([key, v]) => Reflect.get(request, key) !== v) ||
-          !await tx.whatsAppDelivery.findFirst({ where: { id, merchantId, configId, processingToken, state: "sending" } }))
+        if (!live) throw new Error("idle_authority_changed");
+        const reason = this.fence.idleInvalidation(attempt, live, id, request);
+        if (reason || started || !await tx.whatsAppDelivery.findFirst({ where: { ...key, processingToken, state: "sending" } })) {
+          this.suppress(reason ?? "reservation_lost");
           throw new Error("idle_authority_changed");
+        }
         started = true;
         const pending = start();
         void pending.catch(() => {});
