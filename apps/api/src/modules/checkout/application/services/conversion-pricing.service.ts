@@ -267,9 +267,11 @@ export class ConversionPricingService implements ConversionQuotePort {
         next = total + priceCents,
         saving = 0;
       let quote: NormalCheckoutCrossSellQuote | undefined;
+      let expiresAt: string | undefined;
       if (input.preview) {
         const promotion=previewPromotions.find(p=>p.id===item.suggestion_id);
-        if(!promotion)continue;
+        if (!promotion) continue;
+        expiresAt = promotion.endsAt?.toISOString();
         const pricing=previewComplement(input,item,promotion,rules.maxDiscountPercent);
         const line=pricing?.items.find(i=>i.variantId===item.variant_id);
         if(!pricing||!line)continue;
@@ -286,6 +288,17 @@ export class ConversionPricingService implements ConversionQuotePort {
           continue;
         }
         if (String(quote.sessionVersion) !== revision) continue;
+        const target = quote.pricing.targets[0];
+        if (!target) continue;
+        const promotion = await this.db.crossSellPromotion.findFirst({
+          where: {
+            merchantId, id: target.promotionId, status: "active",
+            updatedAt: new Date(target.promotionUpdatedAt),
+          },
+          select: { endsAt: true },
+        });
+        if (!promotion) continue;
+        expiresAt = promotion.endsAt?.toISOString();
         const line = quote.pricing.items.find((i) => i.variantId === item.variant_id);
         if (!line) continue;
         priceCents = line.unitPriceCents;
@@ -295,6 +308,7 @@ export class ConversionPricingService implements ConversionQuotePort {
       const action: ConversionAction = {
         kind: "complement",
         offerId: identity(key, priceCents, quote?.basisHash),
+        ...(expiresAt && { expiresAt }),
         revision,
         priceCents,
         productId: item.product_id,
