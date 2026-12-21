@@ -1174,7 +1174,48 @@ export interface CheckoutHandoffSettings {
   channels: Array<"email" | "whatsapp" | "chat">;
 }
 
+export const conversionChannels = ["storefront", "whatsapp"] as const;
+export const conversionStrategies = ["savings", "balanced", "ticket"] as const;
+export const conversionFeatures = ["coupon", "countdown", "shipping", "reviews", "complement", "payment", "cashback", "savings"] as const;
+export type ConversionChannel = typeof conversionChannels[number];
+export type ConversionStrategy = typeof conversionStrategies[number];
+export type ConversionFeature = typeof conversionFeatures[number];
+
+export interface ConversionPolicy {
+  intelligent: boolean;
+  strategy: ConversionStrategy;
+  features: Record<ConversionFeature, boolean>;
+}
+export type ConversionSettings = Partial<Record<ConversionChannel, ConversionPolicy>>;
+
+export interface ConversionProgress {
+  minimumCents: number;
+  eligibleCents: number;
+  gapCents: number;
+  state: "pending" | "eligible" | "applied";
+}
+export type ConversionAction = {
+  offerId: string;
+  revision: string;
+  expiresAt?: string;
+} & (
+  | { kind: "coupon"; code: string; benefit: string }
+  | { kind: "complement"; productId: string; name: string; priceCents: number }
+);
+
+export interface ConversionView {
+  strategy: ConversionStrategy;
+  savingsCents?: number;
+  shipping?: ConversionProgress;
+  cashback?: ConversionProgress & { projectedCents: number };
+  payment?: string[];
+  review?: { productId: string; text: string };
+  action?: ConversionAction;
+  countdown?: boolean;
+}
+
 export interface CheckoutSettings {
+  conversion?: ConversionSettings;
   merchantId: string;
   mode: CheckoutSettingsMode;
   widgetBehavior: CheckoutWidgetBehavior;
@@ -1188,6 +1229,7 @@ export interface CheckoutSettings {
 }
 
 export interface CheckoutSettingsPatch {
+  conversion?: ConversionSettings;
   mode?: CheckoutSettingsMode;
   widgetBehavior?: Partial<CheckoutWidgetBehavior>;
   interventionPolicy?: Partial<Omit<CheckoutInterventionPolicy, "progressiveDiscount">> & {
