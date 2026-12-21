@@ -19,3 +19,25 @@
   .rule-editor__pair { grid-template-columns: minmax(0, 1fr); }
   .rule-editor__condition { padding: 14px; }
 }
+
+.cfg-idle-channel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 14px;
+  margin: 0;
+  padding: 12px 16px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.cfg-idle-channel legend { padding: 0 5px; color: var(--color-text); font: 600 15px/1.5 var(--font-sans); }
+.cfg-idle-channel .form-field { min-width: 0; margin: 0; }
+.cfg-idle-channel .form-field label { text-transform: none; letter-spacing: normal; }
+.cfg-idle-channel .form-field :is(select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 14px;
+}
