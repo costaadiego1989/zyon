@@ -13,22 +13,30 @@ export interface RecoveryTemplateEdit {
   whatsapp: { body: string; revision: number };
 }
 
+export function validateRecoveryChannel(channel: string, value: unknown) {
+  if (channel !== "whatsapp" && channel !== "email") throw new BadRequestException("invalid_template_channel");
+  const input = value as { body?: unknown; subject?: unknown } | null;
+  const text = (raw: unknown, max: number, field: string) => {
+    if (typeof raw !== "string" || !raw.trim()) throw new BadRequestException("invalid_template_text");
+    if (raw.length > max) throw new BadRequestException(field + "_too_long");
+    if (/[{}]/.test(raw.replace(/\{\{(buyerName|storeName|link)\}\}/g, ""))) throw new BadRequestException("unsupported_template_variable");
+    return raw.trim();
+  };
+  const body = text(input?.body, channel === "email" ? 10_000 : 1024, channel + "_body");
+  if (!body.includes("{{link}}")) throw new BadRequestException("recovery_link_required");
+  if (channel === "whatsapp") return { body };
+  const subject = text(input?.subject, 150, "email_subject");
+  if (/[\r\n]/.test(subject)) throw new BadRequestException("invalid_email_subject");
+  return { subject, body };
+}
+
 export function validateRecoveryTemplateEdit(value: unknown): RecoveryTemplateEdit {
   if (!value || typeof value !== "object") throw new BadRequestException("invalid_template");
   const input = value as RecoveryTemplateEdit;
-  const text = (value: unknown, max: number) => {
-    if (typeof value !== "string" || !value.trim() || value.length > max) throw new BadRequestException("invalid_template_text");
-    const stripped = value.replace(/\{\{(buyerName|storeName|link)\}\}/g, "");
-    if (/[{}]/.test(stripped)) throw new BadRequestException("unsupported_template_variable");
-    return value.trim();
-  };
-  const subject = text(input.email?.subject, 150);
-  if (/[\r\n]/.test(subject)) throw new BadRequestException("invalid_email_subject");
-  const emailBody = text(input.email?.body, 10000);
-  const whatsappBody = text(input.whatsapp?.body, 1024);
-  if (!emailBody.includes("{{link}}") || !whatsappBody.includes("{{link}}")) throw new BadRequestException("recovery_link_required");
+  const email = validateRecoveryChannel("email", input.email);
+  const whatsapp = validateRecoveryChannel("whatsapp", input.whatsapp);
   if (!Number.isSafeInteger(input.whatsapp?.revision) || input.whatsapp.revision < 1) throw new BadRequestException("invalid_template_revision");
-  return { email: { subject, body: emailBody }, whatsapp: { body: whatsappBody, revision: input.whatsapp.revision } };
+  return { email: { subject: email.subject!, body: email.body }, whatsapp: { body: whatsapp.body, revision: input.whatsapp.revision } };
 }
 
 export function prepareRecoveryWhatsApp(body: string) {
