@@ -20,5 +20,7 @@ export async function recoveryDatabase(t: TestContext,
   await apply("20260913170000_sales_template_versions");
   await beforeMigration?.(db.sql);
   await apply("20261221140000_recovery_template_steps");
+  await db.sql.query(await readFile(new URL(
+    "../../../../prisma/deploy-migrations/20261127210000_recovery_message_history/migration.sql", import.meta.url), "utf8"));
   return db;
 }

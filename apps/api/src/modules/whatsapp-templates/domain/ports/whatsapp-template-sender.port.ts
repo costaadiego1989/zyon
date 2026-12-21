@@ -23,6 +23,7 @@ export interface TemplateSendInput {
   contentVariables: Record<string, string>;
   /** Server-only durable notification binding, never values accepted from HTTP/model payloads. */
   expectedConnection?:{configId:string;wabaId:string;phoneNumberId:string};
+  expectedRecovery?: { step: number; source: "legacy" | "step"; id: string; variables: Record<string, string> };
   expectedTemplate?:{revision:number;bodyDigest:string};
   /** A failed guard guarantees that the physical provider POST has not started. */
   assertDispatchAuthorized?:()=>Promise<void>;

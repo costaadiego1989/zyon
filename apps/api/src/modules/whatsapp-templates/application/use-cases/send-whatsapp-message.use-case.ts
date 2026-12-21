@@ -21,6 +21,8 @@ import { RecoveryMessageJournal } from "../../../cart-recovery/infrastructure/re
 import { normalizeRecoveryRecipient } from "../../domain/services/recovery-whatsapp-policy.js";
 import { templateDispatchDigest } from "../../domain/services/template-dispatch-binding.js";
 
+import { RecoveryVersionResolver } from "../../../cart-recovery/application/services/recovery-version-resolver.js";
+
 export type WhatsAppProvider = "email" | "bubblewhats" | "meta";
 
 /**
@@ -37,6 +39,7 @@ export function resolveWhatsAppProvider(): WhatsAppProvider {
 export interface SendWhatsAppMessageInput {
   merchantId: string;
   correlationId?: string;
+  recoveryStep?: number;
   type: WhatsAppTemplateType;
   toPhone?: string;
   /** Semantic variables: buyerName, productName, coupon, discountPercent, orderId, trackingCode, link. */
@@ -55,6 +58,7 @@ export interface SendWhatsAppMessageResult {
   channel: "whatsapp_template" | "email" | "bubblewhats" | "none";
   status: "sent" | "skipped" | "failed" | "uncertain";
   messageId?: string;
+  templateRevision?: number;
   reason?: string;
   fallbackReason?: string;
 }
@@ -79,6 +83,7 @@ export class SendWhatsAppMessageUseCase {
     @Inject(WHATSAPP_CONFIG_REPOSITORY)
     private readonly configRepo?: WhatsAppConfigRepository,
     @Optional() @Inject(PRISMA_CLIENT) private readonly prisma?: PrismaClient,
+    @Optional() @Inject(RecoveryVersionResolver) private readonly versions?: RecoveryVersionResolver,
   ) {}
 
   async execute(input: SendWhatsAppMessageInput): Promise<SendWhatsAppMessageResult> {
@@ -88,6 +93,28 @@ export class SendWhatsAppMessageUseCase {
         const link = new URL(String(input.variables?.link ?? ""));
         if (link.protocol !== "https:" || link.username || link.password) throw new Error();
       } catch { return { channel: "none", status: "skipped", reason: "recovery_link_invalid" }; }
+    }
+    if (this.versions && input.type === "cart_recovery" && (input.correlationId || input.recoveryStep !== undefined)) {
+      if (!input.correlationId || !input.assertDispatchAuthorized) {
+        return { channel: "none", status: "skipped", reason: "notification_authority_changed" };
+      }
+      if (input.recoveryStep === undefined || ![0, 1, 2].includes(input.recoveryStep)) {
+        return { channel: "none", status: "skipped", reason: "invalid_recovery_step" };
+      }
+      const previous = await this.prisma?.recoveryMessage.findFirst({
+        where: { merchantId: input.merchantId, correlationId: input.correlationId, status: { not: "skipped" } },
+        select: { status: true, channel: true },
+      });
+      if (previous) {
+        const uncertain = ["dispatching", "unknown"].includes(previous.status);
+        return { channel: previous.channel === "email" ? "email" : "whatsapp_template",
+          status: uncertain ? "uncertain" : "skipped",
+          reason: uncertain ? "provider_acceptance_unknown" : "recovery_already_submitted" };
+      }
+      const result = await this.sendSalesMessage(input);
+      // A revision can change during the last read. Only a proven pre-POST skip may resolve again.
+      if (result.status === "skipped" && result.reason === "template_revision_changed") return this.sendSalesMessage(input);
+      return result;
     }
     return this.sendSalesMessage(input);
   }
@@ -102,7 +129,14 @@ export class SendWhatsAppMessageUseCase {
       const connection = connectedMetaCloudRecoveryCredentials(config, input.merchantId);
       if (connection) {
         fallbackReason = "approved_template_unavailable";
-        const template = await this.templates
+        const selection = this.versions && input.type === "cart_recovery" && input.recoveryStep !== undefined
+          ? await this.versions.resolve(input.merchantId, input.recoveryStep, "whatsapp", connection.wabaId) : null;
+        if (selection && !selection.template && !selection.allowEmail) {
+          return { channel: "none", status: "skipped", reason: selection.reason };
+        }
+        if (selection?.reason) fallbackReason = selection.reason;
+        const version = selection?.source === "step" ? { templateRevision: selection.template?.metaRevision } : {};
+        const template = selection ? selection.template : await this.templates
           .findByMerchantAndType(input.merchantId, input.type, "whatsapp")
           .catch(() => { fallbackReason = "whatsapp_template_lookup_unavailable"; return null; });
         if (template && input.type === "cart_recovery" && !hasRecoveryLinkSlot(template)) fallbackReason = "recovery_template_link_missing";
@@ -126,29 +160,35 @@ export class SendWhatsAppMessageUseCase {
               contentSid: template.twilioContentSid,
               language: template.metaLanguage ?? "pt_BR",
               contentVariables: variables,
-              ...(journal ? { expectedConnection: { configId: config!.id, wabaId: connection.wabaId, phoneNumberId: connection.phoneNumberId },
+              ...(selection && selection.source !== "none" ? {
+                expectedRecovery: { step: input.recoveryStep!, source: selection.source, id: template.id, variables: { ...variables } },
+              } : {}),
+              ...(journal || selection ? { expectedConnection: { configId: config!.id, wabaId: connection.wabaId, phoneNumberId: connection.phoneNumberId },
                 expectedTemplate: { revision: template.metaRevision ?? 0, bodyDigest: templateDispatchDigest(template) } } : {}),
               ...(input.assertDispatchAuthorized ? { assertDispatchAuthorized: () => input.assertDispatchAuthorized!("whatsapp") } : {}),
             });
             if (journal && recordId) await journal.complete(recordId, result);
             if ((result.status === "sent" || result.status === "queued") && result.messageId?.trim()) {
-              return { channel: "whatsapp_template", status: "sent", messageId: result.messageId };
+              return { ...version, channel: "whatsapp_template", status: "sent", messageId: result.messageId };
             }
             if (result.status === "failed") {
-              if (result.acceptance === "not_accepted" && !result.messageId?.trim()) {
+              if (!selection && result.acceptance === "not_accepted" && !result.messageId?.trim()) {
                 return this.sendFallbackEmail(input, result.reason ?? "provider_rejected");
               }
-              return { channel: "whatsapp_template", status: "failed", reason: result.reason ?? "provider_rejected" };
+              return { ...version, channel: "whatsapp_template", status: "failed", reason: result.reason ?? "provider_rejected" };
             }
             // Skipped also proves that dispatch never occurred. Every other
             // unconfirmed result must be reconciled on the original channel.
             if (result.status !== "skipped" || result.messageId?.trim()) {
-              return { channel: "whatsapp_template", status: "uncertain", reason: result.reason ?? "provider_acceptance_unknown" };
+              return { ...version, channel: "whatsapp_template", status: "uncertain", reason: result.reason ?? "provider_acceptance_unknown" };
+            }
+            if (selection && ["template_revision_changed", "notification_authority_changed"].includes(result.reason ?? "")) {
+              return { channel: "none", status: "skipped", reason: result.reason };
             }
             fallbackReason = result.reason ?? "whatsapp_dispatch_skipped";
           } catch {
             if (journal && recordId) await journal.complete(recordId, { status: "uncertain", reason: "provider_acceptance_unknown" });
-            return { channel: "whatsapp_template", status: "uncertain", reason: "provider_acceptance_unknown" };
+            return { ...version, channel: "whatsapp_template", status: "uncertain", reason: "provider_acceptance_unknown" };
           }
         }
       }
@@ -162,9 +202,18 @@ export class SendWhatsAppMessageUseCase {
   }
 
   private async sendEmail(input: SendWhatsAppMessageInput): Promise<SendWhatsAppMessageResult> {
+    let templateRevision: number | undefined;
+    let selectedId: string | undefined;
+    const step = this.versions && input.type === "cart_recovery" ? input.recoveryStep : undefined;
     if (input.fallbackEmail && this.email) {
       let template;
-      try { template = await this.templates.findByMerchantAndType(input.merchantId, input.type, "email"); }
+      try {
+        const selection = step === undefined ? null : await this.versions!.resolve(input.merchantId, step, "email");
+        if (selection && !selection.allowEmail) return { channel: "none", status: "skipped", reason: selection.reason };
+        template = selection ? selection.template : await this.templates.findByMerchantAndType(input.merchantId, input.type, "email");
+        selectedId = template?.id;
+        if (selection?.source === "step") templateRevision = template?.metaRevision;
+      }
       catch { return { channel: "none", status: "skipped", reason: "email_template_unavailable" }; }
       if (template?.merchantId === input.merchantId && template.type === input.type && template.channel === "email") {
         if (!template.isActive) return { channel: "none", status: "skipped", reason: "email_template_disabled" };
@@ -184,6 +233,19 @@ export class SendWhatsAppMessageUseCase {
         phone: input.toPhone ?? null, recipient: input.fallbackEmail, body: input.freeformText,
         subject: resolveTemplateEmailSubject(input.type, input.emailSubject, input.variables), template: null,
       }) : null;
+      if (step !== undefined) {
+        let reason: string | undefined;
+        try {
+          const current = await this.versions!.resolve(input.merchantId, step, "email");
+          if (!current.allowEmail || current.template?.id !== selectedId) reason = "template_revision_changed";
+          await input.assertDispatchAuthorized!("email");
+        } catch { reason = "notification_authority_changed"; }
+        if (reason) {
+          if (journal && recordId) await journal.complete(recordId, { status: "skipped", reason });
+          return { channel: "none", status: "skipped", reason };
+        }
+      }
+      const version = templateRevision !== undefined ? { templateRevision } : {};
       try {
         result = await this.email.send({
           to: input.fallbackEmail,
@@ -197,14 +259,14 @@ export class SendWhatsAppMessageUseCase {
         if (journal && recordId) await journal.complete(recordId, result);
       } catch (error) {
         if (journal && recordId) await journal.complete(recordId, { status: "uncertain", reason: "provider_acceptance_unknown" });
-        return { channel: "email", status: "uncertain", reason: "provider_acceptance_unknown" };
+        return { ...version, channel: "email", status: "uncertain", reason: "provider_acceptance_unknown" };
       }
       if (result.messageId?.trim() && (result.status === "sent" || result.status === "queued")) {
-        return { channel: "email", status: "sent", messageId: result.messageId };
+        return { ...version, channel: "email", status: "sent", messageId: result.messageId };
       }
       {
         if (result.status === "skipped" && !result.messageId) return { channel: "none", status: "skipped", reason: "email_not_configured" };
-        return { channel: "email", status: "uncertain", reason: "provider_acceptance_unknown" };
+        return { ...version, channel: "email", status: "uncertain", reason: "provider_acceptance_unknown" };
       }
     }
 
