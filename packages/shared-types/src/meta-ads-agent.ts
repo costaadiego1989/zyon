@@ -453,7 +453,21 @@ export interface MetaAdsAttributedOrder {
   netRevenueCents: number;
   origin: MetaAdsOrderAdOrigin;
 }
+export interface MetaAdsCurrencySales {
+  currency: string;
+  paidOrders: number;
+  confirmedRevenueCents: number;
+  refundedCents: number;
+}
+export interface MetaAdsAdSales extends MetaAdsCurrencySales {
+  adId: string | null;
+  adName: string | null;
+}
 export interface MetaAdsCampaignSalesPage {
+  dateBasis?: "paidAt";
+  byCurrency?: MetaAdsCurrencySales[] | null;
+  byAd?: MetaAdsAdSales[] | null;
+  adVerification?: "pending" | "unavailable";
   campaignId: string;
   since: string;
   until: string;
