@@ -4,20 +4,25 @@ import {
 } from "@nestjs/swagger";
 import { Type } from "class-transformer";
 import {
+  Allow,
   IsArray,
   IsBoolean,
   IsIn,
   IsInt,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   Max,
   MaxLength,
   Min,
   MinLength,
+  ValidateBy,
+  ValidateIf,
   ValidateNested,
 } from "class-validator";
-import type { AdvancedRule } from "@zyon/shared-types";
+import type { AdvancedRule, IdleChannel, IdleTone } from "@zyon/shared-types";
+import { IDLE_TONES, validateIdlePolicy } from "../../domain/idle-policy.js";
 
 
 class ProgressiveDiscountStagesDto {
@@ -106,7 +111,7 @@ class InterventionPolicyDto {
   assistance?: CheckoutAssistanceDto;
 
   @ApiPropertyOptional({ minimum: 10, maximum: 3600, default: 180 })
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsInt()
   @Min(10)
   @Max(3600)
@@ -320,6 +325,58 @@ export class CheckoutSettingsPatchDto {
   @IsArray()
   @Type(() => Object)
   advancedRules?: AdvancedRule[];
+}
+
+class IdlePolicyPatchDto {
+  @ApiProperty({ enum: ["storefront", "whatsapp"] })
+  @IsIn(["storefront", "whatsapp"])
+  channel!: IdleChannel;
+
+  @ApiProperty({ minimum: 0 })
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER - 1)
+  expectedRevision!: number;
+
+  @ApiProperty({ enum: ["fixed", "ai"] })
+  @IsIn(["fixed", "ai"])
+  @ValidateBy({
+    name: "idlePolicy",
+    validator: {
+      validate(_, args) {
+        try {
+          validateIdlePolicy(args!.object as IdlePolicyPatchDto);
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      defaultMessage: () => "idle_policy_invalid",
+    },
+  })
+  mode!: "fixed" | "ai";
+
+  // Allowed fields are validated together with mode by the domain validator.
+  @ApiPropertyOptional({ maxLength: 300 })
+  @Allow()
+  text?: string;
+
+  @ApiPropertyOptional({ enum: [...IDLE_TONES] })
+  @Allow()
+  tone?: IdleTone;
+
+  @ApiPropertyOptional({ maxLength: 200 })
+  @Allow()
+  customTone?: string;
+}
+
+export class CheckoutSettingsEditorPatchDto extends CheckoutSettingsPatchDto {
+  @ApiPropertyOptional({ type: IdlePolicyPatchDto })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => IdlePolicyPatchDto)
+  idlePolicy?: IdlePolicyPatchDto;
 }
 
 export class WidgetConfigDto {
