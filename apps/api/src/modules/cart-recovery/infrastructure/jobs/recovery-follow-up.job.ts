@@ -127,9 +127,11 @@ export class RecoveryFollowUpJob implements OnModuleInit, OnModuleDestroy {
     if (!account || account.globalUserId !== attempt.globalUserId) return null;
     const normalized = account.phone ? normalizeRecoveryRecipient(account.phone)?.slice(1) : undefined;
     if (normalized) {
-      const phoneVariants = [...new Set([normalized, normalized.startsWith("55") ? normalized.slice(2) : normalized])];
+      const phoneVariants = [...new Set([`+${normalized}`, normalized, normalized.startsWith("55") ? normalized.slice(2) : normalized])];
+      // A delayed insert must not hide activity after the first accepted send.
+      const since = new Date(Math.min(attempt.createdAt.getTime(), attempt.sentAt.getTime()));
       const resumed = await this.prisma.whatsAppSession.findFirst({ where: {
-        merchantId: row.merchantId, buyerPhone: { in: phoneVariants }, lastActivityAt: { gt: attempt.createdAt },
+        merchantId: row.merchantId, buyerPhone: { in: phoneVariants }, lastActivityAt: { gt: since },
       }, select: { id: true } });
       if (resumed) return null;
     }

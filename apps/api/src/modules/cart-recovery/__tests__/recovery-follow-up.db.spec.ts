@@ -144,7 +144,7 @@ test("recovery reliability on disposable PostgreSQL", async t => {
       assert.equal(f.state.contacts, 1);
     });
 
-    for (const change of ["purchase", "resume", "consent", "payment", "strategy", "whatsapp_resume", "identity"]) {
+    for (const change of ["purchase", "resume", "consent", "payment", "strategy", "whatsapp_resume", "whatsapp_resume_e164", "identity"]) {
       await t.test(`${change} cancels both reminders before contact`, async () => {
         const f = await create();
         if (change === "purchase") await db.recoveryAttempt.update({ where: { id: f.attemptId }, data: { status: "recovered" } });
@@ -153,7 +153,7 @@ test("recovery reliability on disposable PostgreSQL", async t => {
         if (change === "payment") f.state.eligible = false;
         if (change === "strategy") f.state.strategy = "offer_coupon";
         if (change === "identity") await db.checkoutSession.update({ where: { merchantId_sessionId: { merchantId: f.merchantId, sessionId: f.sessionId } }, data: { globalUserId: "different-buyer" } });
-        if (change === "whatsapp_resume") await db.whatsAppSession.create({ data: { merchantId: f.merchantId, buyerPhone: "5511999991111", deviceId: "META_CLOUD:test", lastActivityAt: new Date(firstSentAt.getTime() + hour) } });
+        if (change.startsWith("whatsapp_resume")) await db.whatsAppSession.create({ data: { merchantId: f.merchantId, buyerPhone: change === "whatsapp_resume_e164" ? "+5511999991111" : "5511999991111", deviceId: "META_CLOUD:test", lastActivityAt: new Date(firstSentAt.getTime() + hour) } });
         await f.job().runOnce(new Date(firstSentAt.getTime() + 24 * hour));
         assert.equal(f.state.contacts, 0);
         assert.deepEqual((await f.steps()).map(r => r.status), ["cancelled", "cancelled"]);
