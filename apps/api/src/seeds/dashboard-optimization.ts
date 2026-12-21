@@ -75,15 +75,19 @@ export async function optimizationSeed(
       });
   } finally {
     try {
-      const count =
-        (await db.merchant.count({ where: { id: merchantId } })) +
-        (await db.checkoutSession.count({ where: { merchantId } })) +
-        (await db.checkoutSetting.count({ where: { merchantId } })) +
-        (await db.customerIntentRecord.count({ where: { merchantId } })) +
-        (await db.buyerIntentMemoryConsent.count({ where: { merchantId } }));
-      if (count !== 0) throw Error("synthetic_cleanup_failed");
+      await verifyCleanup(db, merchantId);
     } finally {
       await db.$disconnect();
     }
   }
+}
+
+async function verifyCleanup(db: PrismaClient, merchantId: string) {
+  const count =
+    (await db.merchant.count({ where: { id: merchantId } })) +
+    (await db.checkoutSession.count({ where: { merchantId } })) +
+    (await db.checkoutSetting.count({ where: { merchantId } })) +
+    (await db.customerIntentRecord.count({ where: { merchantId } })) +
+    (await db.buyerIntentMemoryConsent.count({ where: { merchantId } }));
+  if (count !== 0) throw Error("synthetic_cleanup_failed");
 }
