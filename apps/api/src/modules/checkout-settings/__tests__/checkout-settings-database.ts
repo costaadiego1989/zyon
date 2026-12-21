@@ -10,5 +10,9 @@ export async function checkoutSettingsDatabase(t: TestContext) {
   ), "utf8"));
   // The original checkout migration predates the schema's advanced rules field.
   await db.sql.query("ALTER TABLE checkout_settings ADD COLUMN advanced_rules jsonb NOT NULL DEFAULT '[]'");
+  await db.sql.query("CREATE TABLE merchant_users(id text PRIMARY KEY)");
+  await db.sql.query(await readFile(new URL(
+    "../../../../prisma/migrations/20260501123000_agent_rules_module/migration.sql", import.meta.url,
+  ), "utf8"));
   return db;
 }

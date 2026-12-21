@@ -22,13 +22,15 @@ import {
   ApiResponse,
   ApiTags,
 } from "@nestjs/swagger";
-import type { CheckoutSettingsPatch } from "@zyon/shared-types";
+import type { CheckoutSettings, CheckoutSettingsPatch } from "@zyon/shared-types";
 import type { Response } from "express";
 import { currentTenantPrincipal } from "../../../../shared/auth/tenant-principal.js";
 import { EntityTagService } from "../../../../shared/http/entity-tag.service.js";
 import { Idempotent } from "../../../../shared/http/idempotency/idempotent.decorator.js";
 import { PublicRoute } from "../../../../shared/tenant/tenant.guard.js";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
+import { findMerchantAgentRule } from "../../../agent-rules/infrastructure/find-merchant-agent-rule.js";
+import { idlePolicyFor } from "../../domain/idle-policy.js";
 import { RequireTenantAccess } from "../../../integrations/presentation/http/tenant-access.decorator.js";
 import { TenantAccessGuard } from "../../../integrations/presentation/http/tenant-access.guard.js";
 import { TenantCredentialGuard } from "../../../integrations/presentation/http/tenant-credential.guard.js";
@@ -147,7 +149,20 @@ export class CheckoutSettingsController {
     private readonly resetSettings: ResetCheckoutSettingsUseCase,
     private readonly getContext: GetCheckoutSettingsContextUseCase,
     private readonly entityTags: EntityTagService,
+    @Inject(PRISMA_CLIENT) private readonly prisma?: PrismaClient,
   ) {}
+
+  private async currentSettings(merchantId: string) {
+    const settings = await this.getSettings.execute(merchantId);
+    const rule = this.prisma && await findMerchantAgentRule(this.prisma, merchantId);
+    const identity = rule?.identity;
+    const agent: { tone?: string; persona?: string } = {};
+    if (identity && typeof identity === "object" && !Array.isArray(identity)) {
+      if (typeof identity.tone === "string") agent.tone = identity.tone;
+      if (typeof identity.persona === "string") agent.persona = identity.persona;
+    }
+    return editorSettings(settings, agent);
+  }
 
   @ApiOperation({
     summary: "Get checkout settings",
@@ -168,9 +183,7 @@ export class CheckoutSettingsController {
     @Req() request: unknown,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const settings = await this.getSettings.execute(
-      tenantId(request),
-    );
+    const settings = await this.currentSettings(tenantId(request));
     // CSS-C2: Set ETag header on GET so clients can use it for conditional PUT
     this.entityTags.set(response, settings);
     // Authenticated mutable settings are never cacheable. The dashboard reads
@@ -211,15 +224,16 @@ export class CheckoutSettingsController {
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true })) body: CheckoutSettingsEditorPatchDto,
   ) {
     const merchantId = tenantId(request);
-    const current = await this.getSettings.execute(merchantId);
+    const current = await this.currentSettings(merchantId);
     this.entityTags.assertIfMatch(normalizeCheckoutSettingsIfMatch(ifMatch), current);
     const updated = await this.updateSettings.execute(
       merchantId,
       body as unknown as CheckoutSettingsPatch,
       current.updatedAt,
     );
-    this.entityTags.set(response, updated);
-    return updated;
+    const result = editorSettings(updated, current.idle.agent);
+    this.entityTags.set(response, result);
+    return result;
   }
 
   @ApiOperation({
@@ -248,14 +262,15 @@ export class CheckoutSettingsController {
     @Headers("if-match") ifMatch: string | undefined,
   ) {
     const merchantId = tenantId(request);
-    const current = await this.getSettings.execute(merchantId);
+    const current = await this.currentSettings(merchantId);
     this.entityTags.assertIfMatch(normalizeCheckoutSettingsIfMatch(ifMatch), current);
     const reset = await this.resetSettings.execute(
       merchantId,
       current.updatedAt,
     );
-    this.entityTags.set(response, reset);
-    return reset;
+    const result = editorSettings(reset, current.idle.agent);
+    this.entityTags.set(response, result);
+    return result;
   }
 
   @ApiOperation({
@@ -276,6 +291,19 @@ export class CheckoutSettingsController {
   context(@Req() request: unknown) {
     return this.getContext.execute(tenantId(request));
   }
+}
+
+function editorSettings(settings: CheckoutSettings, agent: { tone?: string; persona?: string }) {
+  const { idlePolicies: _stored, ...interventionPolicy } = settings.interventionPolicy;
+  return {
+    ...settings,
+    interventionPolicy,
+    idle: {
+      storefront: idlePolicyFor(settings.interventionPolicy, "storefront"),
+      whatsapp: idlePolicyFor(settings.interventionPolicy, "whatsapp"),
+      agent,
+    },
+  };
 }
 
 function tenantId(request: unknown): string {

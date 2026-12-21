@@ -133,3 +133,58 @@ test("invalid content and missing or obsolete revisions leave the previous messa
   }
   assert.deepEqual(await repo.get("store-a"), previous);
 });
+
+test("admin GET shows both legacy channels and the inherited merchant identity without enrolling either channel", async t => {
+  const { prisma, repo, get } = await setup(t);
+  const rule = { merchantId: "store-a", scope: "merchant_default", agentId: "default",
+    identity: { tone: "technical", persona: "Especialista", privateNote: "não divulgar" },
+    capabilities: {}, guardrails: {}, checkoutSettings: {} };
+  await prisma.agentRule.createMany({ data: [
+    { ...rule, scope: "user_agent", agentId: "agt_main", identity: { tone: "friendly" } },
+    rule,
+    { ...rule, merchantId: "store-b", identity: { tone: "premium" } },
+  ] });
+  const response = await get();
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  const body = await response.json();
+  assert.deepEqual(body.idle, {
+    storefront: { mode: "legacy", revision: 0 }, whatsapp: { mode: "legacy", revision: 0 },
+    agent: { tone: "technical", persona: "Especialista" },
+  });
+  assert.equal((await repo.get("store-a"))?.interventionPolicy.idlePolicies, undefined);
+  assert.equal(JSON.stringify(body).includes("não divulgar"), false);
+});
+
+test("conditional saves and reloads return the same current revisions and independent modes", async t => {
+  const { get, put } = await setup(t);
+  const first = await put({ idlePolicy: ai }, (await get()).headers.get("etag"));
+  const second = await put({ idlePolicy: fixed }, first.headers.get("etag"));
+  const latest = await put({ idlePolicy: { ...ai, tone: "custom", customTone: "Acolhedor", expectedRevision: 1 } },
+    second.headers.get("etag"));
+  assert.equal(latest.status, 200);
+  const fresh = await get();
+  assert.equal(fresh.headers.get("etag"), latest.headers.get("etag"));
+  const loaded = await fresh.json();
+  assert.deepEqual(loaded, await latest.json());
+  assert.deepEqual(loaded.idle, {
+    storefront: { mode: "fixed", text: fixed.text, revision: 1 },
+    whatsapp: { mode: "ai", tone: "custom", customTone: "Acolhedor", revision: 2 },
+    agent: {},
+  });
+  assert.equal(loaded.interventionPolicy.idlePolicies, undefined);
+});
+
+test("read access is scoped to the authenticated merchant and an invalid session returns no settings", async t => {
+  const { get, issue, owner, put } = await setup(t);
+  const first = await put({ idlePolicy: fixed }, (await get()).headers.get("etag"));
+  assert.equal(first.status, 200);
+  for (const token of ["", "invalid"]) assert.equal((await get(token)).status, 401);
+  assert.equal((await get(await issue("staff"))).status, 403);
+  assert.equal((await get(owner, "?merchantId=store-b")).status, 403);
+  const other = await get(await issue("owner", "store-b"));
+  assert.equal(other.status, 200);
+  const result = await other.json();
+  assert.deepEqual(result.idle.storefront, { mode: "legacy", revision: 0 });
+  assert.equal(JSON.stringify(result).includes(fixed.text), false);
+});
