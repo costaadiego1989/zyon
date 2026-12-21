@@ -109,3 +109,19 @@ test("the production adapter meters generation and independent review for each i
     }
   } finally { dispose(); }
 });
+
+test("Zyon_MSG_03", async () => {
+  for (const separator of ["‑", "–", "−", "\u200b", "\u00a0"]) {
+    const f = fixture();
+    const agentTone = "Seja breve; telefone 90000" + separator + "0000";
+    assert.equal(await f.service.generateNudge({ ...input, agentTone }), valid);
+    assert.equal(f.calls.length, 2);
+    assert.match(f.calls[0].messages[1].content!, /Seja breve/);
+    const messages = f.calls.map(call => call.messages.map(m => {
+      const content = JSON.parse(m.content!);
+      // The randomly generated review ID may contain a run of zeroes.
+      return { ...content, reviewId: undefined };
+    }));
+    assert.doesNotMatch(JSON.stringify(messages), /90000|0000|telefone/);
+  }
+});

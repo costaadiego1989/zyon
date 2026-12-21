@@ -7,7 +7,7 @@ import { RecoveryTemplateLifecycleUseCase } from "../../../whatsapp-templates/ap
 import { GenerateRecoveryTemplatesUseCase } from "./generate-recovery-templates.use-case.js";
 
 const tones = {
-  email: { expectedRevision: 1, tone: "custom", customTone: "Breve e leve; CPF 123.456.789-01; https://shop.test/r/private" },
+  email: { expectedRevision: 1, tone: "custom", customTone: "Breve e leve; telefone 90000‑0000; CPF 123.456.789-01; https://shop.test/r/private" },
   whatsapp: { expectedRevision: 0, tone: "inherit" },
 } as const;
 const reply = {
@@ -71,7 +71,7 @@ test("Zyon_MSG_03", async t => {
   assert.match(context.tones.whatsapp, /technical/);
   assert.match(context.tones.whatsapp, /Gentil/);
   assert.doesNotMatch(context.tones.whatsapp, /Breve e leve/);
-  assert.doesNotMatch(requests.join(" "), /Perfil privado|99999|123\.456|123456789|shop\.test|private|contato@|loja\.test|https?:\/\//i);
+  assert.doesNotMatch(requests.join(" "), /Perfil privado|90000|99999|123\.456|123456789|shop\.test|private|contato@|loja\.test|https?:\/\//i);
   for (const literal of ["{{link}}", "{{buyerName}}", "{{storeName}}"]) assert.ok(requests[0].includes(literal));
   assert.deepEqual(metered.map(m => [m.merchantId, m.source, m.phase]), [
     ["store-a", "cart_recovery", undefined], ["store-a", "cart_recovery", "semantic_review"],
