@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { setupIdleTrigger, setupExitIntentTrigger, type TriggerName } from "@/lib/triggers";
+import { setupIdleTrigger, setupExitIntentTrigger, type TriggerName, type IdleEpisode } from "@/lib/triggers";
 import { trackPurchase } from "@/lib/analytics";
 
 export function useNudgeTriggers(
   merchantId: string | undefined,
   conversationIdRef: { current: string | null },
-  fireNudge: (t: TriggerName) => void,
+  fireNudge: (t: TriggerName, episode?: IdleEpisode) => unknown,
   idleSeconds?: number,
 ) {
   const fireNudgeRef = useRef(fireNudge);
@@ -27,7 +27,7 @@ export function useNudgeTriggers(
         return conversationIdRef.current || undefined;
       },
     };
-    const onTrigger = (t: TriggerName) => fireNudgeRef.current(t);
+    const onTrigger = (t: TriggerName, episode?: IdleEpisode) => fireNudgeRef.current(t, episode);
     const cleanupIdle = setupIdleTrigger(cfg, onTrigger, idleActivityRef.current);
     const cleanupExit = setupExitIntentTrigger(cfg, onTrigger);
     return () => {

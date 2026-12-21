@@ -17,6 +17,7 @@ import {
   ConversationSessionExpiredError,
   ensureConversationAccess,
 } from "@/lib/conversation-access";
+import type { IdleEpisode } from "@/lib/triggers";
 import { canFireTrigger, recordTriggerFired, noteActivity } from "@/lib/intervention-tracker";
 import { trackConversationStart } from "@/lib/analytics";
 import { useNudgeTriggers, useProactiveMode, useReturnOrderTracking } from "./effects";
@@ -530,19 +531,19 @@ export function useConversationViewModel(
   experimentVMRef.current = experimentVM;
 
   const fireNudge = useCallback(
-    (triggerEvent: "idle_30_seconds" | "exit_intent_detected") => {
+    (triggerEvent: "idle_30_seconds" | "exit_intent_detected", episode?: IdleEpisode) => {
       const scope = scopeRef.current;
-      if (!scope.mounted || scope.merchantId !== merchantId || supportNavigationRef.current) return;
+      if (!scope.mounted || scope.merchantId !== merchantId || supportNavigationRef.current) return false;
       if (sendingRef.current !== null) return "busy";
       const ownedConversationId = conversationIdRef.current;
       const token = {};
       const previous = nudgeGenerationRef.current;
       let admitted = false;
-      const isCurrent = () => scopeRef.current === scope && scope.mounted
+      const isCurrent = () => scopeRef.current === scope && scope.mounted && (!episode || episode.isCurrent())
         && conversationIdRef.current === ownedConversationId
         && nudgeGenerationRef.current === (admitted ? token : previous) && sendingRef.current === null && !supportNavigationRef.current;
       const stage = (cartRef.current?.itemCount ?? 0) > 0 ? "cart" : "browsing";
-      handleFireNudge({
+      return handleFireNudge({
         isCurrent,
         onAdmitted: () => {
           if (!isCurrent()) return;
