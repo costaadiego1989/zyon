@@ -33,6 +33,7 @@ export interface WidgetConfig {
 }
 export interface WidgetConfigState {
   config: WidgetConfig | null;
+  refresh?: () => void;
   loading: boolean;
   error: string | null;
 }

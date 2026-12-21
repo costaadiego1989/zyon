@@ -155,10 +155,13 @@ export const checkoutApi = {
     try { return await start; } finally { conversationStarts.delete(key); }
   },
 
-  async generateNudge(conversationId: string, merchantId: string, trigger: "idle_30_seconds" | "exit_intent_detected", stage: "cart" | "browsing", fallback: string): Promise<{ message: string }> {
+  async generateNudge(conversationId: string, merchantId: string, trigger: "idle_30_seconds" | "exit_intent_detected",
+    stage: "cart" | "browsing", fallback: string, idle?: { revision: number; fallbackOnly: boolean }
+  ): Promise<{ message: string; revision?: number; stage?: "cart" | "browsing" }> {
     return safeFetch(`${API_BASE}/storefront/nudge`, {
       method: "POST",
-      body: JSON.stringify({ conversation_id: conversationId, merchant_id: merchantId, trigger, stage, fallback }),
+      body: JSON.stringify({ conversation_id: conversationId, merchant_id: merchantId, trigger,
+        ...(idle ? { revision: idle.revision, fallback_only: idle.fallbackOnly || undefined } : { stage, fallback }) }),
     }, conversationId);
   },
 

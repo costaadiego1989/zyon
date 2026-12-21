@@ -8,6 +8,7 @@ export type Message = {
   attachment?: ConversationAttachmentPreview;
   blocks?: any[];
   ephemeral?: boolean;
+  idleRevision?: number;
 };
 
 /** Read-only transcript. Historical commerce blocks and attachment payloads are never restored. */

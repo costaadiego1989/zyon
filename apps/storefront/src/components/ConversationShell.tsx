@@ -38,6 +38,7 @@ import { useStorefrontNavigation } from "@/lib/hooks/useStorefrontNavigation";
 import WhitelabelBadge from "./WhitelabelBadge";
 import BuyerAuthGate from "./BuyerAuthGate";
 import CrossSellInterstitial from "./CrossSellInterstitial";
+import { IdleMessage, cartAssistance } from "./conversation/IdleMessage";
 import { PulseAgentOrb } from "./conversation/PulseAgentOrb";
 import { THEME_TOKENS, type Theme } from "./conversation/theme-tokens";
 import { redirectToCheckout } from "./conversation/checkout-redirect";
@@ -1075,7 +1076,7 @@ export default function ConversationShell({
                       <PulseAgentOrb size={26} avatarUrl={agentAvatarUrl} />
                     </div>
                     <div style={{ display: "flex", flexDirection: "column", gap: "12px", flex: 1, minWidth: 0 }}>
-                      {m.text && <SafeStoreHtml material="message" style={{ boxShadow: "var(--aacp-neu-message)", padding: "12px 16px", borderRadius: "18px", fontSize: "13.5px", lineHeight: 1.55, whiteSpace: "pre-wrap", background: "var(--aacp-card)", color: "var(--aacp-fg)", wordWrap: "break-word", border: "1px solid var(--aacp-line)" }} html={renderMarkdownText(m.text)} config={{ ALLOWED_TAGS: ["strong", "em", "br"] }} />}
+                      {m.idleRevision !== undefined ? <IdleMessage message={m} /> : m.text && <SafeStoreHtml material="message" style={{ boxShadow: "var(--aacp-neu-message)", padding: "12px 16px", borderRadius: "18px", fontSize: "13.5px", lineHeight: 1.55, whiteSpace: "pre-wrap", background: "var(--aacp-card)", color: "var(--aacp-fg)", wordWrap: "break-word", border: "1px solid var(--aacp-line)" }} html={renderMarkdownText(m.text)} config={{ ALLOWED_TAGS: ["strong", "em", "br"] }} />}
                       {!pendingAgentBlocks.has(m.id) && blocks.map((block, idx) => (
                         <div key={idx} data-product-list={block.type === "product_carousel" || undefined} style={{ maxWidth: "100%" }}>
                           <BlockRenderer block={block} merchantSlug={merchantSlug} onQuickReply={handleProductQuickReply} crossSell={crossSell} onOpenCrossSell={product => openCrossSellDetail(product, "inline")} serviceBooking={serviceBooking} />
@@ -1188,7 +1189,7 @@ export default function ConversationShell({
       {effectiveMode === "chat" && (
         <CheckoutWidgetPanel
           merchantId={merchantId}
-          assistance={messages.at(-1)?.ephemeral ? messages.at(-1)?.text : undefined}
+          assistance={cartAssistance(messages.at(-1))}
           budgetModeEnabled={budgetModeEnabled}
           onCheckout={async () => {
             beginCheckout();

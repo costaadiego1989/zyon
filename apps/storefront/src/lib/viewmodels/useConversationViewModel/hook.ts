@@ -139,7 +139,7 @@ export function useConversationViewModel(
   const dismissCrossSell = useCallback(() => setCrossSellPending(null), []);
   const dismissProductCrossSell = useCallback(() => setProductCrossSell(null), []);
   const clearPreparedCheckout = useCallback(() => setPreparedCheckout(null), []);
-  const { config: widgetConfig } = useWidgetConfig();
+  const { config: widgetConfig, refresh: refreshPolicy } = useWidgetConfig();
   const { cart, updateFromBlocks, captureConversationCartProjection, updateItemQuantity, clearCart } = useCart();
   const cartRef = useRef(cart);
   cartRef.current = cart;
@@ -536,15 +536,20 @@ export function useConversationViewModel(
       if (!scope.mounted || scope.merchantId !== merchantId || supportNavigationRef.current) return false;
       if (sendingRef.current !== null) return "busy";
       const ownedConversationId = conversationIdRef.current;
+      const config = widgetConfigRef.current;
+      if (episode && (!config || !ownedConversationId)) return "busy";
       const token = {};
       const previous = nudgeGenerationRef.current;
       let admitted = false;
-      const isCurrent = () => scopeRef.current === scope && scope.mounted && (!episode || episode.isCurrent())
+      const stage = (cartRef.current?.itemCount ?? 0) > 0 ? "cart" : "browsing";
+      const isCurrent = () => scopeRef.current === scope && scope.mounted && (!episode || (episode.isCurrent()
+        && widgetConfigRef.current === config && agentModeRef.current !== "manual_only"
+        && ((cartRef.current?.itemCount ?? 0) > 0) === (stage === "cart")))
         && conversationIdRef.current === ownedConversationId
         && nudgeGenerationRef.current === (admitted ? token : previous) && sendingRef.current === null && !supportNavigationRef.current;
-      const stage = (cartRef.current?.itemCount ?? 0) > 0 ? "cart" : "browsing";
       return handleFireNudge({
         isCurrent,
+        refreshPolicy,
         onAdmitted: () => {
           if (!isCurrent()) return;
           admitted = true;
@@ -563,7 +568,7 @@ export function useConversationViewModel(
         recordTriggerFired,
       });
     },
-    [merchantId],
+    [merchantId, refreshPolicy],
   );
 
   useNudgeTriggers(merchantId, conversationIdRef, fireNudge, widgetConfig?.idleSeconds);

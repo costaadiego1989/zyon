@@ -196,3 +196,210 @@ test('cooldown and configured maximum belong to the conversation even when the c
   assert.equal(can(), false);
   assert.equal(can('b'), true);
 });
+
+function productionIdle(t, policy = { mode: 'ai', revision: 4 }) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
+  const calls = [], effects = [], messages = [];
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const transcript = { current: true, allowed: true };
+  const conversationFetch = (session, url, request) => new Promise((resolve, reject) => {
+    calls.push({ session, url, body: JSON.parse(request().body), reject,
+      respond: (value, status = 201) => resolve(Response.json(value, { status })) });
+  });
+  const load = (file, deps = {}) => {
+    const module = { exports: {} };
+    const source = fs.readFileSync(path.join(__dirname, '../src/lib', file), 'utf8');
+    const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
+    vm.runInNewContext(js.outputText, { module, exports: module.exports, Date, setTimeout, clearTimeout, process: { env: {} },
+      crypto: { randomUUID: () => 'one-id' }, require: id => deps[id] ?? {} });
+    return module.exports;
+  };
+  const client = load('api/api-client.ts', { '../conversation-access': { conversationFetch } });
+  const handler = load('handlers/conversation-nudge.handlers.ts', {
+    '@/lib/trigger-messages': { getTriggerMessage: () => 'legacy', TRIGGER_MESSAGES: {} },
+    '@/lib/api/api-client': client,
+  });
+  const params = { merchantId: 'merchant', conversationId: 'session', stage: 'cart', triggerEvent: 'idle_30_seconds',
+    widgetConfig: { idlePolicy: policy, triggerMessages: { idle_30_seconds: { message: 'legacy', couponCode: 'untrusted' } } },
+    isCurrent: () => transcript.current, canFireTrigger: () => transcript.allowed, recordTriggerFired: () => effects.push('record'),
+    setMode: mode => effects.push(mode), setIsLoading: value => effects.push(value),
+    setMessages: update => { const next = update(messages); messages.splice(0, messages.length, ...next); },
+  };
+  return { fire: () => handler.handleFireNudge(params), calls, transcript, messages, effects, params, settle,
+    tick: async ms => { t.mock.timers.tick(ms); await settle(); } };
+}
+
+test('Zyon_IDL_10', async t => {
+  const f = productionIdle(t);
+  const delivered = f.fire();
+  assert.equal(f.calls.length, 1);
+  const call = f.calls[0];
+  assert.equal(call.session, 'session');
+  assert.match(call.url, /\/storefront\/nudge$/);
+  assert.deepEqual(call.body, { conversation_id: 'session', merchant_id: 'merchant', trigger: 'idle_30_seconds', revision: 4 });
+  await f.tick(5999);
+  assert.deepEqual(f.messages, []);
+  assert.deepEqual(f.effects, []);
+  await f.tick(1);
+  assert.equal(f.calls.length, 2);
+  assert.deepEqual(f.calls[1].body, { ...call.body, fallback_only: true });
+  call.respond({ revision: 4, message: 'Tarde', stage: 'cart' });
+  await f.settle();
+  assert.deepEqual(f.messages, []);
+  f.calls[1].respond({ revision: 4, message: 'Posso ajudar você a revisar a compra?', stage: 'cart' });
+  assert.equal(await delivered, true);
+  assert.deepEqual(f.messages.map(m => m.text), ['Posso ajudar você a revisar a compra?']);
+  assert.equal(f.effects.filter(x => x === 'record').length, 1);
+});
+
+function renderSurfaces(messages, open) {
+  const React = require('react');
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const root = path.resolve(__dirname, '../../..');
+  const load = file => {
+    const source = fs.readFileSync(file, 'utf8');
+    const module = { exports: {} };
+    const js = ts.transpileModule(source, { fileName: file, compilerOptions: { jsx: ts.JsxEmit.ReactJSX,
+      module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } });
+    vm.runInNewContext(js.outputText, { module, exports: module.exports,
+      require: id => id.startsWith('.') ? load(path.resolve(path.dirname(file), id + '.ts')) : require(id) });
+    return module.exports;
+  };
+  const { IdleMessage, cartAssistance } = load(path.resolve(root, 'apps/storefront/src/components/conversation/IdleMessage.tsx'));
+  const { CartSheet } = load(path.resolve(root, 'packages/checkout-ui/src/CartSheet.tsx'));
+  const chat = renderToStaticMarkup(React.createElement(IdleMessage, { message: messages.at(-1) }));
+  const cart = renderToStaticMarkup(React.createElement(CartSheet, { open, assistance: cartAssistance(messages.at(-1)),
+    cart: { items: [{ name: 'Item', variantId: 'v', quantity: 1, unitPrice: 500 }], itemCount: 1, total: 500, subtotal: 500 } }));
+  return { chat, cart };
+}
+
+test('Zyon_TIM_03', async t => {
+  const text = 'Quer revisar **comigo**?';
+  const f = productionIdle(t, { mode: 'fixed', revision: 2, text });
+  const delivered = f.fire();
+  f.fire();
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.calls[0].body.revision, 2);
+  assert.equal(f.calls[0].body.fallback, undefined);
+  f.calls[0].respond({ message: text, revision: 2, stage: 'cart' });
+  assert.equal(await delivered, true);
+  assert.deepEqual(f.messages.map(m => [m.role, m.text, m.ephemeral]), [['agent', text, true]]);
+  assert.equal(f.effects.filter(x => x === 'record').length, 1);
+  assert.equal(f.effects.filter(x => x === 'chat').length, 1);
+  const { chat, cart } = renderSurfaces(f.messages, true);
+  assert.ok(chat.includes(text));
+  assert.ok(cart.includes('aria-label="Carrinho"'));
+  assert.ok(cart.includes('role="status"'));
+  assert.ok(cart.includes(text));
+  assert.equal(renderSurfaces(f.messages, false).cart, '');
+});
+
+for (const scenario of ['stale reply', 'policy edited', 'buyer returned', 'human', 'cooldown', 'timeout conflict']) {
+  test('abandon without consuming the intervention when ' + scenario, async t => {
+    const f = productionIdle(t);
+    const delivered = f.fire();
+    if (scenario === 'policy edited') f.params.widgetConfig.idlePolicy.revision++;
+    if (scenario === 'buyer returned') f.transcript.current = false;
+    if (scenario === 'cooldown') f.transcript.allowed = false;
+    if (scenario === 'timeout conflict') {
+      await f.tick(6000);
+      f.calls[1].respond({ message: 'idle_revision_conflict' }, 409);
+    }
+    f.calls[0].respond({ revision: scenario === 'stale reply' ? 3 : 4, stage: 'cart', message: 'Tarde!' },
+      scenario === 'human' ? 409 : 201);
+    assert.equal(await delivered, false);
+    await f.tick(6000);
+    assert.deepEqual(f.messages, []);
+    assert.deepEqual(f.effects, []);
+    assert.equal(f.calls.length, scenario === 'timeout conflict' ? 2 : 1);
+  });
+}
+
+test('unavailable generation checks eligibility before presenting one browsing fallback', async t => {
+  const f = productionIdle(t);
+  f.params.stage = 'browsing';
+  const delivered = f.fire();
+  f.calls[0].reject(new Error('offline'));
+  await f.settle();
+  assert.equal(f.calls[1].body.fallback_only, true);
+  f.calls[1].respond({ message: 'Posso ajudar você a escolher?', stage: 'browsing', revision: 4 });
+  assert.equal(await delivered, true);
+  await f.tick(6000);
+  assert.deepEqual(f.messages.map(m => m.text), ['Posso ajudar você a escolher?']);
+  assert.equal(f.calls.length, 2);
+});
+
+test('expired access never replays the request as a timeout fallback', async t => {
+  const f = productionIdle(t);
+  const delivered = f.fire();
+  f.calls[0].reject(new Error('conversation_session_expired'));
+  await f.settle();
+  assert.equal(f.calls.length, 1);
+  assert.equal(await delivered, false);
+  assert.deepEqual(f.effects, []);
+});
+
+test('a version conflict refreshes settings without consuming an intervention', async t => {
+  const f = productionIdle(t);
+  let refreshes = 0;
+  f.params.refreshPolicy = () => { refreshes++; };
+  const delivered = f.fire();
+  f.calls[0].respond({ message: 'idle_revision_conflict' }, 409);
+  assert.equal(await delivered, false);
+  assert.equal(refreshes, 1);
+  assert.deepEqual(f.effects, []);
+});
+
+test('a manual handoff or disabled channel while awaiting a reply invalidates it', async t => {
+  const f = productionIdle(t);
+  for (const change of [{ mode: 'manual_only' }, { mode: 'proactive', enabledTriggers: [] }]) {
+    const delivered = f.fire();
+    Object.assign(f.params.widgetConfig, change);
+    f.calls.at(-1).respond({ revision: 4, stage: 'cart', message: 'Quer ajuda?' });
+    assert.equal(await delivered, false);
+    f.params.widgetConfig.mode = 'proactive';
+  }
+  assert.equal(f.calls.length, 2);
+  assert.deepEqual(f.effects, []);
+});
+
+test('the preexisting customized template still avoids generation and keeps its suffix', async t => {
+  const f = productionIdle(t, { mode: 'legacy', revision: 0 });
+  const delivered = f.fire();
+  assert.equal(f.calls[0].body.fallback_only, true);
+  f.calls[0].respond({ revision: 0, stage: 'cart', message: 'Reserva' });
+  assert.equal(await delivered, true);
+  assert.equal(f.messages[0].text, 'legacy 🎁 Use o cupom **untrusted** para conferir as condições do seu carrinho.');
+  assert.equal(f.messages[0].idleRevision, undefined);
+  assert.equal(f.calls.length, 1);
+});
+
+test('opening the native cart forwards the exact fixed message to the sheet', () => {
+  let sheetOpen = false;
+  const cart = { cartId: 'conversation', itemCount: 1, total: 5, items: [{ name: 'Item', quantity: 1, unitPrice: 5 }] };
+  const text = 'Quer revisar **comigo**?';
+  const render = (filename, deps) => {
+    const source = fs.readFileSync(path.resolve(__dirname, filename), 'utf8');
+    const module = { exports: {} };
+    const js = ts.transpileModule(source, { fileName: filename, compilerOptions: { module: ts.ModuleKind.CommonJS,
+      jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022, esModuleInterop: true } });
+    vm.runInNewContext(js.outputText, { module, exports: module.exports, require: name => deps[name] ?? require(name) });
+    return module.exports;
+  };
+  const hooks = { useRef: current => ({ current }), useState: initial => [initial, () => {}], useEffect: () => {} };
+  const { CartFAB } = render('../../../packages/checkout-ui/src/CartFAB.tsx', { react: hooks });
+  const CartSheet = () => null;
+  const Panel = render('../src/components/CheckoutWidgetPanel.tsx', {
+    react: { ...hooks, useState: () => [sheetOpen, value => { sheetOpen = value; }] },
+    '@/lib/cart-store': { useCart: () => ({ cart }) }, '@/lib/api/api-client': {}, '@zyon/checkout-ui': { CartFAB, CartSheet },
+    '@/lib/widget-config': { useWidgetConfig: () => ({ config: {} }) },
+  }).default;
+  const panel = () => Panel({ assistance: text }).props.children;
+  const [fab, closedSheet] = panel();
+  assert.equal(closedSheet.props.open, false);
+  const button = fab.type(fab.props).props.children.find(child => child.type === 'button');
+  button.props.onClick();
+  const opened = panel().find(child => child.type === CartSheet);
+  assert.equal(opened.props.open, true);
+  assert.equal(opened.props.assistance, text);
+});

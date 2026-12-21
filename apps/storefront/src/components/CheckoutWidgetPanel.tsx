@@ -100,7 +100,7 @@ export default function NativeCartPanel({
       />}
       <CartSheet
         open={sheetOpen}
-        assistance={assistance?.replace(/\*\*/g, "")}
+        assistance={assistance}
         cart={{
           cartId: cart.cartId,
           items: cart.items.map((item) => ({
