@@ -11,6 +11,8 @@ export interface ConversionInput {
   cart: Cart;
   shipping?: ShippingQuote;
   paymentMethod?: PaymentMethod;
+  /** Presentation only. Never changes the stored method, pricing or charge. */
+  paymentSelection?: PaymentMethod | "debit_card";
   chargeActive?: boolean;
   preview?: boolean;
 }
@@ -48,9 +50,10 @@ export class ConversionSnapshotService {
     }) : [];
     const ids = new Set([...input.cart.items, ...suggestions].flatMap(p => p.product_id ? [p.product_id] : []));
     const quote = await this.port.quote(input, [...ids], suggestions);
+    const selected = input.paymentSelection ?? input.paymentMethod;
     const payment = quote.payment.filter(term =>
       (term.method === "pix" || term.method === "credit_card") &&
-      (!input.paymentMethod || term.method === input.paymentMethod)
+      (!selected || term.method === selected)
     ).map(term => term.label);
     return { ...projectBenefits(quote.benefits), payment, candidates: quote.candidates, reviews: quote.reviews };
   }

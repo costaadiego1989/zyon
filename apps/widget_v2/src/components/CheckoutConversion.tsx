@@ -20,7 +20,7 @@ export function CheckoutConversion() {
     setView(undefined);
     if (!ready || !api || !session || !cart.items.length) return;
     const request = new AbortController();
-    void api.readConversion(request.signal).then(result => {
+    void api.readConversion(request.signal, method).then(result => {
       if (request.signal.aborted) return;
       useCheckoutStore.setState({ conversionActive: !!result });
       setView(result);

@@ -23,7 +23,10 @@ export class ConversionReadController {
   @Header("Cache-Control", "private, no-store")
   @RequireEmbedScope("checkout:start")
   async read(@Req() request: EmbedHttpRequest, @Query() query: unknown) {
-    const parsed = z.strictObject({ session_id: z.string().regex(/^[A-Za-z0-9:_-]{1,191}$/) }).safeParse(query);
+    const parsed = z.strictObject({
+      session_id: z.string().regex(/^[A-Za-z0-9:_-]{1,191}$/),
+      payment_selection: z.enum(["pix", "credit_card", "debit_card", "boleto", "crypto"]).optional(),
+    }).safeParse(query);
     if (!parsed.success) throw new BadRequestException("conversion_request_invalid");
     const embed = request.embedClaims!;
     const merchantId = embed.merchantId,
@@ -38,6 +41,7 @@ export class ConversionReadController {
       cart,
       shipping,
       paymentMethod,
+      paymentSelection: parsed.data.payment_selection,
       revision: String(persistenceVersion),
       chargeActive: await conversionCharge(this.db, { merchantId, sessionId }),
       channel: embed.whatsappCheckoutSessionId ? "whatsapp" : "storefront",

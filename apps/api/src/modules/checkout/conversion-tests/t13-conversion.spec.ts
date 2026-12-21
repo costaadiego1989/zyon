@@ -37,10 +37,11 @@ test("T13-resolve checkout providers and read a merchant quote without external 
     await db.cashbackProgram.delete({ where: { merchantId } });
     await db.$disconnect();
   });
+  const methods = { pix: true, card: false, providers: { card: "mercadopago" } };
   const dependencies = new Map<unknown, unknown>([
     [PRISMA_CLIENT, db],
     [CHECKOUT_SETTINGS_REPOSITORY, { get: () => ({ conversion: { storefront: policy } }) }],
-    [StartCheckoutUseCase, { getPaymentCapabilities: () => ({ pix: true, card: false }) }],
+    [StartCheckoutUseCase, { getPaymentCapabilities: () => methods }],
   ]);
   const tokens = new Set(conversionProviders.flatMap((p) => p.inject as unknown[]));
   @Module({
@@ -68,4 +69,19 @@ test("T13-resolve checkout providers and read a merchant quote without external 
   assert.equal(view?.savingsCents, 500);
   assert.equal(view?.cashback?.projectedCents, 950);
   assert.deepEqual(view?.payment, ["Pix"]);
+  await t.test("T8-C17-provider selection and positive amount gate installment guidance", async () => {
+    const terms = async (paymentSelection: "credit_card" | "debit_card" | "pix", total = 100) =>
+      (await app.get(CheckoutConversionService).evaluate({
+        merchantId, sessionId: "s", revision: "0", channel: "storefront",
+        cart: { total, currency: "BRL", items: [] }, paymentMethod: "pix", paymentSelection,
+      }))?.payment;
+    assert.equal(await terms("credit_card"), undefined);
+    methods.card = true;
+    assert.deepEqual(await terms("credit_card"), ["Consulte no Mercado Pago se há parcelamento para este pedido."]);
+    assert.equal(await terms("debit_card"), undefined);
+    assert.equal(await terms("credit_card", 0), undefined);
+    assert.deepEqual(await terms("pix"), ["Pix"]);
+    methods.providers.card = "stripe";
+    assert.equal(await terms("credit_card"), undefined);
+  });
 });

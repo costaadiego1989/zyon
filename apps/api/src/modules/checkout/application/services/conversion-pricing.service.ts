@@ -128,6 +128,12 @@ export class ConversionPricingService implements ConversionQuotePort {
       },
     };
     if (methods.pix && total > 0) output.payment.push({ method: "pix", label: "Pix" });
+    if (methods.card && methods.providers?.card === "mercadopago" && total > 0) {
+      output.payment.push({
+        method: "credit_card",
+        label: "Consulte no Mercado Pago se há parcelamento para este pedido.",
+      });
+    }
     const cashback = program?.published as CashbackRules | null;
     if (program?.status === "active" && cashback && (cashback.allowWithDiscounts || !discount)) {
       output.benefits.cashback = {

@@ -16,3 +16,18 @@ test("T14-embedded read requires a token bound to the same merchant and session"
   enabled = false;
   assert.deepEqual(await (await request()).json(), {});
 });
+
+test("T8-C12-local selection filters terms before the payment method is persisted", async t => {
+  const { request, db, scope } = await http(t, ConversionReadController, input => ({
+    strategy: "savings", payment: [input.paymentSelection ?? input.paymentMethod ?? "unset"],
+  }));
+  const where = { merchantId_sessionId: scope };
+  await db.checkoutSession.update({ where, data: { paymentMethod: "pix" } });
+  for (const method of ["credit_card", "debit_card", "boleto", "crypto", "pix"]) {
+    const response = await request(undefined, undefined, "&payment_selection=" + method);
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).conversion.payment, [method]);
+  }
+  assert.equal((await request(undefined, undefined, "&payment_selection=invalid")).status, 400);
+  assert.equal((await db.checkoutSession.findUniqueOrThrow({ where })).paymentMethod, "pix");
+});

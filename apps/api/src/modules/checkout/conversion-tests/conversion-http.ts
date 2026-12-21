@@ -16,7 +16,7 @@ import { toCheckoutSession } from "../domain/services/checkout-session-projectio
 import {ConversionEventsService} from "../application/services/conversion-events.service.js";
 import type { ConversionView } from "@zyon/shared-types";
 
-export async function http(t: TestContext, controller: Type, view: () => ConversionView | undefined,suffix="") {
+export async function http(t: TestContext, controller: Type, view: (input: import("../application/services/conversion-snapshot.service.js").ConversionInput) => ConversionView | undefined,suffix="") {
   const url = new URL(process.env.TEST_DATABASE_URL!);
   assert.equal(url.hostname, "127.0.0.1");
   const db = createPrismaClient(url.href);
@@ -48,7 +48,7 @@ export async function http(t: TestContext, controller: Type, view: () => Convers
     await db.checkoutSession.delete({ where });
     await db.$disconnect();
   });
-  const evaluator = { evaluate: async () => view() };
+  const evaluator = { evaluate: async (input: import("../application/services/conversion-snapshot.service.js").ConversionInput) => view(input) };
   const getSession = t.mock.fn(async (merchantId: string, sessionId: string) =>
     toCheckoutSession(
       await db.checkoutSession.findUniqueOrThrow({ where: { merchantId_sessionId: { merchantId, sessionId } } })
@@ -81,8 +81,8 @@ export async function http(t: TestContext, controller: Type, view: () => Convers
   await app.listen(0, "127.0.0.1");
   t.after(() => app.close());
   const base = (await app.getUrl()) + "/embed/checkout/conversion"+suffix;
-  const request = (body?: unknown, token = claims) =>
-    fetch(base + (body ? "" : "?session_id=" + session_id), {
+  const request = (body?: unknown, token = claims, query = "") =>
+    fetch(base + (body ? "" : "?session_id=" + session_id + query), {
       method: body ? "POST" : "GET",
       headers: {
         origin: claims.allowedOrigin!,

@@ -613,9 +613,14 @@ export class CheckoutSession {
     return response;
   }
 
-  async readConversion(signal: AbortSignal): Promise<ConversionView | undefined> {
+  async readConversion(signal: AbortSignal, method?: import("../store/checkout-store").CheckoutPaymentMethod | null): Promise<ConversionView | undefined> {
     this.assertSession();
-    const url = this.embedBaseUrl + "/embed/checkout/conversion?session_id=" + encodeURIComponent(this.sessionId!);
+    const params = new URLSearchParams({ session_id: this.sessionId! });
+    if (method) {
+      const selection = method === "credito" ? "credit_card" : method === "debito" ? "debit_card" : method;
+      params.set("payment_selection", selection);
+    }
+    const url = this.embedBaseUrl + "/embed/checkout/conversion?" + params;
     const res = await fetch(url, { signal, headers: this.headers(), cache: "no-store" });
     if (!res.ok) return;
     return (await res.json()).conversion;
