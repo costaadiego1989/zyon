@@ -9,6 +9,7 @@ import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module
 import { JwtService } from "../../../auth/domain/services/jwt.service.js";
 import { AuthCookieService } from "../../../auth/domain/services/auth-cookie.service.js";
 import { journeyFunnelDatabase } from "../../__tests__/journey-funnel-database.js";
+import { ListActiveJourneysUseCase } from "../../application/use-cases/list-active-journeys.use-case.js";
 import { GetSalesJourneyFunnelUseCase } from "../../application/use-cases/get-sales-journey-funnel.use-case.js";
 import { SalesJourneyController } from "./sales-journey.controller.js";
 
@@ -41,7 +42,7 @@ async function start(t: TestContext) {
   @Module({
     controllers: [SalesJourneyController],
     providers: [
-      GetSalesJourneyFunnelUseCase, { provide: PRISMA_CLIENT, useValue: prisma },
+      ListActiveJourneysUseCase, GetSalesJourneyFunnelUseCase, { provide: PRISMA_CLIENT, useValue: prisma },
       { provide: JwtService, useValue: jwt }, { provide: AuthCookieService, useValue: new AuthCookieService() },
     ],
   })
@@ -57,6 +58,64 @@ async function start(t: TestContext) {
   );
   return { get, prisma, sql, issue, base, owner, staff };
 }
+
+async function recent(t: TestContext) {
+  const fixture = await start(t);
+  const lastActivityAt = new Date(Date.now() - 1000);
+  await fixture.prisma.salesJourney.updateMany({ where: { merchantId }, data: { lastActivityAt } });
+  await fixture.prisma.salesJourney.create({ data: {
+    merchantId, ...origin, id: "next", enteredAt: new Date(lastActivityAt.getTime() - 86400000),
+    entrySequence: 4n, lastActivityAt: new Date(lastActivityAt.getTime() - 60_000),
+    processedAt: lastActivityAt, paymentSelectedAt: lastActivityAt,
+  } });
+  const sessions = (query: string, token = fixture.owner, store = merchantId) =>
+    fixture.get("/sessions" + query, token, store);
+  return { ...fixture, sessions, lastActivityAt };
+}
+
+test("active route pages within the authorized origin and reports the actual 30 minute window", async t => {
+  const { sessions, lastActivityAt } = await recent(t);
+  const first = await sessions(filters + "&page=1&pageSize=1");
+  assert.equal(first.status, 200);
+  const result = await first.json();
+  assert.equal(result.total, 2);
+  assert.equal(result.page, 1);
+  assert.equal(result.pageSize, 1);
+  assert.deepEqual(result.filters, { campaignId: "campaign", adId: "101", channel: "whatsapp" });
+  assert.equal(result.sessions[0].journeyId, "one");
+  assert.equal(result.sessions[0].adId, "101");
+  assert.equal(result.sessions[0].lastActivityAt, lastActivityAt.toISOString());
+  assert.equal(result.window.minutes, 30);
+  assert.equal(Date.parse(result.window.to) - Date.parse(result.window.from), 1800000);
+  assert.doesNotMatch(JSON.stringify(result), /private-click/);
+  const second = await (await sessions(filters + "&page=2&pageSize=1")).json();
+  assert.equal(second.page, 2);
+  assert.equal(second.sessions[0].journeyId, "next");
+  assert.equal(second.sessions[0].stage, "payment_selected");
+});
+
+test("staff can read active journeys without origin identifiers, while invalid sessions and media access fail", async t => {
+  const { sessions, staff } = await recent(t);
+  const result = await (await sessions("?channel=whatsapp", staff)).json();
+  assert.equal(result.total, 3);
+  assert.doesNotMatch(JSON.stringify(result), /campaignId|adId|private-click/);
+  assert.equal((await sessions(filters, staff)).status, 403);
+  assert.equal((await sessions("?campaignId=foreign&adId=303")).status, 400);
+  assert.equal((await sessions("", "invalid")).status, 401);
+});
+
+test("active route rejects historical ranges and ambiguous pages, checks store before reading, surfaces failures", async t => {
+  const { sessions, sql } = await recent(t);
+  for (const query of [range, "pageSize=101", "page=0", "page=1e1", "page=2&page=3", "pageSize=0", "adId=101"]) {
+    assert.equal((await sessions("?" + query)).status, 400, query);
+  }
+  const empty = await sessions("?channel=storefront");
+  assert.equal(empty.status, 200);
+  assert.equal((await empty.json()).total, 0);
+  await sql.query("ALTER TABLE sales_journeys RENAME TO unavailable");
+  assert.equal((await sessions("", undefined, "store-b")).status, 403);
+  assert.equal((await sessions("")).status, 500);
+});
 
 test("authenticated funnel reports the applied local period, coverage, checkpoint and origin only", async t => {
   const { get, issue } = await start(t);

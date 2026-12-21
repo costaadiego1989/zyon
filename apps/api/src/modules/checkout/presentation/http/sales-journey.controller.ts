@@ -6,6 +6,7 @@ import { StaffReadable } from "../../../auth/presentation/staff-readable.decorat
 import { StaffReadableGuard } from "../../../auth/presentation/staff-readable.guard.js";
 import { RequireTenantRoles } from "../../../auth/presentation/tenant-role.decorator.js";
 import { ProductAnalyticsGuard } from "../../application/service-overview-routing.js";
+import { ListActiveJourneysUseCase } from "../../application/use-cases/list-active-journeys.use-case.js";
 import { GetSalesJourneyFunnelUseCase } from "../../application/use-cases/get-sales-journey-funnel.use-case.js";
 
 function mediaAccess(request: TenantPrincipalRequest) {
@@ -41,7 +42,21 @@ function origin(query: Record<string, string>) {
 @RequireTenantRoles("owner", "admin", "staff")
 @UseGuards(AuthGuard, MerchantOwnershipGuard, StaffReadableGuard, ProductAnalyticsGuard)
 export class SalesJourneyController {
-  constructor(private readonly funnel: GetSalesJourneyFunnelUseCase) {}
+  constructor(private readonly funnel: GetSalesJourneyFunnelUseCase, private readonly active: ListActiveJourneysUseCase) {}
+
+  @Get("sessions")
+  sessions(@Param("merchantId") merchantId: string, @Req() request: TenantPrincipalRequest,
+    @Query() query: Record<string, string>) {
+    validateQuery(query, [...originKeys, "page", "pageSize"]);
+    const positive = (value?: string) => {
+      if (value === undefined) return undefined;
+      if (!/^[1-9]\d*$/.test(value)) throw new BadRequestException("journey_page");
+      return Number(value);
+    };
+    return this.active.execute(merchantId, {
+      ...origin(query), page: positive(query.page), pageSize: positive(query.pageSize),
+    }, mediaAccess(request));
+  }
 
   @Get()
   report(@Param("merchantId") merchantId: string, @Req() request: TenantPrincipalRequest,

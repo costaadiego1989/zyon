@@ -50,6 +50,7 @@ import { UpdateOrderTrackingUseCase } from "./application/use-cases/update-order
 import { UpdateCartUseCase } from "./application/use-cases/update-cart.use-case.js";
 import { UpdateCrossStoreCartUseCase } from "./application/use-cases/update-cross-store-cart.use-case.js";
 import { SalesJourneyController } from "./presentation/http/sales-journey.controller.js";
+import { ListActiveJourneysUseCase } from "./application/use-cases/list-active-journeys.use-case.js";
 import { GetSalesJourneyFunnelUseCase } from "./application/use-cases/get-sales-journey-funnel.use-case.js";
 import { GetFunnelUseCase } from "./application/use-cases/get-funnel.use-case.js";
 import { GetFunnelSessionsUseCase } from "./application/use-cases/get-funnel-sessions.use-case.js";
@@ -206,6 +207,7 @@ import { WhatsAppTemplatesModule } from "../whatsapp-templates/whatsapp-template
     GetTimeseriesUseCase,
     GetMerchantRulesUseCase,
     UpdateMerchantRulesUseCase,
+    ListActiveJourneysUseCase,
     GetSalesJourneyFunnelUseCase,
     GetFunnelUseCase,
     GetFunnelSessionsUseCase,
