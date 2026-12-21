@@ -13,6 +13,7 @@ import {
   type CartItem,
   type ChatBlock,
   type PaymentIntent,
+  type CheckoutPaymentMethod,
   type CryptoPaymentsConfig,
   type CommercialNudge,
   type Experience,
@@ -95,7 +96,7 @@ export interface PaymentMethod {
   sub: string;
 }
 
-export type CheckoutPaymentMethod = "pix" | "boleto" | "credito" | "debito" | "crypto";
+export type { CheckoutPaymentMethod } from "@/api/checkout-session";
 
 export interface LeadRegistrationInput {
   name: string;

@@ -305,6 +305,8 @@ export interface PaymentIntent {
   amount_cents?: number;
 }
 
+export type CheckoutPaymentMethod = "pix" | "boleto" | "credito" | "debito" | "crypto";
+
 export class CheckoutSession {
   private paymentRecoveryPending = false;
   private crossSellRecoveryPending = false;
@@ -613,7 +615,7 @@ export class CheckoutSession {
     return response;
   }
 
-  async readConversion(signal: AbortSignal, method?: import("../store/checkout-store").CheckoutPaymentMethod | null): Promise<ConversionView | undefined> {
+  async readConversion(signal: AbortSignal, method?: CheckoutPaymentMethod | null): Promise<ConversionView | undefined> {
     this.assertSession();
     const params = new URLSearchParams({ session_id: this.sessionId! });
     if (method) {
