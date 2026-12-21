@@ -1,3 +1,7 @@
+import type { MerchantProfile } from "../../../api-client.js";
+import { canAccessTab } from "../../../lib/auth/permissions.js";
+import { rangeFor } from "../../finance/period.js";
+import { ConversionMetrics } from "../../finance/ConversionMetrics.js";
 import { ApiContext } from "../../../hooks/useApi.js";
 import { ConversionPreview } from "./ConversionPreview.js";
 import React, { useEffect, useState } from "react";
@@ -73,21 +77,27 @@ const resources: Record<ConversionFeature, { title: string; description: string;
   };
 
 export function ConversionSettings({
+  me,
   value,
   onChange,
   disabled,
 }: {
+  me?: MerchantProfile | null;
   value: Settings;
   onChange: (settings: Settings) => void;
   disabled: boolean;
 }) {
   const api = React.useContext(ApiContext);
+  const [period] = useState(() => rangeFor("30d"));
   const [channel, setChannel] = useState<ConversionChannel>("storefront");
   const policy = conversionPolicy(value, channel);
   const [notice, setNotice] = useState("");
   useEffect(() => { if (disabled) setNotice(""); }, [disabled]);
   return (
     <>
+      {api && me?.role && canAccessTab(me.role, "finance") && (
+        <ConversionMetrics key={me.id} api={api} merchantId={me.id} {...period} />
+      )}
       <SectionRail
         icon={<Sparkles size={16} />}
         title="Conversão inteligente"

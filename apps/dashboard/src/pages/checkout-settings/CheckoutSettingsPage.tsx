@@ -146,6 +146,7 @@ export function CheckoutSettingsPage(props: {
             {vm.activeTab === "conversion" && (
               <SectionErrorBoundary sectionName="Conversão">
                 <ConversionSettings
+                  me={props.me}
                   value={vm.draft.conversion}
                   onChange={(conversion) => vm.patchDraft({ conversion })}
                   disabled={vm.busy || vm.reloadRequired || !vm.settings}
