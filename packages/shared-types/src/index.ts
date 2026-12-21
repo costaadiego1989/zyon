@@ -1663,6 +1663,7 @@ export { normalizeRealtimeSdp, readRealtimeVoiceCall, realtimeVoiceFailureHint, 
 
 export * from "./shopping-agent-appearance.js";
 export * from "./cashback.js";
+export type * from "./sales-journey-funnel.js";
 export * from "./meta-ads-agent.js";
 export * from "./platform-support.js";
 export * from "./merchant-assistant.js";

@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { funnelEndpoints } from "../../../../../../dashboard/src/api/endpoints/funnel.js";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { randomBytes } from "node:crypto";
@@ -48,12 +49,13 @@ async function start(t: TestContext) {
   })
   class TestModule {}
   const app = await NestFactory.create(TestModule, { logger: false, abortOnError: false });
+  app.setGlobalPrefix("v1");
   await app.listen(0, "127.0.0.1");
   t.after(() => app.close());
   const base = "http://127.0.0.1:" + (app.getHttpServer().address() as AddressInfo).port;
   const owner = await issue("owner"), staff = await issue("staff");
   const get = (query: string, token = owner, store = merchantId) => fetch(
-    base + "/checkout/funnel/" + store + "/journeys" + query,
+    base + "/v1/checkout/funnel/" + store + "/journeys" + query,
     { headers: token ? { authorization: "Bearer " + token } : {} },
   );
   return { get, prisma, sql, issue, base, owner, staff };
@@ -72,6 +74,30 @@ async function recent(t: TestContext) {
     fixture.get("/sessions" + query, token, store);
   return { ...fixture, sessions, lastActivityAt };
 }
+
+test("the dashboard client reads the live Nest contract with real filters, pagination and errors", async t => {
+  const { base, owner, staff, prisma } = await recent(t);
+  // Keep this second active journey outside both fixed historical periods regardless of the test clock.
+  await prisma.salesJourney.update({ where: { merchantId_id: { merchantId, id: "next" } },
+    data: { enteredAt: new Date("2026-12-18T12:00:00Z") } });
+  const api = (token: string) => funnelEndpoints(base, (input, init) => fetch(input, {
+    ...init, headers: { authorization: "Bearer " + token },
+  }));
+  const selected = { channel: "whatsapp", campaignId: "campaign", adId: "101" } as const;
+  const report = await api(owner).getSalesJourneyFunnel(merchantId, {
+    ...selected, from: "2026-12-20", to: "2026-12-20", compare: true,
+  });
+  assert.equal(report.totalJourneys, 1);
+  assert.equal(report.windowHours, 168);
+  assert.equal(report.filters.adId, "101");
+  assert.equal(report.previous?.totalJourneys, 0);
+  const active = await api(owner).listActiveJourneys(merchantId, { ...selected, page: 2, pageSize: 1 });
+  assert.equal(active.total, 2);
+  assert.equal(active.sessions[0].journeyId, "next");
+  assert.equal(active.page, 2);
+  await assert.rejects(api(staff).listActiveJourneys(merchantId, selected), { status: 403 });
+  await assert.rejects(api(owner).getSalesJourneyFunnel("store-b", selected), { status: 403 });
+});
 
 test("active route pages within the authorized origin and reports the actual 30 minute window", async t => {
   const { sessions, lastActivityAt } = await recent(t);

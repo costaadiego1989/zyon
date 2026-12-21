@@ -1,11 +1,7 @@
 import { BadRequestException, ForbiddenException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 
-export interface JourneyOriginFilters {
-  channel?: "all" | "storefront" | "whatsapp";
-  campaignId?: string;
-  adId?: string;
-}
+import type { JourneyOriginFilters } from "@zyon/shared-types";
 
 export async function journeyWhere(
   tx: Prisma.TransactionClient, merchantId: string, filters: JourneyOriginFilters, media: boolean,

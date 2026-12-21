@@ -64,9 +64,9 @@ export class SalesJourneyController {
     validateQuery(query, [...originKeys, "period", "from", "to", "breakdown", "compare"]);
     return this.funnel.execute(merchantId, {
       ...origin(query),
-      period: choice(query.period, ["today", "7d", "30d", "90d"], "7d"),
+      period: choice(query.period, ["today", "7d", "30d", "90d"] as const, "7d"),
       from: query.from, to: query.to,
-      breakdown: choice(query.breakdown, ["none", "device", "buyer_type", "payment_method"], "none"),
+      breakdown: choice(query.breakdown, ["none", "device", "buyer_type", "payment_method"] as const, "none"),
       compare: choice(query.compare, ["true", "false"], "false") === "true",
     }, mediaAccess(request));
   }

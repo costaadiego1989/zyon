@@ -4,16 +4,10 @@ import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module
 import { resolveFunnelRange } from "../../../../shared/analytics/funnel-range.js";
 import { DASHBOARD_TIME_ZONE } from "../../../../shared/analytics/business-period.js";
 import { journeyCohort } from "../../domain/services/journey-cohort.js";
-import { journeyWhere, journeyOrigins, type JourneyOriginFilters } from "../services/journey-filters.js";
+import { journeyWhere, journeyOrigins } from "../services/journey-filters.js";
 import { journeyCheckoutFacts } from "../services/journey-checkout-facts.js";
 
-export interface JourneyFunnelFilters extends JourneyOriginFilters {
-  period?: "today" | "7d" | "30d" | "90d";
-  breakdown?: "none" | "device" | "buyer_type" | "payment_method";
-  compare?: boolean;
-  from?: string;
-  to?: string;
-}
+import type { JourneyFunnelFilters, SalesJourneyFunnel } from "@zyon/shared-types";
 
 type Range = { from: Date; to: Date };
 const selection = {
@@ -139,7 +133,7 @@ async function historicalCoverage(tx: Prisma.TransactionClient, merchantId: stri
 export class GetSalesJourneyFunnelUseCase {
   constructor(@Inject(PRISMA_CLIENT) private readonly prisma: PrismaClient) {}
 
-  async execute(merchantId: string, filters: JourneyFunnelFilters = {}, media = false, now = new Date()) {
+  async execute(merchantId: string, filters: JourneyFunnelFilters = {}, media = false, now = new Date()): Promise<SalesJourneyFunnel> {
     const period = filters.period ?? "7d";
     const range = resolveFunnelRange(period, filters, now);
     const previousTo = range.from.getTime() - 1;

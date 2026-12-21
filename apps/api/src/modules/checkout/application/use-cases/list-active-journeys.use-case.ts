@@ -1,18 +1,15 @@
 import { BadRequestException, Inject, Injectable } from "@nestjs/common";
 import type { PrismaClient } from "@prisma/client";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
-import { journeyWhere, type JourneyOriginFilters } from "../services/journey-filters.js";
+import { journeyWhere } from "../services/journey-filters.js";
 
-export interface ActiveJourneyFilters extends JourneyOriginFilters {
-  page?: number;
-  pageSize?: number;
-}
+import type { ActiveJourney, ActiveJourneys, ActiveJourneyFilters } from "@zyon/shared-types";
 
 @Injectable()
 export class ListActiveJourneysUseCase {
   constructor(@Inject(PRISMA_CLIENT) private readonly prisma: PrismaClient) {}
 
-  async execute(merchantId: string, filters: ActiveJourneyFilters = {}, media = false, now = new Date()) {
+  async execute(merchantId: string, filters: ActiveJourneyFilters = {}, media = false, now = new Date()): Promise<ActiveJourneys> {
     const { page = 1, pageSize = 10, channel = "all", campaignId, adId } = filters;
     const skip = (page - 1) * pageSize;
     if (!Number.isSafeInteger(page) || page < 1 || !Number.isInteger(pageSize)
@@ -36,7 +33,7 @@ export class ListActiveJourneysUseCase {
         ORDER BY b.journey_id, c.updated_at DESC, c.session_id DESC
       ` : [];
       const scores = new Map(risk.map(row => [row.id, row.score]));
-      const sessions = rows.map(row => ({
+      const sessions = rows.map<ActiveJourney>(row => ({
         journeyId: row.id, lastActivityAt: row.lastActivityAt.toISOString(),
         entryChannel: row.entryChannel === "whatsapp" || row.entryChannel === "storefront" ? row.entryChannel : "unknown",
         stage: row.paymentConfirmedAt ? "payment_confirmed" : row.paymentSelectedAt ? "payment_selected"

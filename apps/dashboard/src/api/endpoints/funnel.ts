@@ -1,4 +1,6 @@
 import { dashboardJson } from "../http/client.js";
+import type { ActiveJourneyFilters, ActiveJourneys, JourneyFunnelFilters, SalesJourneyFunnel } from "@zyon/shared-types";
+export type { ActiveJourneyFilters, ActiveJourneys, JourneyFunnelFilters, SalesJourneyFunnel } from "@zyon/shared-types";
 
 export interface FunnelData {
   steps: Array<{ name: string; label: string; count: number; percentage: number }>;
@@ -27,7 +29,37 @@ export interface FunnelSessionsResponse {
 }
 
 export function funnelEndpoints(base: string, f: typeof fetch) {
+  async function journeyRead<T>(
+    merchantId: string, suffix: string, params: JourneyFunnelFilters & ActiveJourneyFilters, signal?: AbortSignal,
+  ): Promise<T> {
+    const query = new URLSearchParams();
+    const { channel, campaignId, adId, period, from, to, breakdown, compare, page, pageSize } = params;
+    const filters = suffix ? { page, pageSize } : { period, from, to, breakdown, compare };
+    for (const [key, value] of Object.entries({ channel, campaignId, adId, ...filters })) {
+      if (value !== undefined) query.set(key, String(value));
+    }
+    const path = "/checkout/funnel/" + encodeURIComponent(merchantId) + "/journeys" + suffix;
+    signal?.throwIfAborted();
+    try {
+      const response = await dashboardJson<T>(base, path + (query.size ? "?" + query : ""), { method: "GET", signal }, f);
+      signal?.throwIfAborted();
+      return response;
+    } catch (error) {
+      // dashboardFetch maps network errors to HTTP status zero. Preserve explicit cancellation.
+      signal?.throwIfAborted();
+      throw error;
+    }
+  }
+
   return {
+    getSalesJourneyFunnel(merchantId: string, params: JourneyFunnelFilters = {}, signal?: AbortSignal) {
+      return journeyRead<SalesJourneyFunnel>(merchantId, "", params, signal);
+    },
+
+    listActiveJourneys(merchantId: string, params: ActiveJourneyFilters = {}, signal?: AbortSignal) {
+      return journeyRead<ActiveJourneys>(merchantId, "/sessions", params, signal);
+    },
+
     async getCheckoutFunnel(
       merchantId: string,
       params: {
