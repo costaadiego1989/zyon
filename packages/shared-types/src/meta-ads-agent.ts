@@ -416,9 +416,25 @@ export interface MetaAdsPreparationLimitsView {
 
 export type MetaAdsAttributionRule = "legacy" | "last_click_7d_v2";
 export type MetaAdsPurchaseSignalStatus = "not_authorized" | "pending" | "accepted" | "failed" | "unknown";
+export interface MetaAdsOriginLine {
+  precision: "campaign" | "ad";
+  campaignId: string;
+  campaignName: string | null;
+  adSetId: string | null;
+  adSetName: string | null;
+  adId: string | null;
+  adName: string | null;
+  roles: {
+    role: "entry" | "credit";
+    channel: "storefront" | "whatsapp" | null;
+    observedAt: string | null;
+  }[];
+}
 export interface MetaAdsOrderAdOrigin {
   orderId: string;
-  status: "identified" | "unidentified" | "unavailable" | "unpaid";
+  status: "identified" | "unidentified" | "unavailable" | "unpaid" | "processing";
+  origins?: MetaAdsOriginLine[];
+  adVerification?: "pending" | "unavailable";
   rule: MetaAdsAttributionRule;
   campaignId: string | null;
   campaignName: string | null;
