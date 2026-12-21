@@ -5,6 +5,9 @@ import type { AddressInfo } from "node:net";
 import test, { type TestContext } from "node:test";
 import { Module, ValidationPipe } from "@nestjs/common";
 import { APP_GUARD, NestFactory } from "@nestjs/core";
+import {
+  generateRecoveryStep, getRecoveryTemplates, restoreRecoveryStep, saveRecoveryStep,
+} from "../../../../../../dashboard/src/api/endpoints/cart-recovery-templates.js";
 import { RateLimitGuard } from "../../../../shared/http/rate-limit.guard.js";
 import { DistributedRateLimitStore } from "../../../../shared/http/rate-limit.store.js";
 import { ProblemDetailsFilter } from "../../../../shared/http/problem-details.filter.js";
@@ -370,4 +373,35 @@ test("legacy POST restore still restores only the shared model", async t => {
   assert.equal(restored.whatsapp.revision, 3);
   assert.equal(restored.whatsapp.body, first.whatsapp.body);
   assert.deepEqual(await prisma.recoveryTemplateVersion.findMany(), [step]);
+});
+
+test("dashboard client round-trips a partial save, retry, generation and restore against the authenticated HTTP routes", async t => {
+  const { origin, owner, prisma, state } = await setup(t);
+  const session: typeof fetch = (input, init) => {
+    const headers = new Headers(init?.headers);
+    headers.set("Authorization", "Bearer " + owner);
+    return fetch(input, { ...init, headers });
+  };
+  const read = () => getRecoveryTemplates(origin, session);
+  assert.equal((await read()).steps?.[1]?.email.revision, 0);
+  assert.deepEqual(await generateRecoveryStep(origin, 1, draftRequest.tones, session), { step: 1, source: "ai", ...draft });
+  assert.equal(await prisma.recoveryTemplateVersion.count(), 0);
+  const partial = await saveRecoveryStep(origin, 1, { email: { ...email, body: "Sem link" }, whatsapp }, session);
+  assert.equal(partial.whatsapp?.ok, true);
+  assert.equal(partial.whatsapp.version.status, "submitted");
+  assert.equal(partial.email?.ok, false);
+  assert.match(String((partial.email.error as { responseBody: string }).responseBody), /recovery_link_required/);
+  const retry = await saveRecoveryStep(origin, 1, { email }, session);
+  assert.equal(retry.email?.ok, true);
+  const first = retry.email.version;
+  const second = await saveRecoveryStep(origin, 1, { email: { ...email, subject: "Outra versão", expectedRevision: 1 } }, session);
+  assert.equal(second.email?.ok, true);
+  const restored = await restoreRecoveryStep(origin, { step: 1, channel: "email", versionId: first.id, expectedRevision: 2 }, session);
+  assert.equal(restored.revision, 3);
+  assert.equal(restored.subject, email.subject);
+  const loaded = await read();
+  assert.deepEqual(loaded.steps?.[1]?.email.active, restored);
+  assert.deepEqual(loaded.steps?.[1]?.whatsapp.candidate, partial.whatsapp.version);
+  assert.equal(loaded.steps?.[2]?.email.source, "legacy");
+  assert.equal(state.submissions, 1);
 });
