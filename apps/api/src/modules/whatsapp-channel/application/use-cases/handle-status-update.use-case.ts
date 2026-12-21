@@ -45,7 +45,7 @@ export class HandleStatusUpdateUseCase {
   constructor(@Optional() @Inject(PRISMA_CLIENT) private readonly prisma?: PrismaClient) {}
 
   async receiveMetaReceipt(input: MetaReceiptInput): Promise<void> {
-    if (input.correlationId && /^(rec_|c[a-z0-9]{20,}$)/.test(input.correlationId)) {
+    if (input.correlationId && /^(rec_[a-zA-Z0-9_-]+|c[a-z0-9]{20,})$/.test(input.correlationId)) {
       if (!this.prisma) throw new Error("whatsapp_receipt_store_unavailable");
       await new RecoveryMessageJournal(this.prisma).receipt(input);
       return;
@@ -57,6 +57,8 @@ export class HandleStatusUpdateUseCase {
       await this.receiveServiceNotificationReceipt(input); return;
     }
     if (input.correlationId === undefined || ORDER_CORRELATION.test(input.correlationId)) {
+      if (input.correlationId === undefined && input.providerAccountId && this.prisma
+        && await new RecoveryMessageJournal(this.prisma).receipt(input)) return;
       await this.receiveOrderNotificationReceipt(input);
       if (input.correlationId === undefined) await this.receiveServiceNotificationReceipt(input);
       return;
