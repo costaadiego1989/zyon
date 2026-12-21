@@ -25,11 +25,18 @@ function versions(step, channel) {
 }
 const attempt = { id: "rec_contact", session_id: "session", status: "sent", customer: { name: "Ana Local", phone: "+5511999991111" },
   created_at: stamp, sent_at: stamp, channel: "whatsapp_template", delivery_status: "accepted", template_source: "step", template_revision: 1 };
-const detail = { ...attempt, strategy: "offer_coupon", follow_ups: [{ id: "reminder", step: 1, due_at: stamp, sent_at: stamp, status: "sent", channel: "email" }],
+const dayOne = "2026-12-22T13:00:00.000Z";
+const dayThree = "2026-12-24T13:00:00.000Z";
+const detail = { ...attempt, strategy: "offer_coupon", follow_ups: [
+  { id: "reminder", step: 1, due_at: dayOne, sent_at: dayOne, status: "sent", channel: "email" },
+  { id: "last", step: 2, due_at: dayThree, sent_at: dayThree, status: "sent", channel: "whatsapp_template" }],
   messages: [{ id: "first", step: 0, status: "accepted", correlation_id: attempt.id, recipient: "+5511999991111", template_source: "step",
     template_revision: 1, channel: "whatsapp_template", created_at: stamp, sent_at: stamp, body: "Ana, seu carrinho está em https://loja.example/retomar" },
   { id: "second", step: 1, status: "accepted", correlation_id: "reminder", recipient: "ana@example.invalid", template_source: "legacy",
-    template_revision: null, channel: "email", created_at: stamp, sent_at: stamp, body: "Confira os itens que você escolheu." }] };
+    template_revision: null, channel: "email", created_at: dayOne, sent_at: dayOne, body: "Confira os itens que você escolheu." },
+  { id: "third", step: 2, status: "delivered", correlation_id: "last", recipient: "+5511999991111", template_source: "step",
+    template_revision: 5, channel: "whatsapp_template", created_at: dayThree, sent_at: dayThree, delivered_at: "2026-12-24T13:00:07.000Z",
+    body: "Ana, quer revisar seu carrinho pela última vez?" }] };
 
 async function visit(width, exercise, { hold = false } = {}) {
   const state = { writes: [], failEmail: false, offline: false, generations: [], restores: [] };
@@ -187,7 +194,9 @@ test("Zyon_REC_08", async () => {
     await button(page, "Ver tentativas").click();
     await button(page, "Ana Local").click();
     const detail = page.getByRole("dialog", { name: /Detalhes da recuperação/ });
-    const first = detail.getByRole("region", { name: "Mensagem por WhatsApp" });
+    const first = detail.getByRole("region", { name: "Mensagem por WhatsApp" }).first();
+    await expect(detail.getByRole("region")).toHaveCount(3);
+    await expect(first.locator("li").filter({ hasText: "Enviada ao provedor" })).toContainText("21/12/2026, 10:00:00");
     await expect(first).toContainText("Versão 1");
     await expect(first).toContainText("(11) 99999-1111");
     await expect(first).toContainText("21/12/2026, 10:00:00");
@@ -195,7 +204,15 @@ test("Zyon_REC_08", async () => {
     await expect(first).not.toContainText(/Entregue|Lido|[+]55/);
     await expect(detail).toContainText("Primeiro contato");
     await expect(detail).toContainText("Lembrete de 24 horas");
-    const follow = detail.getByRole("region", { name: "Mensagem por E-mail" });
+    const follow = detail.locator(".recovery-follow-up").filter({ hasText: "Lembrete de 24 horas" })
+      .getByRole("region", { name: "Mensagem por E-mail" });
+    await expect(follow.locator("li").filter({ hasText: "Enviada ao provedor" })).toContainText("22/12/2026, 10:00:00");
+    const last = detail.locator(".recovery-follow-up").filter({ hasText: "Lembrete de 72 horas" })
+      .getByRole("region", { name: "Mensagem por WhatsApp" });
+    await expect(last).toContainText("Versão 5");
+    await expect(last).toContainText("Ana, quer revisar seu carrinho pela última vez?");
+    await expect(last.locator("li").filter({ hasText: "Enviada ao provedor" })).toContainText("24/12/2026, 10:00:00");
+    await expect(last.locator("li").filter({ hasText: "Entrega" })).toContainText("24/12/2026, 10:00:07");
     await expect(follow).toContainText("Modelo compartilhado");
     await expect(follow).toContainText("Confira os itens que você escolheu.");
     await detail.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
@@ -204,6 +221,8 @@ test("Zyon_REC_08", async () => {
     await capture(page, "tone-P7-attempt");
     await follow.evaluate(el => el.scrollIntoView({ block: "center" }));
     await capture(page, "tone-P7-attempt-reminder");
+    await last.evaluate(el => el.scrollIntoView({ block: "center" }));
+    await capture(page, "tone-P7-attempt-last");
   });
 });
 
