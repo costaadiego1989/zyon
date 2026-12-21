@@ -18,7 +18,7 @@ export function validateRecoveryChannel(channel: string, value: unknown) {
   const input = value as { body?: unknown; subject?: unknown } | null;
   const text = (raw: unknown, max: number, field: string) => {
     if (typeof raw !== "string" || !raw.trim()) throw new BadRequestException("invalid_template_text");
-    if (raw.length > max) throw new BadRequestException(field + "_too_long");
+    if (Array.from(raw).length > max) throw new BadRequestException(field + "_too_long");
     if (/[{}]/.test(raw.replace(/\{\{(buyerName|storeName|link)\}\}/g, ""))) throw new BadRequestException("unsupported_template_variable");
     return raw.trim();
   };

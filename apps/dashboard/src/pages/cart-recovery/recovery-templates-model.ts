@@ -46,11 +46,11 @@ export function validateTemplates(draft: RecoveryTemplatesUpdate): string | null
   if (!draft.email.subject.trim() || !draft.email.body.trim() || !draft.whatsapp.body.trim()) {
     return "Preencha o assunto e as duas mensagens.";
   }
-  if (draft.email.subject.length > 150 || /[\r\n]/.test(draft.email.subject)) {
+  if (Array.from(draft.email.subject).length > 150 || /[\r\n]/.test(draft.email.subject)) {
     return "O assunto deve ter até 150 caracteres, sem quebras de linha.";
   }
-  if (draft.email.body.length > 10_000) return "A mensagem de e-mail deve ter até 10.000 caracteres.";
-  if (draft.whatsapp.body.length > 1_024) return "A mensagem do WhatsApp deve ter até 1.024 caracteres.";
+  if (Array.from(draft.email.body).length > 10_000) return "A mensagem de e-mail deve ter até 10.000 caracteres.";
+  if (Array.from(draft.whatsapp.body).length > 1_024) return "A mensagem do WhatsApp deve ter até 1.024 caracteres.";
   for (const text of [draft.email.subject, draft.email.body, draft.whatsapp.body]) {
     const rest = text.replace(/\{\{(?:buyerName|storeName|link)\}\}/g, "");
     if (/[{}]/.test(rest)) return "Use somente {{buyerName}}, {{storeName}} e {{link}} como variáveis, com essa grafia.";
@@ -103,9 +103,9 @@ export function validateStepChannel(channel: RecoveryChannel, draft: ChannelDraf
   if (!draft.body.trim()) return "Preencha o texto da mensagem.";
   if (channel === "email") {
     if (!draft.subject.trim()) return "Preencha o assunto do e-mail.";
-    if (draft.subject.length > 150 || /[\r\n]/.test(draft.subject)) return "O assunto deve ter até 150 caracteres, sem quebras de linha.";
-    if (draft.body.length > 10_000) return "O e-mail deve ter até 10.000 caracteres.";
-  } else if (draft.body.length > 1_024) return "A mensagem do WhatsApp deve ter até 1.024 caracteres.";
+    if (Array.from(draft.subject).length > 150 || /[\r\n]/.test(draft.subject)) return "O assunto deve ter até 150 caracteres, sem quebras de linha.";
+    if (Array.from(draft.body).length > 10_000) return "O e-mail deve ter até 10.000 caracteres.";
+  } else if (Array.from(draft.body).length > 1_024) return "A mensagem do WhatsApp deve ter até 1.024 caracteres.";
   if ([draft.body, draft.subject].some(text => /[{}]/.test(text.replace(/\{\{(?:buyerName|storeName|link)\}\}/g, "")))) {
     return "Use somente {{buyerName}}, {{storeName}} e {{link}} como variáveis.";
   }

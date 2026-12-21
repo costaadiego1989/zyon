@@ -6,6 +6,13 @@ const email = { subject: "A".repeat(150), body: "{{link}}".padEnd(10_000, "a") }
 const whatsapp = { body: "A".repeat(1016) + "{{link}}" };
 
 test("Zyon_TPL_05", () => {
+  const atLimit = { body: "a".repeat(1014) + "🛍{{link}}!" };
+  const longEmail = { subject: "🛍".repeat(150), body: "🛍".repeat(9992) + "{{link}}" };
+  assert.deepEqual(validateRecoveryChannel("whatsapp", atLimit), atLimit);
+  assert.throws(() => validateRecoveryChannel("whatsapp", { body: atLimit.body + "x" }), /whatsapp_body_too_long/);
+  assert.deepEqual(validateRecoveryChannel("email", longEmail), longEmail);
+  assert.throws(() => validateRecoveryChannel("email", { ...longEmail, subject: longEmail.subject + "x" }), /email_subject_too_long/);
+  assert.throws(() => validateRecoveryChannel("email", { ...longEmail, body: longEmail.body + "x" }), /email_body_too_long/);
   assert.deepEqual(validateRecoveryChannel("email", email), email);
   assert.deepEqual(validateRecoveryChannel("whatsapp", whatsapp), whatsapp);
   assert.throws(() => validateRecoveryChannel("email", { ...email, subject: email.subject + "x" }), /email_subject_too_long/);

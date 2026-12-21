@@ -67,16 +67,16 @@ export function RecoveryTemplatesPanel({ apiBaseUrl }: { apiBaseUrl: string }) {
             <fieldset disabled={busy}>
               <legend><Mail size={18} aria-hidden="true" /> E-mail</legend>
               <p className="recovery-channel-description">Não depende de aprovação da Meta. Exige contato autorizado e serviço de e-mail configurado.</p>
-              <FormField label="Assunto do e-mail" maxLength={150} value={vm.draft.email.subject} hint="Até 150 caracteres. Identifique o convite para retomar a compra."
+              <FormField label="Assunto do e-mail" value={vm.draft.email.subject} hint="Até 150 caracteres. Identifique o convite para retomar a compra."
                 onChange={subject => vm.edit({ ...vm.draft!, email: { ...vm.draft!.email, subject } })} />
-              <FormTextarea label="Mensagem de e-mail" rows={9} maxLength={10_000} value={vm.draft.email.body}
+              <FormTextarea label="Mensagem de e-mail" rows={9} value={vm.draft.email.body}
                 hint="Mantenha {{link}} para o comprador retornar ao carrinho."
                 onChange={body => vm.edit({ ...vm.draft!, email: { ...vm.draft!.email, body } })} />
             </fieldset>
             <fieldset disabled={busy}>
               <legend><MessageCircle size={18} aria-hidden="true" /> WhatsApp</legend>
               <p className="recovery-channel-description">Alterar o texto exige uma nova análise. O envio começa com a conta da loja conectada e o modelo aprovado.</p>
-              <FormTextarea label="Mensagem para aprovação" rows={13} maxLength={1_024} value={vm.draft.whatsapp.body}
+              <FormTextarea label="Mensagem para aprovação" rows={13} value={vm.draft.whatsapp.body}
                 hint="Mantenha {{link}}. O texto pode ter até 1.024 caracteres."
                 onChange={body => vm.edit({ ...vm.draft!, whatsapp: { ...vm.draft!.whatsapp, body } })} />
               <div id={id + "-whatsapp-detail"} className="recovery-field-meta">
@@ -156,6 +156,8 @@ function ChannelEditor({ vm, channel }: { vm: Editor; channel: RecoveryChannel }
   const invalid = dirty ? validateStepChannel(channel, draft) : null;
   const toneError = invalid?.includes("tom personalizado") ? invalid : undefined;
   const subjectError = invalid?.includes("assunto") ? invalid : undefined;
+  const count = Array.from(draft.body).length.toLocaleString("pt-BR") + " / " + (whatsapp ? "1.024" : "10.000");
+  const bodyError = !subjectError && !toneError && invalid ? count + " · " + invalid : undefined;
   const available = !whatsapp || vm.saved!.effectiveChannel === "whatsapp_template";
   const rejection = candidate ? messageRejectionReason(candidate.status, candidate.reason)
     : whatsapp && !active ? messageRejectionReason(vm.saved!.whatsapp.status, vm.saved!.whatsapp.rejectionReason) : null;
@@ -178,10 +180,10 @@ function ChannelEditor({ vm, channel }: { vm: Editor; channel: RecoveryChannel }
       value={draft.customTone ?? ""} hint="Até 200 caracteres." error={toneError}
       onChange={customTone => vm.editStep(channel, { customTone })} />}
     {!whatsapp && <FormField label="Assunto do e-mail" value={draft.subject} error={subjectError}
-      hint={draft.subject.length + " / 150"} onChange={subject => vm.editStep(channel, { subject })} />}
+      hint={Array.from(draft.subject).length + " / 150"} onChange={subject => vm.editStep(channel, { subject })} />}
     <FormTextarea label={whatsapp ? "Mensagem do WhatsApp" : "Mensagem de e-mail"} value={draft.body}
-      rows={whatsapp ? 10 : 7} error={!subjectError && !toneError ? invalid ?? undefined : undefined}
-      hint={draft.body.length.toLocaleString("pt-BR") + " / " + (whatsapp ? "1.024" : "10.000") + " · Mantenha {{link}} no texto."}
+      rows={whatsapp ? 10 : 7} error={bodyError}
+      hint={count + " · Mantenha {{link}} no texto."}
       onChange={body => vm.editStep(channel, { body })} />
 
     {state.error && <p role="alert" className="recovery-feedback recovery-feedback--error">{state.error}</p>}

@@ -235,3 +235,19 @@ test("Zyon_MSG_06", async () => {
     assert.deepEqual(state.writes, []);
   }, { hold: true });
 });
+
+test("Zyon_TPL_05", async () => {
+  for (const width of widths) await visit(width, async (page, state) => {
+    const atLimit = "a".repeat(1014) + "🛍{{link}}!";
+    const send = button(page, "Salvar e enviar para análise");
+    await message(page).fill(atLimit + "x");
+    await expect(page.getByText(/1.025 \/ 1.024/)).toBeVisible();
+    await expect(send).toBeDisabled();
+    await message(page).fill(atLimit);
+    await expect(page.getByText(/1.024 \/ 1.024/)).toBeVisible();
+    await expect(send).toBeEnabled();
+    await send.click();
+    await expect(page.getByRole("status").getByText("Versão 3 · Em análise pela Meta")).toBeVisible();
+    assert.deepEqual(state.writes.map(w => w.body), [atLimit]);
+  });
+});
