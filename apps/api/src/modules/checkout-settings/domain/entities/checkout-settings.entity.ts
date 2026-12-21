@@ -11,7 +11,7 @@ import type {
   RuleCondition
 } from "@zyon/shared-types";
 import { CheckoutSettingsValidationError } from "../checkout-settings.errors.js";
-import { DEFAULT_CHECKOUT_ASSISTANCE } from "@zyon/shared-types";
+import { conversionChannels, conversionStrategies, conversionFeatures, type ConversionChannel, type ConversionPolicy, type ConversionSettings, DEFAULT_CHECKOUT_ASSISTANCE } from "@zyon/shared-types";
 
 const ALLOWED_TRIGGERS: CheckoutTriggerName[] = [
   "shipping_objection_detected",
@@ -59,6 +59,27 @@ const SUPPORTED_ADVANCED_RULE_ACTIONS = new Set([
   "offer_installments",
   "do_nothing",
 ]);
+
+export function getConversionPolicy(settings: Pick<CheckoutSettings, "conversion">, channel: ConversionChannel): ConversionPolicy {
+  const saved = settings.conversion?.[channel];
+  return saved ? structuredClone(saved) : {
+    intelligent: false,
+    strategy: "savings",
+    features: Object.fromEntries(conversionFeatures.map(key => [key, false])) as ConversionPolicy["features"],
+  };
+}
+
+export function validConversion(value: unknown): value is ConversionSettings {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  return Object.entries(value).every(([channel, policy]) =>
+    conversionChannels.includes(channel as ConversionChannel) &&
+    policy && typeof policy === "object" && Object.keys(policy).length === 3 &&
+    typeof policy.intelligent === "boolean" && conversionStrategies.includes(policy.strategy) &&
+    policy.features && typeof policy.features === "object" &&
+    Object.keys(policy.features).length === conversionFeatures.length &&
+    conversionFeatures.every(key => typeof policy.features[key] === "boolean")
+  );
+}
 
 export class CheckoutSettingsEntity {
   private constructor(private readonly props: CheckoutSettings) {
@@ -124,8 +145,12 @@ export class CheckoutSettingsEntity {
 
   update(patch: CheckoutSettingsPatch, now = new Date()): CheckoutSettingsEntity {
     assertNoCommercialKeys(patch);
+    if (patch.conversion !== undefined && !validConversion(patch.conversion)) {
+      throw new CheckoutSettingsValidationError("conversion_invalid");
+    }
     return new CheckoutSettingsEntity({
       ...this.props,
+      ...(patch.conversion && { conversion: structuredClone({ ...this.props.conversion, ...patch.conversion }) }),
       mode: patch.mode ?? this.props.mode,
       widgetBehavior: { ...this.props.widgetBehavior, ...patch.widgetBehavior },
       interventionPolicy: mergeInterventionPolicy(this.props.interventionPolicy, patch.interventionPolicy),
@@ -187,6 +212,7 @@ export class CheckoutSettingsEntity {
   snapshot(): CheckoutSettings {
     return {
       ...this.props,
+      ...(this.props.conversion && { conversion: structuredClone(this.props.conversion) }),
       widgetBehavior: { ...this.props.widgetBehavior },
       interventionPolicy: { ...this.props.interventionPolicy,
         ...(this.props.interventionPolicy.assistance ? { assistance: { ...this.props.interventionPolicy.assistance } } : {}) },

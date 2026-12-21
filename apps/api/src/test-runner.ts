@@ -1,3 +1,4 @@
+import "./modules/checkout/conversion-tests/t3-conversion.spec.js";
 import "./modules/checkout/conversion-tests/t1-conversion.spec.js";
 import "./modules/post-sale/dashboard-qa.spec.js";
 import "./modules/cashback/dashboard-qa.spec.js";
