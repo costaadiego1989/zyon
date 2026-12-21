@@ -1,3 +1,4 @@
+import { journeyTransactionDouble } from "../../../checkout/__tests__/journey-transaction-double.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Prisma, PrismaClient } from "@prisma/client";
@@ -22,7 +23,7 @@ function fixture(initial = cart()) {
     calls.push({ step: "begin", args: config });
     const pause = nextPause; nextPause = undefined; await pause;
     let current = structuredClone(saved);
-    const tx = {
+    const tx = { ...journeyTransactionDouble(),
       async $queryRaw() { return [{ isolation: "read committed", candidates: [] }]; },
       async $executeRaw(_parts: TemplateStringsArray, ...values: unknown[]) { calls.push({ step: "lock", values }); return 1; },
       storefrontCart: {

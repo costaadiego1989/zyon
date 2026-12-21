@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { persistJourneyEvent } from "../../../../shared/persistence/journey-event.js";
 import { resolve, sessionKey, type JourneyBinding } from "../../domain/services/journey-link.js";
 
-const stages = ["entry", "ad_referral", "product_viewed", "cart_added", "checkout_started", "payment_selected", "payment_confirmed"] as const;
+const stages = ["entry", "ad_referral", "product_viewed", "cart_added", "cart_removed", "cart_cleared", "checkout_started", "payment_selected", "payment_confirmed"] as const;
 const rejectionReasons = ["invalid_event", "invalid_binding", "invalid_origin", "missing_consent", "unverified_account"] as const;
 
 type JourneyChannel = "whatsapp" | "storefront" | null;

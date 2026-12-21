@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, UnprocessableEntityException } from "@nestjs/common";
-import { admitWhatsAppEffectInTransaction } from "../../../../shared/whatsapp/whatsapp-automation-context.js";
+import { appendJourneyEvent } from "../../../checkout/application/services/journey-event-writer.js";
+import { admitWhatsAppEffectInTransaction, currentWhatsAppExecution } from "../../../../shared/whatsapp/whatsapp-automation-context.js";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import type { StorefrontCart } from "../../domain/ports/storefront-cart.port.js";
 import { crossSellAcceptedLineIntentSchema } from "../../../cross-sell/domain/contracts/cross-sell-storefront-quote.schemas.js";
@@ -96,6 +97,7 @@ export async function withStorefrontCartInTransaction<T>(tx: Prisma.TransactionC
     create: { merchantId, sessionId, expiresAt: new Date(Date.now() + 72 * 3600_000) }, update: {} });
   const cart = { ...row, items: row.items as unknown as StorefrontCart["items"] };
   if (!Array.isArray(cart.items)) throw new ConflictException("cart_items_invalid");
+  const before = cart.items.reduce((units, item) => units + item.quantity, 0);
   const hadIntent = cartHasCrossSellIntent(cart);
   if (hadIntent) {
     if (cart.merchantId !== merchantId || cart.sessionId !== sessionId) throw crossSellQuoteReviewRequired();
@@ -150,7 +152,20 @@ export async function withStorefrontCartInTransaction<T>(tx: Prisma.TransactionC
     saved = await tx.storefrontCart.findUnique({ where: { id: row.id } });
     if (!saved) return legacyStorefrontCouponReleaseReview();
   } else saved = await tx.storefrontCart.update({ where: { id: cart.id }, data });
-  return { result, cart: { ...saved, items: saved.items as unknown as StorefrontCart["items"] }, ...(commercial ? { commercial } : {}) };
+  const items = saved.items as unknown as StorefrontCart["items"];
+  const after = items.reduce((units, item) => units + item.quantity, 0);
+  if (access === "mutate" && before !== after) {
+    const stage = after > before ? "cart_added" : after === 0 ? "cart_cleared" : "cart_removed";
+    const authority = currentWhatsAppExecution()?.authority;
+    const native = authority?.merchantId === merchantId && authority.conversationId === sessionId;
+    // Use the committed version of the locked row, never the requested quantity.
+    const sourceKey = JSON.stringify(["cart", saved.id, saved.updatedAt, before, after]);
+    await appendJourneyEvent(tx, {
+      merchantId, stage, sourceKey, occurredAt: saved.updatedAt, channel: native ? "whatsapp" : "storefront",
+      session: { merchantId, sessionKind: "cart", sessionId, revision: 0 }
+    });
+  }
+  return { result, cart: { ...saved, items }, ...(commercial ? { commercial } : {}) };
 }
 
 export function withStorefrontCart<T>(prisma: PrismaClient, merchantId: string, sessionId: string,

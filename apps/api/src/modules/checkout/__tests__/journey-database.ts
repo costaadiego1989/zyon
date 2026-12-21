@@ -14,6 +14,7 @@ export async function journeyDatabase(t: TestContext) {
     "20260504120000_chat_and_theme",
     "20260818000000_add_ab_testing_prompts",
     "20260902000000_add_checkout_event_metadata",
+    "20260903000000_add_storefront_cart_free_shipping",
     "20260925010000_checkout_payment_selection",
     "20261221100000_sales_journeys",
     "20261221110000_sales_journey_retention",
