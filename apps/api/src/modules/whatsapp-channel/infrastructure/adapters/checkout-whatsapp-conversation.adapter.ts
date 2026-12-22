@@ -56,6 +56,14 @@ import { STOREFRONT_TELEMETRY_PORT, WHATSAPP_RECOVERY_ORIGIN_EVENT, type Storefr
 
 import { WhatsAppServiceBookingService } from "../../application/services/whatsapp-service-booking.service.js";
 
+// Meta IDs contain punctuation outside the durable checkout ID alphabet.
+// Preserve existing valid keys and derive the same private reference on replay.
+function checkoutMessageId(source?: string): string {
+  if (!source) return randomUUID();
+  if (/^[a-zA-Z0-9_-]{16,128}$/.test(source)) return source;
+  return "wa_" + createHash("sha256").update(source, "utf8").digest("hex");
+}
+
 @Injectable()
 export class CheckoutWhatsAppConversationAdapter implements WhatsAppConversationPort {
   constructor(
@@ -111,6 +119,7 @@ export class CheckoutWhatsAppConversationAdapter implements WhatsAppConversation
       session_id: session.sessionId,
       conversation_id: session.conversationId,
       user_message: input.message,
+      message_id: checkoutMessageId(input.requestId),
     }, { aiUserId: `buyer:${session.globalUserId}`, messageId: input.requestId, humanContext: input.humanContext });
     const parts = [response.message];
     const experience = response.experience;
@@ -530,7 +539,7 @@ export class CheckoutWhatsAppConversationAdapter implements WhatsAppConversation
         }
       }
       const response = await this.chat.execute({ merchant_id: input.merchantId, session_id: sessionId, conversation_id: checkout.conversationId,
-        user_message: input.message, message_id: input.messageId ?? randomUUID() });
+        user_message: input.message, message_id: checkoutMessageId(input.messageId) });
       if (recognition?.status === "recognized" && recognition.linkedAccount === true && registeredBuyer?.preferences
         && this.checkoutShipping && !state.payment) {
         const current = await this.sessions.getSession(input.merchantId, sessionId);

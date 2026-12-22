@@ -109,3 +109,26 @@ for (const scenario of ["pending", "requires_action", "approved", "cancelled", "
   assert.deepEqual(f.financial, { cancellations: 0, reassignments: 0 });
   assert.equal(f.stats.payments, 0); assert.equal(f.stats.otp, 0); assert.equal(f.stats.accountWrites, 0);
 });
+
+import { chatMessageReference } from "../../../checkout/application/services/chat-message-identity.js";
+
+test("native WhatsApp reply IDs work with durable delivery confirmation and keep stable identity", async t => {
+  const confirm = async (messageId: string) => {
+    const f = linkedCheckoutFixture();
+    try {
+      const initial = await f.start();
+      await f.select(buttonId(initial.presentation, "Entregar aqui"), messageId);
+      const id = f.requests.at(-1)!;
+      chatMessageReference({ merchant_id: f.buyer.merchantId, session_id: f.session()!.sessionId,
+        conversation_id: f.session()!.conversationId, message_id: id });
+      assert.equal(f.session()?.shippingOptions?.length, 1);
+      assert.equal(f.stats.payments, 0);
+      return id;
+    } finally { f.close(); }
+  };
+  const native = "wamid.TEST_provider_12345==";
+  const first = await confirm(native);
+  assert.equal(first, await confirm(native));
+  assert.notEqual(first, await confirm(native + "a"));
+  assert.equal(await confirm("inbox_12345678901234"), "inbox_12345678901234");
+});
