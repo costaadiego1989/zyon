@@ -25,6 +25,12 @@ test("Zyon_SCH_02", async t => {
   await b.defer(replacement, new Date(later.getTime()+1000));
   assert.equal(await a.take("cart",later),undefined);
   await a.finish((await a.take("cart",new Date(later.getTime()+2000)))!);
+  const tied = new Date(Date.now()+1000);
+  await client.query(`SELECT recovery_plan('version',m,i::text,$1::timestamp)
+    FROM unnest(ARRAY['A','B','C']) m, generate_series(1,4) i`,[tied.toISOString()]);
+  const turns = [];
+  for (let n=0; n<9; n++) turns.push((await a.take("version",tied))?.merchantId);
+  assert.deepEqual(turns,["A","B","C","A","B","C","A","B","C"]);
   // Several pages of cancelled tenants must not hide a valid deadline.
   await client.query(`DO $$ BEGIN
     PERFORM recovery_plan('idle','gone_'||i,'s',timezone('UTC',now())-interval '2 hours') FROM generate_series(1,40) i;

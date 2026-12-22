@@ -7,11 +7,13 @@ CREATE TABLE recovery_schedule (
   PRIMARY KEY(kind, merchant_id, source_id)
 );
 CREATE INDEX recovery_schedule_due_idx ON recovery_schedule(kind, merchant_id, available_at, source_id);
+-- A distinct turn orders tenants even if a whole batch shares the same millisecond.
+CREATE SEQUENCE recovery_turn_seq;
 CREATE TABLE recovery_lanes (
   kind text NOT NULL, merchant_id text NOT NULL, next_at timestamp(3) NOT NULL,
-  served_at timestamp(3), PRIMARY KEY(kind, merchant_id)
+  served_at timestamp(3), turn bigint NOT NULL DEFAULT 0, PRIMARY KEY(kind, merchant_id)
 );
-CREATE INDEX recovery_lanes_turn_idx ON recovery_lanes(kind, greatest(next_at, served_at), merchant_id);
+CREATE INDEX recovery_lanes_turn_idx ON recovery_lanes(kind, greatest(next_at, served_at), turn, merchant_id);
 CREATE INDEX recovery_wa_checkout_idx ON whatsapp_sessions(merchant_id, checkout_session_id, last_activity_at);
 CREATE INDEX recovery_wa_conversation_idx ON whatsapp_sessions(merchant_id, (conversation_state->>'conversationId'), last_activity_at);
 CREATE INDEX recovery_cart_ref_idx ON checkout_sessions(merchant_id, (cart->>'cart_ref'), created_at);
@@ -46,7 +48,7 @@ DECLARE lane recovery_lanes; task recovery_schedule; upcoming timestamp; inspect
 BEGIN
   FOR lane IN
     SELECT * FROM recovery_lanes WHERE kind=k AND greatest(next_at,served_at)<=at_time
-      ORDER BY greatest(next_at,served_at), merchant_id LIMIT 16 FOR UPDATE SKIP LOCKED
+      ORDER BY greatest(next_at,served_at), turn, merchant_id LIMIT 16 FOR UPDATE SKIP LOCKED
   LOOP
     inspected := inspected + 1;
     SELECT * INTO task FROM recovery_schedule
@@ -61,7 +63,7 @@ BEGIN
     IF upcoming IS NULL THEN
       DELETE FROM recovery_lanes WHERE kind=k AND merchant_id=lane.merchant_id;
     ELSE
-      UPDATE recovery_lanes SET next_at=upcoming,
+      UPDATE recovery_lanes SET next_at=upcoming, turn=nextval('recovery_turn_seq'),
         served_at=CASE WHEN task.source_id IS NULL AND upcoming<=at_time
           THEN at_time+interval '1 second' ELSE at_time END
         WHERE kind=k AND merchant_id=lane.merchant_id;
@@ -82,6 +84,21 @@ LANGUAGE sql STABLE SET search_path FROM CURRENT AS $$
         FROM checkout_settings WHERE merchant_id=m) s), interval '180 seconds');
 $$;
 
+-- Keep eligibility in sync with shared/commerce/cart-items.ts. Legacy
+-- snapshots may have a SKU but no quantity. Explicit zero always means empty.
+CREATE FUNCTION recovery_has_items(items jsonb) RETURNS boolean
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT EXISTS (
+    SELECT FROM jsonb_array_elements(CASE WHEN jsonb_typeof(items)='array' THEN items ELSE '[]'::jsonb END) item
+    WHERE jsonb_typeof(item)='object' AND CASE
+      WHEN NOT (item ? 'quantity') THEN jsonb_typeof(item->'sku')='string' AND item->>'sku' ~ '[^[:space:]]'
+      WHEN jsonb_typeof(item->'quantity')='number' THEN
+        (item->>'quantity')::numeric BETWEEN 1 AND 9007199254740991
+        AND trunc((item->>'quantity')::numeric)=(item->>'quantity')::numeric
+      ELSE false END
+  );
+$$;
+
 CREATE FUNCTION recovery_cancel_cart(m text, sid text) RETURNS void
 LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
 BEGIN
@@ -97,7 +114,7 @@ BEGIN
   IF sid IS NULL THEN RETURN; END IF;
   SELECT * INTO c FROM checkout_sessions WHERE merchant_id=m AND session_id=sid;
   IF NOT FOUND THEN RETURN; END IF;
-  IF jsonb_typeof(c.cart->'items') IS DISTINCT FROM 'array' OR c.cart->'items'='[]'::jsonb
+  IF NOT recovery_has_items(c.cart->'items')
      OR EXISTS(SELECT FROM completed_orders WHERE merchant_id=m AND session_id=sid)
      OR EXISTS(SELECT FROM payment_intents WHERE merchant_id=m AND session_id=sid AND status='approved') THEN
     PERFORM recovery_cancel_cart(m,sid);
@@ -105,7 +122,7 @@ BEGIN
   END IF;
   ref := coalesce(nullif(c.cart->>'cart_ref',''),sid);
   IF EXISTS(SELECT FROM storefront_carts WHERE merchant_id=m AND session_id=ref AND
-    (items='[]'::jsonb OR expires_at<=timezone('UTC',now()))) THEN
+    (NOT recovery_has_items(items) OR expires_at<=timezone('UTC',now()))) THEN
     PERFORM recovery_cancel_cart(m,sid);
     RETURN;
   END IF;
@@ -230,7 +247,7 @@ DECLARE c record;
 BEGIN
   FOR c IN SELECT merchant_id,session_id FROM checkout_sessions s
     WHERE updated_at>=timezone('UTC',now())-interval '72 hours'
-      AND jsonb_typeof(cart->'items')='array' AND cart->'items'<>'[]'::jsonb
+      AND recovery_has_items(cart->'items')
       AND NOT EXISTS(SELECT FROM recovery_attempts a WHERE a.merchant_id=s.merchant_id AND a.session_id=s.session_id)
   LOOP PERFORM recovery_refresh_cart(c.merchant_id,c.session_id); END LOOP;
   PERFORM recovery_plan('idle',merchant_id,id,last_activity_at+recovery_idle_delay(merchant_id))

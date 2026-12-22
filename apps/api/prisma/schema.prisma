@@ -7278,6 +7278,7 @@ model RecoveryLane {
   merchantId String    @map("merchant_id")
   nextAt     DateTime  @map("next_at")
   servedAt   DateTime? @map("served_at")
+  turn       BigInt    @default(0)
 
   @@id([kind, merchantId])
   @@map("recovery_lanes")
