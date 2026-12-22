@@ -11,8 +11,9 @@ import { WhatsAppAiDispatchFence } from "../whatsapp-ai-dispatch-fence.js";
 import { WhatsAppIdleJob } from "../whatsapp-idle.job.js";
 
 // Only synthetic records on the same disposable loopback database as whatsapp-idle.integration.spec.
-export async function idleFixture(t: TestContext) {
-  const db = createPrismaClient("postgresql://postgres@127.0.0.1:15565/athom_qa");
+export async function idleFixture(t: TestContext, isolatedDb?: ReturnType<typeof createPrismaClient>) {
+  // An injected test client owns a disposable schema and its teardown.
+  const db = isolatedDb ?? createPrismaClient("postgresql://postgres@127.0.0.1:15565/athom_qa");
   const merchantId = "qa_idle_" + randomUUID(), configId = randomUUID(), id = randomUUID();
   const deviceId = "META_CLOUD:" + configId, buyerPhone = "+5511000000000", conversationId = randomUUID();
   const provider = "META_CLOUD", accountId = "123456789";
@@ -27,7 +28,7 @@ export async function idleFixture(t: TestContext) {
     requests.push(JSON.parse(String(init.body)));
     return Response.json({ messages: [{ id: "wamid." + requests.length }] });
   });
-  t.after(async () => {
+  if (!isolatedDb) t.after(async () => {
     await delivery.deleteMany({ where: { merchantId } });
     await db.whatsAppWebhookInbox.deleteMany({ where: { merchantId } });
     await db.whatsAppSession.deleteMany({ where: { merchantId } });

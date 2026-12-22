@@ -1,23 +1,38 @@
+import type { PrismaClient } from "@prisma/client";
+import { PRISMA_CLIENT } from "../../../shared/persistence/persistence.module.js";
+import { RecoveryWorker } from "../../../shared/recovery/recovery-queue.js";
 import { Inject, Injectable, Logger, type OnModuleInit, type OnModuleDestroy } from "@nestjs/common";
 import { RECOVERY_TEMPLATE_LIFECYCLE_REPOSITORY, type RecoveryLifecycleRepository } from "../domain/ports/recovery-template-lifecycle.port.js";
 import { RecoveryTemplateLifecycleUseCase } from "../application/use-cases/recovery-template-lifecycle.use-case.js";
 
 @Injectable()
 export class RecoveryTemplateMonitorJob implements OnModuleInit, OnModuleDestroy {
-  private timer?: ReturnType<typeof setInterval>;
+  private readonly workers: RecoveryWorker[];
   private running = false;
   private cursor?: string;
   private readonly logger = new Logger(RecoveryTemplateMonitorJob.name);
   constructor(
     @Inject(RECOVERY_TEMPLATE_LIFECYCLE_REPOSITORY) private readonly repo: RecoveryLifecycleRepository,
     private readonly lifecycle: RecoveryTemplateLifecycleUseCase,
-  ) {}
-  onModuleInit() {
-    // Do not make a newly connected merchant wait for the first timer cycle.
-    void this.runOnce();
-    this.timer = setInterval(() => void this.runOnce(), 60_000);
+    @Inject(PRISMA_CLIENT) db?: PrismaClient,
+  ) {
+    this.workers = db ? [
+      new RecoveryWorker(db, "seed", async task => { await this.repo.seedMerchantPage(undefined, task); }, 1),
+      ...(["shared", "version"] as const).map(kind =>
+        new RecoveryWorker(db, kind, task => this.lifecycle.processDue(undefined, { ...task, kind }))),
+    ] : [];
   }
-  onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
+
+  onModuleInit() { this.start(); }
+
+  start(dedicated = false) {
+    if (!this.workers.length) throw new Error("recovery_template_queue_missing");
+    for (const worker of this.workers) worker.start(60_000, dedicated);
+  }
+
+  async onModuleDestroy() { await Promise.all(this.workers.map(worker => worker.stop())); }
+  async runScheduled() { await Promise.all(this.workers.map(worker => worker.run())); }
+
   async runOnce() {
     if (this.running) return;
     this.running = true;

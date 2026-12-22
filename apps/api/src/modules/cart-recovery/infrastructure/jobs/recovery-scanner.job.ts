@@ -1,3 +1,4 @@
+import { RecoveryWorker, type RecoveryTask } from "../../../../shared/recovery/recovery-queue.js";
 import { hasCartItems } from "../../../../shared/commerce/cart-items.js";
 import { Injectable, Inject, Logger, Optional, OnModuleInit, OnModuleDestroy } from "@nestjs/common";
 import { Prisma, type PrismaClient } from "@prisma/client";
@@ -16,26 +17,14 @@ import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module
 import type { RecoveryStrategy } from "../../domain/values/recovery-strategy.js";
 import { BUYER_ACCOUNT_REPOSITORY, type BuyerAccountRepository } from "../../../buyer-account/domain/ports/buyer-account-repository.port.js";
 
-// Recovery is promised after five minutes of real inactivity. Scan once a
-// minute so a qualified cart is dispatched within about one minute of that
-// threshold, rather than waiting for a fifteen-minute polling window.
-const SCAN_INTERVAL_MS = 60 * 1000;
 const QUIET_PERIOD_MS = 5 * 60 * 1000;
 type ScanResult = { scanned: number; attempted: number; errors: number };
 
-/**
- * RecoveryScannerJob
- *
- * Runs every minute: loads candidate sessions and delegates attempts to the
- * module's shared recovery use case, including connection/template routing.
- * Delivery is revalidated against the current checkout, order and payment
- * state immediately before delegating to the channel router.
- */
 @Injectable()
 export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(RecoveryScannerJob.name);
-  private intervalHandle: ReturnType<typeof setInterval> | null = null;
-  private initialHandle: ReturnType<typeof setTimeout> | null = null;
+  private readonly carts: RecoveryWorker;
+  private readonly qualification: RecoveryWorker;
   private stopped = false;
   private readonly activeScans = new Set<Promise<ScanResult>>();
   private readonly jitterCancels = new Set<() => void>();
@@ -49,65 +38,38 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
     @Inject(PRISMA_CLIENT) private readonly prisma: PrismaClient,
     @Inject(ATTEMPT_CART_RECOVERY_USE_CASE) private readonly attemptRecovery: Pick<AttemptCartRecoveryUseCase, "execute">,
     @Optional() @Inject(BUYER_ACCOUNT_REPOSITORY) private readonly buyerAccount?: BuyerAccountRepository,
-  ) {}
-
-  /**
-   * Start the interval on module init (NestJS lifecycle hook).
-   * Runs every minute.
-   */
-  onModuleInit(): void {
-    this.start();
+  ) {
+    this.carts = new RecoveryWorker(prisma, "cart", task => this.processScheduled(task));
+    this.qualification = new RecoveryWorker(prisma, "qualify", task => this.qualifyIdleWhatsAppSessions(task));
   }
 
-  /**
-   * Starts the scanner once.  The API bootstrap resolves this provider as a
-   * production liveness guard, while Nest lifecycle initialization remains a
-   * supported startup path for tests and local development.
-   */
-  start(): void {
-    if (this.stopped || this.intervalHandle || this.initialHandle) return;
-    // Run an initial scan shortly after boot so recovery doesn't wait a full
-    // interval after a restart, then schedule the recurring scan.
-    this.initialHandle = setTimeout(() => {
-      this.initialHandle = null;
-      this.scan().catch((err) => {
-        this.logger.error("recovery-scanner: initial scan failed", { error: err instanceof Error ? err.message : String(err) });
-      });
-    }, 5_000);
-    this.intervalHandle = setInterval(() => {
-      this.scan().catch((err) => {
-        this.logger.error(
-          "recovery-scanner: unhandled error in scheduled scan",
-          { error: err instanceof Error ? err.message : String(err) }
-        );
-      });
-    }, SCAN_INTERVAL_MS);
-    this.logger.log("recovery-scanner: scheduled for every minute (initial scan in 5s)", { intervalMs: SCAN_INTERVAL_MS });
+  onModuleInit(): void { this.start(); }
+
+  start(dedicated = false): void {
+    this.carts.start(60_000, dedicated);
+    this.qualification.start(60_000, dedicated);
   }
 
-  /**
-   * Clean up interval on module destroy (NestJS lifecycle hook).
-   */
+  async runScheduled() {
+    await this.qualification.run();
+    await this.carts.run();
+  }
+
+  async processScheduled(task: RecoveryTask) {
+    const session = await this.sessions.getSession(task.merchantId, task.sourceId);
+    if (!session?.triggerAgent || session.merchantId !== task.merchantId || session.sessionId !== task.sourceId
+      || Date.now() - new Date(session.updatedAt).getTime() > 72 * 3600_000) return;
+    return this.processSession(session, task);
+  }
+
   async onModuleDestroy(): Promise<void> {
+    await Promise.all([this.carts.stop(), this.qualification.stop()]);
     this.stopped = true;
-    if (this.initialHandle) {
-      clearTimeout(this.initialHandle);
-      this.initialHandle = null;
-    }
-    if (this.intervalHandle) {
-      clearInterval(this.intervalHandle);
-      this.intervalHandle = null;
-      this.logger.log("recovery-scanner: interval cleared");
-    }
     for (const cancel of this.jitterCancels) cancel();
     await Promise.all(this.activeScans);
   }
 
-  /**
-   * Main scan loop. Called by job scheduler every minute.
-   * Isolated: each session is processed independently; failures are logged, not fatal.
-   * Multi-instance safety: use a short random jitter to minimize collision probability.
-   */
+  // Explicit diagnostic invocation only. Scheduled runs never enumerate sessions.
   scan(): Promise<ScanResult> {
     if (this.stopped) return Promise.resolve({ scanned: 0, attempted: 0, errors: 0 });
     const scan = this.runScan();
@@ -179,7 +141,7 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
 
   /** The official channel has no browser timer. Measure its scoped persisted
    * activity before using the existing checkout scoring and recovery gates. */
-  private async qualifyIdleWhatsAppSessions(): Promise<void> {
+  private async qualifyIdleWhatsAppSessions(task?: RecoveryTask): Promise<void | Date> {
     if (!this.prisma.whatsAppSession?.findUnique || !this.prisma.$transaction) return;
     const now = Date.now(), earliest = new Date(now - 72 * 60 * 60 * 1000), latest = new Date(now - 10_000);
     const candidates = await this.prisma.$queryRaw<Array<{ id: string; merchantId: string; sessionId: string }>>(Prisma.sql`
@@ -192,7 +154,8 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
       CROSS JOIN LATERAL (SELECT CASE
         WHEN jsonb_typeof(settings.intervention_policy->'idleSeconds') = 'number'
           THEN (settings.intervention_policy->>'idleSeconds')::numeric ELSE 180 END AS seconds) idle
-      WHERE w.status = 'active' AND left(w.device_id, 11) = 'META_CLOUD:'
+      WHERE w.status = 'active'
+        ${task ? Prisma.sql`AND c.merchant_id = ${task.merchantId} AND c.session_id = ${task.sourceId}` : Prisma.empty} AND left(w.device_id, 11) = 'META_CLOUD:'
         AND w.last_activity_at BETWEEN ${earliest} AND ${latest}
         AND c.updated_at BETWEEN ${earliest} AND ${latest} AND c.trigger_agent = false
         AND GREATEST(w.last_activity_at, c.updated_at) <= ${new Date(now)}::timestamp -
@@ -214,6 +177,8 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
             ',"message",' || to_json(regexp_replace(w.buyer_phone, '[^0-9]', '', 'g'))::text || ']', 'UTF8')), 'hex'))
       ORDER BY w.last_activity_at ASC, w.id ASC LIMIT 100
     `);
+    // A turn committed to the inbox can precede its session update.
+    if (task && !candidates.length && Date.now() < task.dueAt.getTime() + 90_000) return new Date(Date.now() + 15_000);
     for (const candidate of candidates) {
       try {
         await this.prisma.$transaction(async tx => {
@@ -246,6 +211,7 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
           });
         });
       } catch (error) {
+        if (task) throw error;
         this.logger.warn("recovery-scanner: WhatsApp idle measurement failed", {
           merchantId: candidate.merchantId, sessionId: candidate.sessionId,
           error: error instanceof Error ? error.message : String(error),
@@ -280,7 +246,7 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
       status: { in: ["pending", "processing", "blocked"] } }, select: { id: true } });
   }
 
-  private async processSession(session: CheckoutSession): Promise<void> {
+  private async processSession(session: CheckoutSession, task?: RecoveryTask): Promise<void | Date> {
     if (this.stopped) return;
     // Dedup: skip if attempt already exists for this session
     const existingAttempt = await this.attempts.existsForSession(session.merchantId, session.sessionId);
@@ -355,6 +321,7 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
       });
       eventNames = rows.map((r) => r.eventName);
     } catch (err) {
+      if (task) throw err;
       this.logger.warn("recovery-scanner: event lookup failed", { error: err instanceof Error ? err.message : String(err) });
     }
     if (this.stopped) return;
@@ -372,6 +339,7 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
       const cfg = await this.strategyPrefs.getConfig(session.merchantId);
       forcedStrategy = this.buildForcedStrategy(cfg, buyerHistoryContext.recent_skus);
     } catch (error) {
+      if (task) throw error;
       this.logger.warn("recovery-scanner: strategy configuration unavailable", { merchantId: session.merchantId });
       return;
     }
@@ -419,7 +387,9 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
     // Re-read authoritative state immediately before any channel routing. A
     // score created earlier must never override a resumed session, a completed
     // order, an approved payment, or an empty cart.
-    const lastBuyerActivityAt = await this.eligibleActivity(session);
+    let blocked = false;
+    const lastBuyerActivityAt = await this.eligibleActivity(session, "candidate", task ? () => { blocked = true; } : undefined);
+    if (blocked) return new Date(Date.now() + 60_000);
     if (!lastBuyerActivityAt || this.stopped) return;
 
     // Reuse the module's composition, including connection/template checks.
@@ -468,13 +438,15 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
   }
 
   async isStillEligible(scanned: CheckoutSession, expectedActivity?: Date): Promise<boolean> {
-    const activity = await this.eligibleActivity(scanned);
+    const activity = await this.eligibleActivity(scanned, "claimed");
     return !!activity && (!expectedActivity || expectedActivity.getTime() === activity.getTime());
   }
 
-  private async eligibleActivity(scanned: CheckoutSession): Promise<Date | null> {
+  // A follow-up can still be validating a claim while this scanner drains.
+  // Lifecycle state governs new work, not the buyer's authorization.
+  private async eligibleActivity(scanned: CheckoutSession, phase: "candidate" | "claimed", retry?: () => void): Promise<Date | null> {
     const current = await this.sessions.getSession(scanned.merchantId, scanned.sessionId);
-    if (this.stopped) return null;
+    if (phase === "candidate" && this.stopped) return null;
     if (!current || current.globalUserId !== scanned.globalUserId ||
       new Date(current.updatedAt).getTime() !== new Date(scanned.updatedAt).getTime()) return null;
     const items = (current.cart as { items?: unknown[] } | null | undefined)?.items;
@@ -522,13 +494,16 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
         lastBuyerActivity = Math.max(updatedAt, whatsapp.lastActivityAt.getTime());
         if (whatsapp.status !== "active" || !Number.isFinite(lastBuyerActivity) || Date.now() - lastBuyerActivity
           < Math.max(QUIET_PERIOD_MS, this.idleSeconds(setting?.interventionPolicy) * 1000)) return null;
-        if (whatsapp.deviceId.startsWith("META_CLOUD:") && await this.hasPendingWhatsAppInput(this.prisma, whatsapp)) return null;
+        if (whatsapp.deviceId.startsWith("META_CLOUD:") && await this.hasPendingWhatsAppInput(this.prisma, whatsapp)) {
+          retry?.();
+          return null;
+        }
       }
       const completed = await (this.prisma as any).completedOrder?.findFirst?.({
         where: { merchantId: current.merchantId, sessionId: current.sessionId },
         select: { id: true },
       });
-      if (this.stopped) return null;
+      if (phase === "candidate" && this.stopped) return null;
       if (completed) {
         this.logger.debug("recovery-scanner: order already completed", { merchantId: current.merchantId, sessionId: current.sessionId });
         return null;
@@ -537,12 +512,13 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
         where: { merchantId: current.merchantId, sessionId: current.sessionId, status: "approved" },
         select: { id: true },
       });
-      if (this.stopped) return null;
+      if (phase === "candidate" && this.stopped) return null;
       if (approvedPayment) {
         this.logger.debug("recovery-scanner: payment already approved", { merchantId: current.merchantId, sessionId: current.sessionId });
         return null;
       }
     } catch (error) {
+      if (retry) throw error;
       // A failed authority lookup cannot be treated as permission to contact.
       this.logger.warn("recovery-scanner: dispatch eligibility unavailable", {
         merchantId: current.merchantId,

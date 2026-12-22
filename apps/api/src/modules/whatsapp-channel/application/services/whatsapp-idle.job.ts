@@ -1,3 +1,4 @@
+import { RecoveryWorker, type RecoveryTask } from "../../../../shared/recovery/recovery-queue.js";
 import { hasCartItems } from "../../../../shared/commerce/cart-items.js";
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import type { CheckoutInterventionPolicy } from "@zyon/shared-types";
@@ -25,8 +26,8 @@ const positive = (v: unknown, fallback: number) => typeof v === "number" && Numb
 @Injectable()
 export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(WhatsAppIdleJob.name);
-  private timer?: ReturnType<typeof setInterval>;
-  private running?: Promise<void>;
+  private readonly worker: RecoveryWorker;
+  get running() { return this.worker.running; }
   private stopped = false;
   private readonly active = new Set<string>();
 
@@ -34,23 +35,26 @@ export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
     @Inject(WHATSAPP_HANDOFF_READER) private readonly handoff: WhatsAppHandoffReader,
     @Inject(WhatsAppAiDispatchFence) private readonly fence: WhatsAppAiDispatchFence,
     @Inject(WHATSAPP_SENDER_PORT) private readonly sender: WhatsAppSenderPort,
-    @Inject(GenerateNudgeUseCase) private readonly nudges: GenerateNudgeUseCase) {}
-
-  onModuleInit() {
-    this.timer = setInterval(() => {
-      const scan = this.scan().catch(() => this.logger.error("whatsapp_idle_scan_failed"));
-      this.running = Promise.all([this.running, scan]).then(() => undefined);
-    }, 15_000);
-    this.timer.unref();
+    @Inject(GenerateNudgeUseCase) private readonly nudges: GenerateNudgeUseCase) {
+    this.worker = new RecoveryWorker(db, "idle", task => this.processScheduled(task), maxDispatches);
   }
+
+  onModuleInit() { this.start(); }
+  start(dedicated = false) { this.worker.start(15_000, dedicated); }
+  runScheduled() { return this.worker.run(); }
 
   async onModuleDestroy() {
+    await this.worker.stop();
     this.stopped = true;
-    if (this.timer) clearInterval(this.timer);
-    await this.running;
   }
 
-  async scan() {
+  async processScheduled(task: RecoveryTask) {
+    if (Date.now() > task.dueAt.getTime() + 90_000) return;
+    const dispatched = await this.scan(task);
+    if (!dispatched && Date.now() + 15_000 <= task.dueAt.getTime() + 90_000) return new Date(Date.now() + 15_000);
+  }
+
+  async scan(task?: RecoveryTask) {
     // Bound the due window: a restart must not backfill dormant conversations.
     const now = new Date(Date.now());
     const expired = new Date(now.getTime() - reservationMs);
@@ -70,7 +74,8 @@ export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
       CROSS JOIN LATERAL (SELECT 'idle_notification:' || encode(sha256(convert_to(i.id, 'UTF8')), 'hex') AS id) key
       CROSS JOIN LATERAL (SELECT CASE WHEN jsonb_typeof(s.intervention_policy->'idleSeconds') = 'number'
         THEN (s.intervention_policy->>'idleSeconds')::numeric ELSE 180 END AS seconds) idle
-      WHERE w.status = 'active' AND left(w.device_id, 11) = 'META_CLOUD:'
+      WHERE w.status = 'active'
+        ${task ? Prisma.sql`AND w.merchant_id = ${task.merchantId} AND w.id = ${task.sourceId}` : Prisma.empty} AND left(w.device_id, 11) = 'META_CLOUD:'
         AND w.last_activity_at BETWEEN ${now}::timestamp - INTERVAL '62 minutes' AND ${now}::timestamp
         AND EXTRACT(EPOCH FROM (${now}::timestamp - w.last_activity_at)) BETWEEN idle.seconds AND idle.seconds + 90
         AND i.response_state->>'phase' = 'complete' AND COALESCE(s.mode, '') <> 'manual_only'
@@ -78,6 +83,7 @@ export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
         AND NOT EXISTS (SELECT 1 FROM whatsapp_deliveries d WHERE d.id = key.id
           AND NOT (d.state = 'idle_reserved' AND d.provider_message_id IS NULL AND d.updated_at <= ${expired}::timestamp))
       ORDER BY w.last_activity_at, w.id LIMIT 100`);
+    if (task) return candidates.length ? this.dispatch(candidates[0]) : false;
     // A slow generation must not block other sessions or the next scheduled scan.
     const worker = async () => {
       while (!this.stopped && this.active.size < maxDispatches) {
@@ -234,5 +240,6 @@ export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
     await this.db.whatsAppDelivery.updateMany({ where: sending,
       data: { state: accepted ? "sent" : result.status === "failed" ? "notification_delivery_failed" : "submission_unknown",
         providerMessageId: accepted ? result.messageId : null } });
+    return true;
   }
 }

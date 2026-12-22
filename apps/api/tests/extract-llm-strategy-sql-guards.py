@@ -41,7 +41,8 @@ for directory in sorted(root.iterdir()):
     '20261221110000_sales_journey_retention',
     '20261221120000_journey_referrals',
     '20261221130000_journey_ad_evidence',
-    '20261221140000_recovery_template_steps'):
+    '20261221140000_recovery_template_steps',
+    '20261221235000_recovery_schedule'):
         continue
     data = path.read_bytes()
     sources.append({'migration': directory.name, 'sha256': hashlib.sha256(data).hexdigest()})

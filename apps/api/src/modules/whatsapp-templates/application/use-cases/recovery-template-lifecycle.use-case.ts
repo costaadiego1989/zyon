@@ -2,7 +2,7 @@ import { isAuthenticationTemplateType } from "../../domain/catalog/template-type
 import { prepareSalesWhatsApp, salesDefaults, salesTemplateType, validateSalesEdit } from "../../domain/sales-template-content.js";
 import { BadRequestException, ConflictException, Inject, Injectable } from "@nestjs/common";
 import { createHash } from "node:crypto";
-import { RECOVERY_TEMPLATE_LIFECYCLE_REPOSITORY, type RecoveryLifecycleRepository, type RecoveryTemplateInitializer, type RecoveryLifecycleRecord, type RecoveryStepEdit, type RecoveryStepRestore } from "../../domain/ports/recovery-template-lifecycle.port.js";
+import { RECOVERY_TEMPLATE_LIFECYCLE_REPOSITORY, type RecoveryLifecycleRepository, type TemplateTarget, type RecoveryTemplateInitializer, type RecoveryLifecycleRecord, type RecoveryStepEdit, type RecoveryStepRestore } from "../../domain/ports/recovery-template-lifecycle.port.js";
 import { TEMPLATE_SUBMISSION_PORT, type TemplateSubmissionPort } from "../../domain/ports/template-submission.port.js";
 import { WHATSAPP_CONFIG_REPOSITORY, type WhatsAppConfigRepository } from "../../../whatsapp-channel/domain/ports/whatsapp-config-repository.port.js";
 import { connectedMetaCloudRecoveryCredentials, isApprovedSalesTemplate } from "../../domain/services/recovery-whatsapp-policy.js";
@@ -168,10 +168,10 @@ export class RecoveryTemplateLifecycleUseCase implements RecoveryTemplateInitial
     return this.record(merchantId, type, "whatsapp");
   }
 
-  async processDue(at?: Date) {
+  async processDue(at?: Date, target?: TemplateTarget & { kind: "shared" | "version" }) {
     const now = at ?? new Date();
-    const shared = await this.repo.due(now);
-    const steps = this.repo.steps ? await this.repo.steps.dueSteps(now) : [];
+    const shared = target?.kind === "version" ? [] : await this.repo.due(now, target);
+    const steps = target?.kind !== "shared" && this.repo.steps ? await this.repo.steps.dueSteps(now, target) : [];
     const rows = [...shared, ...steps.map(stepRecord)];
     rows.sort((a, b) => (a.metaNextCheckAt?.getTime() ?? 0) - (b.metaNextCheckAt?.getTime() ?? 0));
     await this.processRows(rows, at);

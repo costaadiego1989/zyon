@@ -24,6 +24,8 @@ export interface RecoveryStepEdit {
 
 export type RecoveryStepRestore = Pick<RecoveryStepEdit, "step" | "channel" | "expectedRevision"> & { versionId: string };
 
+export type TemplateTarget = { merchantId: string; sourceId: string };
+
 export interface RecoveryStepRepository {
   stepHistory(merchantId: string): Promise<{
     selections: RecoveryTemplateSelection[];
@@ -34,7 +36,7 @@ export interface RecoveryStepRepository {
   restoreStep(merchantId: string, authorId: string, source: RecoveryTemplateVersion, expectedRevision: number, checkedAt: Date): Promise<RecoveryTemplateVersion>;
   saveStep(merchantId: string, authorId: string, edit: RecoveryStepEdit, wabaId: string | null): Promise<RecoveryTemplateVersion>;
   stepVersion(merchantId: string, id: string): Promise<RecoveryTemplateVersion | null>;
-  dueSteps(now: Date): Promise<RecoveryTemplateVersion[]>;
+  dueSteps(now: Date, target?: TemplateTarget): Promise<RecoveryTemplateVersion[]>;
 }
 
 export interface RecoveryLifecycleRepository {
@@ -43,10 +45,10 @@ export interface RecoveryLifecycleRepository {
   read(merchantId: string, type?: string): Promise<{ email: RecoveryLifecycleRecord; whatsapp: RecoveryLifecycleRecord }>;
   save(merchantId: string, input: RecoveryTemplateEdit, type?: string): Promise<void>;
   restore?(record: RecoveryLifecycleRecord, version: import("./whatsapp-template-repository.port.js").ApprovedTemplateVersion, checkedAt: Date): Promise<void>;
-  due(now: Date): Promise<RecoveryLifecycleRecord[]>;
+  due(now: Date, target?: TemplateTarget): Promise<RecoveryLifecycleRecord[]>;
   claim(record: RecoveryLifecycleRecord, now: Date, submitting: boolean): Promise<boolean>;
   complete(record: RecoveryLifecycleRecord, patch: {
     status: string; wabaId?: string; contentSid?: string | null; reason?: string | null; checkedAt?: Date; nextCheckAt: Date | null;
   }, submitting: boolean): Promise<void>;
-  seedMerchantPage(afterId?: string): Promise<string | undefined>;
+  seedMerchantPage(afterId?: string, target?: TemplateTarget): Promise<string | undefined>;
 }

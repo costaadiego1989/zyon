@@ -7,7 +7,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { PrismaClient, RecoveryTemplateSelection, RecoveryTemplateVersion } from "@prisma/client";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
 import { type RecoveryTemplateEdit } from "../../domain/recovery-template-content.js";
-import type { RecoveryLifecycleRecord, RecoveryLifecycleRepository, RecoveryStepEdit } from "../../domain/ports/recovery-template-lifecycle.port.js";
+import type { RecoveryLifecycleRecord, RecoveryLifecycleRepository, TemplateTarget, RecoveryStepEdit } from "../../domain/ports/recovery-template-lifecycle.port.js";
 
 @Injectable()
 export class PrismaRecoveryTemplateLifecycleRepository implements RecoveryLifecycleRepository {
@@ -125,9 +125,9 @@ export class PrismaRecoveryTemplateLifecycleRepository implements RecoveryLifecy
     return this.prisma.recoveryTemplateVersion.findFirst({ where: { merchantId, id } });
   }
 
-  dueSteps(now: Date) {
+  dueSteps(now: Date, target?: TemplateTarget) {
     return this.prisma.recoveryTemplateVersion.findMany({
-      where: { channel: "whatsapp", nextCheckAt: { lte: now }, OR: [
+      where: { ...(target ? { id: target.sourceId, merchantId: target.merchantId } : {}), channel: "whatsapp", nextCheckAt: { lte: now }, OR: [
         { candidateFor: { some: {} } }, { activeFor: { some: {} } },
         // Finish reconciling already submitted revisions even after a later edit.
         { status: { in: ["submitted", "submitting", "submission_unknown"] } },
@@ -193,13 +193,18 @@ export class PrismaRecoveryTemplateLifecycleRepository implements RecoveryLifecy
     });
   }
 
-  async due(now: Date): Promise<RecoveryLifecycleRecord[]> {
+  async due(now: Date, target?: TemplateTarget): Promise<RecoveryLifecycleRecord[]> {
     const connections = await this.prisma.whatsAppChannelConfig.findMany({
-      where: { enabled: true, status: "ACTIVE", provider: "META_CLOUD" }, select: { merchantId: true },
+      where: { ...(target ? { merchantId: target.merchantId } : {}), enabled: true, status: "ACTIVE", provider: "META_CLOUD" }, select: { merchantId: true },
     });
-    if (connections.length === 0) return [];
+    // Expired submissions must be closed as unknown even after disconnection.
+    // The lifecycle handles that state locally before any provider operation.
     return (this.prisma as any).postSaleMessageTemplate.findMany({
-      where: { merchantId: { in: connections.map(c => c.merchantId) }, type: { in: [...WHATSAPP_TEMPLATE_TYPES] }, channel: "whatsapp", isActive: true, metaNextCheckAt: { lte: now } },
+      where: {
+        ...(target ? { id: target.sourceId, merchantId: target.merchantId } : {}),
+        OR: [{ merchantId: { in: connections.map(c => c.merchantId) } }, { metaStatus: "submitting" }],
+        type: { in: [...WHATSAPP_TEMPLATE_TYPES] }, channel: "whatsapp", isActive: true, metaNextCheckAt: { lte: now },
+      },
       orderBy: [{ metaNextCheckAt: "asc" }, { id: "asc" }], take: 50,
     });
   }
@@ -308,10 +313,10 @@ export class PrismaRecoveryTemplateLifecycleRepository implements RecoveryLifecy
     if (result.count !== 1) throw new ConflictException("template_revision_conflict");
   }
 
-  async seedMerchantPage(afterId?: string): Promise<string | undefined> {
+  async seedMerchantPage(afterId?: string, target?: TemplateTarget): Promise<string | undefined> {
     const merchants = await this.prisma.merchant.findMany({ where: {
-      ...(afterId ? { id: { gt: afterId } } : {}),
-      whatsappChannelConfig: { is: { enabled: true, status: "ACTIVE", provider: "META_CLOUD" } },
+      ...(target ? { id: target.merchantId } : afterId ? { id: { gt: afterId } } : {}),
+      whatsappChannelConfig: { is: { ...(target ? { id: target.sourceId } : {}), enabled: true, status: "ACTIVE", provider: "META_CLOUD" } },
     }, orderBy: { id: "asc" }, take: 5, select: { id: true } });
     for (const merchant of merchants) {
       for (const type of WHATSAPP_TEMPLATE_TYPES) await this.ensure(merchant.id, type);
