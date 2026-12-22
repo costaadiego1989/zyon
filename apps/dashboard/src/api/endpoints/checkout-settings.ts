@@ -3,6 +3,32 @@ import { dashboardFetch, dashboardJson, readDashboardJson } from "../http/client
 import { reportError } from "../../lib/observability/error-reporter.js";
 import type { CheckoutSettings, CheckoutSettingsPatch } from "../types.js";
 
+import type { ConversionChannel, ConversionStrategy, ConversionFeature } from "@zyon/shared-types";
+
+export type ConversionFilters = {
+  from: string;
+  to: string;
+  channel?: ConversionChannel;
+  strategy?: ConversionStrategy;
+  feature?: ConversionFeature;
+};
+export type ConversionReport = {
+  sessions: number;
+  converted: number;
+  orders: number;
+  exposed: number;
+  accepted: number;
+  declined: number;
+  paidCents: number;
+  attributedCents: number;
+  discountCents: number;
+  abandonment: Record<string, number>;
+  acceptanceRate: number | null;
+  conversionRate: number | null;
+  averageCents: number | null;
+  margin: { beforeCents: number; afterCents: number; impactCents: number } | null;
+};
+
 export type CheckoutEditorSettings = CheckoutSettings & {
   etag?: string;
   idle?: Record<IdleChannel, ResolvedIdlePolicy> & { agent: { tone?: string; persona?: string } };
@@ -17,6 +43,14 @@ export function checkoutSettingsEndpoints(base: string, f: typeof fetch) {
   }
 
   return {
+    getCheckoutConversion(merchantId: string, filters: ConversionFilters): Promise<ConversionReport> {
+      const query = new URLSearchParams();
+      for (const [key, value] of Object.entries(filters)) if (value) query.set(key, value);
+      return dashboardJson(base, `/merchants/${encodeURIComponent(merchantId)}/analytics/checkout-conversion?${query}`, { method: "GET", cache: "no-store" }, f);
+    },
+    previewConversion(request: import("@zyon/shared-types").ConversionPreviewRequest): Promise<import("@zyon/shared-types").ConversionPreviewResult> {
+      return dashboardJson(base, "/checkout-settings/conversion-preview", {method:"POST",jsonBody:request}, f);
+    },
     getCheckoutSettings(): Promise<CheckoutEditorSettings> {
       return editorRequest({ method: "GET", cache: "no-store" });
     },

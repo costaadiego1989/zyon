@@ -1,4 +1,5 @@
-import type { Prisma, PrismaClient } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
+import { validConversion } from "../domain/entities/checkout-settings.entity.js";
 import type { CheckoutSettings } from "@zyon/shared-types";
 import type { CheckoutSettingsRepository } from "../domain/ports/checkout-settings-repository.port.js";
 import { OptimisticConcurrencyError } from "../../../shared/http/http-contract.errors.js";
@@ -58,6 +59,7 @@ function toCreate(settings: CheckoutSettings) {
 
 function toUpdate(settings: CheckoutSettings) {
   return {
+    conversion: settings.conversion ? settings.conversion as unknown as Prisma.InputJsonValue : Prisma.DbNull,
     mode: settings.mode,
     widgetBehavior: settings.widgetBehavior as unknown as Prisma.InputJsonValue,
     interventionPolicy: settings.interventionPolicy as unknown as Prisma.InputJsonValue,
@@ -77,11 +79,13 @@ function toCheckoutSettings(row: {
   triggerRules: unknown;
   suppressionRules: unknown;
   handoff: unknown;
+  conversion?: unknown;
   advancedRules: unknown;
   createdAt: Date;
   updatedAt: Date;
 }): CheckoutSettings {
   return {
+    ...(validConversion(row.conversion) && { conversion: row.conversion }),
     merchantId: row.merchantId,
     mode: row.mode as CheckoutSettings["mode"],
     widgetBehavior: row.widgetBehavior as CheckoutSettings["widgetBehavior"],

@@ -1185,7 +1185,62 @@ export interface CheckoutHandoffSettings {
   channels: Array<"email" | "whatsapp" | "chat">;
 }
 
+export const conversionChannels = ["storefront", "whatsapp"] as const;
+export const conversionStrategies = ["savings", "balanced", "ticket"] as const;
+export const conversionFeatures = ["coupon", "countdown", "shipping", "reviews", "complement", "payment", "cashback", "savings"] as const;
+export type ConversionChannel = typeof conversionChannels[number];
+export type ConversionStrategy = typeof conversionStrategies[number];
+export type ConversionFeature = typeof conversionFeatures[number];
+
+export interface ConversionPolicy {
+  intelligent: boolean;
+  strategy: ConversionStrategy;
+  features: Record<ConversionFeature, boolean>;
+}
+export type ConversionSettings = Partial<Record<ConversionChannel, ConversionPolicy>>;
+
+export interface ConversionProgress {
+  minimumCents: number;
+  eligibleCents: number;
+  gapCents: number;
+  state: "pending" | "eligible" | "applied";
+}
+export type ConversionAction = {
+  offerId: string;
+  revision: string;
+  expiresAt?: string;
+} & (
+  | { kind: "coupon"; code: string; benefit: string; discountCents?: number }
+  | { kind: "complement"; productId: string; variantId?: string; name: string; priceCents: number }
+);
+
+export interface ConversionPreviewRequest {
+  policy: ConversionPolicy;
+  channel: ConversionChannel;
+  variantId?: string;
+  quantity: number;
+  acceptedOffer?: string;
+}
+export interface ConversionPreviewResult {
+  products: { variantId: string; name: string; sku: string; available: number }[];
+  items: { variantId: string; name: string; quantity: number; priceCents: number; imageUrl?: string }[];
+  totalCents: number;
+  view?: ConversionView;
+}
+
+export interface ConversionView {
+  strategy: ConversionStrategy;
+  savingsCents?: number;
+  shipping?: ConversionProgress;
+  cashback?: ConversionProgress & { projectedCents: number };
+  payment?: string[];
+  review?: { productId: string; productName?: string; text: string };
+  action?: ConversionAction;
+  countdown?: boolean;
+}
+
 export interface CheckoutSettings {
+  conversion?: ConversionSettings;
   merchantId: string;
   mode: CheckoutSettingsMode;
   widgetBehavior: CheckoutWidgetBehavior;
@@ -1201,6 +1256,7 @@ export interface CheckoutSettings {
 export type IdlePolicyPatch = IdleMessage & { channel: IdleChannel; expectedRevision: number };
 
 export interface CheckoutSettingsPatch {
+  conversion?: ConversionSettings;
   idlePolicy?: IdlePolicyPatch;
   mode?: CheckoutSettingsMode;
   widgetBehavior?: Partial<CheckoutWidgetBehavior>;

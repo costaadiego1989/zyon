@@ -52,8 +52,12 @@ export function linkedCheckoutFixture(options: { refreshUnavailable?: boolean; r
   start.getPaymentCapabilities = async () => ({ pix: true, card: true, boleto: false, crypto: false } as any);
   const chat = createSendChatUseCase(repository, { conversation: new DeterministicConversationAdapter(), customerService: customers,
     shippingService: shipping, offerService: new CheckoutOfferService(repository) });
+  const requests: string[] = [];
   const args: any[] = [];
-  args[0] = chat; args[1] = repository;
+  args[0] = { execute: (request: Parameters<typeof chat.execute>[0]) => {
+    requests.push(request.message_id ?? "");
+    return chat.execute(request);
+  } }; args[1] = repository;
   args[2] = { execute: async () => ({ message: "Finalizando", blocks: [{ type: "checkout_prepared", data: {} }], suggested_next: [] }) };
   args[3] = { executeForMerchant: async () => ({ name: "Loja QA" }) }; args[4] = start; args[7] = authority;
   args[8] = { execute: async () => { stats.payments++; assert.fail("delivery selection cannot submit a charge"); } };
@@ -66,19 +70,19 @@ export function linkedCheckoutFixture(options: { refreshUnavailable?: boolean; r
   let state: WhatsAppConversationState = { version: 1, conversationId: buyer.conversationId, stage: "store", history: [], revision: "", page: 0, previousViews: [] };
   let revision = 0, selections: Record<string, StoreUiAction> = {};
   const originalFetch = globalThis.fetch;
-  async function turn(message: string, action?: StoreUiAction) {
-    const response = await adapter.respondStore({ merchantId: buyer.merchantId, buyer: { globalUserId: "old_guest", phone: customer.phone }, message, action, state,
+  async function turn(message: string, action?: StoreUiAction, messageId?: string) {
+    const response = await adapter.respondStore({ merchantId: buyer.merchantId, buyer: { globalUserId: "old_guest", phone: customer.phone }, message, action, state, messageId,
       verifiedSender: { inboxId: "synthetic_current_inbox", leaseToken: "synthetic_current_lease", deviceId: "META_CLOUD:synthetic_config", fromNumber: customer.phone } });
     state = response.state;
     const view = buildMetaUiView(response), presentation = presentMetaUi(view, "linked-" + ++revision, 0, { native: true });
     selections = presentation.selections;
     return { response, view, presentation };
   }
-  return { repository, buyer, stats, cart, financial,
+  return { repository, buyer, stats, cart, financial, requests,
     start: () => turn("Finalizar compra", { kind: "tool", tool: "checkout", args: {} }),
     turn,
-    select: (id: string) => { const action = selections[id]; assert.ok(action, "selection must belong to the current rendered menu");
-      assert.equal(action.kind, "message"); return turn(action.kind === "message" ? action.message : "", action); },
+    select: (id: string, messageId?: string) => { const action = selections[id]; assert.ok(action, "selection must belong to the current rendered menu");
+      assert.equal(action.kind, "message"); return turn(action.kind === "message" ? action.message : "", action, messageId); },
     session: () => state.checkoutSessionId ? repository.getSession(buyer.merchantId, state.checkoutSessionId) : undefined,
     setLinked: (value: boolean) => { linkedProof = value; },
     setPreferences: (value: TrustedWhatsAppCheckoutBuyer["preferences"]) => { buyer.preferences = value; },

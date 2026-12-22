@@ -10,6 +10,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog.js";
 import { Button } from "../../components/Button.js";
 import { TabBar } from "../../components/TabBar.js";
 import { useCheckoutSettingsPage } from "./useCheckoutSettingsPage.js";
+import { ConversionSettings } from "./components/ConversionSettings.js";
 import { SectionRail } from "./components/SectionRail.js";
 import { SettingRow } from "./components/SettingRow.js";
 import { ToggleSwitch } from "./components/ToggleSwitch.js";
@@ -134,13 +135,25 @@ export function CheckoutSettingsPage(props: {
               { key: "triggers", panelId: "checkout-triggers", label: "Quando ajudar", icon: <Zap size={16} /> },
               { key: "discounts", panelId: "checkout-discounts", label: "Descontos", icon: <BadgePercent size={16} /> },
               { key: "rules", panelId: "checkout-rules", label: "Regras avançadas", icon: <ListChecks size={16} /> },
+              { key: "conversion", panelId: "checkout-conversion", label: "Conversão", icon: <MessageCircle size={16} /> },
             ]}
             activeTab={vm.activeTab}
-            onTabChange={(k) => vm.setActiveTab(k as "triggers" | "discounts" | "rules")}
+            onTabChange={(k) => vm.setActiveTab(k as typeof vm.activeTab)}
           />
 
           <div className="cfg-panel" role="tabpanel" tabIndex={0} id={"checkout-" + vm.activeTab}
             aria-labelledby={"checkout-" + vm.activeTab + "-tab"}>
+
+            {vm.activeTab === "conversion" && (
+              <SectionErrorBoundary sectionName="Conversão">
+                <ConversionSettings
+                  me={props.me}
+                  value={vm.draft.conversion}
+                  onChange={(conversion) => vm.patchDraft({ conversion })}
+                  disabled={vm.busy || vm.reloadRequired || !vm.settings}
+                />
+              </SectionErrorBoundary>
+            )}
 
             {vm.activeTab === "triggers" && <>
             {/* 4 — Triggers */}

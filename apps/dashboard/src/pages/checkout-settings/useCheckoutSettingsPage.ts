@@ -28,7 +28,7 @@ export interface CheckoutSettingsViewModel {
   draft: Draft | null;
   busy: boolean;
   message: { text: string; kind: "info" | "error" } | null;
-  activeTab: "triggers" | "discounts" | "rules";
+  activeTab: "triggers" | "discounts" | "rules" | "conversion";
   dirty: boolean;
   reloadRequired: boolean;
   errors: ValidationErrors;
@@ -41,7 +41,7 @@ export interface CheckoutSettingsViewModel {
   includeRecoveryRule: (rule: CheckoutSettings["advancedRules"][number]) => void;
   patchDraft: (partial: Partial<Draft>) => void;
   patchTrigger: (trigger: CheckoutTriggerName, partial: Partial<{ enabled: boolean; message: string; cooldownSeconds: number; couponCode: string }>) => void;
-  setActiveTab: (tab: "triggers" | "discounts" | "rules") => void;
+  setActiveTab: (tab: "triggers" | "discounts" | "rules" | "conversion") => void;
   openRuleEditor: (rule: AdvancedRule | null) => void;
   closeRuleEditor: () => void;
   addRule: (rule: AdvancedRule) => void;
@@ -66,7 +66,7 @@ export function useCheckoutSettingsPage(props: {
   const request = useRef(0);
   const [message, setMessage] = useState<{ text: string; kind: "info" | "error" } | null>(null);
   const [reloadRequired, setReloadRequired] = useState(false);
-  const [activeTab, setActiveTab] = useState<"triggers" | "discounts" | "rules">("triggers");
+  const [activeTab, setActiveTab] = useState<"triggers" | "discounts" | "rules" | "conversion">("triggers");
   const [editingRule, setEditingRule] = useState<AdvancedRule | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
 
@@ -164,6 +164,7 @@ export function useCheckoutSettingsPage(props: {
   function restoreDefaults() {
     setDraft({ ...savedDraft, ...DEFAULT_DRAFT,
       // Presentation belongs to the store; this page cannot change hidden settings.
+      conversion: savedDraft?.conversion ?? {},
       idle: savedDraft?.idle ?? DEFAULT_DRAFT.idle,
       mode: savedDraft?.mode ?? DEFAULT_DRAFT.mode,
       openWidgetOnTrigger: savedDraft?.openWidgetOnTrigger ?? DEFAULT_DRAFT.openWidgetOnTrigger,

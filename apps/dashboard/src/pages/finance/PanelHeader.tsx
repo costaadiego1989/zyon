@@ -2,7 +2,7 @@ import type React from "react";
 
 export const kickerStyle: React.CSSProperties = { color: "var(--color-text-faint)", font: "500 13px var(--font-sans)", letterSpacing: "normal", textTransform: "none" };
 const panelHeaderStyle: React.CSSProperties = { display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 14, padding: "20px 20px 16px" };
-const panelTitleStyle: React.CSSProperties = { margin: "6px 0 0", color: "var(--color-text)", font: "600 16px var(--font-sans)", letterSpacing: "-0.01em" };
+export const panelTitleStyle: React.CSSProperties = { margin: "6px 0 0", color: "var(--color-text)", font: "600 16px var(--font-sans)", letterSpacing: "-0.01em" };
 
 interface PanelHeaderProps {
   eyebrow: string;

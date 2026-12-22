@@ -1,3 +1,4 @@
+import { GetCheckoutConversionUseCase } from "./application/use-cases/get-checkout-conversion.use-case.js";
 import { Module } from "@nestjs/common";
 import { ProductAnalyticsGuard } from "../checkout/application/service-overview-routing.js";
 import type { PrismaClient } from "@prisma/client";
@@ -22,6 +23,7 @@ import { GA4MeasurementService } from "./infrastructure/ga4-measurement.service.
   controllers: [AnalyticsController],
   providers: [
     ProductAnalyticsGuard,
+    GetCheckoutConversionUseCase,
     {
       provide: ANALYTICS_REPOSITORY_PORT,
       useFactory: (prisma: PrismaClient) => new PrismaAnalyticsRepository(prisma),

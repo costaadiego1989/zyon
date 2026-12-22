@@ -1,4 +1,7 @@
-import { Controller, ForbiddenException, Get, Param, Query, Req, UseGuards } from "@nestjs/common";
+import { GetCheckoutConversionUseCase } from "../../application/use-cases/get-checkout-conversion.use-case.js";
+import { z } from "zod";
+import { conversionChannels, conversionFeatures, conversionStrategies } from "@zyon/shared-types";
+import { Inject, BadRequestException, Controller, ForbiddenException, Get, Param, Query, Req, UseGuards } from "@nestjs/common";
 import { AuthGuard, currentUser } from "../../../auth/presentation/auth.guard.js";
 import { RequirePlan } from "../../../../shared/guards/require-plan.decorator.js";
 import { RequirePlanGuard } from "../../../../shared/guards/require-plan.guard.js";
@@ -21,6 +24,26 @@ export class AnalyticsController {
     private readonly getPaymentMetrics: GetPaymentMetricsUseCase,
     private readonly getCustomerMetrics: GetCustomerMetricsUseCase,
   ) {}
+
+  @Inject(GetCheckoutConversionUseCase)
+  private readonly conversion!: GetCheckoutConversionUseCase;
+
+  @Get(":mid/analytics/checkout-conversion")
+  @RequirePlan("STORE_ONLY", "BOTH")
+  async checkoutConversion(@Req() req: any, @Param("mid") merchantId: string, @Query() query: unknown) {
+    this.assertOwnership(req, merchantId);
+    const parsed = z.object({
+      from: z.string().date(), to: z.string().date(),
+      channel: z.enum(conversionChannels).optional(),
+      strategy: z.enum(conversionStrategies).optional(),
+      feature: z.enum(conversionFeatures).optional(),
+    }).strict().safeParse(query);
+    if (!parsed.success || parsed.data.from > parsed.data.to) throw new BadRequestException("invalid_conversion_query");
+    const { from, to, ...filters } = parsed.data;
+    const end = new Date(to + "T00:00:00-03:00");
+    end.setUTCDate(end.getUTCDate() + 1);
+    return this.conversion.execute(merchantId, { ...filters, from: new Date(from + "T00:00:00-03:00"), to: end });
+  }
 
   @Get(":mid/analytics/dashboard")
   @RequirePlan("STORE_ONLY", "BOTH")

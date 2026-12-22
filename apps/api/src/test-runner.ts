@@ -1,3 +1,13 @@
+import "./modules/checkout/conversion-tests/t25-conversion.spec.js";
+import "./modules/checkout/conversion-tests/t27-conversion.spec.js";
+import "./modules/checkout/conversion-tests/t10-conversion.spec.js";
+import "./modules/checkout/conversion-tests/t9-conversion.spec.js";
+import "./modules/checkout/conversion-tests/t8-conversion.spec.js";
+import "./modules/checkout/conversion-tests/t7-conversion.spec.js";
+import "./modules/checkout/conversion-tests/t6-conversion.spec.js";
+import "./modules/checkout/conversion-tests/t5-conversion.spec.js";
+import "./modules/checkout/conversion-tests/t3-conversion.spec.js";
+import "./modules/checkout/conversion-tests/t1-conversion.spec.js";
 import "./modules/post-sale/dashboard-qa.spec.js";
 import "./modules/cashback/dashboard-qa.spec.js";
 import "./modules/shipping/dashboard-qa.spec.js";

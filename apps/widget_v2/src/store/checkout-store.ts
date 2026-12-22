@@ -13,6 +13,7 @@ import {
   type CartItem,
   type ChatBlock,
   type PaymentIntent,
+  type CheckoutPaymentMethod,
   type CryptoPaymentsConfig,
   type CommercialNudge,
   type Experience,
@@ -95,7 +96,7 @@ export interface PaymentMethod {
   sub: string;
 }
 
-export type CheckoutPaymentMethod = "pix" | "boleto" | "credito" | "debito" | "crypto";
+export type { CheckoutPaymentMethod } from "@/api/checkout-session";
 
 export interface LeadRegistrationInput {
   name: string;
@@ -307,6 +308,7 @@ export interface Message {
 }
 
 interface CheckoutState {
+  conversionActive?: boolean;
   fiscalRecipient: Record<string, unknown>;
   fiscalFields: string[] | null;
   fiscalActive: boolean;
@@ -666,7 +668,7 @@ export const useCheckoutStore = create<CheckoutState>((set, get) => ({
     try {
       const api = new CheckoutSession({ embedToken, merchantId, cartRef, apiBaseUrl, embedApiBaseUrl, globalUserId, buyerAccessToken, onRefreshEmbedToken, paymentRevision });
       get().stopPolling();
-      set({ api, status: "loading", policies: {}, chatRecovery: null, chatResponseUnavailable: false, isTyping: false, messages: [], paymentIntent: null, selectedPaymentMethod: null,
+      set({ api, conversionActive: false, status: "loading", policies: {}, chatRecovery: null, chatResponseUnavailable: false, isTyping: false, messages: [], paymentIntent: null, selectedPaymentMethod: null,
         fiscalRecipient: {}, fiscalFields: null, fiscalActive: false, fiscalMode: "buyer", fiscalUpdating: false,
         collectionStage: null, collectionRequested: false,
         staleCrossSellQuotes: {}, preparedCrossSellQuotes: {}, crossSellQuoteGeneration: {}, crossSellRecoveryRequired: false,

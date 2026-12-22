@@ -5,6 +5,9 @@ import { RealtimeCapabilityService } from "../../shared/auth/realtime-capability
 import { AuthorizeStorefrontCartService } from "./application/authorize-storefront-cart.service.js";
 import { ResolveEmbedBuyerService } from "./application/resolve-embed-buyer.service.js";
 import { DeriveStorefrontServiceScopes } from "./application/derive-storefront-service-scopes.js";
+import {ConversionExposureController} from "../checkout/presentation/http/conversion-exposure.controller.js";
+import { ConversionReadController } from "../checkout/presentation/http/conversion-read.controller.js";
+import { ConversionActionController } from "../checkout/presentation/http/conversion-action.controller.js";
 import { ServiceBookingController } from "../checkout/presentation/http/service-booking.controller.js";
 import { BuyerAccountRepositoryModule } from "../buyer-account/buyer-account-repository.module.js";
 import { BuyerJwtService } from "../buyer-account/domain/services/buyer-jwt.service.js";
@@ -57,6 +60,9 @@ import { RenewStorefrontEmbedSessionService } from "./application/renew-storefro
     BuyerAccountRepositoryModule,
   ],
   controllers: [
+    ConversionActionController,
+    ConversionReadController,
+    ConversionExposureController,
     ServiceBookingController,
     EmbedSessionsController,
     EmbedCheckoutController,

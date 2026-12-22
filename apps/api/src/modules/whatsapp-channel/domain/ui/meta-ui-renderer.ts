@@ -420,6 +420,10 @@ export function buildMetaUiView(response: WhatsAppStructuredResponse, options: {
         text.push("*Resumo da compra*");
         items(d.items).forEach((i, index) => text.push(`${index + 1}. *${value(i.name)}*\nQuantidade: ${value(i.quantity)} · ${money(i.line_total ?? Number(i.unit_price) * Number(i.quantity))}`));
         text.push(`Subtotal: ${money(d.totals?.subtotal)}\nFrete: ${d.shippingPending ? "A calcular" : money(d.totals?.shipping)}${d.totals?.discount ? `\nDescontos: ${money(d.totals.discount)}` : ""}${d.totals?.service_fee ? `\nTaxa de serviço: ${money(d.totals.service_fee)}` : ""}\n*${d.shippingPending ? "Total parcial" : "Total a pagar"}: ${money(d.totals?.total_to_pay ?? d.totals?.total)}*`);
+        if (typeof d.conversion?.text === "string" && d.conversion.text) {
+          text.push(d.conversion.text);
+          items(d.conversion.choices).forEach(choice => add(value(choice.label), tool("checkout_conversion", choice.args)));
+        }
         break;
       case "checkout_form":
         view.media.push({ type: "interactive", interactive: { type: "flow", body: { text: `🤖 📝 *Seus dados*\n\nPreencha ${value(d.label).toLowerCase()} ou responda aqui na conversa.` }, action: {
@@ -596,7 +600,9 @@ export function presentMetaUi(view: MetaUiView, revision: string, requestedPage 
 
   const selections: Record<string, StoreUiAction> = {};
   const rows = choices.map((choice, index) => {
-    const id = "zyon:" + createHash("sha256").update(`${revision}:${page}:${index}`).digest("hex").slice(0, 32);
+    const signature = choice.action.kind === "tool" && choice.action.tool === "checkout_conversion"
+      ? ":" + String(choice.action.args.signature) : "";
+    const id = "zyon:" + createHash("sha256").update(`${revision}:${page}:${index}${signature}`).digest("hex").slice(0, 32);
     selections[id] = choice.action;
     const product = choice.action.kind === "tool" && choice.action.tool === "get_product_details";
     const description = product ? `${choice.label}${choice.description ? ` · ${choice.description}` : ""}` : choice.description || (choice.label.length > 24 ? choice.label : undefined);
@@ -670,5 +676,29 @@ export function presentMetaUi(view: MetaUiView, revision: string, requestedPage 
   }
   const welcomeMedia = welcome ? messages.find(m => m.type === "sticker" || m.type === "video") : undefined;
   const ordered = welcomeMedia ? [welcomeMedia, ...messages.filter(m => m !== welcomeMedia)] : messages;
-  return { messages: compactMetaPresentation(ordered, view), selections, numericSelections: choices.map(c => c.action), page, totalPages };
+  const compact = compactMetaPresentation(ordered, view);
+  const showCartPhoto = cart && page === 0 && options.includeMedia !== false && !options.navigationOnly
+    && options.native !== false && !view.media.length && !view.blocks.some(b => b.type === "cart_add_result");
+  return { messages: showCartPhoto ? cartPresentation(compact, view) : compact,
+    selections, numericSelections: choices.map(c => c.action), page, totalPages };
+}
+
+function cartPresentation(messages: MetaUiMessage[], view: MetaUiView): MetaUiMessage[] {
+  const menu = messages[0];
+  if (messages.length !== 1 || menu?.type !== "interactive" || menu.interactive.header) return messages;
+  const lines = view.blocks.filter(block => block.type === "cart_summary").flatMap(block => items(object(block.data).items));
+  if (lines.length !== 1) return messages;
+  const link = safeLink(lines[0].imageUrl);
+  if (!link) return messages;
+  const interactive = menu.interactive;
+  if (interactive.type === "button") {
+    return [{ type: "interactive", interactive: { ...interactive, header: { type: "image", image: { link } } } }];
+  }
+  // List menus only support text headers. Keep the summary once, as the photo caption.
+  const caption = (interactive.body as { text?: string } | undefined)?.text;
+  if (interactive.type !== "list" || !caption || Array.from(caption).length > 1024) return messages;
+  return [
+    { type: "image", media: { link, caption } },
+    { type: "interactive", interactive: { ...interactive, body: { text: "Escolha como continuar sua compra." } } },
+  ];
 }

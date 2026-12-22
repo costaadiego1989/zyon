@@ -1,0 +1,86 @@
+.preview-cart {
+  container-type: inline-size;
+  min-width: 0;
+  font: 14px/1.4 var(--font-sans, sans-serif);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.preview-cart ul {
+  padding: 0;
+  margin: 10px 0;
+  list-style: none;
+  border-block: 1px solid var(--border, #8885);
+}
+
+.preview-cart li {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  padding: 14px 0;
+  align-items: center;
+}
+
+.preview-cart li + li { border-top: 1px solid var(--border, #8885); }
+
+.preview-cart__image {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 10px;
+  color: var(--color-text-muted);
+  background: var(--color-surface-2, #8882);
+  overflow: hidden;
+}
+
+.preview-cart__image img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: white;
+}
+
+.preview-cart__details { display: grid; gap: 6px; }
+.preview-cart__details small { color: var(--color-text-muted); }
+.preview-cart__quantity {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  border: 1px solid var(--border, #8885);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.preview-cart__quantity span { min-width: 24px; text-align: center; }
+.preview-cart__quantity button {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 18px;
+  cursor: pointer;
+  padding: 0;
+}
+.preview-cart__quantity button:disabled { opacity: .45; cursor: default; }
+.preview-cart__quantity button:enabled:hover { background: #8882; }
+.preview-cart__quantity button:focus-visible { outline-offset: -3px; }
+.preview-cart__price { white-space: nowrap; }
+.preview-cart__total {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.preview-cart__total strong { font-size: 18px; }
+
+@container (max-width: 340px) {
+  .preview-cart li { grid-template-columns: 58px minmax(0, 1fr); }
+  .preview-cart__image { grid-row: span 2; align-self: start; }
+  .preview-cart__price { grid-column: 2; }
+}

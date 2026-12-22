@@ -20,6 +20,19 @@
   .rule-editor__condition { padding: 14px; }
 }
 
+#checkout-conversion .cfg-row-text a,
+#checkout-conversion .panel a { color: var(--color-brand); }
+#checkout-conversion .cfg-section-mark { flex-shrink: 0; }
+@media (max-width: 640px) {
+  .cfg-controls > .tab-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .cfg-controls > .tab-bar .tab-bar__tab { min-width: 0; padding-inline: 4px; white-space: normal; }
+}
+
 .cfg-idle-channel {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -168,7 +168,7 @@ export default function CartSummaryBlock({
     <RuleNotices
       live
       notices={[
-        ...(block.data.couponCode ? [{ kind: "coupon", reachable: true, message: `Cupom ${block.data.couponCode} aplicado ao carrinho.` }] : []),
+        ...(block.data.couponCode ? [{ kind: "coupon", state: "applied" as const, message: `Cupom ${block.data.couponCode} aplicado ao carrinho.` }] : []),
         ...(block.data.activeRules ?? []),
         ...(block.data.nextNudge ? [block.data.nextNudge] : []),
       ]}

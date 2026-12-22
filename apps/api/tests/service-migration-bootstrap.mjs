@@ -30,6 +30,7 @@ export function assertServiceMigrationInventory(provenance,managed){
   assert.deepEqual(execute,['20261114000000_service_business_capability','20261116000000_support_notification_settings',
     '20261118000000_service_appointment_original_lease','20261118010000_service_reschedule_receipt','20261118020000_service_order_authority',
     '20261201130000_strategy_semantic_review_budget','20261215150000_sales_rotation','20261215180000_knowledge_test_quota','20261217190000_story_drafts',
+    '20261221000100_checkout_conversion',
     '20261221100000_sales_journeys',
     '20261221110000_sales_journey_retention',
     '20261221120000_journey_referrals',

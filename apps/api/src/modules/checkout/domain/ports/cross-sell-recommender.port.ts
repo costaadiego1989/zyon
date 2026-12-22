@@ -7,6 +7,7 @@ export interface CheckoutCrossSellRecommenderPort {
     merchant_id: string;
     session_id: string;
     cart: Cart;
+    conversionMode?: "preview" | "checkout";
     touchpoint?: "browsing" | "pre_cart" | "post_cart" | "pre_checkout" | "pre_payment" | "post_purchase";
   }): Promise<SuggestedProduct[]>;
 }

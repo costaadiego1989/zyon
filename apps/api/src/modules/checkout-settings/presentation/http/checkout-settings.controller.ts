@@ -1,3 +1,4 @@
+import { validConversion } from '../../domain/entities/checkout-settings.entity.js';
 import {
   BadRequestException,
   Body,
@@ -239,6 +240,9 @@ export class CheckoutSettingsController {
     @Headers("if-match") ifMatch: string | undefined,
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true })) body: CheckoutSettingsEditorPatchDto,
   ) {
+    if (body.conversion !== undefined && !validConversion(body.conversion)) {
+      throw new BadRequestException("conversion_invalid");
+    }
     const merchantId = tenantId(request);
     const current = await this.currentSettings(merchantId);
     this.entityTags.assertIfMatch(normalizeCheckoutSettingsIfMatch(ifMatch), current);

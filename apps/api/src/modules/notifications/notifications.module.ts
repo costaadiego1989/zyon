@@ -1,5 +1,5 @@
-import { WHATSAPP_RENEWAL } from "./domain/ports/whatsapp-renewal.port.js";
 import { WhatsAppRenewalJob } from "./application/services/whatsapp-renewal.job.js";
+import { WHATSAPP_RENEWAL } from "./domain/ports/whatsapp-renewal.port.js";
 import { PrismaWhatsAppRenewalRepository } from "./infrastructure/repositories/prisma-whatsapp-renewal.repository.js";
 import { ServiceAppointmentEventsConsumer } from "./application/service-appointment-events.consumer.js";
 import { MarketplaceOperationalAlertService } from "./application/services/marketplace-operational-alert.service.js";
