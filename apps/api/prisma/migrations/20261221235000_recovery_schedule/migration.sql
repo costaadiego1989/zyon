@@ -42,28 +42,35 @@ END $$;
 -- wake its lane early. Recompute it under lock without waiting for producers.
 CREATE FUNCTION recovery_take(k text, at_time timestamp, token text) RETURNS SETOF recovery_schedule
 LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
-DECLARE lane recovery_lanes; task recovery_schedule; upcoming timestamp;
+DECLARE lane recovery_lanes; task recovery_schedule; upcoming timestamp; inspected integer := 0;
 BEGIN
   FOR lane IN
     SELECT * FROM recovery_lanes WHERE kind=k AND greatest(next_at,served_at)<=at_time
       ORDER BY greatest(next_at,served_at), merchant_id LIMIT 16 FOR UPDATE SKIP LOCKED
   LOOP
+    inspected := inspected + 1;
     SELECT * INTO task FROM recovery_schedule
       WHERE kind=k AND merchant_id=lane.merchant_id AND available_at<=at_time
       ORDER BY available_at,source_id LIMIT 1 FOR UPDATE SKIP LOCKED;
     IF FOUND THEN
-      UPDATE recovery_schedule SET lease=token, available_at=at_time+interval '2 minutes'
+      UPDATE recovery_schedule SET lease=token,
+        available_at=at_time + CASE WHEN k='idle' THEN interval '30 seconds' ELSE interval '2 minutes' END
         WHERE kind=k AND merchant_id=lane.merchant_id AND source_id=task.source_id RETURNING * INTO task;
     END IF;
     SELECT min(available_at) INTO upcoming FROM recovery_schedule WHERE kind=k AND merchant_id=lane.merchant_id;
     IF upcoming IS NULL THEN
       DELETE FROM recovery_lanes WHERE kind=k AND merchant_id=lane.merchant_id;
     ELSE
-      UPDATE recovery_lanes SET next_at=upcoming, served_at=at_time
+      UPDATE recovery_lanes SET next_at=upcoming,
+        served_at=CASE WHEN task.source_id IS NULL AND upcoming<=at_time
+          THEN at_time+interval '1 second' ELSE at_time END
         WHERE kind=k AND merchant_id=lane.merchant_id;
     END IF;
     IF task.source_id IS NOT NULL THEN RETURN NEXT task; RETURN; END IF;
   END LOOP;
+  -- A null record tells the caller to release these locks and read another
+  -- page immediately. Zero records means there is no more ready work.
+  IF inspected=16 THEN RETURN NEXT NULL::recovery_schedule; END IF;
 END $$;
 
 CREATE FUNCTION recovery_idle_delay(m text) RETURNS interval

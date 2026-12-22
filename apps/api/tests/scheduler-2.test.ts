@@ -25,6 +25,19 @@ test("Zyon_SCH_02", async t => {
   await b.defer(replacement, new Date(later.getTime()+1000));
   assert.equal(await a.take("cart",later),undefined);
   await a.finish((await a.take("cart",new Date(later.getTime()+2000)))!);
+  // Several pages of cancelled tenants must not hide a valid deadline.
+  await client.query(`DO $$ BEGIN
+    PERFORM recovery_plan('idle','gone_'||i,'s',timezone('UTC',now())-interval '2 hours') FROM generate_series(1,40) i;
+    PERFORM recovery_plan('idle','gone_'||i,'s',NULL) FROM generate_series(1,40) i;
+    END $$`);
+  await client.query("SELECT recovery_plan('idle','crash','single',timezone('UTC',now()))");
+  const live = new Date(Date.now() + 1000);
+  const crashed = await a.take("idle", live);
+  assert.equal(crashed?.merchantId, "crash");
+  assert.equal(await b.take("idle",new Date(live.getTime()+29999)),undefined);
+  const rescued = await b.take("idle",new Date(live.getTime()+30000));
+  assert.equal(rescued?.sourceId,"single");
+  await b.finish(rescued!);
   await client.query(`SELECT recovery_plan('idle','large',i::text,timezone('UTC',now()) - interval '1 hour')
     FROM generate_series(1,10000) i`);
   await client.query("SELECT recovery_plan('idle','small','s',timezone('UTC',now())-interval '1 minute')");

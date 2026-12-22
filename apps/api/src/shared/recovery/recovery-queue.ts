@@ -20,10 +20,14 @@ export class RecoveryQueue {
   constructor(private readonly db: PrismaClient) {}
 
   async take(kind: RecoveryKind, now = new Date(Date.now())): Promise<RecoveryTask | undefined> {
-    const [task] = await this.db.$queryRaw<RecoveryTask[]>`
-      SELECT kind, merchant_id AS "merchantId", source_id AS "sourceId", due_at AS "dueAt", lease, failures
-      FROM recovery_take(${kind}, ${now}::timestamp, ${randomUUID()})`;
-    return task;
+    // A full page of cancelled or moved deadlines releases its locks before
+    // we try the next page. Do not wait for a timer between cleanup pages.
+    for (;;) {
+      const [task] = await this.db.$queryRaw<Array<RecoveryTask | { kind: null }>>`
+        SELECT kind, merchant_id AS "merchantId", source_id AS "sourceId", due_at AS "dueAt", lease, failures
+        FROM recovery_take(${kind}, ${now}::timestamp, ${randomUUID()})`;
+      if (!task || task.kind !== null) return task;
+    }
   }
 
   async finish(task: RecoveryTask) {
@@ -32,7 +36,8 @@ export class RecoveryQueue {
   }
 
   async renew(task: RecoveryTask) {
-    await this.db.$executeRaw`UPDATE recovery_schedule SET available_at=timezone('UTC',clock_timestamp())+interval '2 minutes'
+    await this.db.$executeRaw`UPDATE recovery_schedule SET available_at=timezone('UTC',clock_timestamp())
+        + CASE WHEN kind='idle' THEN interval '30 seconds' ELSE interval '2 minutes' END
       WHERE kind=${task.kind} AND merchant_id=${task.merchantId} AND source_id=${task.sourceId} AND lease=${task.lease}`;
   }
 
@@ -108,7 +113,7 @@ export class RecoveryWorker {
   private async handle(task: RecoveryTask) {
     const renewal = setInterval(() => {
       void this.queue.renew(task).catch(() => this.logger.warn({ kind: this.kind, event: "recovery_lease_renew_failed" }));
-    }, 40_000);
+    }, this.kind === "idle" ? 10_000 : 40_000);
     renewal.unref?.();
     try {
       const next = await this.handler(task);

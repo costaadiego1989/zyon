@@ -22,4 +22,4 @@ WHERE available_at <= timezone('UTC',now())
 GROUP BY kind;
 ```
 
-Investigar crescimento persistente do atraso, falhas de reserva ou `recovery_queue_unavailable`. Em falha de infraestrutura, a nova verificação usa espera crescente de 5 segundos até 5 minutos. A reserva temporária é independente da autorização de envio. A confirmação da tarefa exige o mesmo token. Estados de envio incerto seguem a conciliação do canal. Não liberar reservas de envio manualmente.
+Investigar crescimento persistente do atraso, falhas de reserva ou `recovery_queue_unavailable`. Em falha de infraestrutura, a nova verificação usa espera crescente de 5 segundos até 5 minutos. A reserva expira em 30 segundos para o aviso de inatividade e em 2 minutos nas outras tarefas. Enquanto a verificação estiver em andamento, o processo renova a reserva a cada 10 e 40 segundos, respectivamente. A autorização de envio continua sob controle do canal. A confirmação da tarefa exige o mesmo token. Estados de envio incerto seguem a conciliação do canal. Não liberar reservas de envio manualmente.

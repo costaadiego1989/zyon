@@ -23,6 +23,15 @@ test("Zyon_SCH_03", async t => {
       return {created:false};
     }});
   const idle = job();
+  // Reproduce cancelled tenants left before our notification by another replica.
+  await db.$executeRaw`INSERT INTO recovery_lanes(kind,merchant_id,next_at)
+    SELECT 'idle', ${merchantId}||'_'||i, timezone('UTC',now())-interval '1 hour'
+    FROM generate_series(1,35) i`;
+  t.after(async () => {
+    await db.$executeRaw`DELETE FROM recovery_lanes WHERE merchant_id=${merchantId}
+      OR starts_with(merchant_id, ${merchantId}||'_')`;
+    await db.$disconnect();
+  });
   const key = { merchantId, sourceId: id, kind:"idle", dueAt:new Date(Date.now()),lease:"test",failures:0 } as const;
   await idle.processScheduled({...key,merchantId:"wrong"});
   assert.equal(requests.length,0);
