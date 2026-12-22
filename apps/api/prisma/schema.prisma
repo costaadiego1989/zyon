@@ -3440,6 +3440,7 @@ model WhatsAppSession {
   @@unique([merchantId, buyerPhone, deviceId])
   @@index([merchantId, status])
   @@index([lastActivityAt])
+  @@index([merchantId, checkoutSessionId, lastActivityAt], map: "recovery_wa_checkout_idx")
   @@map("whatsapp_sessions")
 }
 
@@ -7255,4 +7256,29 @@ model SalesCommissionEntry {
   @@index([merchantId,sellerId,occurredAt])
   @@index([merchantId,occurredAt])
   @@map("sales_commission_entries")
+}
+
+/// Transient deadlines and worker leases. Business dispatch claims are separate.
+model RecoverySchedule {
+  kind        String
+  merchantId  String   @map("merchant_id")
+  sourceId    String   @map("source_id")
+  dueAt       DateTime @map("due_at")
+  availableAt DateTime @map("available_at")
+  lease       String?
+  failures    Int      @default(0)
+
+  @@id([kind, merchantId, sourceId])
+  @@index([kind, merchantId, availableAt, sourceId], map: "recovery_schedule_due_idx")
+  @@map("recovery_schedule")
+}
+
+model RecoveryLane {
+  kind       String
+  merchantId String    @map("merchant_id")
+  nextAt     DateTime  @map("next_at")
+  servedAt   DateTime? @map("served_at")
+
+  @@id([kind, merchantId])
+  @@map("recovery_lanes")
 }

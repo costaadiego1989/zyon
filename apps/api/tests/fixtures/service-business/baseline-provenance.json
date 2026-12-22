@@ -255,7 +255,8 @@
     "20261221110000_sales_journey_retention",
     "20261221120000_journey_referrals",
     "20261221130000_journey_ad_evidence",
-    "20261221140000_recovery_template_steps"
+    "20261221140000_recovery_template_steps",
+    "20261221235000_recovery_schedule"
   ],
   "actualAppliedEvidence": {
     "sandbox": "read-only all metadata 2026-11-27T20:42Z",

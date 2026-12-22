@@ -8,7 +8,8 @@ export const strategySqlMigrations=['20261201130000_strategy_semantic_review_bud
     '20261221110000_sales_journey_retention',
     '20261221120000_journey_referrals',
     '20261221130000_journey_ad_evidence',
-    '20261221140000_recovery_template_steps'];
+    '20261221140000_recovery_template_steps',
+    '20261221235000_recovery_schedule'];
 // Migrations following the snapshot run in full after restoring the historical guards.
 
 export const sqlSha=bytes=>createHash('sha256').update(bytes).digest('hex');

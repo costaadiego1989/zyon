@@ -34,7 +34,8 @@ export function assertServiceMigrationInventory(provenance,managed){
     '20261221110000_sales_journey_retention',
     '20261221120000_journey_referrals',
     '20261221130000_journey_ad_evidence',
-    '20261221140000_recovery_template_steps']);
+    '20261221140000_recovery_template_steps',
+    '20261221235000_recovery_schedule']);
   assert.ok(baseline.every(row=>!execute.includes(row.id)),'service_fixture_must_not_resolve_pending_migration');
   assert.deepEqual(managed,[...baseline.map(row=>row.id),...execute].sort(),'service_fixture_unreviewed_managed_migration');
   return{baseline,execute};
