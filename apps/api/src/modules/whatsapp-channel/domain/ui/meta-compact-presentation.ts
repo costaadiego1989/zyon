@@ -27,6 +27,13 @@ function combineMetaPresentation(messages: MetaUiMessage[], view: MetaUiView): M
   if (!prose.length) return messages;
   const body = prose.map(m => m.text.body).join("\n\n");
   const last = messages.at(-1);
+  // Keep cancellation and delivery information on the signed card button itself.
+  if (last?.type === "interactive" && last.interactive.type === "cta_url"
+      && messages.length === prose.length + 1 && Array.from(body).length <= 1024
+      && view.blocks.some(block => block.type === "stripe_card")
+      && view.blocks.some(block => block.type === "checkout_redirect" && (block.data as { purpose?: string })?.purpose === "card")) {
+    return [{ ...last, interactive: { ...last.interactive, body: { text: body } } }];
+  }
   const menu = last?.type === "interactive" && ["button", "list"].includes(String(last.interactive.type)) ? last : undefined;
   if (menu && !body.includes("```") && Array.from(body).length <= 1024 && !messages.some(m => m.type === "text" && /^\s*000201\S+\s*$/.test(m.text.body))) {
     const prompt = (menu.interactive.body as { text?: string } | undefined)?.text ?? "";

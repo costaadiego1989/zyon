@@ -43,7 +43,24 @@ test("selecting card cancels the pending Pix and opens the selected method while
     assert.equal(f.read().shipping.customerPrice, 0); assert.equal(f.read().shipping.realCost, 22.08);
     const url = new URL((done.blocks.find(b => b.type === "checkout_redirect")!.data as any).url);
     assert.equal(url.searchParams.get("paymentMethod"), "card"); assert.equal(url.searchParams.get("paymentRevision"), "42");
+    const shown = presentMetaUi(buildMetaUiView(done), "card");
+    assert.equal(shown.messages.length, 1);
+    assert.equal(shown.numericSelections.length, 0);
+    assert.match(JSON.stringify(shown.messages), /anterior foi cancelado/);
+    assert.match(JSON.stringify(shown.messages), /Pagar com cartão/);
   } finally { if (previous === undefined) delete process.env.WIDGET_BASE_URL; else process.env.WIDGET_BASE_URL = previous; }
+});
+
+test("missing card checkout configuration keeps the pending Pix intact", async () => {
+  const f = fixture();
+  const previous = process.env.WIDGET_BASE_URL;
+  delete process.env.WIDGET_BASE_URL;
+  try {
+    const done = await f.send({ kind: "tool", tool: "create_payment", args: { method: "card", fingerprint: paymentCartFingerprint(f.read()) } });
+    assert.equal(f.calls.length, 0);
+    assert.equal(done.state.payment?.intentId, "pix");
+    assert.match(done.agentMessage, /indisponível/);
+  } finally { if (previous !== undefined) process.env.WIDGET_BASE_URL = previous; }
 });
 
 test("selecting Pix cancels the pending card before generating the selected Pix", async () => {
@@ -88,7 +105,10 @@ test("a recovered button for another checkout never changes the active payment",
   assert.equal(f.calls.length, 0); assert.equal(done.state.payment?.intentId, "pix"); assert.match(done.agentMessage, /outro pedido/);
 });
 
-test("an unconfirmed direct method switch preserves the original payment and creates no replacement", async () => {
+test("an unconfirmed direct method switch preserves the original payment and creates no replacement", async t => {
+  const previous = process.env.WIDGET_BASE_URL;
+  process.env.WIDGET_BASE_URL = "https://widget.example.com";
+  t.after(() => { if (previous === undefined) delete process.env.WIDGET_BASE_URL; else process.env.WIDGET_BASE_URL = previous; });
   const f = fixture(); f.reopen.execute = async () => { throw new ConflictException("checkout_payment_cancellation_unconfirmed"); };
   const done = await f.send({ kind: "tool", tool: "create_payment", args: { method: "card", fingerprint: paymentCartFingerprint(f.read()) } });
   assert.equal(done.state.payment?.intentId, "pix"); assert.equal(done.state.payment?.method, "pix");
@@ -101,7 +121,10 @@ test("a target method that was disabled never cancels the pending payment", asyn
   assert.equal(f.calls.length, 0); assert.equal(done.state.payment?.intentId, "pix"); assert.match(done.agentMessage, /não está disponível/);
 });
 
-test("a price change during provider cancellation requires a fresh selection before replacement", async () => {
+test("a price change during provider cancellation requires a fresh selection before replacement", async t => {
+  const previous = process.env.WIDGET_BASE_URL;
+  process.env.WIDGET_BASE_URL = "https://widget.example.com";
+  t.after(() => { if (previous === undefined) delete process.env.WIDGET_BASE_URL; else process.env.WIDGET_BASE_URL = previous; });
   const f = fixture(), original = f.reopen.execute;
   f.reopen.execute = async (...args: any[]) => { const result = await (original as any)(...args); f.read().cart.items[0].price += 1; return result; };
   const done = await f.send({ kind: "tool", tool: "create_payment", args: { method: "card", fingerprint: paymentCartFingerprint(f.read()) } });

@@ -490,6 +490,9 @@ export class CheckoutWhatsAppConversationAdapter implements WhatsAppConversation
           return this.checkoutUi({ message: `Seu pagamento por *${method === "pix" ? "Pix" : "cartão"}* já está pronto. Continue com as instruções abaixo.`, experience: experience(), resumePayment: true }, state, config.name, input.message, input.merchantId);
         const capabilities = await this.startCheckout?.getPaymentCapabilities?.(input.merchantId);
         if (method === "boleto" || capabilities && !capabilities[method]) return this.checkoutUi({ message: "Essa forma de pagamento não está disponível nesta loja. Escolha uma das opções atuais." }, state, config.name, input.message, input.merchantId);
+        if (method === "card" && capabilities?.providers?.card === "stripe" && (!this.embedTokens || !process.env.WIDGET_BASE_URL)) {
+          return this.checkoutUi({ message: "O checkout seguro do cartão está indisponível no momento. Seu pedido foi mantido. Tente novamente mais tarde.", experience: experience() }, state, config.name, input.message, input.merchantId);
+        }
         let paymentChanged = false;
         if (pending) {
           if (!boundBuyer || !this.reopenCheckout) throw new ForbiddenException("whatsapp_checkout_edit_buyer_required");
@@ -511,7 +514,7 @@ export class CheckoutWhatsAppConversationAdapter implements WhatsAppConversation
         }
         // Stripe collects card details in its embedded form on our secure page.
         // Opening it does not change the merchant's selected payment provider.
-        if (method === "card" && capabilities?.providers?.card === "stripe") return this.checkoutUi({ message: `*Pagamento seguro com cartão*\n\n${paymentChanged ? "🔄 O pagamento anterior foi cancelado. Agora você pode pagar com *cartão de crédito*.\n\n" : ""}Clique no botão abaixo para concluir a compra. Seu pedido e o frete escolhido serão mantidos durante o processo de checkout.`,
+        if (method === "card" && capabilities?.providers?.card === "stripe") return this.checkoutUi({ message: `🔒 *Pagamento com cartão*\n\n${paymentChanged ? "O pagamento anterior foi cancelado.\n\n" : ""}Seu pedido e endereço já estão preenchidos. O frete escolhido foi mantido. Toque em *Pagar com cartão* para informar os dados no checkout seguro.`,
           blocks: [{ type: "stripe_card", data: {} }], initialPaymentMethod: "card" }, state, config.name, input.message, input.merchantId);
         if (!this.createPayment) throw new Error("whatsapp_payment_action_unavailable");
         const generation = state.paymentGeneration ? `:${state.paymentGeneration}` : "";
@@ -805,12 +808,6 @@ export class CheckoutWhatsAppConversationAdapter implements WhatsAppConversation
       ];
       if (response.preferredPaymentMethod) methods.sort((a, b) => Number(b.key === response.preferredPaymentMethod) - Number(a.key === response.preferredPaymentMethod));
       blocks.push({ type: "payment_methods", data: { methods, fingerprint: paymentCartFingerprint(session), nativePayment: true, couponAllowed } });
-    } else if (session && !state.payment && response.initialPaymentMethod === "card") {
-      const capabilities = await this.startCheckout?.getPaymentCapabilities?.(merchantId) ?? exp?.paymentMethods;
-      blocks.push({ type: "payment_method_switch", data: { nativePayment: true, fingerprint: paymentCartFingerprint(session), methods: [
-        ...(capabilities?.pix ? [{ key: "pix", label: "Pix" }] : []),
-        ...(capabilities?.card ? [{ key: "card", label: "Cartão de crédito" }] : []),
-      ] } });
     } else if (session && state.payment && ["pending", "requires_action"].includes(state.payment.status)) {
       const capabilities = await this.startCheckout?.getPaymentCapabilities?.(merchantId) ?? exp?.paymentMethods;
       const methods = [
