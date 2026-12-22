@@ -388,7 +388,7 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
     // score created earlier must never override a resumed session, a completed
     // order, an approved payment, or an empty cart.
     let blocked = false;
-    const lastBuyerActivityAt = await this.eligibleActivity(session, task ? () => { blocked = true; } : undefined);
+    const lastBuyerActivityAt = await this.eligibleActivity(session, "candidate", task ? () => { blocked = true; } : undefined);
     if (blocked) return new Date(Date.now() + 60_000);
     if (!lastBuyerActivityAt || this.stopped) return;
 
@@ -438,14 +438,15 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
   }
 
   async isStillEligible(scanned: CheckoutSession, expectedActivity?: Date): Promise<boolean> {
-    const activity = await this.eligibleActivity(scanned);
+    const activity = await this.eligibleActivity(scanned, "claimed");
     return !!activity && (!expectedActivity || expectedActivity.getTime() === activity.getTime());
   }
 
   // A follow-up can still be validating a claim while this scanner drains.
   // Lifecycle state governs new work, not the buyer's authorization.
-  private async eligibleActivity(scanned: CheckoutSession, retry?: () => void): Promise<Date | null> {
+  private async eligibleActivity(scanned: CheckoutSession, phase: "candidate" | "claimed", retry?: () => void): Promise<Date | null> {
     const current = await this.sessions.getSession(scanned.merchantId, scanned.sessionId);
+    if (phase === "candidate" && this.stopped) return null;
     if (!current || current.globalUserId !== scanned.globalUserId ||
       new Date(current.updatedAt).getTime() !== new Date(scanned.updatedAt).getTime()) return null;
     const items = (current.cart as { items?: unknown[] } | null | undefined)?.items;
@@ -502,6 +503,7 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
         where: { merchantId: current.merchantId, sessionId: current.sessionId },
         select: { id: true },
       });
+      if (phase === "candidate" && this.stopped) return null;
       if (completed) {
         this.logger.debug("recovery-scanner: order already completed", { merchantId: current.merchantId, sessionId: current.sessionId });
         return null;
@@ -510,6 +512,7 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
         where: { merchantId: current.merchantId, sessionId: current.sessionId, status: "approved" },
         select: { id: true },
       });
+      if (phase === "candidate" && this.stopped) return null;
       if (approvedPayment) {
         this.logger.debug("recovery-scanner: payment already approved", { merchantId: current.merchantId, sessionId: current.sessionId });
         return null;
