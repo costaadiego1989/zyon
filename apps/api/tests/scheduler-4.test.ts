@@ -38,6 +38,17 @@ test("Zyon_SCH_04", async t => {
   assert.equal(seen.reminder.merchantId,"a");
   assert.equal(seen.reminder.id,"1");
   assert.equal(seen.reminder.status,"pending");
+  await client.query(`INSERT INTO recovery_attempts
+    (id,merchant_id,session_id,global_user_id,abandonment_reason,abandonment_score,strategy_json,status)
+    VALUES ('attempt','a','s','buyer','idle',0.8,'{}','sent');
+    UPDATE recovery_follow_ups SET status='unknown' WHERE step=1;
+    UPDATE recovery_follow_ups SET due_at=timezone('UTC',now())-interval '1 second' WHERE step=2`);
+  const uncertain = new RecoveryFollowUpJob(db,...Array(7).fill(null) as never);
+  await uncertain.processScheduled((await queue.take("reminder",plus(72)))!);
+  const held = await db.recoveryFollowUp.findUniqueOrThrow({where:{id:"2"}});
+  assert.equal(held.status,"cancelled");
+  assert.equal(held.reason,"provider_acceptance_unknown");
+  assert.equal(await queue.take("reminder",plus(73)),undefined);
   const repo = new PrismaRecoveryTemplateLifecycleRepository(store);
   const lifecycle = new RecoveryTemplateLifecycleUseCase(repo,{} as never,{} as never);
   const monitor = new RecoveryTemplateMonitorJob(repo,lifecycle,db);
@@ -50,5 +61,31 @@ test("Zyon_SCH_04", async t => {
   await client.query("UPDATE recovery_template_versions SET next_check_at=timezone('UTC',now()) + interval '1 hour'");
   assert.equal(await queue.take("version"),undefined);
   assert.equal((await queue.take("version",plus(1)))?.sourceId,"version");
+  // A real row is fenced before polling Meta. Completing the old queue
+  // token must not delete the status check requested by the provider.
+  await client.query(`UPDATE post_sale_message_templates SET meta_status='submitted',twilio_content_sid='template',
+    meta_waba_id='123456',meta_next_check_at=timezone('UTC',now())-interval '1 minute'`);
+  const realRepo=new PrismaRecoveryTemplateLifecycleRepository(db);
+  const observations: string[]=[];
+  const config={merchantId:"a",provider:"META_CLOUD",enabled:true,status:"ACTIVE",
+    credentials:{accessToken:"synthetic",wabaId:"123456",phoneNumberId:"987654"}};
+  const realService=new RecoveryTemplateLifecycleUseCase(realRepo,{
+    syncStatus:async()=>{
+      const claim=await db.postSaleMessageTemplate.findUniqueOrThrow({where:{id:"shared"}});
+      observations.push(claim.metaClaimToken??"");
+      return {status:"submitted",contentSid:"template",retryAfterMs:120000};
+    },
+  } as never,{findByMerchantId:async()=>config} as never);
+  const target=(await queue.take("shared"))!;
+  const start=Date.now();
+  await Promise.all([1,2].map(()=>realService.processDue(undefined,{...target,kind:"shared"})));
+  assert.equal(observations.length,1);
+  assert.ok(observations[0]);
+  await queue.finish(target);
+  const saved=await db.postSaleMessageTemplate.findUniqueOrThrow({where:{id:"shared"}});
+  assert.equal(saved.metaClaimToken,null);
+  assert.ok(saved.metaNextCheckAt!.getTime()>=start+120000);
+  assert.equal(await queue.take("shared",new Date(start+119999)),undefined);
+  assert.equal((await queue.take("shared",saved.metaNextCheckAt!))?.sourceId,"shared");
   await monitor.onModuleDestroy();
 });
