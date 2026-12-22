@@ -97,3 +97,18 @@ it("T30-C74-retry without publishing", async () => {
   await click("Tentar novamente");
   expect(body()).toContain("1 × Livro");
 });
+
+it("cart shows the variant image and keeps price and quantity controls on load failure", async () => {
+  const imageUrl = "https://example.test/book.png";
+  await setup(async request => {
+    const preview = result(request);
+    return { ...preview, items: preview.items.map(item => ({ ...item, imageUrl })) };
+  });
+  const image = document.querySelector<HTMLImageElement>(".preview-cart img")!;
+  expect(image.src).toBe(imageUrl);
+  await act(async () => { image.dispatchEvent(new Event("error")); });
+  expect(document.querySelector(".preview-cart img")).toBeNull();
+  expect(document.querySelector(".preview-cart svg")).not.toBeNull();
+  await click("+");
+  expect(body()).toContain("40,00");
+});

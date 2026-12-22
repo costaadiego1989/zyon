@@ -172,3 +172,14 @@ test("T28-priced complement uses current promotion and catalog without reserving
     await db.crossSellPromotion.delete({ where: { id: suggestion_id } });
   }
 });
+
+test("cart preview displays the first image for the selected variant", async t => {
+  const { db, run } = await fixture(t);
+  const item = (await run()).items[0];
+  assert.equal(item.imageUrl, undefined);
+  await db.productMedia.createMany({ data: [
+    { variantId: item.variantId, order: 2, url: "https://example.test/back.jpg" },
+    { variantId: item.variantId, order: 1, url: "https://example.test/front.jpg" },
+  ] });
+  assert.equal((await run()).items[0].imageUrl, "https://example.test/front.jpg");
+});

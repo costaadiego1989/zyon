@@ -21,6 +21,12 @@ export class ConversionPreviewService {
         id: true,
         sku: true,
         productId: true,
+        media: {
+          where: { type: "IMAGE" },
+          orderBy: [{ order: "asc" }, { id: "asc" }],
+          select: { url: true },
+          take: 1,
+        },
         product: { select: { name: true, type: true, categoryId: true } },
         price: { select: { basePriceInCents: true, costInCents: true } },
         stock: { select: { quantity: true, reserved: true } },
@@ -47,7 +53,11 @@ export class ConversionPreviewService {
       if (!v?.price || !product || product.available < count || !Number.isSafeInteger(count) || count < 1)
         throw new BadRequestException("preview_unavailable");
       const priceCents = offerPrice ?? v.price.basePriceInCents;
-      result.items.push({ variantId: id, name: product.name, quantity: count, priceCents });
+      const imageUrl = v.media[0]?.url.trim();
+      result.items.push({
+        variantId: id, name: product.name, quantity: count, priceCents,
+        ...(imageUrl && { imageUrl }),
+      });
       result.totalCents += priceCents * count;
       cart.total = result.totalCents / 100;
       cart.items.push({

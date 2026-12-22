@@ -1212,7 +1212,7 @@ export interface ConversionPreviewRequest {
 }
 export interface ConversionPreviewResult {
   products: { variantId: string; name: string; sku: string; available: number }[];
-  items: { variantId: string; name: string; quantity: number; priceCents: number }[];
+  items: { variantId: string; name: string; quantity: number; priceCents: number; imageUrl?: string }[];
   totalCents: number;
   view?: ConversionView;
 }

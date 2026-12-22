@@ -5,6 +5,8 @@ import type {
   ConversionPreviewRequest,
   ConversionPreviewResult,
 } from "@zyon/shared-types";
+import { Package } from "lucide-react";
+import "./preview-cart.css";
 import { Button } from "../../../components/Button.js";
 import { conversionPolicy } from "../lib/draft.js";
 
@@ -14,6 +16,17 @@ type Props = {
   simulate: (request: ConversionPreviewRequest) => Promise<ConversionPreviewResult>;
 };
 const money = (n: number) => (n / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+function CartThumbnail({ url }: { url?: string }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="preview-cart__image" aria-hidden="true">
+      {url && !failed ? (
+        <img src={url} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+      ) : <Package size={22} strokeWidth={1.5} />}
+    </div>
+  );
+}
 
 export function ConversionPreview(props: Props) {
   const [open, setOpen] = useState(false);
@@ -75,6 +88,7 @@ function Simulator({ value, initialChannel, simulate }: Props) {
         gap: 12,
         width: "100%",
         maxWidth: 520,
+        fontFamily: "var(--font-sans, sans-serif)",
         overflowWrap: "anywhere",
         padding: 16,
         border: "1px solid var(--border, #ddd)",
@@ -118,25 +132,6 @@ function Simulator({ value, initialChannel, simulate }: Props) {
               </option>
             ))}
           </select>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={quantity === 1}
-              onClick={() => change({ channel, variantId: current.variantId, quantity: quantity - 1 })}
-            >
-              −
-            </Button>
-            {quantity}
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={quantity >= current.available}
-              onClick={() => change({ channel, variantId: current.variantId, quantity: quantity + 1 })}
-            >
-              +
-            </Button>
-          </div>
           <div
             aria-live="polite"
             style={{
@@ -152,13 +147,30 @@ function Simulator({ value, initialChannel, simulate }: Props) {
                 {acceptedOffer ? "Você pediu para aplicar a oferta." : "Você pediu o resumo da compra."}
               </small>
             )}
-            {chat && <strong>Confira seu carrinho</strong>}
-            {items?.map((i) => (
-              <span key={i.variantId}>
-                {i.quantity} × {i.name} · {money(i.priceCents * i.quantity)}
-              </span>
-            ))}
-            <strong>Total sem frete · {money(totalCents!)}</strong>
+            <div className="preview-cart">
+              <strong>Confira seu carrinho</strong>
+              <ul>
+                {items?.map((item, index) => (
+                  <li key={item.variantId}>
+                    <CartThumbnail key={item.imageUrl} url={item.imageUrl} />
+                    <div className="preview-cart__details">
+                      <strong>{item.quantity} × {item.name}</strong>
+                      {index === 0 ? (
+                        <div className="preview-cart__quantity">
+                          <button type="button" aria-description="Diminuir quantidade" title="Diminuir quantidade" disabled={quantity === 1}
+                            onClick={() => change({ channel, variantId: current.variantId, quantity: quantity - 1 })}>−</button>
+                          <span>{quantity}</span>
+                          <button type="button" aria-description="Aumentar quantidade" title="Aumentar quantidade" disabled={quantity >= current.available}
+                            onClick={() => change({ channel, variantId: current.variantId, quantity: quantity + 1 })}>+</button>
+                        </div>
+                      ) : <small>Complemento</small>}
+                    </div>
+                    <strong className="preview-cart__price">{money(item.priceCents * item.quantity)}</strong>
+                  </li>
+                ))}
+              </ul>
+              <div className="preview-cart__total">Total sem frete <strong>{money(totalCents!)}</strong></div>
+            </div>
             {!!view?.savingsCents && <span>Economia de {money(view.savingsCents)}</span>}
             {!!view?.shipping?.gapCents && (
               <span>Faltam {money(view.shipping.gapCents)} para frete grátis</span>
