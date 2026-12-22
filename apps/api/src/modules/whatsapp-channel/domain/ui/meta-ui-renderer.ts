@@ -675,5 +675,29 @@ export function presentMetaUi(view: MetaUiView, revision: string, requestedPage 
   }
   const welcomeMedia = welcome ? messages.find(m => m.type === "sticker" || m.type === "video") : undefined;
   const ordered = welcomeMedia ? [welcomeMedia, ...messages.filter(m => m !== welcomeMedia)] : messages;
-  return { messages: compactMetaPresentation(ordered, view), selections, numericSelections: choices.map(c => c.action), page, totalPages };
+  const compact = compactMetaPresentation(ordered, view);
+  const showCartPhoto = cart && page === 0 && options.includeMedia !== false && !options.navigationOnly
+    && options.native !== false && !view.media.length && !view.blocks.some(b => b.type === "cart_add_result");
+  return { messages: showCartPhoto ? cartPresentation(compact, view) : compact,
+    selections, numericSelections: choices.map(c => c.action), page, totalPages };
+}
+
+function cartPresentation(messages: MetaUiMessage[], view: MetaUiView): MetaUiMessage[] {
+  const menu = messages[0];
+  if (messages.length !== 1 || menu?.type !== "interactive" || menu.interactive.header) return messages;
+  const lines = view.blocks.filter(block => block.type === "cart_summary").flatMap(block => items(object(block.data).items));
+  if (lines.length !== 1) return messages;
+  const link = safeLink(lines[0].imageUrl);
+  if (!link) return messages;
+  const interactive = menu.interactive;
+  if (interactive.type === "button") {
+    return [{ type: "interactive", interactive: { ...interactive, header: { type: "image", image: { link } } } }];
+  }
+  // List menus only support text headers. Keep the summary once, as the photo caption.
+  const caption = (interactive.body as { text?: string } | undefined)?.text;
+  if (interactive.type !== "list" || !caption || Array.from(caption).length > 1024) return messages;
+  return [
+    { type: "image", media: { link, caption } },
+    { type: "interactive", interactive: { ...interactive, body: { text: "Escolha como continuar sua compra." } } },
+  ];
 }

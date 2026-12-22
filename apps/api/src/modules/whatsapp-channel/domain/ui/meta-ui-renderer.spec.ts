@@ -645,3 +645,26 @@ test('persisted JSONB key order cannot duplicate discovery shortcuts on the next
   assert.equal(view.choices.length,3);
   assert.equal(view.choices.filter(choice=>choice.label==='Menu principal').length,1);
 });
+
+test("cart photo keeps the summary once and preserves the full native action map", () => {
+  const imageUrl = "https://example.com/remote.jpg";
+  const view = buildMetaUiView(response({ blocks: [{ type: "cart_summary", data: {
+    items: [{ productName: "Apresentador", imageUrl, quantity: 1, subtotal: 199.90, variantId: "v" }],
+    total: 199.90, subtotal: 199.90,
+  } }] as any }), { cartEditing: true });
+  for (const count of [2, 5]) {
+    const page = { ...view, choices: Array.from({ length: count }, (_, index) => ({
+      label: "Opção " + index, action: { kind: "message" as const, message: String(index) },
+    })) };
+    const shown = presentMetaUi(page, "test");
+    const plain = presentMetaUi(page, "test", 0, { includeMedia: false });
+    assert.deepEqual(shown.selections, plain.selections);
+    assert.equal(JSON.stringify(shown.messages).split("Apresentador").length, 2);
+    assert.ok(!JSON.stringify(plain.messages).includes(imageUrl));
+    if (count === 2) assert.equal(native(shown)[0].header.image.link, imageUrl);
+    else {
+      assert.deepEqual(shown.messages.map(m => m.type), ["image", "interactive"]);
+      assert.equal(native(shown)[0].action.sections[0].rows.length, 5);
+    }
+  }
+});
