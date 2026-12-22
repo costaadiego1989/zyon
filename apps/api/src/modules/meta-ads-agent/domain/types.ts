@@ -124,6 +124,18 @@ export interface OpportunityModelPort {
   }): Promise<{ variantId: string; headline: string; primaryText: string; evidenceFields: string[]; quality: "observed" | "initial_test"; usage: TextModelUsage | null }>;
 }
 
+export interface JourneyPurchaseDecision {
+  pending?: "pending" | "unavailable";
+  touchId: string | null;
+  campaignId: string | null;
+  observedAt: string | null;
+  source: "whatsapp" | "store" | null;
+}
+
+export interface JourneyPurchasePort {
+  mutate(fact: PaidOrderFact, now: string, change: (state: MetaAdsStoreState, decision?: JourneyPurchaseDecision) => MetaAdsMutation<null>): Promise<null>;
+}
+
 export interface PurchaseAttributionBinding {
   rule: MetaAdsAttributionRule;
   touchId: string | null;
@@ -139,6 +151,7 @@ export interface AttributionTouch extends AttributionReceipt {
   idempotencyKey: string;
 }
 export interface AttributionTouchRepository {
+  rejectStoreOrigin?(merchantId: string, reason: "invalid_origin" | "missing_consent"): Promise<void>;
   capture(merchantId: string, receipt: AttributionReceipt, idempotencyKey: string): Promise<AttributionTouch>;
   byId(merchantId: string, id: string): Promise<AttributionTouch | null>;
   eligible(merchantId: string, sessionIds: string[], since: string, until: string): Promise<AttributionTouch[]>;
@@ -282,7 +295,18 @@ export interface ProviderMetricSnapshot {
   reach?: number | null;
   linkClicks?: number | null;
 }
+export interface MetaAdIdentity {
+  accountId: string;
+  campaignId: string;
+  campaignName: string | null;
+  adSetId: string;
+  adSetName: string | null;
+  adId: string;
+  adName: string | null;
+}
+
 export interface MetaAdsProviderPort {
+  readAdIdentities?(access: MetaAccess, ids: string[]): Promise<{ identities: Map<string, MetaAdIdentity>; unavailable: boolean }>;
   discover(access: MetaAccess): Promise<MetaDiscovery>;
   existingCampaigns(access: MetaAccess): Promise<Array<{ id: string; name: string; status: string }>>;
   snapshot(access: MetaAccess, campaign: MetaAdsCampaign): Promise<RemoteSnapshot>;
@@ -344,6 +368,8 @@ export interface CatalogImagePort {
 export interface PreparationGenerationAuthority {preparationId:string;intentDigest:string;}
 export type GenerationAuthorizer=(merchantId:string,authority:PreparationGenerationAuthority,campaign:MetaAdsCampaign)=>Promise<void>;
 export interface AttributionReceipt {
+  entryReference?: boolean;
+  adReference?: { accountId: string; remoteCampaignId: string; adSetId: string; adId: string };
   originSessionId?: string;
   id: string;
   campaignId: string;
@@ -359,6 +385,7 @@ export interface AttributionReceipt {
   clientUserAgent?: string | null;
 }
 export interface AttributedPurchase {
+  adVerification?: "pending" | "unavailable";
   orderId: string;
   eventId: string;
   campaignId: string | null;

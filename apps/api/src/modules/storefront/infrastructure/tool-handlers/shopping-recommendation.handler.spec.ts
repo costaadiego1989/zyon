@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createShoppingRecommendationReader } from "./shopping-recommendation.handler.js";
+import { buildConversationBlocks } from "../agents/conversation-block.builder.js";
+import { buildMetaUiView, presentMetaUi } from "../../../whatsapp-channel/domain/ui/meta-ui-renderer.js";
+import { conversationBlockSchema } from "../../domain/contracts/conversation-block.schemas.js";
+import { createShoppingRecommendationReader, withCatalogOffers } from "./shopping-recommendation.handler.js";
 import { shoppingSearchPlanSchema } from "../../domain/contracts/shopping-search-plan.schemas.js";
 import { storefrontToolOutputSchemas } from "../../domain/contracts/storefront-tool-output.schemas.js";
 
@@ -33,7 +36,7 @@ test("semantic related evidence survives canonical pricing without losing the or
 function fixture(products: ReturnType<typeof product>[], promotions = [promotion("completo")], options: any = {}) {
   const queries: any[] = [], reads: any[] = [];
   let writes = 0;
-  const reader = createShoppingRecommendationReader({
+  const deps = {
     merchantRepo: { getExistingRules: async () => options.rules === undefined
       ? { maxDiscountPercent: 10, minimumMarginPercent: 0, allowFreeShipping: false } : options.rules },
     prisma: {
@@ -49,12 +52,43 @@ function fixture(products: ReturnType<typeof product>[], promotions = [promotion
       } },
     },
     cartRepo: new Proxy({}, { get: () => () => { writes++; throw Error("no_writes"); } }),
-  } as never, ctx, async args => { queries.push(structuredClone(args));
+  } as never;
+  const reader = createShoppingRecommendationReader(deps, ctx, async args => { queries.push(structuredClone(args));
     return options.page ? options.page(args, queries.length) : { products, nextCursor: null, query: args.query };
   });
-  return { read: (criteria: ReturnType<typeof plan>, limit?: number, scope?: { categoryId?: string; cursor?: string }) => reader({ criteria, limit, ...scope }), queries, reads,
+  const catalog = withCatalogOffers(deps, ctx, async () => ({ products, nextCursor: "page-2" }));
+  return { catalog, read: (criteria: ReturnType<typeof plan>, limit?: number, scope?: { categoryId?: string; cursor?: string }) => reader({ criteria, limit, ...scope }), queries, reads,
     writes: () => writes };
 }
+
+test("an automatic sale survives catalog, detail, variant selection and actual Meta card rendering", async () => {
+  const rows = [product("camisa", [variant("azul", 10000), variant("verde", 11000)])];
+  const f = fixture(rows, [promotion("camisa", 0, { discountType: null, discountValue: null, promoPriceInCents: 9450, variantId: "azul" })]);
+  const page = storefrontToolOutputSchemas.search_products.parse(await f.catalog({ query: "*" }));
+  const item = page.products[0]!;
+  assert.equal(page.nextCursor, "page-2");
+  assert.equal(item.price, 9450); assert.equal(item.originalPrice, 10000);
+  assert.deepEqual(item.variants!.map(v => v.originalPrice), [10000, undefined]);
+  const input = { merchantId, userMessage: "ver produtos", finalContent: "" };
+  const catalog = buildConversationBlocks({ ...input, toolResults: { search_products: page } });
+  const detail = buildConversationBlocks({ ...input, toolResults: { get_product_details: { product: {
+    ...item, price: undefined, originalPrice: undefined, discountPercent: undefined,
+  } } } });
+  const render = (blocks: typeof catalog.blocks, selectedVariantId?: string) => {
+    blocks.forEach(block => conversationBlockSchema.parse(block));
+    const view = buildMetaUiView({ agentMessage: "", quickReplies: [], blocks,
+      state: { stage: "store", selectedProductId: "camisa", selectedVariantId } } as never);
+    return JSON.stringify(presentMetaUi(view, "revision").messages).replace(/\\u00a0|\s/g, " ");
+  };
+  for (const rendered of [render(catalog.blocks), render(detail.blocks, "azul")]) {
+    assert.match(rendered, /Promoção/); assert.match(rendered, /100,00/); assert.match(rendered, /94,50/);
+  }
+  const green = render(detail.blocks, "verde");
+  // The other SKU stays in the variation picker with its own price.
+  const heading = JSON.parse(green)[0].interactive.body.text;
+  assert.doesNotMatch(heading, /Promoção|94,50/); assert.match(heading, /110,00/);
+  assert.equal(f.writes(), 0);
+});
 
 test("R$70 admits the real R$60 item and rejects the canonical R$90 offer, without a cart or stock write", async () => {
   const products = [product("essencial", [variant("v60", 6000)]), product("completo", [variant("v100", 10000)])];

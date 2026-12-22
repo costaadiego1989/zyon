@@ -27,6 +27,19 @@ function promotion(overrides: Partial<ProductPromotionEntity> = {}): ProductProm
   };
 }
 
+it("promotion price must be positive and below the applicable regular price", async () => {
+  const { controller } = makeController({ getProduct: async () => ({ variants: [
+    { id: "a", isActive: true, basePriceInCents: 1000 }, { id: "b", isActive: true, basePriceInCents: 800 },
+  ] }) });
+  const window = { startsAt: "2026-12-01", endsAt: "2027-01-01" };
+  for (const price of [-20, 0, 0.5, 800, 900]) {
+    await assert.rejects(controller.create(merchantId, productId, { ...window, promoPriceInCents: price }), /preço promocional/);
+    await assert.rejects(controller.update(merchantId, productId, "promotion-a", { promoPriceInCents: price }), /preço promocional/);
+  }
+  await controller.create(merchantId, productId, { ...window, promoPriceInCents: 799 });
+  await controller.create(merchantId, productId, { ...window, variantId: "a", promoPriceInCents: 900 });
+});
+
 function makeController({
   savedPromotions = [promotion()],
   getProduct = async () => ({ id: productId }),

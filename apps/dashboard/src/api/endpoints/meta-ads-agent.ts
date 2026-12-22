@@ -1,6 +1,6 @@
 import type { MetaAdsActionKind, MetaAdsCampaign, MetaAdsCampaignDraft, MetaAdsCampaignReadiness, MetaAdsCheckout, MetaAdsConnection, MetaAdsExecution, MetaAdsGeneration, MetaAdsMetrics, MetaAdsOverview, MetaAdsProduct, MetaAdsProposal, MetaAdsSubscription } from "@zyon/shared-types";
 import { dashboardJson } from "../http/client.js";
-import type {MetaAdsCampaignLifecycleInput,MetaAdsCampaignSalesPage,MetaAdsCampaignWorkspacePage,MetaAdsCampaignWorkspaceRow,MetaAdsOrderAdOrigin,MetaAdsPreparationLimitsInput,MetaAdsPreparationLimitsView,MetaAdsWorkspaceQuery} from '@zyon/shared-types';
+import type {MetaAdsCampaignLifecycleInput,MetaAdsCampaignSalesPage,MetaAdsCampaignSalesQuery,MetaAdsCampaignWorkspacePage,MetaAdsCampaignWorkspaceRow,MetaAdsOrderAdOrigin,MetaAdsPreparationLimitsInput,MetaAdsPreparationLimitsView,MetaAdsWorkspaceQuery} from '@zyon/shared-types';
 
 export interface MetaAdsSelection { accountId: string; pageId?: string | null; catalogId?: string | null; datasetId?: string | null; whatsappId?: string | null; }
 export interface MetaAdsProposalInput { kind: MetaAdsActionKind; after?: Record<string, unknown>; reasoning: string; idempotencyKey: string; }
@@ -18,7 +18,8 @@ export function metaAdsAgentEndpoints(base: string, f: typeof fetch = globalThis
     archiveCampaign:(campaignId:string,input:MetaAdsCampaignLifecycleInput)=>post<MetaAdsCampaign>(`/campaigns/${id(campaignId)}/archive`,input),
     preparationLimits:(signal?:AbortSignal)=>get<MetaAdsPreparationLimitsView>('/preparation-limits',signal),
     savePreparationLimits:(input:MetaAdsPreparationLimitsInput)=>dashboardJson<MetaAdsPreparationLimitsView>(base,prefix+'/preparation-limits',{method:'PUT',jsonBody:input},f),
-    campaignSales:(campaignId:string,input:{since:string;until:string;page?:number},signal?:AbortSignal)=>get<MetaAdsCampaignSalesPage>(`/campaigns/${id(campaignId)}/sales`+query(input),signal),
+    campaignSales:(campaignId:string,{since,until,page,adId,currency}:MetaAdsCampaignSalesQuery,signal?:AbortSignal)=>
+      get<MetaAdsCampaignSalesPage>(`/campaigns/${id(campaignId)}/sales`+query({since,until,page,adId,currency}),signal),
     orderAdOrigin:(orderId:string,signal?:AbortSignal)=>get<MetaAdsOrderAdOrigin>(`/orders/${id(orderId)}/ad-origin`,signal),
     overview: () => get<MetaAdsOverview>(),
     checkout: (input: {kind: "subscription" | "extra_images"; idempotencyKey: string; offerVersion: string}) => post<MetaAdsCheckout>("/checkout", input),

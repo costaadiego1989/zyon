@@ -18,6 +18,50 @@ function load(relative: string, dependencies: Record<string, unknown>) {
   return module.exports;
 }
 
+test("buyer activity does not reset the intervention limit for an ongoing conversation", t => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  const values = new Map<string, string>();
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: {
+    get length() { return values.size; }, key: (index: number) => [...values.keys()][index],
+    getItem: (key: string) => values.get(key), setItem: (key: string, value: string) => values.set(key, value),
+    removeItem: (key: string) => values.delete(key),
+  } });
+  t.after(() => { if (previous) Object.defineProperty(globalThis, "sessionStorage", previous); else Reflect.deleteProperty(globalThis, "sessionStorage"); });
+  const tracker = load("./intervention-tracker.ts", {});
+  const canFire = (id: string) => tracker.canFireTrigger("shop", "idle_30_seconds", 0, id, 2);
+  assert.equal(canFire("a"), true);
+  tracker.recordTriggerFired("shop", "idle_30_seconds", "a");
+  tracker.noteActivity("shop");
+  assert.equal(canFire("a"), true);
+  tracker.recordTriggerFired("shop", "idle_30_seconds", "a");
+  tracker.noteActivity("shop");
+  assert.equal(canFire("a"), false);
+  assert.equal(canFire("b"), true);
+});
+
+test("pointer drift and a background tab never consume an idle message while a reply is pending", t => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const doc = Object.assign(new EventTarget(), { hidden: false });
+  Object.defineProperty(globalThis, "document", { configurable: true, value: doc });
+  const events: unknown[] = [];
+  const { setupIdleTrigger } = load("./triggers.ts", {
+    "@/lib/conversation-access": { conversationFetch: (...args: unknown[]) => { events.push(args); return Promise.resolve(); } },
+    "@/lib/buyer-auth": { getValidBuyer: () => null },
+  });
+  let calls = 0;
+  const cleanup = setupIdleTrigger({ idleSeconds: 10, sessionId: "session", merchantId: "shop" },
+    () => ++calls === 1 ? "busy" : undefined);
+  t.after(() => { cleanup(); if (previous) Object.defineProperty(globalThis, "document", previous); else Reflect.deleteProperty(globalThis, "document"); });
+  t.mock.timers.tick(9000); doc.dispatchEvent(new Event("mousemove"));
+  doc.hidden = true; doc.dispatchEvent(new Event("visibilitychange")); t.mock.timers.tick(1001);
+  assert.equal(calls, 0);
+  doc.hidden = false; doc.dispatchEvent(new Event("visibilitychange")); t.mock.timers.tick(0);
+  assert.equal(calls, 1); assert.equal(events.length, 0);
+  t.mock.timers.tick(2000); t.mock.timers.tick(20000);
+  assert.equal(calls, 2); assert.equal(events.length, 1);
+});
+
 for (const idleSeconds of [600, undefined]) test(idleSeconds ? "configured idle duration resets on buyer activity" : "idle default is180 seconds and cleanup cancels the timer", t => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
   const priorDocument = Object.getOwnPropertyDescriptor(globalThis, "document");

@@ -15,6 +15,16 @@ export function metaProductRating(product: { rating?: unknown; reviewCount?: unk
   return `⭐ *${rating.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}/5* · ${count} ${count === 1 ? "avaliação" : "avaliações"}`;
 }
 
+const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+export function metaOffer(product: Record<string, any>, variant?: Record<string, any>): string | undefined {
+  const price = variant?.price ?? product.price;
+  const original = variant?.originalPrice ?? (!variant || variant.id === product.variants?.[0]?.id && price === product.price
+    ? product.originalPrice : undefined);
+  if (product.source === "marketplace" || product.coupon || !Number.isSafeInteger(original)
+    || !Number.isSafeInteger(price) || price < 0 || original <= price) return;
+  return `🏷️ *Promoção* · de ~${brl.format(original / 100)}~ por *${brl.format(price / 100)}*`;
+}
+
 /** A card may reuse only the variant and availability supplied by the scoped
  * catalog read. Required options and services always open canonical details. */
 export function metaProductCard(product: Record<string, any>, detail: MetaUiChoice): NonNullable<MetaUiView["catalogCards"]>[number] {
@@ -29,7 +39,7 @@ export function metaProductCard(product: Record<string, any>, detail: MetaUiChoi
   const summary = typeof product.description === "string" && product.description.trim() ? publicProductSummary(product.description) : "";
   const notices = (Array.isArray(product.ruleNotices) ? product.ruleNotices : []).map(n => typeof n.message === "string" ? n.message : "").filter(Boolean);
   return { kind: "product", name: String(product.name),
-    body: [`📦 *${product.name}*\n💰 *${price}*`, metaProductRating(product), summary, product.inStock === false ? "_Indisponível no momento._" : "", ...notices].filter(Boolean).join("\n\n"),
+    body: [`📦 *${product.name}*\n${metaOffer(product) ?? `💰 *${price}*`}`, metaProductRating(product), summary, product.inStock === false ? "_Indisponível no momento._" : "", ...notices].filter(Boolean).join("\n\n"),
     imageUrl: safeImage(product.image || product.imageUrl || product.image_url || product.images?.[0]),
     choices: primary && direct ? [{ ...detail, label: "Ver detalhes" }, primary] : primary ? [primary] : [{ ...detail, label: "Ver detalhes" }] };
 }

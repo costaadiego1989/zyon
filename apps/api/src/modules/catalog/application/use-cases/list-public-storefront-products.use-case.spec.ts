@@ -68,6 +68,31 @@ describe("ListPublicStorefrontProductsUseCase", () => {
     });
   });
 
+  it("projects the same active offer in reais in both the public list and detail", async () => {
+    const products = makeRepository({
+      search: async () => ({ products: [product] as never[], total: 1 }),
+      findById: async () => product as never,
+    });
+    const prisma = {
+      productPromotion: { findMany: async () => [{
+        id: "sale", merchantId: product.merchantId, productId: product.id, isActive: true,
+        startsAt: new Date(0), endsAt: new Date("2099-01-01"), promoPriceInCents: 11990,
+      }] },
+      productPrice: { findMany: async () => [{
+        variantId: "variant-1", basePriceInCents: 12990, costInCents: 5000,
+        variant: { productId: product.id, product: { categoryId: "c", metadata: {} } },
+      }] },
+    };
+    const merchants = { getExistingRules: async () => ({ maxDiscountPercent: 10, minimumMarginPercent: 0, allowFreeShipping: false }) };
+    const useCase = new ListPublicStorefrontProductsUseCase(products, undefined, undefined, prisma as never, merchants as never);
+    const page = await useCase.execute({ merchantId: product.merchantId });
+    const detail = await useCase.get(product.merchantId, product.id);
+    assert.deepEqual(page.products[0], detail);
+    assert.equal(detail.price, 119.9);
+    assert.equal(detail.originalPrice, 129.9);
+    assert.ok(!JSON.stringify(detail).includes("costInCents"));
+  });
+
   it("does not expose inactive products by id", async () => {
     const products = makeRepository({ findById: async () => ({ ...product, isActive: false }) as never });
     const useCase = new ListPublicStorefrontProductsUseCase(products);

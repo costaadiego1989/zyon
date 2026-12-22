@@ -61,6 +61,19 @@ describe("STATUS_LABELS", () => {
 // ── computeOrderMetrics ──────────────────────────────────────────────────────
 
 describe("computeOrderMetrics", () => {
+  it("never adds different currencies and averages only inside each group", () => {
+    const metrics = computeOrderMetrics([
+      makeOrder({ id: "1", total: 12000 }), makeOrder({ id: "2", total: 1700, currency: "USD" }),
+      makeOrder({ id: "3", total: 900, currency: "USD" }), makeOrder({ id: "4", status: "failed", currency: "GBP" }),
+    ]);
+    expect(metrics.totalRevenue).toBeNull();
+    expect(metrics.averageOrderValue).toBeNull();
+    expect(metrics.byCurrency).toEqual([
+      { currency: "BRL", totalRevenue: 12000, averageOrderValue: 12000 },
+      { currency: "USD", totalRevenue: 2600, averageOrderValue: 1300 },
+    ]);
+  });
+
   it("returns zeros for empty array", () => {
     const metrics = computeOrderMetrics([]);
     expect(metrics.totalOrders).toBe(0);

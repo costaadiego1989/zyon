@@ -24,7 +24,7 @@ function CartProductImage({ src, name }: { src?: string; name: string }) {
   </div>;
 }
 
-export function CartSheet({ open, cart, updating = false, error, mode = "checkout", onClose, onCheckout, onBudgetSubmit, onUpdateQty, onRemoveItem, onViewCart, position = "bottom" }: CartSheetProps & { onViewCart?: () => void; position?: CartSheetPosition; onBudgetSubmit?: (data: { customerName: string; customerEmail: string; customerPhone: string; note?: string }) => void }) {
+export function CartSheet({ open, cart, updating = false, error, assistance, mode = "checkout", onClose, onCheckout, onBudgetSubmit, onUpdateQty, onRemoveItem, onViewCart, position = "bottom" }: CartSheetProps & { onViewCart?: () => void; position?: CartSheetPosition; onBudgetSubmit?: (data: { customerName: string; customerEmail: string; customerPhone: string; note?: string }) => void }) {
   const [showBudgetForm, setShowBudgetForm] = useState(false);
   const [budgetName, setBudgetName] = useState("");
   const [budgetEmail, setBudgetEmail] = useState("");
@@ -231,6 +231,12 @@ export function CartSheet({ open, cart, updating = false, error, mode = "checkou
         </div>
 
         {/* Footer CTAs / Success state */}
+        {assistance && cart.items.length > 0 && (
+          <div role="status" style={{ padding: "10px 16px", fontSize: 14, lineHeight: 1.4, color: "var(--aacp-fg)",
+            background: "var(--aacp-card)", borderTop: "1px solid var(--aacp-line)", maxHeight: "20vh", overflowY: "auto", overflowWrap: "anywhere" }}>
+            {assistance}
+          </div>
+        )}
         {cart.items.length > 0 && (
           <div style={{ padding: "0 18px 20px", display: "flex", flexDirection: "column", gap: "8px" }}>
             <div style={{ borderTop: "1px solid var(--aacp-line)", padding: "16px 0 8px", display: "grid", gap: 8, fontVariantNumeric: "tabular-nums" }}>

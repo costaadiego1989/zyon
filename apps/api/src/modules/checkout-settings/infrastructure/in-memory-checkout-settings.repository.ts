@@ -13,9 +13,10 @@ export class InMemoryCheckoutSettingsRepository implements CheckoutSettingsRepos
 
   async save(
     settings: CheckoutSettings,
-    expectedUpdatedAt?: string,
+    expectedUpdatedAt?: string | null,
   ): Promise<CheckoutSettings> {
     const current = this.settings.get(settings.merchantId);
+    if (expectedUpdatedAt === null && current) return current;
     if (expectedUpdatedAt && current?.updatedAt !== expectedUpdatedAt) {
       throw new OptimisticConcurrencyError();
     }

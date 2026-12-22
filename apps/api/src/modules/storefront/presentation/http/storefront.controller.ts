@@ -8,7 +8,7 @@ import type { StorefrontCartLineSelector } from "../../domain/ports/storefront-c
 import { storefrontCartLineSelectionLabel } from "../../domain/services/storefront-cart-line-identity.js";
 import { AiUserRateLimitService } from "../../../../shared/http/ai-user-rate-limit.service.js";
 import { HttpException, HttpStatus } from "@nestjs/common";
-import { RealtimeCapabilityService } from "../../../../shared/auth/realtime-capability.js";
+import { entryDigest, RealtimeCapabilityService } from "../../../../shared/auth/realtime-capability.js";
 import { NonProductionRoute, ProductionDisabledRoute, ProductionRoute } from "../../../../shared/http/non-production-route.js";
 import { AuthGuard } from "../../../auth/presentation/auth.guard.js";
 import { MerchantOwnershipGuard } from "../../../auth/presentation/merchant-ownership.guard.js";
@@ -18,6 +18,7 @@ import { StartStoreConversationUseCase } from "../../application/use-cases/start
 import { SendStoreMessageUseCase } from "../../application/use-cases/send-store-message.use-case.js";
 import { StorefrontAttachmentInterpreter, type StorefrontConversationAttachment } from "../../application/services/storefront-attachment-interpreter.service.js";
 import { RequestTimeout } from "../../../../shared/http/request-timeout.interceptor.js";
+import { storefrontNudgeRequest } from "../../domain/contracts/storefront-copy.schemas.js";
 import { GenerateNudgeUseCase } from "../../application/use-cases/generate-nudge.use-case.js";
 import { GetConversationHistoryUseCase } from "../../application/use-cases/get-conversation-history.use-case.js";
 import { GetStoreConfigUseCase } from "../../application/use-cases/get-store-config.use-case.js";
@@ -55,6 +56,7 @@ import { CHECKOUT_CROSS_SELL_RECOMMENDER, type CheckoutCrossSellRecommenderPort 
 import { StorefrontServiceBookingBridge } from "../../application/services/storefront-service-booking.bridge.js";
 
 export interface StartConversationRequest {
+  entry_reference?: string;
   merchant_id: string;
   initial_message?: string;
   ai_user_token?: string;
@@ -204,6 +206,7 @@ export class StorefrontController {
       purpose: "storefront-conversation",
       merchantId: result.merchant_id,
       resourceId: result.conversation_id,
+      entryDigest: entryDigest(body.entry_reference),
       origin: storefrontOrigin(request),
       aiUserId: identity.userId,
     });
@@ -367,17 +370,23 @@ export class StorefrontController {
 
   @Post("nudge")
   async nudge(
-    @Body() body: { conversation_id: string; merchant_id?: string; trigger: "idle_30_seconds" | "exit_intent_detected"; stage?: "cart" | "browsing"; fallback: string },
+    @Body() raw: unknown,
     @Req() request: { headers?: { authorization?: string; origin?: string } },
   ) {
+    const parsed = storefrontNudgeRequest.safeParse(raw);
+    if (!parsed.success) throw new BadRequestException("invalid_storefront_nudge_input");
+    const body = parsed.data;
     const claims = this.conversationAccess(request, body.conversation_id, body.merchant_id);
-    if (this.aiUserLimiter) await this.aiUserLimiter.assertNudgeAllowed(claims.aiUserId!);
+    const admit = async () => { await this.aiUserLimiter?.assertNudgeAllowed(claims.aiUserId!); };
+    if (body.trigger !== "idle_30_seconds") await admit();
     return this.generateNudge.execute({
       merchant_id: claims.merchantId,
       trigger: body.trigger,
       stage: body.stage,
-      fallback: body.fallback,
-    });
+      fallback: body.fallback ?? "Posso ajudar você a escolher?",
+    }, body.trigger === "idle_30_seconds" ? {
+      sessionId: claims.resourceId, expectedRevision: body.revision ?? 0, fallbackOnly: body.fallback_only === true, admit,
+    } : undefined);
   }
 
   @Get("conversations/:conversationId")

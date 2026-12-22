@@ -1,6 +1,6 @@
 import { Body, Controller, ForbiddenException, Header, Inject, Param, Post, Req, Res, UnauthorizedException, UseFilters } from "@nestjs/common";
 import type { Response } from "express";
-import { RealtimeCapabilityService } from "../../../shared/auth/realtime-capability.js";
+import { entryDigest, RealtimeCapabilityService } from "../../../shared/auth/realtime-capability.js";
 import { AttributionService } from "../application/attribution.service.js";
 import { MetaAdsAgentService } from "../application/meta-ads-agent.service.js";
 import { MetaAdsError, META_ADS_SESSION_BINDING, type AttributionSessionBindingPort } from "../domain/types.js";
@@ -32,7 +32,8 @@ export class AttributionController {
   @Post("attribution") @Header("Cache-Control", "no-store")
   async capture(@Req() request: Request, @Param("conversationId") conversationId: string, @Body() body: unknown) {
     const claims = this.access(request, conversationId); const input = bodyFields<{ token: string; consent: boolean; consentVersion: string; fbc?: string; fbp?: string; idempotencyKey?:string }>(body, ["token", "consent", "consentVersion", "fbc", "fbp", "idempotencyKey"]);
-    const receipt = await this.attribution.captureStore(claims.merchantId, { ...input, sessionId: conversationId, clientUserAgent: request.headers?.["user-agent"] ?? null });
+    const receipt = await this.attribution.captureStore(claims.merchantId, { ...input, sessionId: conversationId,
+      entryReference: !!claims.entryDigest && claims.entryDigest === entryDigest(input.token), clientUserAgent: request.headers?.["user-agent"] ?? null });
     return { receiptId: receipt.id, campaignId: receipt.campaignId };
   }
   @Post("bind") @Header("Cache-Control", "no-store")

@@ -52,6 +52,7 @@ export function useProductDetailPage(options: UseProductDetailPageOptions) {
   const [conflictingSkus, setConflictingSkus] = useState<string[]>([]);
 
   // Pending promo/rules config (used only in create mode before product is saved)
+  const [promoError, setPromoError] = useState<string | null>(null);
   const [pendingPromoConfig, setPendingPromoConfig] = useState<CreatePromotionPayload | null>(null);
   const [pendingRulesConfig, setPendingRulesConfig] = useState<{ rules: AdvancedRule[]; productSkus: string[] } | null>(null);
   // Post-save notice for partial-failure/success extras (promo/rules in create mode)
@@ -140,6 +141,7 @@ export function useProductDetailPage(options: UseProductDetailPageOptions) {
       : null;
   const formErrors = useMemo(() => {
     const errors: Record<string, string> = {};
+    if (!isEditing && promoError) errors.promotion = promoError;
     if (businessModeError) errors.businessMode = businessModeError;
     if (!form.name.trim()) errors["name"] = "Nome obrigatório";
     Object.assign(errors, variantErrors);
@@ -149,7 +151,7 @@ export function useProductDetailPage(options: UseProductDetailPageOptions) {
       if (conflictingSkus.some(sku => sku.trim().toLowerCase() === variant.sku.trim().toLowerCase())) errors[variantManager.hasVariants ? `variant_${index}_sku` : "simple_sku"] = "Este SKU já está cadastrado";
     });
     return errors;
-  }, [businessModeError, form.name, form.productType, form.metadata, form.optionGroups, variantErrors, variantManager.variants, variantManager.hasVariants, conflictingSkus]);
+  }, [isEditing, promoError, businessModeError, form.name, form.productType, form.metadata, form.optionGroups, variantErrors, variantManager.variants, variantManager.hasVariants, conflictingSkus]);
 
   const [submitted, setSubmitted] = useState(false);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
@@ -417,6 +419,7 @@ export function useProductDetailPage(options: UseProductDetailPageOptions) {
     // Pending promo/rules (create mode)
     pendingPromoConfig,
     setPendingPromoConfig,
+    setPromoError,
     pendingRulesConfig,
     setPendingRulesConfig,
     postSaveNotice,

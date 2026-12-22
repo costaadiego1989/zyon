@@ -26,12 +26,14 @@ export interface WidgetConfig {
   handoffChannels: string[];
   cooldownSeconds?: number;
   idleSeconds?: number;
+  idlePolicy?: { mode: "legacy" | "fixed" | "ai"; revision: number; text?: string };
   maxInterventionsPerSession?: number;
   maxDiscountPercent?: number;
   progressiveDiscount?: { enabled: boolean; stages: Record<string, number> };
 }
 export interface WidgetConfigState {
   config: WidgetConfig | null;
+  refresh?: () => void;
   loading: boolean;
   error: string | null;
 }

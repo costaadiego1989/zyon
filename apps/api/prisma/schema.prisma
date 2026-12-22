@@ -82,6 +82,8 @@ enum PublicSourceWorkStatus {
 }
 
 model Merchant {
+  recoveryTemplateVersions RecoveryTemplateVersion[]
+  recoveryTemplateSelections RecoveryTemplateSelection[]
   technicalSupportTickets PlatformSupportTicket[]
   shoppingWorkspaces BuyerShoppingWorkspace[]
   billingReceivables BillingReceivable[]
@@ -172,6 +174,11 @@ model Merchant {
   appointmentAudits        AppointmentAudit[]
   whatsappHandoffBindings  WhatsAppHandoffBinding[]
   publicSourceWork         PublicSourceWork[]
+  salesJourneys            SalesJourney[]
+  salesJourneyEvents       SalesJourneyEvent[]
+  salesJourneyProgress     SalesJourneyProgress?
+  salesJourneyRejections   SalesJourneyRejection[]
+  salesJourneyExclusions   SalesJourneyExclusion[]
 
   @@index([billingAccountMerchantId])
 
@@ -651,6 +658,132 @@ model CheckoutSetting {
 
   @@index([merchantId])
   @@map("checkout_settings")
+}
+
+model SalesJourney {
+  merchantId          String    @map("merchant_id")
+  id                  String    @default(cuid())
+  enteredAt           DateTime  @db.Timestamptz(3) @map("entered_at")
+  entrySequence       BigInt    @map("entry_sequence")
+  entryChannel        String?   @map("entry_channel")
+  entryCampaignId     String?   @map("entry_campaign_id")
+  entryAdId           String?   @map("entry_ad_id")
+  entryTouchId        String?   @map("entry_touch_id")
+  productViewedAt     DateTime? @db.Timestamptz(3) @map("product_viewed_at")
+  cartAddedAt         DateTime? @db.Timestamptz(3) @map("cart_added_at")
+  checkoutStartedAt   DateTime? @db.Timestamptz(3) @map("checkout_started_at")
+  paymentSelectedAt   DateTime? @db.Timestamptz(3) @map("payment_selected_at")
+  paymentConfirmedAt  DateTime? @db.Timestamptz(3) @map("payment_confirmed_at")
+  lastActivityAt      DateTime  @db.Timestamptz(3) @map("last_activity_at")
+  processedAt         DateTime  @db.Timestamptz(3) @map("processed_at")
+  merchant            Merchant  @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  bindings            SalesJourneyBinding[]
+  purchases           SalesJourneyPurchase[]
+
+  @@id([merchantId, id])
+  @@index([merchantId, enteredAt])
+  @@index([merchantId, entryChannel, enteredAt])
+  @@index([merchantId, entryCampaignId, entryAdId, enteredAt], map: "sales_journeys_origin_idx")
+  @@index([merchantId, lastActivityAt])
+  @@map("sales_journeys")
+}
+
+model SalesJourneyBinding {
+  merchantId      String @map("merchant_id")
+  sessionKind     String @map("session_kind")
+  sessionId       String @map("session_id")
+  revision        Int    @default(0)
+  journeyId       String @map("journey_id")
+  parentKind      String? @map("parent_kind")
+  parentSessionId String? @map("parent_session_id")
+  parentRevision  Int?    @map("parent_revision")
+  journey         SalesJourney @relation(fields: [merchantId, journeyId], references: [merchantId, id], onDelete: Cascade)
+
+  @@id([merchantId, sessionKind, sessionId, revision])
+  @@index([merchantId, journeyId])
+  @@map("sales_journey_bindings")
+}
+
+// Amounts stay in the reconciled purchase. This is the canonical order link.
+model SalesJourneyPurchase {
+  merchantId         String    @map("merchant_id")
+  orderId            String    @map("order_id")
+  journeyId          String    @map("journey_id")
+  paidAt             DateTime  @db.Timestamptz(3) @map("paid_at")
+  creditedCampaignId String?   @map("credited_campaign_id")
+  creditedAdId       String?   @map("credited_ad_id")
+  entryOrigin        Json?     @map("entry_origin")
+  creditedOrigin     Json?     @map("credited_origin")
+  attributionRule    String?   @map("attribution_rule")
+  frozenAt           DateTime? @db.Timestamptz(3) @map("frozen_at")
+  journey            SalesJourney @relation(fields: [merchantId, journeyId], references: [merchantId, id], onDelete: Cascade)
+
+  @@id([merchantId, orderId])
+  @@index([merchantId, journeyId, paidAt])
+  @@index([merchantId, creditedCampaignId, creditedAdId, paidAt], map: "sales_journey_purchases_credit_idx")
+  @@map("sales_journey_purchases")
+}
+
+model SalesJourneyEvent {
+  adOrigin          Json? @map("ad_origin")
+  adStatus          String? @map("ad_status")
+  adRetryAt         DateTime? @db.Timestamptz(3) @map("ad_retry_at")
+  referralAdId      String? @map("referral_ad_id")
+  whatsappSessionId String? @map("whatsapp_session_id")
+  merchantId      String    @map("merchant_id")
+  eventId         String    @map("event_id")
+  sequence        BigInt    @default(autoincrement())
+  occurredAt      DateTime  @db.Timestamptz(3) @map("occurred_at")
+  channel         String?
+  stage           String
+  sessionKind     String    @map("session_kind")
+  sessionId       String    @map("session_id")
+  revision        Int       @default(0)
+  parentKind      String?   @map("parent_kind")
+  parentSessionId String?   @map("parent_session_id")
+  parentRevision  Int?      @map("parent_revision")
+  orderId         String?   @map("order_id")
+  appliedAt       DateTime? @db.Timestamptz(3) @map("applied_at")
+  expiresAt       DateTime? @db.Timestamptz(3) @map("expires_at")
+  merchant        Merchant  @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@id([merchantId, eventId])
+  @@index([merchantId, appliedAt, sequence])
+  @@index([merchantId, sessionKind, sessionId, revision], map: "sales_journey_events_session_idx")
+  @@index([merchantId, parentKind, parentSessionId, parentRevision], map: "sales_journey_events_parent_idx")
+  @@index([expiresAt])
+  @@index([merchantId, whatsappSessionId], map: "sales_journey_events_wa_idx")
+  @@index([merchantId, stage, adStatus, adRetryAt], map: "sales_journey_ads_pending_idx")
+  @@map("sales_journey_events")
+}
+
+model SalesJourneyProgress {
+  merchantId  String   @id @map("merchant_id")
+  sequence    BigInt
+  processedAt DateTime @db.Timestamptz(3) @map("processed_at")
+  merchant    Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@map("sales_journey_progress")
+}
+
+model SalesJourneyRejection {
+  merchantId String @map("merchant_id")
+  channel    String
+  reason     String
+  count      Int @default(1)
+  merchant   Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@id([merchantId, channel, reason])
+  @@map("sales_journey_rejections")
+}
+
+model SalesJourneyExclusion {
+  merchantId String @map("merchant_id")
+  sourceHash String @map("source_hash")
+  merchant   Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@id([merchantId, sourceHash])
+  @@map("sales_journey_exclusions")
 }
 
 model CheckoutSession {
@@ -3035,6 +3168,11 @@ model RecoveryMessage {
 }
 
 model RecoveryAttempt {
+  templateMerchantId String? @map("template_merchant_id")
+  templateStep       Int?    @map("template_step")
+  templateChannel    String? @map("template_channel")
+  templateRevision   Int?    @map("template_revision")
+  templateVersion    RecoveryTemplateVersion? @relation(fields: [templateMerchantId, templateStep, templateChannel, templateRevision], references: [merchantId, step, channel, revision], onDelete: SetNull, onUpdate: NoAction, map: "recovery_attempts_template_fkey")
   id                String                @id @default(cuid())
   merchantId        String                @map("merchant_id")
   sessionId         String                @map("session_id")
@@ -3062,6 +3200,11 @@ model RecoveryAttempt {
 /// Two durable reminders for a new accepted cart recovery: +24h and +72h.
 /// A claimed dispatch is never automatically replayed after a crash.
 model RecoveryFollowUp {
+  templateMerchantId String? @map("template_merchant_id")
+  templateStep       Int?    @map("template_step")
+  templateChannel    String? @map("template_channel")
+  templateRevision   Int?    @map("template_revision")
+  templateVersion    RecoveryTemplateVersion? @relation(fields: [templateMerchantId, templateStep, templateChannel, templateRevision], references: [merchantId, step, channel, revision], onDelete: SetNull, onUpdate: NoAction, map: "recovery_follow_ups_template_fkey")
   id                String   @id @default(cuid())
   merchantId        String   @map("merchant_id")
   sessionId         String   @map("session_id")
@@ -3314,6 +3457,58 @@ model WhatsAppSession {
   @@index([merchantId, status])
   @@index([lastActivityAt])
   @@map("whatsapp_sessions")
+}
+
+/// Step zero is the first contact. Steps one and two match RecoveryFollowUp.
+model RecoveryTemplateVersion {
+  id             String   @id @default(cuid())
+  merchantId     String   @map("merchant_id")
+  step           Int
+  channel        String
+  revision       Int
+  authorId       String   @map("author_id")
+  tone           String
+  customTone     String?  @map("custom_tone")
+  subject        String?
+  body           String
+  variableMap    Json     @map("variable_map")
+  contentHash    String   @map("content_hash")
+  metaBody       String?  @map("meta_body")
+  language       String?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  wabaId         String?  @map("waba_id")
+  contentSid     String?  @map("content_sid")
+  status         String   @default("draft")
+  reason         String?
+  claimToken     String?  @map("claim_token")
+  lastCheckedAt  DateTime? @map("last_checked_at")
+  nextCheckAt    DateTime? @map("next_check_at")
+
+  merchant       Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  activeFor      RecoveryTemplateSelection[] @relation("ActiveRecoveryTemplate")
+  candidateFor   RecoveryTemplateSelection[] @relation("CandidateRecoveryTemplate")
+  attempts       RecoveryAttempt[]
+  followUps      RecoveryFollowUp[]
+
+  @@unique([merchantId, step, channel, revision], map: "recovery_template_versions_scope_key")
+  @@index([nextCheckAt, status, wabaId], map: "recovery_template_versions_poll_idx")
+  @@map("recovery_template_versions")
+}
+
+model RecoveryTemplateSelection {
+  merchantId         String @map("merchant_id")
+  step               Int
+  channel            String
+  revision           Int
+  activeRevision     Int? @map("active_revision")
+  candidateRevision  Int? @map("candidate_revision")
+  merchant           Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  active             RecoveryTemplateVersion? @relation("ActiveRecoveryTemplate", fields: [merchantId, step, channel, activeRevision], references: [merchantId, step, channel, revision], onDelete: NoAction, onUpdate: NoAction, map: "recovery_template_active_fkey")
+  candidate          RecoveryTemplateVersion? @relation("CandidateRecoveryTemplate", fields: [merchantId, step, channel, candidateRevision], references: [merchantId, step, channel, revision], onDelete: NoAction, onUpdate: NoAction, map: "recovery_template_candidate_fkey")
+
+  @@id([merchantId, step, channel])
+  @@map("recovery_template_selections")
 }
 
 model PostSaleMessageTemplate {

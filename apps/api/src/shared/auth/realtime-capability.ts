@@ -1,4 +1,4 @@
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { requireSecret } from "../config/secret-config.js";
 import { resolveCorsConfig } from "../config/cors-config.js";
 
@@ -13,6 +13,12 @@ export interface RealtimeCapability {
   nonce: string;
   origin?: string;
   aiUserId?: string;
+  entryDigest?: string;
+}
+
+export function entryDigest(token: unknown): string | undefined {
+  if (typeof token !== "string" || token.length > 300 || !/^[A-Za-z0-9_-]+[.][A-Za-z0-9_-]+$/.test(token)) return;
+  return createHash("sha256").update(token).digest("hex");
 }
 
 const MAX_LIFETIME_SECONDS = 3600;
@@ -32,7 +38,7 @@ export class RealtimeCapabilityService {
     this.secret = secret;
   }
 
-  issue(input: { purpose: RealtimePurpose; merchantId: string; resourceId: string; origin?: string; aiUserId?: string }, now = Math.floor(Date.now() / 1000)) {
+  issue(input: { purpose: RealtimePurpose; merchantId: string; resourceId: string; origin?: string; aiUserId?: string; entryDigest?: string }, now = Math.floor(Date.now() / 1000)) {
     const claims: RealtimeCapability = {
       typ: "aacp_realtime_v1", ...input, issuedAt: now,
       expiresAt: now + (input.purpose === "support-attachment" ? 300 : MAX_LIFETIME_SECONDS), nonce: randomUUID(),
@@ -56,7 +62,7 @@ export class RealtimeCapabilityService {
     const claims = this.readSignedClaims(token);
     this.validate(claims, "storefront-conversation", origin, now, CONVERSATION_RENEWAL_WINDOW_SECONDS);
     if (claims.resourceId !== resourceId) throw new Error("conversation_access_denied");
-    return this.issue({ purpose: claims.purpose, merchantId: claims.merchantId, resourceId: claims.resourceId, origin: claims.origin, aiUserId: aiUserId ?? claims.aiUserId }, now);
+    return this.issue({ purpose: claims.purpose, merchantId: claims.merchantId, resourceId: claims.resourceId, origin: claims.origin, entryDigest: claims.entryDigest, aiUserId: aiUserId ?? claims.aiUserId }, now);
   }
 
   private readSignedClaims(token: unknown): RealtimeCapability {

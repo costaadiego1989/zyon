@@ -17,7 +17,7 @@ export function currentDealCardPricing(product: ProductDetail, rawDeals: unknown
       && Date.parse(deal.expiresAt) > now);
     if (eligible.length !== 1) return variant;
     matched.set(variant.id, eligible[0]!);
-    return { ...variant, price: eligible[0]!.price };
+    return { ...variant, price: eligible[0]!.price, originalPrice: base };
   });
   return { variants, firstDeal: variants[0] ? matched.get(variants[0].id) : undefined };
 }

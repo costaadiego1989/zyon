@@ -9,7 +9,7 @@ import { metaProductComparison } from "./meta-product-comparison.js";
 import { metaProductContext } from "./meta-product-navigation.js";
 import { checkoutTone } from "../../../checkout/domain/services/checkout-collection-copy.js";
 import { compactMetaPresentation, metaCatalogCopy, metaAnimationsFirst, metaAnimationMedia } from "./meta-compact-presentation.js";
-import { metaProductCard, metaProductRating, presentMetaCatalogCards } from "./meta-catalog-cards.js";
+import { metaOffer, metaProductCard, metaProductRating, presentMetaCatalogCards } from "./meta-catalog-cards.js";
 import { buyerHubCommands } from "./buyer-hub.js";
 
 import { buildServiceBookingControls, isServiceBookingView, presentServiceBookingControls } from "./service-booking-controls.js";
@@ -118,7 +118,7 @@ export function buildMetaUiView(response: WhatsAppStructuredResponse, options: {
   const add = (label: string, action: StoreUiAction, description?: string) => view.choices.push({ label, action, description });
   const photo = (url: unknown, caption?: string) => { const link = safeLink(url); if (link && !view.media.some(m => m.type === "image" && m.media.link === link)) view.media.push({ type: "image", media: { link, caption: caption ? concise(caption, 1024) : undefined } }); };
   const productChoice = (p: Record<string, any>, asCard = false) => {
-    const price = p.priceFormatted || money(Number(p.price) / 100);
+    const price = metaOffer(p) ?? (p.priceFormatted || money(Number(p.price) / 100));
     add(value(p.name), tool("get_product_details", { productId: p.productId || p.id }), [price, p.sellerName, p.inStock === false ? "Indisponível" : ""].filter(Boolean).join(" · "));
     view.choices.at(-1)!.summary = typeof p.description === "string" && p.description.trim() ? publicProductSummary(p.description) : undefined;
     const link = safeLink(p.image || p.imageUrl || p.image_url || p.images?.[0]);
@@ -211,7 +211,8 @@ export function buildMetaUiView(response: WhatsAppStructuredResponse, options: {
         const variantId = remembered ? selected : (variants.length === 1 ? value(variants[0].id) : undefined);
         const selectedVariant = variants.find(v => v.id === variantId);
         const price = selectedVariant?.priceFormatted || (selectedVariant?.price != null ? money(Number(selectedVariant.price) / 100) : d.priceFormatted || money(Number(d.price) / 100));
-        const heading = `*${value(d.name)}*\n*${price}*${d.inStock === false ? "\n_Indisponível_" : ""}`;
+        const priceLine = metaOffer(d, selectedVariant) ?? `*${price}*`;
+        const heading = `*${value(d.name)}*\n${priceLine}${d.inStock === false ? "\n_Indisponível_" : ""}`;
         text.push(heading); selectionText.push(heading);
         text.push(`📄 *Descrição*\n${publicProductSummary(d.description)}`);
         if (Array.from(value(d.description)).length > 200) {
@@ -220,7 +221,7 @@ export function buildMetaUiView(response: WhatsAppStructuredResponse, options: {
           if (!options.selectionOnly) add("Ler descrição completa", tool("show_content", { text: full }));
         }
         text.push(metaProductRating(d));
-        if (!(response.state.catalogId && retailerId && response.state.catalogPrices?.[retailerId] === Number(d.variants?.[0]?.price ?? d.price) && items(d.variants).length <= 1 && !items(d.optionGroups).length && !d.serviceSchedule)) photo(selectedVariant?.image || d.image || d.images?.[0], `*${value(d.name)}*\n*${price}*`);
+        if (!(response.state.catalogId && retailerId && response.state.catalogPrices?.[retailerId] === Number(d.variants?.[0]?.price ?? d.price) && items(d.variants).length <= 1 && !items(d.optionGroups).length && !d.serviceSchedule)) photo(selectedVariant?.image || d.image || d.images?.[0], `*${value(d.name)}*\n${priceLine}`);
         if (selectedVariant && selected) { const selectedLabel = `_Selecionado: ${variantTitle(selectedVariant)}_`; text.push(selectedLabel); selectionText.push(selectedLabel); }
         else if (variants.length === 1 && selectedVariant?.name && selectedVariant.name !== "SKU" && selectedVariant.value) {
           const selectedLabel = `*${value(selectedVariant.name)}:* ${value(selectedVariant.value)}`;

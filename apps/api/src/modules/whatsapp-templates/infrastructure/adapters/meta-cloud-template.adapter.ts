@@ -16,7 +16,7 @@ const TIMEOUT_MS = 15_000;
 const SNAPSHOT_TTL_MS = 5 * 60_000;
 const RATE_LIMIT_BACKOFF_MS = 60 * 60_000;
 type MetaTemplate = { name?: string; status?: string; category?: string; rejected_reason?: string; language?: string; components?: Array<{ type: string; text?: string; code_expiration_minutes?: number; buttons?: Array<{ type?: string; otp_type?: string; url?: string }> }> };
-type ExpectedTemplate = { language: string; body: string; category?: string; authenticationExpirationMinutes?: 5 | 10 };
+type ExpectedTemplate = { wabaId?: string; fresh?: boolean; language: string; body: string; category?: string; authenticationExpirationMinutes?: 5 | 10 };
 
 function authenticationComponents(expirationMinutes = 10) {
   return [{ type: "BODY", add_security_recommendation: true }, { type: "FOOTER", code_expiration_minutes: expirationMinutes },
@@ -82,6 +82,9 @@ export class MetaCloudTemplateAdapter implements TemplateSubmissionPort {
   async createAndSubmit(input: SubmitTemplateInput): Promise<TemplateSubmissionStatus> {
     const credentials = await this.credentials(input.merchantId);
     if (!credentials) return { contentSid: "", status: "draft", rejectionReason: "connection_unavailable" };
+    if (input.expectedWabaId && credentials.wabaId !== input.expectedWabaId) {
+      return { contentSid: "", status: "disabled", rejectionReason: "template_account_mismatch" };
+    }
     const name = templateName(input);
     const retryAfterMs = this.retryAfter(credentials.wabaId);
     if (retryAfterMs) return { contentSid: "", status: "draft", rejectionReason: "provider_rate_limited", retryAfterMs };
@@ -119,6 +122,10 @@ export class MetaCloudTemplateAdapter implements TemplateSubmissionPort {
     if (!contentSid.trim()) return { contentSid, status: "unknown", rejectionReason: "template_identifier_missing" };
     const credentials = await this.credentials(merchantId);
     if (!credentials) return { contentSid, status: "unknown", rejectionReason: "connection_unavailable" };
+    if (expected?.wabaId && credentials.wabaId !== expected.wabaId) {
+      return { contentSid, status: "disabled", rejectionReason: "template_account_mismatch" };
+    }
+    if (expected?.fresh) this.snapshots.delete(credentials.wabaId);
     const result = await this.findByName(credentials.accessToken, credentials.wabaId, contentSid, expected);
     const retryAfterMs = this.retryAfter(credentials.wabaId);
     return result ?? { contentSid, status: "unknown", rejectionReason: retryAfterMs ? "provider_rate_limited" : "template_not_found", ...(retryAfterMs ? { retryAfterMs } : {}) };

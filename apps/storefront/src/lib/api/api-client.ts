@@ -1,3 +1,4 @@
+import { hasOptionalCookieConsent } from "../storefront-consent";
 import { parsePostAddCartResponse } from '../post-cart-suggestions';
 /**
  * STOREFRONT API CLIENT
@@ -132,10 +133,13 @@ export const checkoutApi = {
     const pending = conversationStarts.get(key);
     if (pending) return pending;
     const start = (async () => {
+      const entry = typeof document !== "undefined" && typeof window !== "undefined" && window.location?.href && hasOptionalCookieConsent()
+        ? new URL(window.location.href).searchParams.get("zyon_ad") : null;
       const result = await safeFetch("/api/storefront-conversations", {
         method: "POST",
         body: JSON.stringify({
           merchant_id: merchantId,
+          ...(entry && entry.length <= 300 ? {ad_consent: true, entry_reference: entry} : {}),
           customer_id: data.customerId,
           items: data.items,
         }),
@@ -151,10 +155,13 @@ export const checkoutApi = {
     try { return await start; } finally { conversationStarts.delete(key); }
   },
 
-  async generateNudge(conversationId: string, merchantId: string, trigger: "idle_30_seconds" | "exit_intent_detected", stage: "cart" | "browsing", fallback: string): Promise<{ message: string }> {
+  async generateNudge(conversationId: string, merchantId: string, trigger: "idle_30_seconds" | "exit_intent_detected",
+    stage: "cart" | "browsing", fallback: string, idle?: { revision: number; fallbackOnly: boolean }
+  ): Promise<{ message: string; revision?: number; stage?: "cart" | "browsing" }> {
     return safeFetch(`${API_BASE}/storefront/nudge`, {
       method: "POST",
-      body: JSON.stringify({ conversation_id: conversationId, merchant_id: merchantId, trigger, stage, fallback }),
+      body: JSON.stringify({ conversation_id: conversationId, merchant_id: merchantId, trigger,
+        ...(idle ? { revision: idle.revision, fallback_only: idle.fallbackOnly || undefined } : { stage, fallback }) }),
     }, conversationId);
   },
 

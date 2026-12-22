@@ -1,4 +1,4 @@
-import { Injectable, Inject, Optional, Logger, BadRequestException } from "@nestjs/common";
+import { Injectable, Inject, Optional, Logger, BadRequestException, ConflictException } from "@nestjs/common";
 import type { PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
@@ -6,7 +6,11 @@ import { STOREFRONT_CONVERSATION_PORT, type StorefrontConversationPort, type Nud
 import { COUPON_REPOSITORY, type CouponRepository } from "../../../coupons/domain/ports/coupon-repository.port.js";
 import { MERCHANT_REPOSITORY, type MerchantRepository } from "../../../merchant/domain/ports/merchant-repository.port.js";
 import { generateNudgeInputSchema, nudgeCopyInputSchema, nudgePublicOutputSchema, reviewedNudgeCopySchema, nudgeOfferSuffix } from "../../domain/contracts/storefront-copy.schemas.js";
-import { safeCopyFallback } from "../../domain/services/storefront-copy-policy.js";
+import { resolveIdleStyle } from "../../domain/idle-policy.js";
+import type { CheckoutInterventionPolicy, IdleChannel } from "@zyon/shared-types";
+import { MERCHANT_AGENT_RULE_READER, type MerchantAgentRuleReaderPort } from "../../../agent-rules/domain/ports/merchant-agent-rule-reader.port.js";
+import { idlePolicyFor, validateIdlePolicy } from "../../../checkout-settings/domain/idle-policy.js";
+import { idleFallback, safeCopyFallback } from "../../domain/services/storefront-copy-policy.js";
 import { NOOP_STOREFRONT_USE_CASE_OBSERVATION, STOREFRONT_USE_CASE_OBSERVATION, type StorefrontUseCaseObservation,
   type StorefrontObservationBoundary } from "../../domain/ports/storefront-use-case-observation.port.js";
 
@@ -15,6 +19,13 @@ export interface GenerateNudgeInput {
   trigger: NudgeTrigger;
   stage?: "cart" | "browsing";
   fallback: string;
+}
+
+export interface IdleNudgeInput {
+  merchantId: string;
+  channel: IdleChannel;
+  stage: "cart" | "browsing";
+  expectedRevision: number;
 }
 
 export interface GenerateNudgeOutput {
@@ -31,32 +42,117 @@ export class GenerateNudgeUseCase {
     @Optional() @Inject(COUPON_REPOSITORY) private readonly coupons?: CouponRepository,
     @Optional() @Inject(MERCHANT_REPOSITORY) private readonly merchants?: MerchantRepository,
     @Optional() @Inject(STOREFRONT_USE_CASE_OBSERVATION) private readonly observation: StorefrontUseCaseObservation = NOOP_STOREFRONT_USE_CASE_OBSERVATION,
+    @Optional() @Inject(MERCHANT_AGENT_RULE_READER) private readonly agentRules?: MerchantAgentRuleReaderPort,
   ) {}
 
-  async execute(input: GenerateNudgeInput): Promise<GenerateNudgeOutput> {
+  async execute(input: GenerateNudgeInput, scope?: {
+    sessionId: string; expectedRevision: number; fallbackOnly: boolean; admit: () => Promise<void>;
+  }): Promise<GenerateNudgeOutput> {
+    if (scope) {
+      const merchantId = input.merchant_id;
+      const read = () => this.storefrontIdleState(merchantId, scope.sessionId, scope.expectedRevision);
+      const state = await read();
+      const { stage, revision, mode } = state;
+      if (scope.fallbackOnly) {
+        const result = { message: idleFallback(stage), stage, revision };
+        return result;
+      }
+      if (mode !== "fixed") await scope.admit();
+      const result = await this.executeIdle({ merchantId, channel: "storefront", stage, expectedRevision: revision });
+      const current = await read();
+      if (current.stage !== stage || current.cartVersion !== state.cartVersion || current.settingsVersion !== state.settingsVersion) {
+        throw new ConflictException("idle_context_changed");
+      }
+      return result;
+    }
     return this.observation.turn(() => this.executeTurn(input));
   }
 
-  private async executeTurn(input: GenerateNudgeInput): Promise<GenerateNudgeOutput> {
+  private async storefrontIdleState(merchantId: string, sessionId: string, expectedRevision: number) {
+    const settings = await this.prisma.checkoutSetting.findUnique({ where: { merchantId },
+      select: { mode: true, triggerRules: true, interventionPolicy: true, updatedAt: true } });
+    const policy = idlePolicyFor((settings?.interventionPolicy ?? {}) as unknown as CheckoutInterventionPolicy, "storefront");
+    if (policy.revision !== expectedRevision) throw new ConflictException("idle_revision_conflict");
+    if (settings && (settings.mode === "manual_only" || !Array.isArray(settings.triggerRules) ||
+      !settings.triggerRules.some(rule => rule && typeof rule === "object" && !Array.isArray(rule)
+        && rule.trigger === "idle_30_seconds" && rule.enabled === true))) {
+      throw new ConflictException("idle_suppressed");
+    }
+    const cart = await this.prisma.storefrontCart.findUnique({
+      where: { merchantId_sessionId: { merchantId, sessionId } }, select: { items: true, updatedAt: true, expiresAt: true },
+    });
+    const checkouts = await this.prisma.checkoutSession.findMany({ where: { merchantId, OR: [
+      { conversationId: sessionId }, { cart: { path: ["cart_ref"], equals: sessionId } },
+    ] }, select: { sessionId: true } });
+    const related = { merchantId, sessionId: { in: [sessionId, ...checkouts.map(row => row.sessionId)] } };
+    if (await this.prisma.supportTicket.findFirst({ where: { ...related, status: { in: ["open", "in_progress"] } }, select: { id: true } }) ||
+        await this.prisma.completedOrder.findFirst({ where: related, select: { id: true } }) ||
+        await this.prisma.paymentIntent.findFirst({ where: { ...related, status: "approved" }, select: { id: true } })) {
+      throw new ConflictException("idle_suppressed");
+    }
+    const hasCart = cart && cart.expiresAt.getTime() > Date.now() && Array.isArray(cart.items) &&
+      cart.items.some(item => item && typeof item === "object" && !Array.isArray(item) &&
+        typeof item.quantity === "number" && item.quantity > 0);
+    return { stage: hasCart ? "cart" : "browsing", revision: policy.revision, mode: policy.mode,
+      cartVersion: cart?.updatedAt.getTime(), settingsVersion: settings?.updatedAt.getTime() } as const;
+  }
+
+  /** The authenticated caller owns the session and derives its current stage. */
+  async executeIdle(input: IdleNudgeInput) {
+    const { merchantId, channel, stage } = input;
+    const { policy, style } = await this.idleContext(input);
+    let message: string;
+    if (policy.mode === "fixed") {
+      message = policy.text;
+    } else if (policy.mode === "legacy" && channel === "whatsapp") {
+      message = stage === "cart"
+        ? "Quer ajuda para conferir os itens do carrinho ou tirar uma dúvida antes de finalizar?"
+        : "Posso ajudar a encontrar um produto ou esclarecer alguma dúvida?";
+    } else {
+      const turn = { merchant_id: merchantId, trigger: "idle_30_seconds", stage, fallback: idleFallback(stage) } as const;
+      const idle = policy.mode === "ai" ? { channel, style } : undefined;
+      const result = await this.observation.turn(() => this.executeTurn(turn, idle));
+      message = result.message;
+    }
+    const current = await this.idleContext(input);
+    if (current.policy.mode !== policy.mode || current.style.agentTone !== style.agentTone) {
+      throw new ConflictException("idle_revision_conflict");
+    }
+    return { message, revision: policy.revision, stage };
+  }
+
+  private async idleContext({ merchantId, channel, expectedRevision }: IdleNudgeInput) {
+    const settings = await this.prisma.checkoutSetting.findUnique({ where: { merchantId }, select: { interventionPolicy: true } });
+    const policy = idlePolicyFor((settings?.interventionPolicy ?? {}) as unknown as CheckoutInterventionPolicy, channel);
+    if (policy.revision !== expectedRevision || (policy.mode !== "legacy" && !(policy.revision > 0))) {
+      throw new ConflictException("idle_revision_conflict");
+    }
+    if (policy.mode !== "legacy") validateIdlePolicy(policy);
+    const agent = policy.mode === "ai" && policy.tone === "inherit" ? await this.agentRules?.findForMerchant(merchantId) : undefined;
+    const style = resolveIdleStyle(policy, agent?.identity as { tone?: unknown; persona?: unknown } | undefined);
+    return { policy, style };
+  }
+
+  private async executeTurn(input: GenerateNudgeInput,
+    idle?: { channel: IdleChannel; style: ReturnType<typeof resolveIdleStyle> }): Promise<GenerateNudgeOutput> {
     const parsed = await this.validate("input", () => generateNudgeInputSchema.safeParse(input), "invalid_input");
     if (!parsed.success) throw new BadRequestException("invalid_storefront_nudge_input");
     input = parsed.data;
     const fallback = await this.observation.operation("validation", "fallback", async () => {
-      const safe = safeCopyFallback(input.fallback);
+      const safe = idle ? idleFallback(input.stage) : safeCopyFallback(input.fallback);
       if (safe !== input.fallback) this.observation.decision("fallback", "fallback", "safety_rejected");
       return safe;
     });
-    const experimentSystemPrompt = await this.resolveExperimentPrompt(input.merchant_id);
-    const agentTone = experimentSystemPrompt ? undefined : await this.resolveAgentTone(input.merchant_id);
-    const availableOffers = await this.resolveAvailableOffers(input.merchant_id);
+    const experimentSystemPrompt = idle ? undefined : await this.resolveExperimentPrompt(input.merchant_id);
+    const identity = idle || experimentSystemPrompt ? undefined : await this.resolveIdentity(input.merchant_id);
+    const availableOffers = idle ? [] : await this.resolveAvailableOffers(input.merchant_id);
 
     const context = await this.validate("context", () => nudgeCopyInputSchema.safeParse({
       reviewRequestId: randomUUID(),
       merchantId: input.merchant_id,
       trigger: input.trigger,
       stage: input.stage,
-      experimentSystemPrompt,
-      agentTone,
+      ...(idle ? { idleChannel: idle.channel, ...idle.style } : resolveIdleStyle(undefined, identity, experimentSystemPrompt)),
       availableOffers,
       fallback,
     }), "invalid_context", "fallback");
@@ -215,11 +311,10 @@ export class GenerateNudgeUseCase {
     }
   }
 
-  private async resolveAgentTone(merchantId: string): Promise<string | undefined> {
+  private async resolveIdentity(merchantId: string) {
     try {
       const rule = await this.prisma.agentRule.findFirst({ where: { merchantId }, select: { identity: true } });
-      const identity = rule?.identity as { tone?: string; persona?: string } | null;
-      return identity?.persona || identity?.tone || undefined;
+      return rule?.identity as { tone?: unknown; persona?: unknown } | null;
     } catch {
       return undefined;
     }

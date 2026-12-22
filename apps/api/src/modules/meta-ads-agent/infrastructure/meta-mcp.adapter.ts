@@ -1,11 +1,12 @@
 import type { MetaAdsCampaign, MetaAdsMedia, MetaAdsProposal, MetaAdsExecution, MetaAdsBudget } from "@zyon/shared-types";
-import { MetaAdsError, type MetaAdsProviderPort, type MetaAccess, type MetaDiscovery, type RemoteSnapshot, type ProviderExecutionResult, type ProviderMetricSnapshot } from "../domain/types.js";
+import { MetaAdsError, type MetaAdsProviderPort, type MetaAdIdentity, type MetaAccess, type MetaDiscovery, type RemoteSnapshot, type ProviderExecutionResult, type ProviderMetricSnapshot } from "../domain/types.js";
 import type { MetaAdsEnvironment } from "../domain/offer.js";
 import { stableDigest } from "../domain/offer.js";
 import { McpFailure, MetaMcpSession, decoded, entityRows } from "./meta-mcp.transport.js";
 import { metaCurrencyCents } from './meta-money.js';
 
 type Json = Record<string, unknown>;
+type BindAd = (adId: string) => Promise<void>;
 type Objects = MetaAdsExecution["objects"];
 const createTools = ["ads_create_campaign", "ads_create_ad_set", "ads_create_creative", "ads_create_ad"];
 function id(value: unknown): string {
@@ -32,7 +33,7 @@ function refs(campaign: MetaAdsCampaign): Objects {
 
 export class MetaMcpAdapter implements MetaAdsProviderPort {
   constructor(private readonly env: MetaAdsEnvironment, private readonly request: typeof fetch = fetch,
-    private readonly trackedLink?: (merchantId: string, campaignId: string, original: string) => string) {}
+    private readonly trackedLink?: (merchantId: string, campaignId: string, original: string) => string | Promise<{url: string; bind: BindAd}>) {}
   private session(access: MetaAccess, job: string, scheduled = false) {
     return new MetaMcpSession(access, this.request, job, this.env.META_ADS_AGENT_REMOTE_WRITES_ENABLED === "true", scheduled);
   }
@@ -102,6 +103,58 @@ export class MetaMcpAdapter implements MetaAdsProviderPort {
     }
     throw new McpFailure("meta_pagination_limit", false);
   }
+  private readonly adCache = new Map<string, { identity: MetaAdIdentity; expires: number }>();
+
+  async readAdIdentities(access: MetaAccess, ids: string[]) {
+    const identities = new Map<string, MetaAdIdentity>();
+    const accountId = access.accountId?.replace(/^act_/, "");
+    if (!accountId || !access.accessToken || !access.merchantId) return { identities, unavailable: false };
+    const key = (adId: string) => JSON.stringify([access.merchantId, accountId, access.connectionEpoch, adId]);
+    const valid = (v: unknown): v is string => typeof v === "string" && /^\d{1,32}$/.test(v);
+    const name = (v: unknown) => typeof v === "string" && v.trim() ? v : null;
+    const missing = [...new Set(ids.filter(valid))].filter(adId => {
+      const cached = this.adCache.get(key(adId));
+      if (!cached || cached.expires <= Date.now()) return true;
+      identities.set(adId, { ...cached.identity });
+      return false;
+    });
+    if (!missing.length) return { identities, unavailable: false };
+    try {
+      const session = this.session(access, "assess_and_optimize_performance", true);
+      await session.start();
+      await this.account(session, access);
+      const context = await session.call("ads_get_field_context", { field_names: ["id", "account_id", "campaign_id", "adset_id", "name"] });
+      const read = async (level: string, parents: string[], keys: string[]) => {
+        if (!keys.length) return [];
+        const has = (field: string) => list(context.fields).some(row => row.name === field && Array.isArray(row.levels) && row.levels.includes(level));
+        const fields = ["id", "account_id", ...parents];
+        if (!fields.every(has)) throw new McpFailure("meta_fields_unavailable", false, 503);
+        if (has("name")) fields.push("name");
+        const rows = await this.entities(session, access, level, fields, [...new Set(keys)]);
+        return rows.filter(row => valid(row.id) && keys.includes(row.id) && rows.filter(r => r.id === row.id).length === 1
+          && String(row.account_id).replace(/^act_/, "") === accountId && parents.every(field => valid(row[field])));
+      };
+      for (let offset = 0; offset < missing.length; offset += 50) {
+        const ads = await read("ad", ["campaign_id", "adset_id"], missing.slice(offset, offset + 50));
+        const sets = await read("adset", ["campaign_id"], ads.map(ad => id(ad.adset_id)));
+        const campaigns = await read("campaign", [], ads.map(ad => id(ad.campaign_id)));
+        for (const ad of ads) {
+          const set = sets.find(row => row.id === ad.adset_id && row.campaign_id === ad.campaign_id);
+          const campaign = campaigns.find(row => row.id === ad.campaign_id);
+          if (!set || !campaign) continue;
+          const identity = { accountId, campaignId: id(campaign.id), campaignName: name(campaign.name),
+            adSetId: id(set.id), adSetName: name(set.name), adId: id(ad.id), adName: name(ad.name) };
+          if (this.adCache.size >= 2000) this.adCache.delete(this.adCache.keys().next().value!);
+          this.adCache.set(key(identity.adId), { identity, expires: Date.now() + 300_000 });
+          identities.set(identity.adId, { ...identity });
+        }
+      }
+      return { identities, unavailable: false };
+    } catch (error) {
+      return { identities, unavailable: !(error instanceof MetaAdsError && error.status === 403) };
+    }
+  }
+
   async existingCampaigns(access: MetaAccess) {
     const session = this.session(access, "assess_and_optimize_performance"); await session.start(); await this.account(session, access);
     return (await this.entities(session, access, "campaign", ["id", "name", "status"])).map(row => ({ id: String(row.id ?? row.campaign_id), name: String(row.name ?? row.campaign_name), status: String(row.status) }));
@@ -130,18 +183,21 @@ export class MetaMcpAdapter implements MetaAdsProviderPort {
     if (!budget || budget.currency !== "BRL" || !Number.isSafeInteger(budget.amountCents) || budget.amountCents <= 0 || !["daily", "lifetime"].includes(budget.cadence)) throw new MetaAdsError("campaign_budget_invalid");
     return { [budget.cadence === "daily" ? "campaign_daily_budget" : "campaign_lifetime_budget"]: budget.amountCents };
   }
-  private async creative(session: MetaMcpSession, access: MetaAccess, campaign: MetaAdsCampaign, media: MetaAdsMedia[]): Promise<Json> {
+  private async creative(session: MetaMcpSession, access: MetaAccess, campaign: MetaAdsCampaign, media: MetaAdsMedia[], bindings: BindAd[]): Promise<Json> {
     if (media.length < 1 || media.length > 10 || media.some(m => m.campaignId !== campaign.id || !campaign.products.some(p => p.variantId === m.variantId))) throw new MetaAdsError("campaign_media_invalid");
     const whatsapp = campaign.draft.destination === "whatsapp";
     if (whatsapp && (!access.whatsappId || await this.pagePhone(access, id(access.pageId)) !== access.whatsappId)) throw new MetaAdsError("meta_whatsapp_not_linked", 403);
-    const link = (item: MetaAdsMedia) => {
+    const links = await Promise.all(media.map(async item => {
       if (whatsapp) return `https://wa.me/${access.whatsappId}`;
       const canonical = campaign.products.find(p => p.variantId === item.variantId)!.storefrontUrl;
-      return this.trackedLink ? this.trackedLink(access.merchantId, campaign.id, canonical) : canonical;
-    };
+      const link = await this.trackedLink?.(access.merchantId, campaign.id, canonical) ?? canonical;
+      if (typeof link === "string") return link;
+      bindings.push(link.bind);
+      return link.url;
+    }));
     return session.call("ads_create_creative", { ad_account_id: access.accountId, page_id: id(access.pageId), name: campaign.draft.name, message: campaign.draft.primaryText, headline: campaign.draft.headline,
       call_to_action_type: whatsapp ? "WHATSAPP_MESSAGE" : "SHOP_NOW", advantage_plus_creative: false,
-      ...(media.length === 1 ? { image_url: media[0].url, link_url: link(media[0]) } : { cards: media.map(m => ({ image_url: m.url, link: link(m), headline: campaign.draft.headline })) }),
+      ...(media.length === 1 ? { image_url: media[0].url, link_url: links[0] } : { cards: media.map((m, i) => ({ image_url: m.url, link: links[i], headline: campaign.draft.headline })) }),
     }, true);
   }
   private failure(error: unknown, objects: Objects): ProviderExecutionResult {
@@ -176,11 +232,14 @@ export class MetaMcpAdapter implements MetaAdsProviderPort {
       }, true);
       await progress("ad_set", set.ad_set_id);
       if (!["DRAFT", "PAUSED"].includes(String(set.status))) throw new McpFailure("meta_unexpected_remote_status", true);
-      const creative = await this.creative(session, access, campaign, media); await progress("creative", creative.creative_id);
+      const bindings: BindAd[] = [];
+      const creative = await this.creative(session, access, campaign, media, bindings); await progress("creative", creative.creative_id);
       const setRows = await this.entities(session, access, "adset", ["id", "status", "effective_status"], [String(set.ad_set_id)], { object_state: set.status === "DRAFT" ? "draft" : "live" });
       if (setRows.some(r => ["DELETED", "ARCHIVED"].includes(String(r.status)))) throw new MetaAdsError("meta_ad_set_unavailable", 409);
       const ad = await session.call("ads_create_ad", { ad_account_id: access.accountId, ad_set_id: set.ad_set_id, ad_name: campaign.draft.name, creative: JSON.stringify({ creative_id: creative.creative_id }) }, true); await progress("ad", ad.ad_id);
       if (!["DRAFT", "PAUSED"].includes(String(ad.status))) throw new McpFailure("meta_unexpected_remote_status", true);
+      try { for (const bind of bindings) await bind(id(ad.ad_id)); }
+      catch { throw new McpFailure("meta_progress_persistence_failed", true); }
       if ([created, set, ad].some(result => result.active_errors && list(decoded(result.active_errors)).length)) return { status: "remote_draft", objects, error: "meta_validation_errors" };
       return { status: [created, set, ad].some(result => result.status === "DRAFT") ? "remote_draft" : "remote_paused", objects };
     } catch (error) { return this.failure(error, objects); }
@@ -293,6 +352,7 @@ export class MetaMcpAdapter implements MetaAdsProviderPort {
         if (account.has_payment_method !== true) throw new MetaAdsError("meta_funding_required", 409);
         return this.publish(session, access, objects, onProgress);
       }
+      const bindings: BindAd[] = [];
       let fields: Json; let target = campaign.remoteCampaignId; let type = "campaign";
       if (proposal.kind === "pause") fields = { status: "PAUSED" };
       else if (proposal.kind === "budget") {
@@ -303,7 +363,7 @@ export class MetaMcpAdapter implements MetaAdsProviderPort {
         const snapshot = await this.snapshotWith(session, access, campaign);
         fields = { targeting: { ...snapshot.targeting, geo_locations: { countries: [proposal.after.country] } } }; target = id(campaign.remoteAdSetId); type = "ad_set";
       } else if (proposal.kind === "creative") {
-        const creative = await this.creative(session, access, campaign, proposal.after.media as MetaAdsMedia[]);
+        const creative = await this.creative(session, access, campaign, proposal.after.media as MetaAdsMedia[], bindings);
         completedWrite = true;
         objects.push({ type: "creative", id: id(creative.creative_id) }); await onProgress([...objects]);
         if (campaign.remoteAdIds.length !== 1) throw new MetaAdsError("meta_creative_scope_invalid", 409);
@@ -317,6 +377,7 @@ export class MetaMcpAdapter implements MetaAdsProviderPort {
       if (proposal.kind === "pause" && readback.status !== "PAUSED") return { status: "execution_unknown", objects, error: "meta_pause_unconfirmed" };
       if (proposal.kind === "budget" && Object.entries(fields).some(([key, value]) => Number(readback.budget[key]) !== value)) return { status: "execution_unknown", objects, error: "meta_budget_unconfirmed" };
       if (proposal.kind === "creative" && !readback.creativeIds.includes(String((fields.creative as Json).creative_id))) return { status: "execution_unknown", objects, error: "meta_creative_unconfirmed" };
+      for (const bind of bindings) await bind(target);
       if (proposal.kind === "audience" && stableDigest(readback.targeting) !== stableDigest(fields.targeting)) return { status: "execution_unknown", objects, error: "meta_audience_unconfirmed" };
       return { status: result.is_draft === true ? "remote_draft" : readback.status === "PAUSED" ? "remote_paused" : "active_unconfirmed", objects };
     } catch (error) { return completedWrite ? { status: "execution_unknown", objects, error: error instanceof MetaAdsError ? error.code : "meta_execution_unknown" } : this.failure(error, objects); }

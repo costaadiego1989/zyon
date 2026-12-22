@@ -1,3 +1,4 @@
+import { JourneyAdVerifier } from "../application/services/verify-journey-ad.js";
 import type { PrismaClient } from "@prisma/client";
 import type { S3UploadService } from "../../../shared/storage/s3-upload.service.js";
 import type { ProductRepositoryPort } from "../../catalog/domain/ports/product-repository.port.js";
@@ -73,7 +74,7 @@ export function createMetaAdsRuntime(input: { prisma: PrismaClient; catalog: Pro
   const clock = input.clock ?? (() => new Date()), request = input.request ?? fetch;
   const commerce = new CommerceContextAdapter(input.prisma, input.catalog, input.merchants, input.billing, env, clock);
   let attribution: AttributionService;
-  const provider = new MetaMcpAdapter(env, request, (merchantId, campaignId, original) => attribution.trackedUrl(merchantId, campaignId, original));
+  const provider = new MetaMcpAdapter(env, request, (merchantId, campaignId, original) => attribution.adDestination(merchantId, campaignId, original));
   const connection = new ConnectionService(repo, commerce, new MetaOAuthAdapter(env), new CredentialCodec(env.META_ADS_CREDENTIAL_ENCRYPTION_KEY), provider, env.META_ADS_OAUTH_REDIRECT_URI ?? "", clock);
   const budgetAssessment:CampaignBudgetAssessmentPort=async(merchantId,budget)=>{
     if(!budget)return null;
@@ -105,10 +106,10 @@ export function createMetaAdsRuntime(input: { prisma: PrismaClient; catalog: Pro
   const funding = new FundingService(repo, billing, connection, new MetaFundingAdapter({ graphVersion: env.META_ADS_GRAPH_API_VERSION ?? '', request, clock }), clock);
   const lifecycle=new CampaignLifecycleService({repo,commerce,connection,provider,authorizeActor,clock});
   const workspace=new CampaignWorkspaceQueryService({repo,canManage:async()=>true,clock,live:{requireAccess:id=>billing.requireAccess(id),access:id=>connection.access(id),provider,reconcile:(id,executionId)=>executions.reconcile(id,executionId)}});
-  const sales=new CampaignSalesQueryService({repo,commerce,clock,timezone:async(merchantId,campaign)=>{
+  const sales=new CampaignSalesQueryService({repo,commerce,clock,journeys:input.prisma.salesJourneyPurchase,timezone:async(merchantId,campaign,accountId)=>{
     const state=await repo.read(merchantId),known=campaign?state.metrics[campaign.id]:null;
     if(known?.timezone)return known.timezone;
-    const access=await connection.access(merchantId);if(campaign?.remoteAccountId&&campaign.remoteAccountId!==access.accountId)throw new MetaAdsError('meta_timezone_unavailable',409);
+    const access=await connection.access(merchantId);if((campaign?.remoteAccountId ?? accountId)!==access.accountId)throw new MetaAdsError('meta_timezone_unavailable',409);
     return provider.accountTimezone(access);
   }});
   const preparationLimits=new PreparationLimitsService({repo,commerce,authorizeActor,clock,localDay:async merchantId=>{
@@ -157,7 +158,7 @@ export function createMetaAdsRuntime(input: { prisma: PrismaClient; catalog: Pro
     const phoneNumber = config?.whatsappNumber ?? config?.phoneNumber;
     return credentials && phoneNumber ? { ...credentials, merchantId, phoneNumber } : null;
   } });
-  attribution = new AttributionService(repo, commerce, connection, conversions, env.META_ADS_ATTRIBUTION_SIGNING_KEY, clock,undefined,new PrismaAttributionTouchRepository(input.prisma,clock));
+  attribution = new AttributionService(repo, commerce, connection, conversions, env.META_ADS_ATTRIBUTION_SIGNING_KEY, clock,undefined,new PrismaAttributionTouchRepository(input.prisma,clock,true),repo.journeyPurchases(input.sessionBinding));
   const service = new MetaAdsAgentService(repo, commerce, billing, connection, campaigns, generations, proposals, executions, provider, env);
   const enabled = env.META_ADS_AGENT_ENABLED === "true";
   if (enabled && env.META_ADS_AGENT_PURCHASE_BRIDGE_ENABLED === "true" && !input.sessionBinding) throw new Error("meta_ads_checkout_binding_missing");
@@ -203,7 +204,8 @@ export function createMetaAdsRuntime(input: { prisma: PrismaClient; catalog: Pro
   }
   return { service, attribution, funding, policies, exposure, authority, automatic, daily, dailyEngine, analysis,preparation,preparations,notices,launches,contacts,preparationWorker,noticeSender,noticeWorker,lifecycle,workspace,preparationLimits,opportunities,opportunityWorker,sales,
     generationWorker: new GenerationWorker(repo, generations, enabled && env.META_ADS_AGENT_GENERATION_WORKER_ENABLED === "true", clock),
-    purchaseBridge: new CheckoutPurchaseBridge(repo, commerce, attribution, input.events, enabled && env.META_ADS_AGENT_PURCHASE_BRIDGE_ENABLED === "true", undefined, input.sessionBinding),
+    purchaseBridge: new CheckoutPurchaseBridge(repo, commerce, attribution, input.events, enabled && env.META_ADS_AGENT_PURCHASE_BRIDGE_ENABLED === "true", clock, input.sessionBinding, input.prisma,
+      enabled ? new JourneyAdVerifier(input.prisma, repo, connection, provider, clock) : undefined),
     observation: new ObservationWorker(repo, commerce, connection, provider, attribution, analysis, billing, { enabled: enabled && env.META_ADS_AGENT_OBSERVATION_ENABLED === "true" }, clock, dailyEngine) };
 }
 export type MetaAdsRuntime = ReturnType<typeof createMetaAdsRuntime>;

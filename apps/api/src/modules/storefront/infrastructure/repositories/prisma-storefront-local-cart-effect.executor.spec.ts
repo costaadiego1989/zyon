@@ -1,3 +1,4 @@
+import { journeyTransactionDouble } from "../../../checkout/__tests__/journey-transaction-double.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Prisma, PrismaClient } from "@prisma/client";
@@ -38,11 +39,12 @@ function fixture(options: Options = {}) {
     cartRowId: "physical-cart", cartUpdatedAt: timestamp };
   let persisted = structuredClone(options.cart ?? initialCart()), current = structuredClone(persisted);
   const fail = (step: string) => { if (options.failure === step) throw failure; };
-  const tx = {
+  const tx = { ...journeyTransactionDouble(),
     async $executeRaw(parts: TemplateStringsArray, ...values: unknown[]) {
       const sql = parts.join("?"); assert.match(sql, /pg_advisory_xact_lock/); calls.push({ step: "lock", sql, values }); fail("lock"); return 1;
     },
     async $queryRaw(parts: TemplateStringsArray, ...values: unknown[]) {
+      if (parts[0].includes("pg_advisory_xact_lock_shared")) return [];
       const sql = parts.join("?");
       if (sql.includes("current_setting('transaction_isolation')")) return [{ isolation: "read committed", candidates: [] }];
       const step = /INSERT\s+INTO\s+storefront_local_cart_effects/i.test(sql) ? "insert"

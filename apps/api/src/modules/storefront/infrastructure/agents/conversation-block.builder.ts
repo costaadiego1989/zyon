@@ -40,6 +40,7 @@ function presentedVariant(variant: any, productType?: string) {
   return { id: variant.id ?? variant.sku, name: labels[attribute.toLowerCase()] ?? attribute,
     value: Object.values(variant.attributes ?? {})[0] as string ?? variant.sku ?? variant.id,
     sku: variant.sku, stock, price,
+    ...(variant.originalPrice > price && variant.originalPrice === variant.basePriceInCents ? { originalPrice: variant.originalPrice } : {}),
     priceFormatted: typeof price === "number" ? new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(price / 100) : undefined };
 }
 
@@ -91,6 +92,8 @@ export function buildConversationBlocks(input: BuildBlocksInput): BuildBlocksRes
         ruleNotices: p.ruleNotices,
         price,
         priceFormatted: formatPrice(price),
+        ...(p.originalPrice > price && !p.coupon
+          ? { originalPrice: p.originalPrice, originalPriceFormatted: formatPrice(p.originalPrice), discountPercent: p.discountPercent } : {}),
         image: p.image,
         images: p.images ?? (p.image ? [p.image] : []),
         inStock: p.inStock ?? true,
@@ -161,6 +164,7 @@ export function buildConversationBlocks(input: BuildBlocksInput): BuildBlocksRes
       const formatPrice = (cents: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(cents / 100);
       const { variants, firstDeal } = currentDealCardPricing(p, toolResults["get_daily_deals"]);
       const price = variants[0]?.price ?? p.price ?? variants[0]?.basePriceInCents ?? 0;
+      const original = firstDeal?.originalPrice ?? (variants[0]?.originalPrice === variants[0]?.basePriceInCents ? variants[0]?.originalPrice : undefined);
       const isDigitalOrService = p.type === "digital" || p.type === "service";
       blocks.push({
         type: "product_card",
@@ -171,8 +175,10 @@ export function buildConversationBlocks(input: BuildBlocksInput): BuildBlocksRes
           ruleNotices: p.ruleNotices,
           price,
           priceFormatted: formatPrice(price),
-          ...(firstDeal ? { originalPrice: firstDeal.originalPrice,
-            originalPriceFormatted: formatPrice(firstDeal.originalPrice!), discountPercent: firstDeal.discountPercent } : {}),
+          ...(original != null && original > price && p.source !== "marketplace" ? {
+            originalPrice: original, originalPriceFormatted: formatPrice(original),
+            discountPercent: firstDeal?.discountPercent ?? Math.floor((original - price) * 100 / original),
+          } : {}),
           image: Array.isArray(p.images) ? p.images[0] : p.image ?? p.media?.find((media: { type?: string }) => media.type === "IMAGE")?.url,
           images: p.images ?? p.media?.filter((media: { type?: string }) => media.type === "IMAGE").map((media: { url: string }) => media.url) ?? (p.image ? [p.image] : []),
           inStock: typeof p.inStock === "boolean" ? p.inStock : p.type === "service" || (!isDigitalOrService && (p.stock ?? 0) > 0),

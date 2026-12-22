@@ -351,7 +351,7 @@ function toOrderSummary(
     method: string;
     status: string;
     providerPaymentId: string | null;
-    updatedAt: Date;
+    statusHistory?: unknown;
     amountCents?: number;
     approvedAmountCents?: number | null;
     currency?: string;
@@ -380,8 +380,16 @@ function toOrderSummary(
     cancellationReason: row.cancellationReason ?? undefined,
     paymentMethod: payment ? derivePaymentMethod(payment.method) : undefined,
     paymentProvider: payment ? derivePaymentProvider(payment.providerPaymentId) : undefined,
-    paidAt: payment && isConfirmedPayment(payment.status) ? payment.updatedAt.toISOString() : undefined,
+    paidAt: payment && isConfirmedPayment(payment.status)
+      ? approvalTime(payment.statusHistory, row.completedAt) : undefined,
   };
+}
+
+// Match campaign reconciliation. Later synchronization or delivery updates are not approvals.
+function approvalTime(history: unknown, completedAt: Date): string {
+  const approval = paymentHistory("", history).find(entry => entry.status === "approved");
+  const time = approval ? Date.parse(approval.occurredAt) : NaN;
+  return Number.isFinite(time) ? new Date(time).toISOString() : completedAt.toISOString();
 }
 
 function isConfirmedPayment(status: string): boolean {

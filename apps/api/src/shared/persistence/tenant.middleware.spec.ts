@@ -16,7 +16,10 @@ import {
 } from "./tenant.middleware.js";
 
 describe("registerTenantMiddleware", () => {
-  for (const model of ["BillingAdminNotice", "BillingReceivable"] as const) {
+  for (const model of [
+    "BillingAdminNotice", "BillingReceivable", "KnowledgeTestQuestion", "SalesAttribution",
+    "SalesCommissionEntry", "SalesParticipation", "SalesRotationConfig", "SalesRotationState",
+  ] as const) {
     it(`${model} enforces caller ownership for reads, writes and mutations`, () => {
       const context = { merchantId: "mrc_1", userId: "usr_1", role: "owner" as const };
       for (const operation of [...TENANT_SCOPED_READ_OPERATIONS, ...TENANT_SCOPED_WHERE_MUTATIONS, ...TENANT_SCOPED_WRITE_OPERATIONS]) {

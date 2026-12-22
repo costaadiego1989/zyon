@@ -12,8 +12,15 @@ const merchantId = z.string().trim().min(1).max(191);
 export const variantCopyInputSchema = z.strictObject({
   experimentSystemPrompt: style, instruction: z.string().trim().min(1).max(8000), fallback,
 });
+export const storefrontNudgeRequest = z.strictObject({
+  conversation_id: z.string().min(1).max(191), merchant_id: merchantId.optional(), trigger,
+  // Legacy clients send these two fields. The server derives the idle stage and fallback.
+  stage, fallback: fallback.optional(),
+  revision: z.number().int().nonnegative().optional(), fallback_only: z.boolean().optional(),
+});
 export const generateNudgeInputSchema = z.strictObject({ merchant_id: merchantId, trigger, stage, fallback });
 export const nudgeCopyInputSchema = z.strictObject({
+  idleChannel: z.enum(["storefront", "whatsapp"]).optional(),
   reviewRequestId: z.uuid().optional(),
   merchantId, trigger, stage, fallback, experimentSystemPrompt: style,
   agentTone: z.string().max(4000).optional(), availableOffers: z.array(z.string().trim().min(1).max(500)).max(100),

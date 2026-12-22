@@ -19,6 +19,7 @@ export async function optimizationSeed(
   const db = new PrismaClient({ datasources: { db: { url } } });
   const merchantId = "optimization_" + randomUUID();
   const rollback = new Error("synthetic_run_finished");
+  let experimentFailure: { cause: unknown } | undefined;
   try {
     await db
       .$transaction(
@@ -71,8 +72,16 @@ export async function optimizationSeed(
         { timeout: 20000 }
       )
       .catch((e) => {
-        if (e !== rollback) throw e;
+        if (e !== rollback) experimentFailure = { cause: e };
       });
+    const count =
+      (await db.merchant.count({ where: { id: merchantId } })) +
+      (await db.checkoutSession.count({ where: { merchantId } })) +
+      (await db.checkoutSetting.count({ where: { merchantId } })) +
+      (await db.customerIntentRecord.count({ where: { merchantId } })) +
+      (await db.buyerIntentMemoryConsent.count({ where: { merchantId } }));
+    if (count !== 0) throw new Error("synthetic_cleanup_failed", experimentFailure);
+    if (experimentFailure) throw experimentFailure.cause;
   } finally {
     try {
       await verifyCleanup(db, merchantId);

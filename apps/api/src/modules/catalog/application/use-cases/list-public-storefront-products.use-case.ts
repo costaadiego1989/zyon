@@ -1,4 +1,8 @@
 import { Inject, Injectable, NotFoundException, Optional } from "@nestjs/common";
+import type { PrismaClient } from "@prisma/client";
+import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
+import { MERCHANT_REPOSITORY, type MerchantRepository } from "../../../merchant/domain/ports/merchant-repository.port.js";
+import { catalogOffers } from "../../../storefront/application/services/shopping-recommendation.service.js";
 import type { ProductEntity } from "../../domain/entities/product.entity.js";
 import type { ProductRepositoryPort } from "../../domain/ports/product-repository.port.js";
 
@@ -16,6 +20,8 @@ export interface PublicStorefrontProduct {
   description?: string;
   type: string;
   price: number;
+  originalPrice?: number;
+  discountPercent?: number;
   currency: string;
   image?: string;
   images: string[];
@@ -38,6 +44,8 @@ export class ListPublicStorefrontProductsUseCase {
     @Inject("ProductRepositoryPort") private readonly products: ProductRepositoryPort,
     @Optional() @Inject(CHECKOUT_SETTINGS_REPOSITORY) private readonly settings?: CheckoutSettingsRepository,
     @Optional() private readonly serviceSlots?: ServiceSlotHoldsService,
+    @Optional() @Inject(PRISMA_CLIENT) private readonly prisma?: PrismaClient,
+    @Optional() @Inject(MERCHANT_REPOSITORY) private readonly merchants?: MerchantRepository,
   ) {}
 
   async execute(input: {
@@ -59,7 +67,7 @@ export class ListPublicStorefrontProductsUseCase {
 
     const rules = (await this.settings?.get(input.merchantId))?.advancedRules ?? [];
     return {
-      products: await Promise.all(page.products.filter(product => product.isActive && product.merchantId === input.merchantId).map((product) => this.toPublicProduct(product, rules as AdvancedRule[]))),
+      products: await this.project(input.merchantId, page.products.filter(product => product.isActive && product.merchantId === input.merchantId), rules as AdvancedRule[]),
       nextCursor: page.nextCursor,
     };
   }
@@ -68,7 +76,25 @@ export class ListPublicStorefrontProductsUseCase {
     const product = await this.products.findById(merchantId, productId);
     if (!product || !product.isActive || product.merchantId !== merchantId) throw new NotFoundException("storefront_product_not_found");
     const rules = (await this.settings?.get(merchantId))?.advancedRules ?? [];
-    return this.toPublicProduct(product, rules as AdvancedRule[]);
+    return (await this.project(merchantId, [product], rules as AdvancedRule[]))[0]!;
+  }
+
+  private async project(merchantId: string, products: ProductEntity[], rules: AdvancedRule[]) {
+    const projected = await Promise.all(products.map(product => this.toPublicProduct(product, rules)));
+    if (!this.prisma || !this.merchants) return projected;
+    const offers = await catalogOffers({ prisma: this.prisma, merchantRepo: this.merchants },
+      { merchantId, sessionId: "public-catalog" }, products.map((p, i) => ({
+        id: p.id, name: p.name, type: p.type === "digital" || p.type === "service" || p.type === "food" ? p.type : "physical", price: p.defaultVariant?.basePriceInCents ?? 0,
+        inStock: projected[i]!.inStock, variants: p.variants.filter(v => v.isActive).map(v => ({
+          id: v.id, sku: v.sku, basePriceInCents: v.basePriceInCents,
+          stockQuantity: v.stockQuantity, stockReserved: v.stockReserved,
+        })),
+      })));
+    return projected.map(p => {
+      const offer = offers.get(p.id);
+      if (!offer?.originalPrice || p.currency !== "BRL") return p;
+      return { ...p, price: offer.price / 100, originalPrice: offer.originalPrice / 100, discountPercent: offer.discountPercent };
+    });
   }
 
   private async toPublicProduct(product: ProductEntity, rules: AdvancedRule[]): Promise<PublicStorefrontProduct> {

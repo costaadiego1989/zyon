@@ -1,5 +1,6 @@
 import { BadRequestException, Inject, Injectable } from "@nestjs/common";
 import type { CheckoutSettings, CheckoutSettingsContext, CheckoutSettingsPatch } from "@zyon/shared-types";
+import { OptimisticConcurrencyError } from "../../../shared/http/http-contract.errors.js";
 import { CheckoutSettingsValidationError } from "../domain/checkout-settings.errors.js";
 import { CheckoutSettingsEntity } from "../domain/entities/checkout-settings.entity.js";
 import {
@@ -14,7 +15,7 @@ export class GetCheckoutSettingsUseCase {
   async execute(merchantId: string): Promise<CheckoutSettings> {
     const existing = await this.repository.get(merchantId);
     if (existing) return existing;
-    return this.repository.save(CheckoutSettingsEntity.createDefault({ merchantId }).snapshot());
+    return this.repository.save(CheckoutSettingsEntity.createDefault({ merchantId }).snapshot(), null);
   }
 }
 
@@ -30,10 +31,11 @@ export class UpdateCheckoutSettingsUseCase {
     const current = (await this.repository.get(merchantId)) ?? CheckoutSettingsEntity.createDefault({ merchantId }).snapshot();
     try {
       const updated = CheckoutSettingsEntity.rehydrate(current).update(patch).snapshot();
-      return this.repository.save(updated, expectedUpdatedAt);
+      return this.repository.save(updated, expectedUpdatedAt ?? (patch.idlePolicy ? current.updatedAt : undefined));
     } catch (error) {
       // CSS-M1: Map domain validation errors to 400 Bad Request
       if (error instanceof CheckoutSettingsValidationError) {
+        if (error.code === "idle_revision_conflict") throw new OptimisticConcurrencyError();
         throw new BadRequestException(error.code);
       }
       throw error;

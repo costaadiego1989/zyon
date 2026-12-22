@@ -78,7 +78,11 @@ async function main(){
     writeFileSync(resolve(directory,'schema-diff.sql'),delta.stdout,{flag:'wx'});
     const clean=delta.stdout.split('\n').filter(line=>!line.trim().startsWith('--')).join('\n').trim();
     assert.equal(clean,'DROP TABLE "llm_execution_owner";\n\nDROP TABLE "synthetic_native_marker";','strategy_sql_business_schema_drift');
-    state.triggerCount=Number(await db.sql('SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal;'));assert.equal(state.triggerCount,64);
+    state.triggerCount=Number(await db.sql('SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal;'));assert.equal(state.triggerCount,69);
+    const newTriggers=await db.sql(`SELECT string_agg(tgname, ',' ORDER BY tgname)
+      FROM pg_trigger WHERE NOT tgisinternal AND tgenabled = 'O' AND tgname IN
+        ('journey_checkout_deleted','journey_cart_deleted','journey_conversation_deleted','journey_whatsapp_conversations_deleted','recovery_template_immutable');`);
+    assert.equal(newTriggers,'journey_cart_deleted,journey_checkout_deleted,journey_conversation_deleted,journey_whatsapp_conversations_deleted,recovery_template_immutable');
     state.paymentCheckCount=Number(await db.sql("SELECT count(*) FROM pg_constraint WHERE conname='checkout_session_payment_method_check' AND contype='c';"));
     assert.equal(state.paymentCheckCount,1);
     const url=new URL(db.prismaUrl);

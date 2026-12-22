@@ -94,7 +94,7 @@ export function ProductCardMedia({
                 "0 4px 12px color-mix(in srgb, var(--aacp-accent) 35%, transparent)",
             }}
           >
-            -{data.discountPercent}%
+            Promoção
           </span>
         )}
         <ProductCardShare productName={data.name} shareUrl={shareUrl} />

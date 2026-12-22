@@ -14,25 +14,25 @@ export class PrismaCheckoutSettingsRepository implements CheckoutSettingsReposit
 
   async save(
     settings: CheckoutSettings,
-    expectedUpdatedAt?: string,
+    expectedUpdatedAt?: string | null,
   ): Promise<CheckoutSettings> {
-    if (expectedUpdatedAt) {
-      const result = await this.prisma.checkoutSetting.updateMany({
-        where: {
-          merchantId: settings.merchantId,
-          updatedAt: new Date(expectedUpdatedAt),
-        },
-        data: {
-          ...toUpdate(settings),
-          updatedAt: new Date(Math.max(Date.parse(expectedUpdatedAt) + 1, Date.parse(settings.updatedAt))),
-        },
-      });
-      if (result.count !== 1) {
-        throw new OptimisticConcurrencyError();
-      }
-      const updated = await this.prisma.checkoutSetting.findUniqueOrThrow({
+    if (expectedUpdatedAt === null) {
+      await this.prisma.checkoutSetting.createMany({ data: [toCreate(settings)], skipDuplicates: true });
+      return toCheckoutSettings(await this.prisma.checkoutSetting.findUniqueOrThrow({
         where: { merchantId: settings.merchantId },
+      }));
+    }
+    if (expectedUpdatedAt) {
+      // Advance even if two writes fall in the same millisecond. Return the
+      // winning document in the same statement, before another editor can save.
+      const previous = new Date(expectedUpdatedAt);
+      const data = toUpdate(settings);
+      if (data.updatedAt <= previous) data.updatedAt = new Date(previous.getTime() + 1);
+      const [updated] = await this.prisma.checkoutSetting.updateManyAndReturn({
+        where: { merchantId: settings.merchantId, updatedAt: previous },
+        data,
       });
+      if (!updated) throw new OptimisticConcurrencyError();
       return toCheckoutSettings(updated);
     }
 

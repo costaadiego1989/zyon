@@ -521,3 +521,37 @@
 .funnel-reading-note { margin: 0; max-width: 75ch; font: 13px/1.6 var(--font-sans); color: var(--color-text-muted); }
 .funnel-page .fnl-chart-card, .funnel-page .fnl-breakdown-card { min-width: 0; }
 .funnel-page .fnl-bottleneck-title { text-transform: none; letter-spacing: normal; font: 600 15px/1.5 var(--font-sans); }
+
+.funnel-acquisition, .journey-diagnosis dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.funnel-acquisition label, .journey-window, .funnel-history {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.funnel-page .funnel-acquisition select { width: 100%; min-width: 0; max-width: 100%; }
+.funnel-acquisition, .journey-window, .journey-diagnosis, .journey-activity .data-panel__body, .funnel-history {
+  font: 13px/1.5 var(--font-sans);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+.funnel-results, .funnel-query, .funnel-history { grid-template-columns: minmax(0, 1fr); }
+.funnel-results > *, .journey-activity .data-panel { min-width: 0; }
+.funnel-page :is(.journey-window,.journey-activity,.journey-diagnosis,.funnel-history) p { margin: 0; }
+.funnel-page :is(.journey-window,.journey-diagnosis) strong { color: var(--color-text); }
+.funnel-history { gap: 12px; padding: 16px; background: var(--surface-2); border-radius: var(--radius-md); }
+.funnel-history button { justify-self: start; }
+.journey-diagnosis { margin-top: 16px; border-top: 1px solid var(--color-border); padding-top: 16px; }
+.journey-diagnosis dl { margin: 12px 0 0; align-items: start; }
+.journey-diagnosis dd { margin: 0; }
+.journey-diagnosis dd:first-of-type { font: 600 22px/1.5 var(--font-data); color: var(--color-text); }
+.journey-activity .data-panel__body { padding: 0 20px 16px; }
+.journey-table { overflow-x: auto; }
+.journey-table table { width: 100%; border-collapse: collapse; }
+.journey-table th, .journey-table td { padding: 12px 16px 12px 0; text-align: left; white-space: nowrap; }
+.journey-table th { border-bottom: 1px solid var(--color-border); }
+.journey-table td { color: var(--color-text); }

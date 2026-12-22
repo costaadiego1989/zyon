@@ -18,7 +18,13 @@ export interface CartRecoveryStrategyConfig {
   rule_id?: string;
 }
 
-export interface CartRecoveryAttempt {
+export interface RecoveryVersionEvidence {
+  step?: number;
+  template_revision?: number | null;
+  template_source?: "legacy" | "step" | null;
+}
+
+export interface CartRecoveryAttempt extends RecoveryVersionEvidence {
   id: string;
   session_id: string;
   strategy: string;
@@ -34,20 +40,21 @@ export interface CartRecoveryAttempt {
   read_at?: string | null;
 }
 
-export interface RecoveryMessage {
+export interface RecoveryMessage extends RecoveryVersionEvidence {
   id: string; correlation_id: string; channel: string; status: string;
   name: string | null; email: string | null; phone: string | null;
   recipient: string; body: string; subject: string | null; template: string | null;
   provider_message_id: string | null; reason: string | null;
   created_at: string; sent_at: string | null; delivered_at: string | null; read_at: string | null; failed_at: string | null;
 }
-export interface RecoveryAttemptDetail {
+export interface RecoveryAttemptDetail extends RecoveryVersionEvidence {
   id: string; session_id: string; status: string; channel: string; strategy: string;
   created_at: string; sent_at: string | null; recovered_at: string | null; recovered_order_id: string | null;
   abandonment_reason: string; last_activity_at: string | null;
   reason: string | null; fallback_reason: string | null; provider_message_id: string | null;
   messages: RecoveryMessage[];
-  follow_ups: Array<{ id: string; step: number; due_at: string; sent_at: string | null; status: string; channel: string | null; reason: string | null; fallback_reason: string | null; provider_message_id: string | null }>;
+  suppressed?: Array<{ id: string; step: number; channel: string; reason: string | null; created_at: string }>;
+  follow_ups: Array<RecoveryVersionEvidence & { id: string; step: number; due_at: string; sent_at: string | null; status: string; channel: string | null; reason: string | null; fallback_reason: string | null; provider_message_id: string | null }>;
 }
 
 export function cartRecoveryEndpoints(base: string, f: typeof fetch) {

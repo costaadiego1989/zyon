@@ -852,6 +852,7 @@ export interface UpdateOrderTrackingResponse {
 
 export type CheckoutDomainEventType =
   | "checkout.session.started"
+  | "checkout.journey.recorded"
   | "checkout.event.tracked"
   | "checkout.abandonment.scored"
   | "checkout.abandoned"
@@ -1141,7 +1142,17 @@ export const DEFAULT_CHECKOUT_ASSISTANCE: CheckoutAssistanceSettings = {
   pix: true, installments: true, unavailableProduct: true, humanHandoff: true,
 };
 
+export type IdleChannel = "storefront" | "whatsapp";
+export type IdleTone = AgentTone | "inherit" | "commercial" | "custom";
+export type IdleMessage =
+  | { mode: "fixed"; text: string }
+  | { mode: "ai"; tone: Exclude<IdleTone, "custom"> }
+  | { mode: "ai"; tone: "custom"; customTone: string };
+export type IdlePolicy = IdleMessage & { revision: number };
+export type ResolvedIdlePolicy = IdlePolicy | { mode: "legacy"; revision: 0 };
+
 export interface CheckoutInterventionPolicy {
+  idlePolicies?: Partial<Record<IdleChannel, IdlePolicy>>;
   minimumAbandonmentScore: number;
   cooldownSeconds: number;
   maxInterventionsPerSession: number;
@@ -1242,11 +1253,14 @@ export interface CheckoutSettings {
   updatedAt: string;
 }
 
+export type IdlePolicyPatch = IdleMessage & { channel: IdleChannel; expectedRevision: number };
+
 export interface CheckoutSettingsPatch {
   conversion?: ConversionSettings;
+  idlePolicy?: IdlePolicyPatch;
   mode?: CheckoutSettingsMode;
   widgetBehavior?: Partial<CheckoutWidgetBehavior>;
-  interventionPolicy?: Partial<Omit<CheckoutInterventionPolicy, "progressiveDiscount">> & {
+  interventionPolicy?: Partial<Omit<CheckoutInterventionPolicy, "progressiveDiscount" | "idlePolicies">> & {
     progressiveDiscount?: ProgressiveDiscountPolicyPatch;
   };
   triggerRules?: CheckoutTriggerRule[];
@@ -1718,6 +1732,7 @@ export { normalizeRealtimeSdp, readRealtimeVoiceCall, realtimeVoiceFailureHint, 
 
 export * from "./shopping-agent-appearance.js";
 export * from "./cashback.js";
+export type * from "./sales-journey-funnel.js";
 export * from "./meta-ads-agent.js";
 export * from "./platform-support.js";
 export * from "./merchant-assistant.js";

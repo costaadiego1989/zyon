@@ -1,3 +1,4 @@
+import { journeyTransactionDouble } from "../../../checkout/__tests__/journey-transaction-double.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Prisma, type PrismaClient } from "@prisma/client";
@@ -30,8 +31,9 @@ function fixture(options: Options = {}) {
   const reservation = options.couponReservationCents === undefined ? undefined : { id: "synthetic-redemption", merchantId: bound().merchantId,
     sessionId: bound().cartId, couponId: "synthetic-coupon", buyerGlobalUserId: null, status: "applied", orderId: null,
     discountApplied: new Prisma.Decimal(options.couponReservationCents).div(100) };
-  const tx = {
+  const tx = { ...journeyTransactionDouble(),
     async $queryRaw(parts: TemplateStringsArray) {
+      if (parts[0].includes("pg_advisory_xact_lock_shared")) return [];
       const sql = parts.join("?");
       if (reservation && sql.includes("FROM coupons")) return [{ id: reservation.couponId }];
       if (reservation && sql.includes("FROM checkout_sessions") && !sql.includes("current_setting")) return [];

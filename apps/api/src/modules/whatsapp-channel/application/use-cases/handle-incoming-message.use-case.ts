@@ -1,3 +1,10 @@
+import { isDeepStrictEqual } from "node:util";
+import type { PrismaClient } from "@prisma/client";
+import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
+import { admitWhatsAppEffectInTransaction } from "../../../../shared/whatsapp/whatsapp-automation-context.js";
+import { appendJourneyEvent } from "../../../checkout/application/services/journey-event-writer.js";
+import { isHumanSupportDiscussion } from "../../domain/services/whatsapp-human-intent.js";
+import { resolveMetaStoreTextAction } from "../../domain/ui/meta-store-actions.js";
 import { createHash } from "node:crypto";
 import { DOMAIN_EVENT_BUS, type DomainEventBus } from "../../../../shared/events/domain-event-bus.port.js";
 import {
@@ -69,6 +76,28 @@ export interface IncomingMessageInput {
   providerMessageId?: string;
 }
 
+function commercialIntent(input: IncomingMessageInput, session: WhatsAppSessionEntity): boolean {
+  const state = session.conversationState;
+  const body = input.body.trim();
+  if (state) {
+    if (state.catalogId && input.catalogOrder?.catalog_id === state.catalogId && input.catalogOrder?.product_items?.length) return true;
+    const action = input.interactiveId ? state.selections?.[input.interactiveId]
+      : !state.expectsFreeInput && /^\d{1,2}$/.test(body) ? state.numericSelections?.[Number(body) - 1]
+      : resolveMetaStoreTextAction(body, state);
+    if (action?.kind === "tool") {
+      return ["search_products", "get_product_details", "add_to_cart", "add_item_to_cart", "get_cart", "checkout", "get_daily_deals"].includes(action.tool);
+    }
+    if (input.interactiveId || state.expectsFreeInput) return false;
+  }
+  const text = body.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (isHumanSupportDiscussion(body)
+    || /\b(suporte|recibo|rastre\w*|meu pedido|reembolso|troca\w*|cancel\w*|devol\w*|garantia|nota fiscal)\b/.test(text)
+    || /\b(paguei|foi cobrado|ja comprei|(?:compra|pedido) (?:anterior|passad[ao]|de ontem|que fiz))\b/.test(text)) return false;
+  // Negating a purchase is different from mentioning a missing account.
+  if (/\bnao (?:tenho interesse|(?:quero|desejo|pretendo|vou|posso|gostaria de) (?:mais )?(?:comprar|encomendar|ver|fazer|adicionar|conhecer)|comprar|encomendar)\b/.test(text)) return false;
+  return /\b(comprar|encomendar|adicionar ao carrinho|fazer (um )?pedido|quanto custa|qual (o )?(preco|valor)|tenho interesse|estou procurando|quero (ver |conhecer |saber mais sobre )?(os |um |uma )?(produtos?|catalogo|ofertas?))\b/.test(text);
+}
+
 @Injectable()
 export class HandleIncomingMessageUseCase {
   private readonly logger = new Logger(HandleIncomingMessageUseCase.name);
@@ -90,6 +119,7 @@ export class HandleIncomingMessageUseCase {
     @Optional() humanIntake?: WhatsAppHumanIntakeService,
     @Optional() humanRouter?: WhatsAppHumanMessageRouter,
     @Optional() aiFence?: WhatsAppAiDispatchFence,
+    @Optional() @Inject(PRISMA_CLIENT) private readonly db?: PrismaClient,
   ) {
     this.events = eventsOrHuman && "publish" in eventsOrHuman ? eventsOrHuman : undefined;
     this.humanIntake = eventsOrHuman && !("publish" in eventsOrHuman) ? eventsOrHuman : humanIntake;
@@ -218,6 +248,37 @@ export class HandleIncomingMessageUseCase {
     }
   }
 
+  private async recordJourney(input: IncomingMessageInput, session: WhatsAppSessionEntity): Promise<void> {
+    const { inboxClaim: claim, ...payload } = input;
+    const { merchantId, deviceId } = input;
+    if (!this.db || !claim?.leaseToken || claim.kind !== "message" || claim.deviceId !== deviceId
+      || claim.merchantId !== merchantId || session.merchantId !== merchantId || session.deviceId !== deviceId
+      || session.status !== "active" || session.postSaleContext || !claim.dedupKey
+      || ("ignored" in claim.payload && claim.payload.ignored) || !isDeepStrictEqual(payload, claim.payload)) return;
+
+    const native = input.provider === "META_CLOUD" && deviceId === "META_CLOUD:" + claim.configId;
+    const conversationId = native ? session.conversationState?.conversationId : session.checkoutSessionId;
+    if (!conversationId || (input.provider === "META_CLOUD" && !native)) return;
+    const adId = native ? input.adReferral?.adId : undefined;
+    const speech = this.humanIntake?.currentSpeech();
+    const shopping = commercialIntent(speech ? { ...input, body: speech } : input, session);
+    if (!adId && !shopping) return;
+    // Native checkout reuses this server-created conversation as its cart reference.
+    // The enclosing WhatsApp session row itself survives conversation rotation.
+    const evidence = {
+      merchantId, channel: "whatsapp", whatsappSessionId: session.id,
+      occurredAt: input.providerTimestampVerified ? new Date(input.timestamp) : new Date(),
+      session: { merchantId, sessionKind: "conversation", sessionId: conversationId, revision: 0,
+        serverParent: { merchantId, sessionKind: native ? "cart" : "checkout", sessionId: conversationId, revision: 0 } }
+    } as const;
+    await this.db.$transaction(async tx => {
+      await admitWhatsAppEffectInTransaction(tx, merchantId);
+      if (adId) await appendJourneyEvent(tx, { ...evidence, sourceKey: "wa-ad:" + claim.dedupKey,
+        stage: "ad_referral", referralAdId: adId });
+      if (shopping) await appendJourneyEvent(tx, { ...evidence, sourceKey: "wa-entry:" + conversationId, stage: "entry" });
+    });
+  }
+
   private async processAiRouted(input: IncomingMessageInput, route: RouteResult): Promise<void> {
     const session = route.whatsappSession;
     if (this.humanIntake && input.provider === "META_CLOUD" && await this.metaConversation?.resumeHandoffNotice(input, route)) return;
@@ -280,7 +341,11 @@ export class HandleIncomingMessageUseCase {
         : input;
 
 
-      if (input.provider === "META_CLOUD" && input.adReferral && session.checkoutSessionId) {
+    await this.recordJourney(input, session);
+      if (input.provider === "META_CLOUD" && input.adReferral && session.checkoutSessionId && !session.postSaleContext
+        && (!input.inboxClaim || input.inboxClaim.kind === "message" && input.inboxClaim.merchantId === input.merchantId
+          && input.inboxClaim.deviceId === input.deviceId && "adReferral" in input.inboxClaim.payload
+          && input.inboxClaim.payload.adReferral?.adId === input.adReferral.adId)) {
         const eventId=input.inboxClaim?.dedupKey??createHash('sha256').update(JSON.stringify([input.merchantId,input.deviceId,input.timestamp,session.checkoutSessionId,input.adReferral.adId])).digest('hex');
         await this.events?.publish({ eventType: "whatsapp.ad_referral", merchantId: input.merchantId,eventId, payload: { adId: input.adReferral.adId, sessionId: session.checkoutSessionId } });
       }

@@ -12,6 +12,7 @@ import { ProductForm } from "./components/ProductForm.js";
 import { VariantManager } from "./components/VariantManager.js";
 import { MediaUploader } from "./components/MediaUploader.js";
 import { SeoSection } from "./components/SeoSection.js";
+import { reaisToCents } from "../../utils/currency.js";
 import { PromotionSection } from "./components/PromotionSection.js";
 import { ServiceProfessionalLinks } from "./components/ServiceProfessionalLinks.js";
 import { AdvancedLayoutTab } from "./components/AdvancedLayoutTab.js";
@@ -64,6 +65,8 @@ function ProductDetailEditor(props: ProductDetailPageProps) {
     },
   });
 
+  const variantSkus = React.useMemo(() => page.variantManager.variants.map(v => v.sku.trim()).filter(Boolean),
+    [page.variantManager.variants]);
   const [pendingExit, setPendingExit] = useState<(() => void) | null>(null);
   const register = props.registerNavigationGuard;
   useLayoutEffect(() => {
@@ -214,6 +217,20 @@ function ProductDetailEditor(props: ProductDetailPageProps) {
           />
           </SectionErrorBoundary>
 
+          {page.merchantId && (
+            <SectionErrorBoundary sectionName="Promoção">
+              <PromotionSection
+                merchantId={page.merchantId}
+                productId={page.createdProductId || props.productId}
+                variantSkus={variantSkus}
+                lowestPrice={Math.min(...page.variantManager.variants.map(v => reaisToCents(v.basePriceInput)))}
+                onPendingPromoChange={page.setPendingPromoConfig}
+                onPromoError={page.setPromoError}
+                onPendingRulesChange={page.setPendingRulesConfig}
+              />
+            </SectionErrorBoundary>
+          )}
+
           <SectionErrorBoundary sectionName="Mídia">
           <MediaUploader
             merchantId={page.merchantId!}
@@ -249,21 +266,6 @@ function ProductDetailEditor(props: ProductDetailPageProps) {
                 page.seo.setSeoOgDesc(seo.ogDescription);
                 page.seo.setSeoKeywords(seo.keywords);
               }}
-            />
-            </details>
-            </SectionErrorBoundary>
-          )}
-
-          {page.merchantId && (
-            <SectionErrorBoundary sectionName="Promoção">
-            <details className="product-detail__advanced"><summary><strong>Promoções e regras do produto</strong><span>Defina condições comerciais específicas. Alterações em produtos existentes têm salvamento próprio.</span></summary>
-
-            <PromotionSection
-              merchantId={page.merchantId}
-              productId={page.createdProductId || props.productId}
-              variantSkus={page.variantManager.variants.map((v) => v.sku.trim()).filter(Boolean)}
-              onPendingPromoChange={page.setPendingPromoConfig}
-              onPendingRulesChange={page.setPendingRulesConfig}
             />
             </details>
             </SectionErrorBoundary>

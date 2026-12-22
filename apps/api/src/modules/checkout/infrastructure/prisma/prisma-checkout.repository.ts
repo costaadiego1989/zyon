@@ -1,3 +1,4 @@
+import { appendCheckoutStage } from "../../application/services/journey-event-writer.js";
 import { admitWhatsAppEffectInTransaction, currentWhatsAppExecution } from "../../../../shared/whatsapp/whatsapp-automation-context.js";
 import { revalidateNativeServiceBookingAdmission } from "../../../../shared/bookings/native-service-booking-authority.js";
 import { serviceCheckoutProvenance, assertServiceCheckoutCreationCapability, serviceBookingParentFingerprint, type ServiceCheckoutCreationIdentity } from "../../../../shared/bookings/service-checkout-provenance.js";
@@ -646,6 +647,7 @@ export class PrismaCheckoutRepository implements CheckoutRepository {
         if (hasProfessionalServiceSelection(session) && !bookingCapability) await readProfessionalCheckout(tx, session);
         const publish = async (now: Date) => {
           const row = await tx.checkoutSession.create({ data: { ...toCheckoutSessionCreate(session), ...provenance, createdAt: now, updatedAt: now } as any });
+          if (provenance) await appendCheckoutStage(tx, row, "checkout_started", row.createdAt);
           await enrollCreatedStrategySession(tx, row, now);
           const incentive = await applyEligibleIncentive(tx, row);
           return { session: toCheckoutSession(incentive), created: true };
@@ -669,7 +671,9 @@ export class PrismaCheckoutRepository implements CheckoutRepository {
       const publish = async () => {
         const row = await tx.checkoutSession.upsert({ where,
           create: { ...toCheckoutSessionCreate(session), ...provenance } as any, update: {} });
-        return { session: toCheckoutSession(row), created: row.conversationId === session.conversationId };
+        const created = row.conversationId === session.conversationId;
+        if (created && provenance) await appendCheckoutStage(tx, row, "checkout_started", row.createdAt);
+        return { session: toCheckoutSession(row), created };
       };
       return bookingCapability ? publishBooking(tx, publish) : publish();
     };
@@ -755,6 +759,8 @@ export class PrismaCheckoutRepository implements CheckoutRepository {
         data: { merchantId, sessionId, eventName: event, occurredAt: now, metadata: metadata as any }
       });
       if (!session) return;
+      if (event === "payment_method_selected") await appendCheckoutStage(tx, session, "payment_selected", now);
+      if (event === "checkout_started" && !session.serviceOriginProof) await appendCheckoutStage(tx, session, "checkout_started", now);
       const score = CheckoutAbandonmentService.applyEvent(session.abandonmentScore, event);
       // Idle and terminal abandonment events describe time that has already
       // elapsed; they must not reset the last-real-activity clock that Cart
@@ -864,6 +870,7 @@ export class PrismaCheckoutRepository implements CheckoutRepository {
       const updated = await tx.checkoutSession.update({ where,
         data: { chatHistory: [...row.chatHistory, ...pair].slice(-50) as Prisma.InputJsonValue, updatedAt: now,
           ...(input.selectedPaymentMethod ? { paymentMethod: input.selectedPaymentMethod } : {}) } });
+      if (input.selectedPaymentMethod) await appendCheckoutStage(tx, updated, "payment_selected", now);
       if (input.claim) {
         // PostgreSQL JSONB text is the canonical representation for this evidence;
         // the insert trigger independently verifies it against the persisted pair.

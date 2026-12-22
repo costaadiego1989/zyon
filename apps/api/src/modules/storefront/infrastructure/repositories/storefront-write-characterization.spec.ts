@@ -1,3 +1,4 @@
+import { journeyTransactionDouble } from "../../../checkout/__tests__/journey-transaction-double.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { PrismaClient } from "@prisma/client";
@@ -13,7 +14,7 @@ function fixture() {
   const rows = new Map<string, any>();
   const scopes: string[] = [];
   let saves = 0;
-  const tx = {
+  const tx = { ...journeyTransactionDouble(),
     $executeRaw: async () => 1,
     $queryRaw: async () => [{ isolation: "read committed", candidates: [] }],
     productVariant: { findFirst: async ({ where }: any) => {

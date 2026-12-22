@@ -1,3 +1,4 @@
+import { RecoveryVersionResolver } from "../cart-recovery/application/services/recovery-version-resolver.js";
 import { Module } from "@nestjs/common";
 import type { PrismaClient } from "@prisma/client";
 import { PRISMA_CLIENT } from "../../shared/persistence/persistence.module.js";
@@ -42,6 +43,7 @@ import { RECOVERY_TEMPLATE_INITIALIZER, RECOVERY_TEMPLATE_LIFECYCLE_REPOSITORY }
     },
     { provide: WHATSAPP_TEMPLATE_SENDER, useClass: WhatsAppTemplateSenderAdapter },
     { provide: TEMPLATE_SUBMISSION_PORT, useClass: MetaCloudTemplateAdapter },
+    RecoveryVersionResolver,
     SendWhatsAppMessageUseCase,
     SubmitTemplatePackageUseCase,
     SyncTemplateStatusesUseCase,

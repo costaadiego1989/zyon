@@ -32,9 +32,10 @@ export type OrderMetrics = {
   totalOrders: number;
   approvedCount: number;
   approvalRate: number;
-  totalRevenue: number;
+  totalRevenue: number | null;
   trackedCount: number;
-  averageOrderValue: number;
+  averageOrderValue: number | null;
+  byCurrency: Array<{ currency: string; totalRevenue: number; averageOrderValue: number }>;
 };
 
 export type OrderPeriod = "all" | "today" | "7d" | "15d" | "30d";
@@ -86,7 +87,7 @@ export function filterOrdersByPeriod(
   if (!start && !end) return orders;
 
   return orders.filter((order) => {
-    const dateKey = dateKeyInDashboardTimeZone(order.completed_at ?? order.cancelled_at ?? "");
+    const dateKey = dateKeyInDashboardTimeZone(order.paid_at ?? order.completed_at ?? order.cancelled_at ?? "");
     return Boolean(dateKey && (!start || dateKey >= start) && (!end || dateKey <= end));
   });
 }
@@ -108,22 +109,34 @@ export function computeOrderMetrics(orders: TenantOrder[]): OrderMetrics {
       approvedCount: 0,
       approvalRate: 0,
       totalRevenue: 0,
+      byCurrency: [],
       trackedCount: 0,
       averageOrderValue: 0,
     };
   }
 
   const paid = orders.filter((o) => PAID_STATUSES.has(o.status));
-  const totalRevenue = paid.reduce((sum, o) => sum + o.total, 0);
+  const groups = new Map<string, { sum: number; count: number }>();
+  for (const order of paid) {
+    const currency = order.currency.toUpperCase();
+    const group = groups.get(currency) ?? { sum: 0, count: 0 };
+    group.sum += order.total;
+    group.count++;
+    groups.set(currency, group);
+  }
+  const byCurrency = Array.from(groups, ([currency, group]) => ({
+    currency, totalRevenue: group.sum, averageOrderValue: group.sum / group.count,
+  }));
   const trackedCount = orders.filter((o) => Boolean(o.tracking_code?.trim())).length;
 
   return {
     totalOrders: orders.length,
     approvedCount: paid.length,
     approvalRate: paid.length / orders.length,
-    totalRevenue,
+    totalRevenue: byCurrency.length > 1 ? null : byCurrency[0]?.totalRevenue ?? 0,
     trackedCount,
-    averageOrderValue: paid.length > 0 ? totalRevenue / paid.length : 0,
+    averageOrderValue: byCurrency.length > 1 ? null : byCurrency[0]?.averageOrderValue ?? 0,
+    byCurrency,
   };
 }
 

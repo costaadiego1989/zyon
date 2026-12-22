@@ -34,7 +34,12 @@ export default function ProductCarouselBlock({ block, onQuickReply }: {
     setLoadError(false);
     try {
       const result = await productsApi.list(data.merchantId, { query: data.query, categoryId: data.categoryId, limit: 10, cursor });
-      const next = result.products.map((p) => ({ ...p, priceFormatted: currency.format(p.price), variants: p.variants?.map((variant) => ({ ...variant, name: variant.value })) }));
+      // Public catalog uses reais. Conversation blocks use cents.
+      const next = result.products.map(p => ({
+        ...p, price: Math.round(p.price * 100), priceFormatted: currency.format(p.price),
+        originalPrice: p.originalPrice == null ? undefined : Math.round(p.originalPrice * 100),
+        variants: p.variants?.map(variant => ({ ...variant, name: variant.value })),
+      }));
       setProducts((previous) => [...previous, ...next.filter((p) => !previous.some((existing) => existing.id === p.id))]);
       setCursor(result.nextCursor ?? undefined);
     } catch { setLoadError(true); }
@@ -97,7 +102,8 @@ export default function ProductCarouselBlock({ block, onQuickReply }: {
           <div className={styles.media} onClick={details}>
             {images.length ? <ImageSlideshow images={images} alt={product.name} objectFit="cover" /> : <div className={styles.noImage}><FiPackage aria-hidden="true" /><span>Imagem indisponível</span></div>}
             <span className={styles.stock} data-available={product.inStock}>{product.inStock ? "Pronta entrega" : "Indisponível"}</span>
-            {(product.discountPercent ?? 0) > 0 ? <span className={styles.discount}>−{product.discountPercent}%</span> : null}
+            {product.originalPrice != null && product.originalPrice > product.price && product.source !== "marketplace" &&
+              <span className={styles.discount}>Promoção{Math.floor(product.discountPercent ?? 0) > 0 ? ` −${Math.floor(product.discountPercent!)}%` : ""}</span>}
             <button data-neu="control" type="button" className={styles.wishlist} aria-label={"Adicionar " + product.name + " à lista de desejos"} onClick={(event) => { event.stopPropagation(); onQuickReply?.("Adicionar " + product.name + " à lista de desejos"); }}><FiHeart aria-hidden="true" /></button>
           </div>
           <div className={styles.body}>
@@ -107,7 +113,8 @@ export default function ProductCarouselBlock({ block, onQuickReply }: {
               {product.rating != null && (product.reviewCount ?? 0) > 0 ? <><FiStar aria-hidden="true" /><strong>{product.rating.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}</strong><span>({product.reviewCount} avaliações)</span></> : <span>Ainda sem avaliações</span>}
             </div>
             {product.variants && product.variants.length > 1 ? <div className={styles.variants}>{product.variants.slice(0, 3).map((variant) => <span key={variant.id}>{variant.value}</span>)}{product.variants.length > 3 ? <span>+{product.variants.length - 3}</span> : null}</div> : null}
-            <div className={styles.price}>{product.originalPriceFormatted ? <del>{product.originalPriceFormatted}</del> : null}<strong>{product.priceFormatted}</strong></div>
+            <div className={styles.price}>{product.originalPrice != null && product.originalPrice > product.price && product.source !== "marketplace" &&
+              <del>{product.originalPriceFormatted ?? currency.format(product.originalPrice / 100)}</del>}<strong>{product.priceFormatted}</strong></div>
             {product.source === "marketplace" && product.sellerName ? <p className={styles.seller}>Vendido por {product.sellerName}</p> : null}
             <RuleNotices notices={product.ruleNotices} />
             <div className={styles.ctas}>

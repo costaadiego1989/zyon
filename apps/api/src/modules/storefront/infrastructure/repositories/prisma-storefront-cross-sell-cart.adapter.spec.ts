@@ -1,3 +1,4 @@
+import { journeyTransactionDouble } from "../../../checkout/__tests__/journey-transaction-double.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Prisma, type PrismaClient } from "@prisma/client";
@@ -37,7 +38,7 @@ function fixture() {
   const prisma = { async $transaction<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
     const pending = tail; let release!: () => void; tail = new Promise<void>(resolve => { release = resolve; });
     const pause = beforeBegin; beforeBegin = undefined; await pause; await pending; calls.push("begin"); let working = structuredClone(stored);
-    const tx = { async $executeRaw() { calls.push("lock"); return 1; },
+    const tx = { ...journeyTransactionDouble(), async $executeRaw() { calls.push("lock"); return 1; },
       async $queryRaw(sql: TemplateStringsArray) {
         const query = sql.join("?");
         if(query.includes("normal_checkout_source_read"))return [{isolation:"read committed",candidates:[]}];

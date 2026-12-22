@@ -1,4 +1,7 @@
 import { test } from "node:test";
+import { NestFactory } from "@nestjs/core";
+import { Module } from "@nestjs/common";
+import { CATALOG_CACHE } from "../../domain/ports/catalog-cache.port.js";
 import assert from "node:assert/strict";
 import { DeleteProductUseCase } from "./delete-product.use-case.js";
 import { UpdateProductUseCase } from "./update-product.use-case.js";
@@ -22,4 +25,25 @@ test("public projection discards inactive and foreign results", async () => {
   } as never);
   assert.deepEqual((await service.execute({ merchantId: "shop" })).products, []);
   await assert.rejects(service.get("shop", "p"), /storefront_product_not_found/);
+});
+
+test("both withdrawal paths invalidate the owning merchant through the existing cache binding", async () => {
+  const invalidated: string[] = [];
+  @Module({ providers: [
+    DeleteProductUseCase, UpdateProductUseCase,
+    { provide: "ProductRepositoryPort", useValue: {
+      softDelete: async () => undefined,
+      update: async () => ({ id: "p", merchantId: "shop", isActive: false }),
+    } },
+    { provide: CATALOG_CACHE, useValue: { invalidateMerchant: async (id: string) => { invalidated.push(id); } } },
+  ] })
+  class WithdrawalFixture {}
+  const ref = await NestFactory.createApplicationContext(WithdrawalFixture, { logger: false, abortOnError: false });
+  try {
+    await ref.get(UpdateProductUseCase).execute({ merchantId: "shop", productId: "p", isActive: false });
+    await ref.get(DeleteProductUseCase).execute("shop", "p");
+    assert.deepEqual(invalidated, ["shop", "shop"]);
+  } finally {
+    await ref.close();
+  }
 });

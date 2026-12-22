@@ -1,3 +1,4 @@
+import { journeyTransactionDouble } from "../../../checkout/__tests__/journey-transaction-double.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Prisma, type PrismaClient } from "@prisma/client";
@@ -20,9 +21,10 @@ function fixture(options: Options = {}) {
   let savedRedemption = { ...reservation(), ...options.redemption };
   let current = structuredClone(stored), currentRedemption = { ...savedRedemption };
   const coupon = { id: "coupon", merchantId, code: "SAVED", discountType: "fixed", strategyIncentiveExecutionId: null, status: "expired", ...options.coupon };
-  const tx = {
+  const tx = { ...journeyTransactionDouble(),
     async $executeRaw() { calls.push("cart-lock"); return 1; },
     async $queryRaw(parts: TemplateStringsArray, ...values: unknown[]) {
+      if (parts[0].includes("pg_advisory_xact_lock_shared")) return [];
       const sql = parts.join("?");
       if (sql.includes("current_setting")) {
         calls.push("owner-read");

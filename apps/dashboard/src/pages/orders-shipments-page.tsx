@@ -58,13 +58,13 @@ export function OrdersShipmentsPage(props: { apiBaseUrl: string; me: MerchantPro
       <PageHeader title="Pedidos e envios" description="Login necessário" />
     );
   }
-  return <OrdersShipmentsView me={props.me} apiBaseUrl={props.apiBaseUrl} />;
+  return <OrdersShipmentsView key={JSON.stringify([props.me.id, props.me.user_id, props.me.role])} me={props.me} apiBaseUrl={props.apiBaseUrl} />;
 }
 
 function OrdersShipmentsView({ me,apiBaseUrl }: { me: MerchantProfile;apiBaseUrl:string }) {
   const vm = useOrdersShipmentsPage({ me });
   const deepOrderHandled=useRef(false);
-  useEffect(()=>{if(deepOrderHandled.current||!vm.hasLoaded)return;const params=new URLSearchParams(window.location.search),id=params.get('adOrder');deepOrderHandled.current=true;if(!id||params.get('adStore')!==me.id)return;const order=vm.orders.find(o=>o.id===id||o.external_order_id===id);if(order)vm.openOrderDetails(order.id);},[me.id,vm.hasLoaded,vm.orders,vm.openOrderDetails]);
+  useEffect(()=>{if(deepOrderHandled.current||!vm.hasLoaded)return;const params=new URLSearchParams(window.location.search),id=params.get('adOrder');deepOrderHandled.current=true;if(!id||params.get('adStore')!==me.id)return;const order=vm.orders.find(o=>o.id===id)??vm.orders.find(o=>o.external_order_id===id);if(order)vm.openOrderDetails(order.id);},[me.id,vm.hasLoaded,vm.orders,vm.openOrderDetails]);
   const [draggedOrder, setDraggedOrder] = useState<BoardEntry | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [view, setView] = useState<OrderView>("all");
@@ -85,6 +85,16 @@ function OrdersShipmentsView({ me,apiBaseUrl }: { me: MerchantProfile;apiBaseUrl
     });
   }, [filteredOrders, search, view]);
   const metrics = useMemo(() => computeOrderMetrics(filteredOrders), [filteredOrders]);
+
+  function monetaryStat(field: "totalRevenue" | "averageOrderValue") {
+    if (!vm.hasLoaded) return { value: "R$ 0" };
+    const amount = metrics[field];
+    if (amount !== null) return { value: formatMinor(amount, metrics.byCurrency[0]?.currency ?? "BRL") };
+    return {
+      value: "Por moeda",
+      note: metrics.byCurrency.map(group => formatMinor(group[field], group.currency)).join(" · "),
+    };
+  }
 
   function handleDragStart(e: React.DragEvent, entry: BoardEntry) {
     if (vm.busy) return;
@@ -136,13 +146,14 @@ function OrdersShipmentsView({ me,apiBaseUrl }: { me: MerchantProfile;apiBaseUrl
       <StatCardGroup>
         <StatCard label="Pedidos" value={vm.hasLoaded ? metrics.totalOrders : 0} icon={<ShoppingCart size={16} />} />
         <StatCard label="Aprovados" value={vm.hasLoaded ? Math.round(metrics.approvalRate * 100) + "%" : "0%"} icon={<CheckCircle size={16} />} accent="var(--color-success)" />
-        <StatCard label="Receita" value={vm.hasLoaded ? formatMinor(metrics.totalRevenue, "BRL") : "R$ 0"} icon={<DollarSign size={16} />} accent="var(--color-brand)" />
+        <StatCard label="Receita" {...monetaryStat("totalRevenue")} icon={<DollarSign size={16} />} accent="var(--color-brand)" />
         <StatCard label="Rastreados" value={vm.hasLoaded ? metrics.trackedCount : 0} icon={<Truck size={16} />} />
-        <StatCard label="Ticket Médio" value={vm.hasLoaded ? formatMinor(metrics.averageOrderValue, "BRL") : "R$ 0"} icon={<Receipt size={16} />} accent="var(--color-brand)" />
+        <StatCard label="Ticket Médio" {...monetaryStat("averageOrderValue")} icon={<Receipt size={16} />} accent="var(--color-brand)" />
       </StatCardGroup>
 
       {vm.message && !vm.expandedOrderId ? <div className="panel-error orders-feedback" role="alert"><span>{vm.message}</span><Button variant="outline" size="sm" disabled={vm.busy} onClick={() => void vm.reload()}>Tentar novamente</Button></div> : null}
 
+      <p className="muted">Por data de confirmação do pagamento, no horário de Brasília. Sem essa data, usamos a conclusão do pedido.</p>
       <PeriodFilter
         presets={[{ key: "all", label: "Todos" }, { key: "today", label: "Hoje" }, { key: "7d", label: "Últimos 7 dias" }, { key: "15d", label: "Últimos 15 dias" }, { key: "30d", label: "Últimos 30 dias" }]}
         active={period}
@@ -226,7 +237,7 @@ function OrdersShipmentsView({ me,apiBaseUrl }: { me: MerchantProfile;apiBaseUrl
       )}
 
       {/* Side Panel */}
-      {vm.expandedOrderId && <OrderSidePanel vm={vm} merchantId={me.id} apiBaseUrl={apiBaseUrl}/>}
+      {vm.expandedOrderId && <OrderSidePanel vm={vm} media={me.role === "OWNER" || me.role === "ADMIN"} merchantId={me.id} apiBaseUrl={apiBaseUrl}/>}
     </div>
   );
 }
@@ -303,7 +314,7 @@ function KanbanCard({ order, unit, onDragStart, onDragEnd, onClick, isDragging, 
 
 // ── Side Panel ──────────────────────────────────────────────────────────────
 
-function OrderSidePanel({ vm, merchantId,apiBaseUrl }: { vm: ReturnType<typeof useOrdersShipmentsPage>; merchantId: string;apiBaseUrl:string }) {
+function OrderSidePanel({ vm, media, merchantId,apiBaseUrl }: { media: boolean; vm: ReturnType<typeof useOrdersShipmentsPage>; merchantId: string;apiBaseUrl:string }) {
   const adsApi=useMemo(()=>metaAdsAgentEndpoints(apiBaseUrl),[apiBaseUrl]);
   const order = vm.orders.find((o) => o.id === vm.expandedOrderId);
   if (!order) return null;
@@ -340,7 +351,7 @@ function OrderSidePanel({ vm, merchantId,apiBaseUrl }: { vm: ReturnType<typeof u
       <div className="order-detail configuration-form">
         {vm.message && <div className="panel-error" role="alert">{vm.message}</div>}
         {order.payment_method === "qa_fixture" && <p className="order-detail__hint" role="note">Pedido de demonstração. O pagamento e os contatos são de teste. Nenhuma cobrança ou mensagem é enviada por este pedido.</p>}
-        <AdOriginDetail merchantId={merchantId} orderId={order.id} api={adsApi}/>
+        {media && <AdOriginDetail merchantId={merchantId} orderId={order.id} api={adsApi}/>}
         {/* Status + Total */}
         <div style={{ ...sectionStyle, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div>

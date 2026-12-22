@@ -1,3 +1,4 @@
+import { hasCartItems } from "../../../../shared/commerce/cart-items.js";
 import { Injectable, Inject, Logger, Optional, OnModuleInit, OnModuleDestroy } from "@nestjs/common";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { createHash } from "node:crypto";
@@ -230,7 +231,7 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
           } });
           if (!session || session.triggerAgent || !Number.isFinite(session.abandonmentScore)) return;
           const items = (session.cart as { items?: unknown[] } | null)?.items;
-          if (!Array.isArray(items) || items.length === 0) return;
+          if (!hasCartItems(items)) return;
           const lastActivity = Math.max(whatsapp.lastActivityAt.getTime(), session.updatedAt.getTime());
           const setting = await tx.checkoutSetting.findUnique({ where: { merchantId: candidate.merchantId }, select: { interventionPolicy: true } });
           if (Date.now() - lastActivity < this.idleSeconds(setting?.interventionPolicy) * 1000) return;
@@ -267,7 +268,7 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
 
   private async hasShoppingCart(db: Pick<Prisma.TransactionClient, "storefrontCart">, merchantId: string, sessionId: string): Promise<boolean> {
     const cart = await db.storefrontCart.findUnique({ where: { merchantId_sessionId: { merchantId, sessionId } }, select: { items: true, expiresAt: true } });
-    return !!cart && cart.expiresAt.getTime() > Date.now() && Array.isArray(cart.items) && cart.items.length > 0;
+    return !!cart && cart.expiresAt.getTime() > Date.now() && hasCartItems(cart.items);
   }
 
   private async hasPendingWhatsAppInput(db: Pick<Prisma.TransactionClient, "whatsAppWebhookInbox">,
@@ -418,7 +419,8 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
     // Re-read authoritative state immediately before any channel routing. A
     // score created earlier must never override a resumed session, a completed
     // order, an approved payment, or an empty cart.
-    if (!await this.isStillEligible(session) || this.stopped) return;
+    const lastBuyerActivityAt = await this.eligibleActivity(session);
+    if (!lastBuyerActivityAt || this.stopped) return;
 
     // Reuse the module's composition, including connection/template checks.
     const result = await this.attemptRecovery.execute({
@@ -437,11 +439,11 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
       buyerEmail,
       buyerName,
       merchantName,
-      lastBuyerActivityAt: new Date(session.updatedAt),
+      lastBuyerActivityAt,
       assertDispatchAuthorized: async () => {
         const latest = await this.sessions.getSession(session.merchantId, session.sessionId);
-        if (!latest || new Date(latest.updatedAt).getTime() !== new Date(session.updatedAt).getTime()
-          || !await this.isStillEligible(latest)) throw new Error("recovery_authority_changed");
+        if (!latest || latest.globalUserId !== globalUserId || new Date(latest.updatedAt).getTime() !== new Date(session.updatedAt).getTime()
+          || !await this.isStillEligible(latest, lastBuyerActivityAt)) throw new Error("recovery_authority_changed");
       },
     });
 
@@ -465,19 +467,26 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
     );
   }
 
-  async isStillEligible(scanned: CheckoutSession): Promise<boolean> {
+  async isStillEligible(scanned: CheckoutSession, expectedActivity?: Date): Promise<boolean> {
+    const activity = await this.eligibleActivity(scanned);
+    return !!activity && (!expectedActivity || expectedActivity.getTime() === activity.getTime());
+  }
+
+  private async eligibleActivity(scanned: CheckoutSession): Promise<Date | null> {
     const current = await this.sessions.getSession(scanned.merchantId, scanned.sessionId);
-    if (this.stopped) return false;
-    if (!current) return false;
+    if (this.stopped) return null;
+    if (!current || current.globalUserId !== scanned.globalUserId ||
+      new Date(current.updatedAt).getTime() !== new Date(scanned.updatedAt).getTime()) return null;
     const items = (current.cart as { items?: unknown[] } | null | undefined)?.items;
-    if (!Array.isArray(items) || items.length === 0) {
+    if (!hasCartItems(items)) {
       this.logger.debug("recovery-scanner: cart is empty at dispatch", { merchantId: current.merchantId, sessionId: current.sessionId });
-      return false;
+      return null;
     }
     const updatedAt = new Date(current.updatedAt).getTime();
+    let lastBuyerActivity = updatedAt;
     if (!Number.isFinite(updatedAt) || Date.now() - updatedAt < QUIET_PERIOD_MS) {
       this.logger.debug("recovery-scanner: checkout is still active", { merchantId: current.merchantId, sessionId: current.sessionId });
-      return false;
+      return null;
     }
     try {
       // Shopping telemetry and the checkout can both remain qualified. Once
@@ -490,7 +499,13 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
           where: { merchantId: current.merchantId, cart: { path: ["cart_ref"], equals: cartRef } },
           orderBy: [{ createdAt: "desc" }, { sessionId: "desc" }], select: { sessionId: true },
         });
-        if (owner && owner.sessionId !== current.sessionId) return false;
+        if (owner && owner.sessionId !== current.sessionId) return null;
+        // A checkout snapshot may outlive the items removed in the storefront.
+        const cart = await this.prisma.storefrontCart.findUnique({
+          where: { merchantId_sessionId: { merchantId: current.merchantId, sessionId: cartRef } },
+          select: { items: true, expiresAt: true },
+        });
+        if (cart && (!hasCartItems(cart.items) || cart.expiresAt.getTime() <= Date.now())) return null;
       }
       let whatsapp = await this.prisma.whatsAppSession?.findFirst?.({
         where: { merchantId: current.merchantId, checkoutSessionId: current.sessionId }, orderBy: { lastActivityAt: "desc" },
@@ -500,30 +515,32 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
           conversationState: { path: ["conversationId"], equals: current.sessionId } }, orderBy: { lastActivityAt: "desc" },
       });
       if (whatsapp) {
-        if (this.whatsAppRecoverySessionId(whatsapp) !== current.sessionId) return false;
-        if (!whatsapp.checkoutSessionId && !await this.hasShoppingCart(this.prisma, current.merchantId, current.sessionId)) return false;
+        if (this.whatsAppRecoverySessionId(whatsapp) !== current.sessionId) return null;
+        if (!whatsapp.checkoutSessionId && !await this.hasShoppingCart(this.prisma, current.merchantId, current.sessionId)) return null;
         const setting = await this.prisma.checkoutSetting.findUnique({ where: { merchantId: current.merchantId }, select: { interventionPolicy: true } });
-        if (whatsapp.status !== "active" || Date.now() - whatsapp.lastActivityAt.getTime()
-          < Math.max(QUIET_PERIOD_MS, this.idleSeconds(setting?.interventionPolicy) * 1000)) return false;
-        if (whatsapp.deviceId.startsWith("META_CLOUD:") && await this.hasPendingWhatsAppInput(this.prisma, whatsapp)) return false;
+        // Outbound idle assistance does not change either buyer clock.
+        lastBuyerActivity = Math.max(updatedAt, whatsapp.lastActivityAt.getTime());
+        if (whatsapp.status !== "active" || !Number.isFinite(lastBuyerActivity) || Date.now() - lastBuyerActivity
+          < Math.max(QUIET_PERIOD_MS, this.idleSeconds(setting?.interventionPolicy) * 1000)) return null;
+        if (whatsapp.deviceId.startsWith("META_CLOUD:") && await this.hasPendingWhatsAppInput(this.prisma, whatsapp)) return null;
       }
       const completed = await (this.prisma as any).completedOrder?.findFirst?.({
         where: { merchantId: current.merchantId, sessionId: current.sessionId },
         select: { id: true },
       });
-      if (this.stopped) return false;
+      if (this.stopped) return null;
       if (completed) {
         this.logger.debug("recovery-scanner: order already completed", { merchantId: current.merchantId, sessionId: current.sessionId });
-        return false;
+        return null;
       }
       const approvedPayment = await (this.prisma as any).paymentIntent?.findFirst?.({
         where: { merchantId: current.merchantId, sessionId: current.sessionId, status: "approved" },
         select: { id: true },
       });
-      if (this.stopped) return false;
+      if (this.stopped) return null;
       if (approvedPayment) {
         this.logger.debug("recovery-scanner: payment already approved", { merchantId: current.merchantId, sessionId: current.sessionId });
-        return false;
+        return null;
       }
     } catch (error) {
       // A failed authority lookup cannot be treated as permission to contact.
@@ -532,9 +549,9 @@ export class RecoveryScannerJob implements OnModuleInit, OnModuleDestroy {
         sessionId: current.sessionId,
         error: error instanceof Error ? error.message : String(error),
       });
-      return false;
+      return null;
     }
-    return true;
+    return new Date(lastBuyerActivity);
   }
 
   /**

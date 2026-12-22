@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import type { CheckoutSettings, CheckoutTriggerName } from "@zyon/shared-types";
+import { useEffect, useRef, useState } from "react";
+import type { CheckoutSettings, CheckoutTriggerName, IdleChannel } from "@zyon/shared-types";
 import {
   DashboardHttpError,
   type MerchantProfile as MerchantMeProfile,
@@ -7,8 +7,9 @@ import {
 import { useApi } from "../../hooks/useApi.js";
 import { useErrorReporter } from "../../hooks/useErrorReporter.js";
 import { showToast } from "../../components/Toast.js";
+import type { CheckoutEditorSettings } from "../../api/endpoints/checkout-settings.js";
 import type { Draft, AdvancedRule } from "./lib/draft.js";
-import { settingsToDraft, draftChangesToPatch, draftsEqual, DEFAULT_DRAFT } from "./lib/draft.js";
+import { settingsToDraft, preserveDraft, draftChangesToPatch, draftsEqual, DEFAULT_DRAFT } from "./lib/draft.js";
 import { validate, type ValidationErrors } from "./lib/validation.js";
 
 function errText(e: unknown): string {
@@ -22,7 +23,8 @@ function errText(e: unknown): string {
 }
 
 export interface CheckoutSettingsViewModel {
-  settings: CheckoutSettings | null;
+  settings: CheckoutEditorSettings | null;
+  loading: boolean;
   draft: Draft | null;
   busy: boolean;
   message: { text: string; kind: "info" | "error" } | null;
@@ -55,10 +57,13 @@ export function useCheckoutSettingsPage(props: {
   const api = useApi();
   const { reportError } = useErrorReporter();
 
-  const [settings, setSettings] = useState<CheckoutSettings | null>(null);
+  const [settings, setSettings] = useState<CheckoutEditorSettings | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [savedDraft, setSavedDraft] = useState<Draft | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(Boolean(props.me));
+  const [saving, setSaving] = useState(false);
+  const busy = loading || saving;
+  const request = useRef(0);
   const [message, setMessage] = useState<{ text: string; kind: "info" | "error" } | null>(null);
   const [reloadRequired, setReloadRequired] = useState(false);
   const [activeTab, setActiveTab] = useState<"triggers" | "discounts" | "rules" | "conversion">("triggers");
@@ -66,59 +71,93 @@ export function useCheckoutSettingsPage(props: {
   const [editorOpen, setEditorOpen] = useState(false);
 
   useEffect(() => {
-    if (!props.me) {
-      setSettings(null);
-      setDraft(null);
-      setSavedDraft(null);
-      setMessage(null);
-      return;
-    }
-    void load();
+    setSettings(null);
+    setDraft(null);
+    setSavedDraft(null);
+    setMessage(null);
+    setSaving(false);
+    setReloadRequired(false);
+    if (props.me) void load(null);
+    else setLoading(false);
+    return () => { request.current++; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.me]);
+  }, [props.me?.id]);
 
-  async function load() {
-    setBusy(true);
+  function applySettings(next: CheckoutEditorSettings, baseline: Draft | null) {
+    const incoming = settingsToDraft(next);
+    setSettings(next);
+    setDraft(local => preserveDraft(incoming, local, baseline));
+    setSavedDraft(incoming);
+  }
+
+  async function load(baseline = savedDraft) {
+    if (!props.me || (baseline && saving)) return;
+    const token = ++request.current;
+    setLoading(true);
     try {
-      const s = await api.getCheckoutSettings();
-      const d = settingsToDraft(s);
-      setSettings(s);
-      setDraft(d);
-      setSavedDraft(d);
+      const next = await api.getCheckoutSettings();
+      if (token !== request.current) return;
+      applySettings(next, baseline);
       setMessage(null);
       setReloadRequired(false);
     } catch (e) {
-      setSettings(null);
+      if (token !== request.current) return;
+      setReloadRequired(true);
       setMessage({ text: `Erro ao carregar: ${errText(e)}`, kind: "error" });
       reportError({ source: "checkout-settings.load", error: e, severity: "warning" });
     } finally {
-      setBusy(false);
+      if (token === request.current) setLoading(false);
     }
   }
 
   async function save() {
-    if (!draft || busy || reloadRequired || !settings) return;
-    const errs = validate(draft);
-    if (Object.keys(errs).length > 0) {
+    if (!draft || busy || reloadRequired || !settings || !savedDraft) return;
+    if (Object.keys(validate(draft)).length > 0) {
       setMessage({ text: "Corrija os erros antes de salvar.", kind: "error" });
       return;
     }
-    setBusy(true);
+    const channels = (["storefront", "whatsapp"] as const).filter(channel =>
+      JSON.stringify(draft.idle[channel]) !== JSON.stringify(savedDraft.idle[channel]));
+    const patch = draftChangesToPatch(draft, settings);
+    if (!channels.length && !Object.keys(patch).length) return;
+    const token = ++request.current;
+    setSaving(true);
+    let pending: IdleChannel | undefined;
     try {
-      const s = await api.patchCheckoutSettings(draftChangesToPatch(draft, settings), settings);
-      const d = settingsToDraft(s);
-      setSettings(s);
-      setDraft(d);
-      setSavedDraft(d);
+      let current = settings;
+      if (!channels.length) {
+        const next = await api.patchCheckoutSettings(patch, settings.etag);
+        if (request.current !== token) return;
+        applySettings(next, draft);
+      } else {
+        // Each write advances the shared ETag. Commit the acknowledged fields
+        // locally before attempting the second channel so retries stay scoped.
+        let applied = { ...draft, idle: savedDraft.idle };
+        for (const channel of channels) {
+          pending = channel;
+          const choice = draft.idle[channel];
+          if (choice.mode === "legacy" || !current.idle || !current.etag) throw new Error("checkout_settings_revision_required");
+          current = await api.patchCheckoutSettings({
+            ...(channel === channels[0] ? patch : {}),
+            idlePolicy: { channel, ...choice, expectedRevision: current.idle[channel].revision },
+          }, current.etag);
+          if (request.current !== token) return;
+          applied = { ...applied, idle: { ...applied.idle, [channel]: choice } };
+          applySettings(current, applied);
+        }
+      }
       setMessage(null);
       showToast("success", "Configurações salvas com sucesso");
     } catch (e) {
-      const conflict = e instanceof DashboardHttpError && e.status === 412;
-      setMessage({ text: `Erro ao salvar: ${errText(e)}`, kind: "error" });
+      if (request.current !== token) return;
+      const conflict = e instanceof DashboardHttpError && e.status === 412 ||
+        e instanceof Error && e.message === "checkout_settings_revision_required";
+      const label = pending === "whatsapp" ? " do WhatsApp" : pending ? " do Storefront" : "";
+      setMessage({ text: `Erro ao salvar as configurações${label}. ${errText(e)}`, kind: "error" });
       setReloadRequired(conflict);
       reportError({ source: "checkout-settings.save", error: e, severity: "warning" });
     } finally {
-      setBusy(false);
+      if (request.current === token) setSaving(false);
     }
   }
 
@@ -126,6 +165,7 @@ export function useCheckoutSettingsPage(props: {
     setDraft({ ...savedDraft, ...DEFAULT_DRAFT,
       // Presentation belongs to the store; this page cannot change hidden settings.
       conversion: savedDraft?.conversion ?? {},
+      idle: savedDraft?.idle ?? DEFAULT_DRAFT.idle,
       mode: savedDraft?.mode ?? DEFAULT_DRAFT.mode,
       openWidgetOnTrigger: savedDraft?.openWidgetOnTrigger ?? DEFAULT_DRAFT.openWidgetOnTrigger,
       startMinimized: savedDraft?.startMinimized ?? DEFAULT_DRAFT.startMinimized,
@@ -136,7 +176,7 @@ export function useCheckoutSettingsPage(props: {
       showCartBadge: savedDraft?.showCartBadge ?? DEFAULT_DRAFT.showCartBadge,
       checkoutReturnUrl: savedDraft?.checkoutReturnUrl ?? DEFAULT_DRAFT.checkoutReturnUrl,
       triggers: { ...DEFAULT_DRAFT.triggers } });
-    setMessage({
+    if (!reloadRequired) setMessage({
       text: "Valores padrão carregados. Revise e salve para aplicar.",
       kind: "info",
     });
@@ -145,7 +185,7 @@ export function useCheckoutSettingsPage(props: {
   function discardChanges() {
     if (!savedDraft) return;
     setDraft({ ...savedDraft, triggers: { ...savedDraft.triggers } });
-    setMessage(null);
+    if (!reloadRequired) setMessage(null);
   }
 
   function patchDraft(partial: Partial<Draft>) {
@@ -253,6 +293,7 @@ export function useCheckoutSettingsPage(props: {
     settings,
     draft,
     busy,
+    loading,
     message,
     activeTab,
     dirty,

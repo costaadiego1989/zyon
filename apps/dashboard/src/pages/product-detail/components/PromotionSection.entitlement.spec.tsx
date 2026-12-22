@@ -79,6 +79,7 @@ describe("CAT-05 advanced-rules entitlement in the offer editor", () => {
       const f = await fixture({ enabled }); await expand(f.host);
       expect(f.host.textContent).toContain("Disponível no plano Growth+.");
       expect(f.host.querySelector(".cfg-rules-list")).toBeNull();
+      await act(async () => button(f.host, "Desconto %").click());
       const percent = f.host.querySelector<HTMLInputElement>('input[placeholder="10"]'); expect(percent).toBeTruthy();
       await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(percent, "12"); percent!.dispatchEvent(new Event("input", { bubbles: true })); });
       await act(async () => button(f.host, "Salvar promoção").click());
@@ -92,6 +93,8 @@ describe("CAT-05 advanced-rules entitlement in the offer editor", () => {
 
   it("loads enabled rules and persists a real rule toggle with its unchanged SKU scope", async () => {
     const original = rule(); const f = await fixture({ enabled: true, rules: [original] });
+    expect(f.host.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("false");
+    expect(f.host.querySelector('input[type="datetime-local"]')).toBeNull();
     expect(f.host.textContent).toContain(original.name); await toggleRule(f.host);
     expect(f.rules()).toEqual([{ ...original, enabled: false }]);
     expect(f.requests.filter(item => item.path.endsWith("/advanced-rules"))).toEqual([

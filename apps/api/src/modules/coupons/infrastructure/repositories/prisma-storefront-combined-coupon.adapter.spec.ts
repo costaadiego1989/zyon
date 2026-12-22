@@ -1,3 +1,4 @@
+import { journeyTransactionDouble } from "../../../checkout/__tests__/journey-transaction-double.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Prisma, type PrismaClient } from "@prisma/client";
@@ -49,8 +50,10 @@ function fixture() {
   const prisma = { async $transaction<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
     const previous = tail; let release!: () => void; tail = new Promise<void>(resolve => { release = resolve; }); await previous;
     calls.push("begin"); let working = structuredClone(stored), rows = structuredClone(reserves), outbox = [...events];
-    const tx = { async $executeRaw() { calls.push("cart-fence"); return 1; },
+    const journey = journeyTransactionDouble();
+    const tx = { ...journey, async $executeRaw() { calls.push("cart-fence"); return 1; },
       async $queryRaw(parts: TemplateStringsArray) { const sql = parts.join("?");
+        if (sql.includes("pg_advisory_xact_lock_shared")) return [];
         if (sql.includes("FROM merchants")) { calls.push("merchant-fence"); return [{ id: "merchant" }]; }
         if (sql.includes("FROM merchant_rules")) { calls.push("rules-fence"); return []; }
         if (sql.includes("FROM checkout_settings")) { calls.push("settings-fence"); return []; }
@@ -82,7 +85,9 @@ function fixture() {
           for (const row of matching) Object.assign(row, args.data);
           return { count: matching.length };
         } },
-      outboxMessage: { async upsert(args: unknown) { calls.push("outbox"); if (failureAt === "outbox") throw failure; outbox.push(args); return args; },
+      outboxMessage: { async upsert(args: { create: Prisma.OutboxMessageCreateInput }) {
+        if (args.create.eventType === "checkout.journey.recorded") return journey.outboxMessage.upsert(args);
+        calls.push("outbox"); if (failureAt === "outbox") throw failure; outbox.push(args); return args; },
         async findFirst(args: { where: Record<string, unknown>; select?: Record<string, unknown> }) {
           calls.push("receipt-read");
           const row = outbox.map(event => (event as { create: Record<string, unknown> }).create)

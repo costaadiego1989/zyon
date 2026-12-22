@@ -13,6 +13,8 @@ import type {
 import { CheckoutSettingsValidationError } from "../checkout-settings.errors.js";
 import { conversionChannels, conversionStrategies, conversionFeatures, type ConversionChannel, type ConversionPolicy, type ConversionSettings, DEFAULT_CHECKOUT_ASSISTANCE } from "@zyon/shared-types";
 
+import { idlePolicyFor, validateIdlePolicy, validateIdleSeconds } from "../idle-policy.js";
+
 const ALLOWED_TRIGGERS: CheckoutTriggerName[] = [
   "shipping_objection_detected",
   "coupon_field_clicked",
@@ -153,7 +155,7 @@ export class CheckoutSettingsEntity {
       ...(patch.conversion && { conversion: structuredClone({ ...this.props.conversion, ...patch.conversion }) }),
       mode: patch.mode ?? this.props.mode,
       widgetBehavior: { ...this.props.widgetBehavior, ...patch.widgetBehavior },
-      interventionPolicy: mergeInterventionPolicy(this.props.interventionPolicy, patch.interventionPolicy),
+      interventionPolicy: mergeInterventionPolicy(this.props.interventionPolicy, patch.interventionPolicy, patch.idlePolicy),
       triggerRules: patch.triggerRules ? [...patch.triggerRules] : this.props.triggerRules,
       suppressionRules: {
         ...this.props.suppressionRules,
@@ -215,6 +217,8 @@ export class CheckoutSettingsEntity {
       ...(this.props.conversion && { conversion: structuredClone(this.props.conversion) }),
       widgetBehavior: { ...this.props.widgetBehavior },
       interventionPolicy: { ...this.props.interventionPolicy,
+        ...(this.props.interventionPolicy.idlePolicies
+          ? { idlePolicies: structuredClone(this.props.interventionPolicy.idlePolicies) } : {}),
         ...(this.props.interventionPolicy.assistance ? { assistance: { ...this.props.interventionPolicy.assistance } } : {}) },
       triggerRules: this.props.triggerRules.map((rule) => ({ ...rule })),
       suppressionRules: {
@@ -252,9 +256,7 @@ export class CheckoutSettingsEntity {
       !Object.prototype.hasOwnProperty.call(DEFAULT_CHECKOUT_ASSISTANCE, key) || typeof value !== "boolean")) {
       throw new CheckoutSettingsValidationError("checkout_assistance_invalid");
     }
-    if (idleSeconds !== undefined && (!Number.isInteger(idleSeconds) || idleSeconds < 10 || idleSeconds > 3600)) {
-      throw new CheckoutSettingsValidationError("idle_seconds_out_of_range");
-    }
+    if (idleSeconds !== undefined) validateIdleSeconds(idleSeconds);
     if (this.props.interventionPolicy.cooldownSeconds < 30) throw new CheckoutSettingsValidationError("cooldown_too_low");
     if (this.props.interventionPolicy.maxInterventionsPerSession < 1) throw new CheckoutSettingsValidationError("max_interventions_too_low");
     if (this.props.interventionPolicy.maxInterventionsPerSession > 10) throw new CheckoutSettingsValidationError("max_interventions_too_high");
@@ -330,9 +332,25 @@ function validateTriggers(rules: CheckoutTriggerRule[]): void {
 
 function mergeInterventionPolicy(
   current: CheckoutSettings["interventionPolicy"],
-  patch: CheckoutSettingsPatch["interventionPolicy"]
+  patch: CheckoutSettingsPatch["interventionPolicy"],
+  idle?: CheckoutSettingsPatch["idlePolicy"],
 ): CheckoutSettings["interventionPolicy"] {
   const progressivePatch = patch?.progressiveDiscount;
+  if (patch && "idlePolicies" in patch) throw new CheckoutSettingsValidationError("idle_policy_patch_required");
+  if (idle) {
+    if (idle.channel !== "storefront" && idle.channel !== "whatsapp") {
+      throw new CheckoutSettingsValidationError("idle_channel_invalid");
+    }
+    const { revision } = idlePolicyFor(current, idle.channel);
+    if (idle.expectedRevision !== revision) throw new CheckoutSettingsValidationError("idle_revision_conflict");
+    current = {
+      ...current,
+      idlePolicies: {
+        ...current.idlePolicies,
+        [idle.channel]: { ...validateIdlePolicy(idle), revision: revision + 1 },
+      },
+    };
+  }
   return {
     ...current,
     ...Object.fromEntries(Object.entries(patch ?? {}).filter(([, value]) => value !== undefined)),

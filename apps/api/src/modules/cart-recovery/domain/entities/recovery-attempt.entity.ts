@@ -25,6 +25,7 @@ export interface RecoveryAttemptProps {
   recoveredOrderId: string | null;
   createdAt: Date;
   lastBuyerActivityAt?: Date | null;
+  templateRevision?: number | null;
   deliveryMetadata?: RecoveryDeliveryMetadata | null;
 }
 
@@ -47,8 +48,8 @@ export class RecoveryAttempt {
   get lastBuyerActivityAt() { return this.props.lastBuyerActivityAt ?? null; }
   get deliveryMetadata() { return this.props.deliveryMetadata ?? null; }
 
-  withDeliveryMetadata(deliveryMetadata: RecoveryDeliveryMetadata): RecoveryAttempt {
-    return new RecoveryAttempt({ ...this.props, deliveryMetadata });
+  withDeliveryMetadata(deliveryMetadata: RecoveryDeliveryMetadata, templateRevision = this.props.templateRevision): RecoveryAttempt {
+    return new RecoveryAttempt({ ...this.props, deliveryMetadata, templateRevision });
   }
 
   markSent(at: Date, channel: RecoveryChannel = this.props.channel): RecoveryAttempt {

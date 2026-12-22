@@ -54,7 +54,7 @@ function MetaAdsAssistantView({merchantId,apiBaseUrl,overview,api,client:supplie
   const reviewAnchor=useRef<HTMLDivElement>(null);
   const panelId=useId();
   const [reviewPending,setReviewPending]=useState(false);
-  const [view,setView]=useState<'campaigns'|'metrics'|'settings'>(()=>overview.connection.account&&overview.connection.page&&(overview.connection.dataset||overview.connection.whatsapp)?'campaigns':'settings');
+  const [view,setView]=useState<'campaigns'|'metrics'|'settings'>(()=>selectedCampaignId||overview.connection.account&&overview.connection.page&&(overview.connection.dataset||overview.connection.whatsapp)?'campaigns':'settings');
   const client=useRef<MerchantAssistantApi|null>(null),lifetime=useRef<AbortController|null>(null),alive=useRef(false),sequence=useRef(0),sendLock=useRef(false);
   const panelReads=useRef({funding:0,automation:0,reports:0});
   const threadRef=useRef<AssistantThread|null>(null),pending=useRef<AssistantTurnInput|null>(null),keys=useRef(new Map<string,string>()),updated=useRef(onUpdated);updated.current=onUpdated;

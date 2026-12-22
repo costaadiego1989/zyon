@@ -54,6 +54,9 @@ import { TrackCheckoutEventUseCase } from "./application/use-cases/track-checkou
 import { UpdateOrderTrackingUseCase } from "./application/use-cases/update-order-tracking.use-case.js";
 import { UpdateCartUseCase } from "./application/use-cases/update-cart.use-case.js";
 import { UpdateCrossStoreCartUseCase } from "./application/use-cases/update-cross-store-cart.use-case.js";
+import { SalesJourneyController } from "./presentation/http/sales-journey.controller.js";
+import { ListActiveJourneysUseCase } from "./application/use-cases/list-active-journeys.use-case.js";
+import { GetSalesJourneyFunnelUseCase } from "./application/use-cases/get-sales-journey-funnel.use-case.js";
 import { GetFunnelUseCase } from "./application/use-cases/get-funnel.use-case.js";
 import { GetFunnelSessionsUseCase } from "./application/use-cases/get-funnel-sessions.use-case.js";
 import { CheckoutCustomerService } from "./application/services/checkout-customer.service.js";
@@ -103,6 +106,7 @@ import { LocalCatalogFallbackAdapter } from "../catalog/infrastructure/local-cat
 import { PrismaStoreOverviewRepository } from "./infrastructure/prisma/prisma-store-overview.repository.js";
 import { PrismaInterventionLedgerRepository } from "./infrastructure/prisma-intervention-ledger.repository.js";
 import { CheckoutController } from "./presentation/http/checkout.controller.js";
+import { JourneyProjector } from "./infrastructure/jobs/journey-projector.js";
 import { PaymentApprovedHandler } from "./application/handlers/payment-approved.handler.js";
 import { OtpService } from "./application/services/otp.service.js";
 import { BuyerRecognitionService } from "./application/services/buyer-recognition.service.js";
@@ -178,7 +182,7 @@ import { ConversionPreviewController } from "../checkout-settings/presentation/h
     NotificationsModule,
     WhatsAppTemplatesModule,
   ],
-  controllers: [CheckoutController, ConversionPreviewController],
+  controllers: [CheckoutController, ConversionPreviewController, SalesJourneyController],
   providers: [
     ...conversionProviders,
     ProductAnalyticsGuard,
@@ -247,6 +251,8 @@ import { ConversionPreviewController } from "../checkout-settings/presentation/h
     GetTimeseriesUseCase,
     GetMerchantRulesUseCase,
     UpdateMerchantRulesUseCase,
+    ListActiveJourneysUseCase,
+    GetSalesJourneyFunnelUseCase,
     GetFunnelUseCase,
     GetFunnelSessionsUseCase,
     AgentRulesContextAdapter,
@@ -298,6 +304,7 @@ import { ConversionPreviewController } from "../checkout-settings/presentation/h
     },
     { provide: COMMERCE_OFFER_PORT, useExisting: ShopifyCommerceOfferAdapter },
     { provide: Symbol.for("CheckoutExperienceConfig"), useFactory: createCheckoutExperienceConfig },
+    JourneyProjector,
     PaymentApprovedHandler
   ],
   exports: [

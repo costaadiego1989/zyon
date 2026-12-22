@@ -258,7 +258,7 @@ export function createProductHandlers(deps: ProductHandlerDeps, ctx: ToolRequest
           const originals = new Map(product.variants.map(variant => [variant.id, variant]));
           const confirmed = (priced.variants ?? []).flatMap(variant => {
             const original = originals.get(variant.id);
-            return original ? [{ ...original, price: variant.price }] : [];
+            return original ? [{ ...original, price: variant.price, ...(variant.originalPrice === undefined ? {} : { originalPrice: variant.originalPrice }) }] : [];
           });
           const confirmedIds = new Set(confirmed.map(variant => variant.id));
           return { ...details, product: { ...details.product,

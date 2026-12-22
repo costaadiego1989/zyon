@@ -2,11 +2,13 @@ import type { OpenRouterProvider, OpenRouterChatRequest } from "@zyon/conversati
 import type { NudgeCopyInput, ReviewedNudgeCopy } from "../../domain/ports/conversation.port.js";
 import { variantCopyInputSchema, nudgeCopyInputSchema, variantCopyOutputSchema, nudgeCopyOutputSchema,
   copyJsonSchema, nudgeOfferSuffix } from "../../domain/contracts/storefront-copy.schemas.js";
-import { safeCopyFallback } from "../../domain/services/storefront-copy-policy.js";
+import { hasCommercialTerms, idleFallback, safeCopyFallback } from "../../domain/services/storefront-copy-policy.js";
 import { parseStructuredCompletion, reviewGeneratedText } from "../../../../shared/llm/semantic-review.js";
 import { semanticReviewJsonSchema } from "@zyon/contracts";
 import { storefrontCopyPromptV1, storefrontNudgePromptV1 } from "../../domain/prompts/storefront-copy.v1.js";
 import { observeStorefrontChat, recordStorefrontDecision } from "../observability/storefront-observation.js";
+
+import { personalData, safeCopyStyle } from "../../../../shared/llm/copy-style.js";
 
 export class AgentCopyService {
   constructor(private readonly copyProvider: Pick<OpenRouterProvider, "chat">,
@@ -52,8 +54,23 @@ export class AgentCopyService {
     const parsed = nudgeCopyInputSchema.safeParse(input);
     if (!parsed.success) return safeFallback;
     const context = parsed.data;
-    const styleReference = context.experimentSystemPrompt?.trim() || context.agentTone?.trim();
-    if (!styleReference) return safeFallback;
+    // A public listing alone proves no entitlement for the current cart.
+    if (context.idleChannel) context.availableOffers = [];
+    const reference = context.idleChannel ? context.agentTone : context.experimentSystemPrompt?.trim() || context.agentTone;
+    const styleReference = safeCopyStyle(reference);
+    const fallback = context.idleChannel ? idleFallback(context.stage) : safeFallback;
+    if (!styleReference || context.availableOffers.some(offer => personalData.test(offer))) return fallback;
+    const deadline = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const timeout = new Promise<string>(resolve => {
+        timer = setTimeout(() => { deadline.abort(); resolve(fallback); }, 15_000);
+      });
+      return await Promise.race([this.composeNudge(context, styleReference, fallback, deadline.signal), timeout]);
+    } finally { clearTimeout(timer); }
+  }
+
+  private async composeNudge(context: NudgeCopyInput, styleReference: string, safeFallback: string, signal: AbortSignal) {
     try {
       const result = await observeStorefrontChat(this.copyProvider, {
         messages: [
@@ -63,12 +80,13 @@ export class AgentCopyService {
         ],
         responseFormat: this.responseFormat("storefront_nudge_v1", nudgeCopyOutputSchema),
         temperature: 0.3, maxTokens: 220,
-        signal: AbortSignal.timeout(15_000),
+        signal,
       }, "copy", "nudge", this.options.model);
+      if (signal.aborted) return safeFallback;
       const output = parseStructuredCompletion(result, nudgeCopyOutputSchema);
       if (!output) { recordStorefrontDecision("validation", "fallback", "invalid_output", { phase: "nudge" }); return safeFallback; }
       const message = output.message.split(/\s+/u).length <= 18 ? output.message : undefined;
-      if (!message) { recordStorefrontDecision("validation", "fallback", "safety_rejected", { phase: "nudge" }); return safeFallback; }
+      if (!message || personalData.test(message)) { recordStorefrontDecision("validation", "fallback", "safety_rejected", { phase: "nudge" }); return safeFallback; }
       const index = output.offerIndex;
       const offer = index === null ? undefined : context.availableOffers[index];
       if (index !== null && !offer) {
@@ -77,9 +95,13 @@ export class AgentCopyService {
       }
       const task = context.stage === "cart" ? "Ajude o comprador a revisar o carrinho da loja."
         : "Ajude o comprador a escolher produtos da loja.";
-      const review = await this.reviewCopy(message, task, "nudge", { merchantId: context.merchantId, sessionId: context.reviewRequestId ?? "storefront-nudge" }, context.availableOffers);
-      if (!review.allowed) return safeFallback;
-      return { schemaVersion: 1, merchantId: context.merchantId, requestId: context.reviewRequestId ?? review.reviewId,
+      const review = await this.reviewCopy(message, task, "nudge", { merchantId: context.merchantId, sessionId: context.reviewRequestId ?? "storefront-nudge" }, context.availableOffers, signal);
+      if (!review.allowed || signal.aborted) return safeFallback;
+      if (context.idleChannel && hasCommercialTerms(message)) {
+        recordStorefrontDecision("validation", "fallback", "safety_rejected", { phase: "nudge" });
+        return safeFallback;
+      }
+      return { schemaVersion: 1 as const, merchantId: context.merchantId, requestId: context.reviewRequestId ?? review.reviewId,
         reviewId: review.reviewId, message, offerIndex: index };
     } catch { recordStorefrontDecision("validation", "fallback", "exception", { phase: "nudge" }); return safeFallback; }
   }
@@ -88,7 +110,7 @@ export class AgentCopyService {
    * establish that a generated answer belongs to this store. No tool execution,
    * repair or alternate provider is allowed on rejection/uncertainty. */
   private async reviewCopy(candidate: string, task: string, phase: "variant" | "nudge",
-    scope: { merchantId: string; sessionId: string }, offers: string[] = []) {
+    scope: { merchantId: string; sessionId: string }, offers: string[] = [], signal?: AbortSignal) {
     const result = await reviewGeneratedText(request => {
       const prompt = JSON.parse(request.messages[0].content);
       return observeStorefrontChat(this.copyProvider, { ...request,
@@ -99,7 +121,7 @@ export class AgentCopyService {
     }, { schemaVersion: 1, scope: "storefront", kind: "reply", ...scope, contextVersion: "microcopy-v2", candidate, userRequest: task,
       policy: { neutralMicrocopy: true, noCommercialClaims: true, listingIsAuthorization: false, offerRenderedByBackend: true },
       facts: offers.map((offer, index) => ({ id: `offer:${index}`, source: "listed_public_offer", ...scope,
-        entity: { offerId: String(index) }, value: { description: offer, status: "listed" } })) });
+        entity: { offerId: String(index) }, value: { description: offer, status: "listed" } })) }, { signal });
     const allowed = result.allowed;
     if (!allowed) recordStorefrontDecision("validation", "fallback", "safety_rejected", { phase });
     return result;

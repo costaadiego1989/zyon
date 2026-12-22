@@ -56,6 +56,7 @@ import { WhatsAppTemplatesModule } from "../whatsapp-templates/whatsapp-template
 import { SubmitTemplatePackageUseCase } from "../whatsapp-templates/application/use-cases/submit-template-package.use-case.js";
 import { TEMPLATE_PACKAGE_SUBMITTER } from "./domain/ports/template-package-submitter.port.js";
 import { AcceptBubbleWhatsWebhookUseCase } from "./application/use-cases/accept-bubblewhats-webhook.use-case.js";
+import { WhatsAppIdleJob } from "./application/services/whatsapp-idle.job.js";
 import { WhatsAppWebhookWorker } from "./application/services/whatsapp-webhook-worker.service.js";
 import { WHATSAPP_WEBHOOK_INBOX } from "./domain/ports/whatsapp-webhook-inbox.port.js";
 import { PrismaWhatsAppWebhookInbox } from "./infrastructure/repositories/prisma-whatsapp-webhook-inbox.repository.js";
@@ -138,6 +139,7 @@ import { ServiceSlotHoldsService } from "../../shared/bookings/service-slot-hold
     { provide: WHATSAPP_SIGNUP_AUTHORIZATION, useClass: MetaSignupAuthorizationAdapter },
     AcceptBubbleWhatsWebhookUseCase,
     WhatsAppWebhookWorker,
+    WhatsAppIdleJob,
 
     // Services
     MessageDebouncerService,

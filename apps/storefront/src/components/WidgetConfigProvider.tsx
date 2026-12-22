@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { WidgetConfigContext, type WidgetConfig, type WidgetConfigState } from "@/lib/widget-config";
 import { settingsApi } from "@/lib/api/api-client";
 
@@ -15,11 +15,15 @@ export function WidgetConfigProvider({ merchantId, children }: WidgetConfigProvi
     loading: !!merchantId,
     error: null,
   });
+  const pending = useRef(0);
   const fetchConfig = useCallback(async (id: string) => {
+    const request = ++pending.current;
     try {
       const data = await settingsApi.getCheckoutSettings(id);
-      setState({ config: data as WidgetConfig, loading: false, error: null });
+      if (request === pending.current) setState({ config: data as WidgetConfig, loading: false, error: null,
+        refresh: () => { if (request === pending.current) void fetchConfig(id); } });
     } catch (err) {
+      if (request !== pending.current) return;
       setState({
         config: null,
         loading: false,
@@ -32,7 +36,9 @@ export function WidgetConfigProvider({ merchantId, children }: WidgetConfigProvi
       setState({ config: null, loading: false, error: null });
       return;
     }
+    setState({ config: null, loading: true, error: null });
     void fetchConfig(merchantId);
+    return () => { pending.current++; };
   }, [merchantId, fetchConfig]);
   return (
     <WidgetConfigContext.Provider value={state}>

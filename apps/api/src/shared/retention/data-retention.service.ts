@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
+import { JourneyRetention } from "../../modules/checkout/infrastructure/jobs/journey-retention.js";
 import type { PrismaClient } from "@prisma/client";
 import { PRISMA_CLIENT } from "../persistence/persistence.module.js";
 
@@ -39,6 +40,10 @@ export class DataRetentionService implements OnModuleInit, OnModuleDestroy {
       await this.purgeExpiredShippingQuotes(now);
       await this.purgeOldCheckoutSessions(now);
       await this.purgeOldWebhookDeliveries(now);
+      const { removed } = await new JourneyRetention(this.prisma).expire(now).catch(() => {
+        throw new Error("journey_retention_failed");
+      });
+      if (removed > 0) this.logger.log("purged.journeySources", { count: removed });
     } catch (error) {
       this.logger.error("retention.run.failed", { error: error instanceof Error ? error.message : String(error) });
     } finally {

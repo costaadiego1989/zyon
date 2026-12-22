@@ -1,3 +1,6 @@
+import { checkoutBinding } from "../../checkout/domain/services/journey-link.js";
+import { decideJourneyPurchase } from "../application/services/decide-journey-purchase.js";
+import type { AttributionSessionBindingPort, JourneyPurchasePort, JourneyPurchaseDecision } from "../domain/types.js";
 import { randomUUID } from "node:crypto";
 import type { PrismaClient, Prisma } from "@prisma/client";
 import { initialStore, MetaAdsError, type MetaAdsRepository, type MetaAdsStoreState, type MetaAdsRecord, type MetaAdsRecordKind, type MetaAdsMutation } from "../domain/types.js";
@@ -17,7 +20,8 @@ function recordOf<T>(row: { key: string; kind: string; payload: unknown; created
 }
 
 export class PrismaMetaAdsRepository implements MetaAdsRepository {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly prisma: PrismaClient,
+    private readonly journal?: (tx: Prisma.TransactionClient, state: MetaAdsStoreState, record: MetaAdsRecord) => Promise<void>) {}
 
   async read(merchantId: string): Promise<MetaAdsStoreState> {
     requireIdentifier(merchantId);
@@ -29,12 +33,26 @@ export class PrismaMetaAdsRepository implements MetaAdsRepository {
     return this.transaction(merchantId, readKeys, change);
   }
 
+  journeyPurchases(binding?: AttributionSessionBindingPort): JourneyPurchasePort {
+    return { mutate: async (fact, now, change) => {
+      const {merchantId,sessionId,orderId} = fact;
+      const checkout = {merchantId,sessionId,sessionKind:"checkout",revision:0} as const;
+      const session = binding ? await checkoutBinding(binding, checkout) : checkout;
+      let decision: JourneyPurchaseDecision | undefined;
+      return this.transaction(merchantId, [], state => change(state, decision), undefined, async (tx,state) => {
+        const previous = state.purchases?.[orderId];
+        if (previous && !previous.adVerification) return;
+        decision = await decideJourneyPurchase(tx, session, {...fact,paidAt:previous?.fact.paidAt ?? fact.paidAt}, now);
+      });
+    }};
+  }
+
   async mutateCampaignLifecycle<T>(merchantId: string, campaignId: string, readKeys: string[], change: (state: MetaAdsStoreState, existing: ReadonlyMap<string, MetaAdsRecord>, preparations: Array<{id: string; status: string}>) => MetaAdsMutation<T> & {invalidatePreparations?: boolean}): Promise<T> {
     requireIdentifier(campaignId);
     return this.transaction(merchantId, readKeys, change, campaignId);
   }
 
-  private async transaction<T>(merchantId: string, readKeys: string[], change: (state: MetaAdsStoreState, existing: ReadonlyMap<string, MetaAdsRecord>, preparations: Array<{id: string; status: string}>) => MetaAdsMutation<T> & {invalidatePreparations?: boolean}, campaignId?: string): Promise<T> {
+  private async transaction<T>(merchantId: string, readKeys: string[], change: (state: MetaAdsStoreState, existing: ReadonlyMap<string, MetaAdsRecord>, preparations: Array<{id: string; status: string}>) => MetaAdsMutation<T> & {invalidatePreparations?: boolean}, campaignId?: string, prepare?: (tx: Prisma.TransactionClient, state: MetaAdsStoreState) => Promise<void>): Promise<T> {
     requireIdentifier(merchantId);
     return this.prisma.$transaction(async tx => {
       // The insert also serializes the first concurrent mutations of a new store.
@@ -43,6 +61,7 @@ export class PrismaMetaAdsRepository implements MetaAdsRepository {
       const state = stateOf(row?.state, merchantId);
       const preparations = campaignId ? await tx.$queryRaw<Array<{id: string; status: string}>>`SELECT id,status FROM meta_ads_campaign_preparations WHERE merchant_id=${merchantId} AND campaign_id=${campaignId} ORDER BY id FOR UPDATE` : [];
       const rows = readKeys.length ? await tx.metaAdsAgentRecord.findMany({ where: { merchantId, key: { in: readKeys } } }) : [];
+      await prepare?.(tx, state);
       // Synchronous callback only: network effects must happen after this commit.
       const mutation = change(state, new Map(rows.map(record => [record.key, recordOf(record)])), preparations);
       if (!mutation || typeof (mutation as unknown as Promise<unknown>).then === "function") throw new MetaAdsError("async_mutation_forbidden", 500);
@@ -54,6 +73,7 @@ export class PrismaMetaAdsRepository implements MetaAdsRepository {
         if (!record.key || record.key.length > 512 || /[\x00-\x1f]/.test(record.key)) throw new MetaAdsError("invalid_record_key");
         stableDigest(record.payload);
         await tx.metaAdsAgentRecord.create({ data: { id: randomUUID(), merchantId, key: record.key, kind: record.kind, payload: record.payload as Prisma.InputJsonValue, createdAt: new Date(record.createdAt) } });
+        await this.journal?.(tx, state, record);
       }
       return mutation.result;
     }, { maxWait: 20000, timeout: 20000 });

@@ -10,6 +10,7 @@ import { captureAiAuthority, createOwnContextReceipt, matchesAiAuthority, readAi
 import { WhatsAppTurnContext, type VerifiedWhatsAppTurn } from "../../domain/services/whatsapp-turn-context.js";
 import { whatsappE164 } from "../../domain/services/whatsapp-phone.js";
 import { twilioAuthorityAccountId } from "../../domain/services/connected-twilio-credentials.js";
+import { operatorConnection, type OperatorChannelAuthority, type OperatorRequestScope } from "../../domain/services/whatsapp-operator-connection.js";
 import { decodeWhatsAppCredentials } from "../../infrastructure/repositories/whatsapp-credential-codec.js";
 import { PrismaWhatsAppHandoffRepository, type LockedWhatsAppConversation } from "../../infrastructure/repositories/prisma-whatsapp-handoff.repository.js";
 import { loadWhatsAppInboxTurnWithin, saveWhatsAppResponseWithin } from "../../infrastructure/repositories/prisma-whatsapp-webhook-inbox.repository.js";
@@ -18,6 +19,17 @@ import type { WhatsAppConversationState } from "../../domain/ui/meta-ui.types.js
 import type { WhatsAppHumanNotice } from "./whatsapp-human-intake.service.js";
 import type { IncomingMessageInput } from "../use-cases/handle-incoming-message.use-case.js";
 import type { HumanInputReceipt } from "./whatsapp-human-message-router.js";
+
+interface IdleEpisode {
+  scope: OperatorRequestScope;
+  conversationId: string;
+  lastActivity: number;
+  cartUpdatedAt?: number;
+  cartVersion?: number;
+  stage: "cart" | "browsing";
+  settingsVersion?: number;
+  revision: number;
+}
 
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -379,6 +391,28 @@ export class WhatsAppAiDispatchFence {
       || payload.deviceId !== claim.deviceId || typeof payload.fromNumber !== "string"
       || whatsappE164(payload.fromNumber) !== whatsappE164(current.session.buyerPhone)) throw new Error("whatsapp_inbox_lease_lost");
     return row;
+  }
+
+  idleInvalidation(attempt: IdleEpisode, live: IdleEpisode, id: string, request: Extract<WhatsAppRequestScope, { kind: "whatsapp" }>) {
+    if (live.revision !== attempt.revision || live.settingsVersion !== attempt.settingsVersion) return "policy_changed";
+    if (live.conversationId !== attempt.conversationId || live.lastActivity !== attempt.lastActivity ||
+      live.cartUpdatedAt !== attempt.cartUpdatedAt || live.cartVersion !== attempt.cartVersion || live.stage !== attempt.stage)
+      return "episode_changed";
+    if (request.messageId !== id || canonicalJson(live.scope) !== canonicalJson(attempt.scope) ||
+      Object.entries(live.scope).some(([key, value]) => Reflect.get(request, key) !== value)) return "connection_changed";
+  }
+
+  idleConnection({ config }: LockedWhatsAppConversation, authority: OperatorChannelAuthority) {
+    const credentials = decodeWhatsAppCredentials(record(config.credentials));
+    return operatorConnection({ id: config.id, merchantId: config.merchantId, provider: config.provider, status: config.status,
+      enabled: config.enabled, credentials, createdAt: config.createdAt, updatedAt: config.updatedAt,
+      deviceId: config.deviceId ?? undefined }, authority);
+  }
+
+  matchesCompletedTurn(locked: LockedWhatsAppConversation, inboxId: string, response: Record<string, unknown>): boolean {
+    const original = readAiAuthority(response.aiAuthority);
+    return !!original && original.inboxId === inboxId && response.phase === "complete" &&
+      matchesAiAuthority(this.snapshot(locked), original, response.ownContextReceipt);
   }
 
   private snapshot({ session, config, binding }: LockedWhatsAppConversation): AiConversationSnapshot {

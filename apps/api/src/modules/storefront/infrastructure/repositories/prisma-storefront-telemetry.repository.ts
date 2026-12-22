@@ -1,3 +1,5 @@
+import { currentWhatsAppExecution } from "../../../../shared/whatsapp/whatsapp-automation-context.js";
+import { appendJourneyEvent } from "../../../checkout/application/services/journey-event-writer.js";
 import { Inject, Injectable } from "@nestjs/common";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
@@ -53,6 +55,17 @@ export class PrismaStorefrontTelemetryRepository implements StorefrontTelemetryP
 
   async recordEvent(input: StorefrontTelemetryEvent, verifiedWhatsApp?: { configId: string }): Promise<void> {
     const { merchantId, conversationId, event, metadata } = input;
+    // Only the server-issued session can identify this cart. Arbitrary metadata
+    // (including channel, advertisement and payment hints) is never evidence.
+    const ownCart = input.cartId === undefined || input.cartId === conversationId;
+    const native = !!verifiedWhatsApp?.configId || !!currentWhatsAppExecution();
+    const cartSession = { merchantId, sessionKind: "cart", sessionId: conversationId, revision: 0 } as const;
+    if (event === "conversation_started" && ownCart && !native) {
+      await this.prisma.$transaction(tx => appendJourneyEvent(tx, {
+        merchantId, stage: "entry", sourceKey: "store-entry:" + conversationId, session: cartSession,
+        occurredAt: new Date(), channel: "storefront"
+      }));
+    }
     const persistOrigin = async (tx: Prisma.TransactionClient) => {
       if (!verifiedWhatsApp?.configId) return;
       await tx.checkoutEvent.createMany({ skipDuplicates: true, data: [{
@@ -103,10 +116,16 @@ export class PrismaStorefrontTelemetryRepository implements StorefrontTelemetryP
           where: { merchantId, sessionId: conversationId, eventName: event },
         });
         if (!existing) {
-          await tx.checkoutEvent.create({
+          const observed = await tx.checkoutEvent.create({
             data: { merchantId, sessionId: conversationId, eventName: event, occurredAt: new Date(),
               metadata: metadata as Prisma.InputJsonValue | undefined },
           });
+          if (event === "product_viewed" && ownCart && cart.merchantId === merchantId && cart.sessionId === conversationId) {
+            await appendJourneyEvent(tx, {
+              merchantId, stage: "product_viewed", sourceKey: "store-view:" + observed.id, session: cartSession,
+              occurredAt: observed.occurredAt, channel: native ? "whatsapp" : "storefront"
+            });
+          }
           if (SCORED_CHECKOUT_EVENTS.has(event as CheckoutEventName)) {
             const score = CheckoutAbandonmentService.applyEvent(session.abandonmentScore, event as CheckoutEventName);
             await tx.checkoutSession.update({

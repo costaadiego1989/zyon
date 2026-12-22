@@ -10,6 +10,7 @@ import {
   UseGuards,
   Inject,
   NotFoundException,
+  BadRequestException,
 } from "@nestjs/common";
 import { AuthGuard } from "../../../auth/presentation/auth.guard.js";
 import { MerchantOwnershipGuard } from "../../../auth/presentation/merchant-ownership.guard.js";
@@ -51,17 +52,25 @@ export class ProductPromotionController {
     private readonly promotionRepo: ProductPromotionRepositoryPort,
   ) {}
 
+  private validatePrice(product: Awaited<ReturnType<GetProductUseCase["execute"]>>, price?: number | null, variantId?: string | null) {
+    if (price == null) return;
+    const variants = product.variants.filter(v => v.isActive && (!variantId || v.id === variantId));
+    if (!Number.isSafeInteger(price) || price <= 0 || !variants.length || variants.some(v => price >= v.basePriceInCents)) {
+      throw new BadRequestException("Informe um preço promocional maior que zero e menor que o preço normal de cada opção.");
+    }
+  }
+
   private async assertPromotionBelongsToProduct(
     merchantId: string,
     productId: string,
     promotionId: string,
   ) {
-    await this.getProduct.execute(merchantId, productId);
+    const product = await this.getProduct.execute(merchantId, productId);
     const promotion = await this.promotionRepo.getById(promotionId, merchantId);
     if (!promotion || promotion.productId !== productId) {
       throw new NotFoundException("promotion_not_found");
     }
-    return promotion;
+    return { product, promotion };
   }
 
   @Get(":mid/products/:pid/promotion")
@@ -89,7 +98,8 @@ export class ProductPromotionController {
       endsAt: string;
     },
   ) {
-    await this.getProduct.execute(merchantId, productId);
+    const product = await this.getProduct.execute(merchantId, productId);
+    this.validatePrice(product, body.promoPriceInCents, body.variantId);
     return this.createPromo.execute({
       merchantId,
       productId,
@@ -122,7 +132,8 @@ export class ProductPromotionController {
       endsAt?: string;
     },
   ) {
-    await this.assertPromotionBelongsToProduct(merchantId, productId, promoId);
+    const { product, promotion } = await this.assertPromotionBelongsToProduct(merchantId, productId, promoId);
+    this.validatePrice(product, body.promoPriceInCents, body.variantId === undefined ? promotion.variantId : body.variantId);
     return this.updatePromo.execute({
       id: promoId,
       merchantId,
@@ -147,7 +158,8 @@ export class ProductPromotionController {
     @Param("promoId") promoId: string,
     @Body() body: { isActive: boolean },
   ) {
-    await this.assertPromotionBelongsToProduct(merchantId, productId, promoId);
+    const { product, promotion } = await this.assertPromotionBelongsToProduct(merchantId, productId, promoId);
+    if (body.isActive) this.validatePrice(product, promotion.promoPriceInCents, promotion.variantId);
     return this.togglePromo.execute({ id: promoId, merchantId, isActive: body.isActive });
   }
 

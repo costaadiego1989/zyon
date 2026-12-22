@@ -94,19 +94,19 @@ export class AttemptCartRecoveryUseCase {
     const canUseWhatsApp = await this.canContact(input, "whatsapp");
     const canUseEmail = await this.canContact(input, "email");
     if (this.messageSender && !canUseWhatsApp && !canUseEmail) {
-      this.logger.debug("recovery: no authorized contact channel", {
-        merchantId: input.merchantId,
-        sessionId: input.sessionId,
-      });
+      this.suppressed("no_authorized_channel");
       return { created: false };
     }
-    if (this.messageSender && this.campaignConsent?.reserveCommercial && !await this.campaignConsent.reserveCommercial({
-      merchantId: input.merchantId, globalUserId: input.globalUserId, dispatchKey: `recovery:${input.sessionId}:${strategy.type}`,
-    })) return {created: false};
     // Resolve before claiming or dispatching: a link-generation failure is safe to retry.
     const link = this.messageSender ? await this.linkGenerator(
       input.merchantCheckoutReturnUrl, input.sessionId, input.cartRef, input.embedToken, input.merchantId,
     ) : "";
+    if (this.messageSender && this.campaignConsent?.reserveCommercial && !await this.campaignConsent.reserveCommercial({
+      merchantId: input.merchantId, globalUserId: input.globalUserId, dispatchKey: `recovery:${input.sessionId}:0`,
+    })) {
+      this.suppressed("commercial_limit_reached");
+      return { created: false };
+    }
     const attemptId = `rec_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
     const attempt = new RecoveryAttempt({
       id: attemptId,
@@ -143,6 +143,7 @@ export class AttemptCartRecoveryUseCase {
           merchantId: input.merchantId,
           type: "cart_recovery",
           correlationId: attemptId,
+          recoveryStep: 0,
           assertDispatchAuthorized: async (channel) => {
             await input.assertDispatchAuthorized?.();
             if (channel && !await this.canContact(input, channel)) throw new Error("recovery_contact_consent_changed");
@@ -183,18 +184,27 @@ export class AttemptCartRecoveryUseCase {
         ...(result.messageId ? { providerMessageId: result.messageId } : {}),
         ...(result.reason ? { reason: result.reason } : {}),
         ...(result.fallbackReason ? { fallbackReason: result.fallbackReason } : {}),
-      });
+      }, channel && result.status !== "skipped" ? result.templateRevision : undefined);
       if (result.status === "sent" && channel && result.messageId?.trim()) {
         await this.repository.save(recorded.markSent(this.clock.now(), channel));
       } else if (result.status === "uncertain" || result.status === "sent") {
         await this.repository.save(recorded.markUnknown(channel));
       } else if (result.status === "failed") {
         await this.repository.save(recorded.markFailed(channel));
-      } else await this.repository.save(recorded);
+      } else {
+        this.suppressed(result.reason ?? "no_reachable_channel");
+        await this.repository.save(recorded);
+      }
       // Skips stay pending. No immediate retry, legacy sender or parallel email.
     }
 
     return { created: true, attemptId };
+  }
+
+  private suppressed(reason: string) {
+    this.logger.debug("recovery: contact suppressed", {
+      step: 0, reason: /^[a-z_]{1,80}$/.test(reason) ? reason : "dispatch_skipped",
+    });
   }
 
   private async canContact(
@@ -212,12 +222,8 @@ export class AttemptCartRecoveryUseCase {
         globalUserId: input.globalUserId,
         channel,
       });
-    } catch (error) {
-      this.logger.warn("recovery: consent check unavailable", {
-        merchantId: input.merchantId,
-        sessionId: input.sessionId,
-        error,
-      });
+    } catch {
+      this.logger.warn("recovery: consent check unavailable", { step: 0, reason: "consent_check_unavailable" });
       return false;
     }
   }

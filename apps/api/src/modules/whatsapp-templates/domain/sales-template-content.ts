@@ -4,6 +4,20 @@ import { buildCatalog, categoryFor } from "./catalog/template-catalog.js";
 import { WHATSAPP_TEMPLATE_TYPES, isAuthenticationTemplateType, type WhatsAppTemplateType } from "./catalog/template-types.js";
 import { RECOVERY_TEMPLATE_DEFAULTS, prepareRecoveryWhatsApp, validateRecoveryTemplateEdit, type RecoveryTemplateEdit } from "./recovery-template-content.js";
 
+import { validateIdlePolicy } from "../../checkout-settings/domain/idle-policy.js";
+
+export function validateRecoveryTone(input: { tone: unknown; customTone?: unknown }) {
+  try {
+    const policy = validateIdlePolicy({ mode: "ai", tone: input.tone, customTone: input.customTone });
+    if (policy.mode === "ai") return { tone: policy.tone, customTone: policy.tone === "custom" ? policy.customTone : null };
+  } catch {
+    throw new BadRequestException("invalid_recovery_tone");
+  }
+  throw new BadRequestException("invalid_recovery_tone");
+}
+
+export { validateRecoveryChannel } from "./recovery-template-content.js";
+
 export function salesTemplateType(type: string): WhatsAppTemplateType {
   if (!(WHATSAPP_TEMPLATE_TYPES as readonly string[]).includes(type)) throw new BadRequestException("unsupported_template_type");
   return type as WhatsAppTemplateType;
