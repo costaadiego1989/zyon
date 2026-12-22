@@ -1,3 +1,4 @@
+import { RecoveryWorker, type RecoveryTask } from "../../../../shared/recovery/recovery-queue.js";
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import type { PrismaClient, RecoveryAttempt, RecoveryFollowUp } from "@prisma/client";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
@@ -15,8 +16,7 @@ type DueFollowUp = RecoveryFollowUp & { attempt: RecoveryAttempt };
 /** A claim is a durable dispatch boundary; crashes never replay a customer contact. */
 @Injectable()
 export class RecoveryFollowUpJob implements OnModuleInit, OnModuleDestroy {
-  private timer?: ReturnType<typeof setInterval>;
-  private initial?: ReturnType<typeof setTimeout>;
+  private readonly worker: RecoveryWorker;
   private running = false;
   private readonly logger = new Logger(RecoveryFollowUpJob.name);
 
@@ -29,17 +29,20 @@ export class RecoveryFollowUpJob implements OnModuleInit, OnModuleDestroy {
     private readonly links: GenerateRecoveryLinkUseCase,
     private readonly eligibility: RecoveryScannerJob,
     @Inject(STRATEGY_PREFERENCES_REPOSITORY) private readonly preferences: StrategyPreferencesRepositoryPort,
-  ) {}
-
-  onModuleInit() {
-    this.initial = setTimeout(() => void this.runOnce(), 5_000);
-    this.timer = setInterval(() => void this.runOnce(), 60_000);
-    this.logger.log("recovery-follow-up: scheduled at 24h and 72h, maximum three contacts including the first");
+  ) {
+    this.worker = new RecoveryWorker(prisma, "reminder", task => this.processScheduled(task));
   }
 
-  onModuleDestroy() {
-    if (this.initial) clearTimeout(this.initial);
-    if (this.timer) clearInterval(this.timer);
+  onModuleInit() { this.start(); }
+  start(dedicated = false) { this.worker.start(60_000, dedicated); }
+  onModuleDestroy() { return this.worker.stop(); }
+
+  async processScheduled(task: RecoveryTask) {
+    const [row] = await this.prisma.recoveryFollowUp.findMany({
+      where: { merchantId: task.merchantId, id: task.sourceId, status: "pending", dueAt: { lte: new Date() } },
+      include: { attempt: true }, take: 1,
+    });
+    if (row) await this.process(row, () => new Date());
   }
 
   async runOnce(at?: Date): Promise<void> {
