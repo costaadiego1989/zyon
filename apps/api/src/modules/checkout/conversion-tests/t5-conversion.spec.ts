@@ -5,6 +5,7 @@ import { NestFactory } from "@nestjs/core";
 import { CheckoutSettingsController } from "../../checkout-settings/presentation/http/checkout-settings.controller.js";
 import { InMemoryCheckoutSettingsRepository } from "../../checkout-settings/infrastructure/in-memory-checkout-settings.repository.js";
 import { GetCheckoutSettingsUseCase, UpdateCheckoutSettingsUseCase, ResetCheckoutSettingsUseCase, GetCheckoutSettingsContextUseCase } from "../../checkout-settings/application/checkout-settings.use-cases.js";
+import { AGENT_RULES_REPOSITORY } from "../../agent-rules/domain/ports/agent-rules-repository.port.js";
 import { CHECKOUT_SETTINGS_REPOSITORY } from "../../checkout-settings/domain/ports/checkout-settings-repository.port.js";
 import { getConversionPolicy } from "../../checkout-settings/domain/entities/checkout-settings.entity.js";
 import { EntityTagService } from "../../../shared/http/entity-tag.service.js";
@@ -19,6 +20,7 @@ async function fixture(t: import("node:test").TestContext) {
     controllers:[CheckoutSettingsController],
     providers:[GetCheckoutSettingsUseCase, UpdateCheckoutSettingsUseCase, ResetCheckoutSettingsUseCase, GetCheckoutSettingsContextUseCase, EntityTagService,
       {provide:CHECKOUT_SETTINGS_REPOSITORY,useValue:repo},
+      {provide:AGENT_RULES_REPOSITORY,useValue:{getDefault:async()=>undefined}},
       {provide:AuthCookieService,useValue:{}}, {provide:JwtService,useValue:{}},
       {provide:AuthenticateMerchantApiKeyService,useValue:{execute:(key:string)=>({
         merchantId:"mine", id:"id", environment:"test",
