@@ -79,7 +79,7 @@ test("a phone-only buyer's recognized display name survives messages without a W
 });
 
 for (const mismatch of ["none", "merchant", "phone", "cart", "unverified"]) test(`checkout-name salutation respects the current phone/cart binding: ${mismatch}`, async () => {
-  const checkout = { merchantId: mismatch === "merchant" ? "other" : "merchant", cart: { cart_ref: mismatch === "cart" ? "another-cart" : initial.conversationId },
+  const checkout = { chatHistory: [], merchantId: mismatch === "merchant" ? "other" : "merchant", cart: { cart_ref: mismatch === "cart" ? "another-cart" : initial.conversationId },
     customer: { fullName: "Juliana Cavalcanti", phone: mismatch === "phone" ? "551188887777" : phone, phone_verified: mismatch !== "unverified", email_verified: false } };
   const f = fixture(undefined, checkout);
   const response = await f.adapter.respondStore({ merchantId: "merchant", buyer: { globalUserId: "guest", phone }, message: "Oi", state: { ...initial, checkoutSessionId: "checkout" } });

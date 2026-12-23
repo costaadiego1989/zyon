@@ -3,13 +3,19 @@ import { metaProductContext } from "./meta-product-navigation.js";
 
 import { currentServiceControlDraft } from "./service-booking-controls.js";
 
+// A complete request to read the cart never grants a cart mutation.
+function isCartRequest(message: string): boolean {
+  const text = message.trim().replace(/^🛒\uFE0F?\s*/u, "").replace(/[.!?]+$/, "").replace(/\s+/g, " ").toLowerCase();
+  return /^(?:(?:quero )?(?:ver|abrir|mostrar|consultar) )?(?:o )?(?:meu )?carrinho(?: de compras)?$/.test(text);
+}
+
 /** Resolve built-in store shortcuts; custom questions keep the shared agent. */
 export function metaStoreQuickReplyAction(label: string, state: WhatsAppConversationState): StoreUiAction | undefined {
   const key = label.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const tool = (name: string, args: Record<string, unknown> = {}): StoreUiAction => ({ kind: "tool", tool: name, args });
   if (["ver produtos", "continuar comprando"].includes(key)) return tool("search_products", { query: "*" });
   if (["encontrar produto", "encontrar um produto"].includes(key)) return { kind: "message", message: "Encontrar produto" };
-  if (key === "ver carrinho") return tool("get_cart");
+  if (isCartRequest(key)) return tool("get_cart");
   if (["finalizar compra", "finalizar pedido", "continuar checkout"].includes(key)) return tool("checkout");
   if (state.stage !== "store") return;
   if (key === "limpar filtros") return tool("search_products", { query: "*" });
@@ -43,6 +49,7 @@ export function metaStoreQuickReplyAction(label: string, state: WhatsAppConversa
 export function resolveMetaStoreTextAction(message: string, state: WhatsAppConversationState): StoreUiAction | undefined {
   if (state.stage === "store" && !state.expectsFreeInput && metaProductContext(state.view) && /^menu principal$/i.test(message.trim()))
     return { kind: "message", message: "/atalhos" };
+  if (!state.expectsFreeInput && isCartRequest(message)) return metaStoreQuickReplyAction(message, state);
   if (/^(ver produtos|encontrar produto|ver carrinho|finalizar compra|finalizar pedido|continuar checkout)$/i.test(message.trim())) return metaStoreQuickReplyAction(message, state);
   if (state.stage === "checkout" && !state.expectsFreeInput && /^(trocar pagamento|usar cupom|confirmar troca|manter pagamento)$/i.test(message.trim())) {
     const matches = state.view?.choices.filter(c => c.label.trim().toLocaleLowerCase("pt-BR") === message.trim().toLocaleLowerCase("pt-BR")) ?? [];

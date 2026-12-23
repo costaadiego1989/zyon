@@ -316,22 +316,23 @@ export class CheckoutWhatsAppConversationAdapter implements WhatsAppConversation
       return withCartAnimations({ ...offerResponse, merchantName: config.name });
     }
     const firstTurn = state.history.length === 0;
-    const greeting = metaWelcomeMessage(config.agentGreeting || "", config.name, config.agentName || "Zyon", config.agentTone, config.storeCategory,
-      { fullName: greetingName });
     if (/^\/atalhos?$/i.test(input.message.trim())) {
       const message = "📋 *Menu principal*\n\nEscolha o que deseja fazer no menu abaixo ou continue conversando comigo.";
       state.history = [...state.history, { role: "user", content: input.message }, { role: "assistant", content: message }];
       return { agentMessage: message, quickReplies: buyerHubCommands(config.cashbackEnabled).map(c => c.label), blocks: [{ type: "buyer_hub_actions", data: { scope: "main_menu", choices: [] } }], merchantName: config.name, state };
     }
     state.pendingFlow = undefined;
-    const greetingRequest = !input.action && !input.attachmentContext && !state.expectsFreeInput && state.stage !== "checkout"
+    // A renewed session can retain a checkout without a pending question.
+    const recoveredEntry = firstTurn && state.recoveredCheckout && !state.pendingCoupon && !state.pendingCheckoutEdit;
+    const greetingRequest = !input.action && !input.attachmentContext && !state.expectsFreeInput
+      && (state.stage !== "checkout" || recoveredEntry)
       && /^(?:oi+|ol[áa]|bom dia|boa tarde|boa noite)[!.,\s👋😊]*$/iu.test(input.message.trim());
     if (greetingRequest || /^(menu|in[ií]cio)[!.\s]*$/i.test(input.message.trim())) {
       state.pendingProductQuestion = undefined;
       state.stage = "store"; state.expectsFreeInput = false;
-      const message = greetingRequest && !firstTurn
-        ? metaWelcomeMessage("", config.name, config.agentName || "Zyon", config.agentTone, config.storeCategory,
-          { fullName: greetingName, returning: true }) : greeting;
+      const returning = greetingRequest && !firstTurn;
+      const message = metaWelcomeMessage(returning ? "" : config.agentGreeting || "", config.name,
+        config.agentName || "Zyon", config.agentTone, config.storeCategory, { fullName: greetingName, returning });
       state.history = [...state.history, { role: "user" as const, content: input.message }, { role: "assistant" as const, content: message }].slice(-40);
       const blocks: WhatsAppStructuredResponse["blocks"] = [{ type: "buyer_hub_actions", data: { scope: "main_menu", choices: [] } }];
       if (!state.welcomeAnimationShown) {
@@ -709,7 +710,7 @@ export class CheckoutWhatsAppConversationAdapter implements WhatsAppConversation
         if (contentBlocks.length) response.blocks.push({ type: "product_content", data: { productId, blocks: contentBlocks } } as any);
       }
     }
-    return withCartAnimations({ confirmVariantId, agentMessage: firstTurn ? `${greeting}\n\n${response.message}` : response.message, quickReplies: response.suggested_next,
+    return withCartAnimations({ confirmVariantId, agentMessage: response.message, quickReplies: response.suggested_next,
       blocks: response.blocks, merchantName: config.name, state });
   }
 
