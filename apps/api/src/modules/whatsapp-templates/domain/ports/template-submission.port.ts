@@ -18,6 +18,7 @@ export interface SubmitTemplateInput {
 }
 
 export interface TemplateSubmissionStatus {
+  visualName?: string;
   contentSid: string;
   /**
    * submission_unknown means creation/submission may have happened. Preserve a

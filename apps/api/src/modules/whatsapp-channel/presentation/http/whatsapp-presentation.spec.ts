@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { WhatsAppPresentationController } from "./whatsapp-presentation.controller.js";
 
-const names = ["welcome-v2", "cart-added-v1", "cart-empty-v1", "payment-paid-v1", "order-shipped-v1"];
+const names = ["idle-v1", "welcome-v2", "cart-added-v1", "cart-empty-v1", "payment-paid-v1", "order-shipped-v1"];
 for (const name of names) test(`${name} serves a real looping animated sticker and GIF export`, async () => {
   const controller = new WhatsAppPresentationController();
   for (const extension of ["webp", "gif"]) {

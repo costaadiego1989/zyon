@@ -1,5 +1,7 @@
 import { resolveTemplateEmailSubject, resolveTemplateEmailBody } from "../../domain/email-template-copy.js";
-import { Injectable, Inject, Optional } from "@nestjs/common";
+import { prepareRecoveryMedia } from "../../infrastructure/adapters/recovery-media.js";
+import { recoveryVisualModel } from "../../domain/recovery-visual.js";
+import { Injectable, Inject, Optional, Logger } from "@nestjs/common";
 import {
   WHATSAPP_TEMPLATE_REPOSITORY,
   type WhatsAppTemplateRepositoryPort,
@@ -145,11 +147,23 @@ export class SendWhatsAppMessageUseCase {
           && (input.type !== "cart_recovery" || hasRecoveryLinkSlot(template))) {
           const variables = this.resolveVariables(template, input.variables ?? {});
           const journal = this.prisma && input.type === "cart_recovery" && input.correlationId ? new RecoveryMessageJournal(this.prisma) : null;
+          const model = selection?.visualName && template.metaTemplateBody
+            ? recoveryVisualModel(template.twilioContentSid, template.metaTemplateBody) : undefined;
+          let visual: { name: string; mediaId: string; summary: string; subtotal: string } | undefined;
+          if (model && model.name === selection?.visualName && input.assertDispatchAuthorized && input.correlationId && this.prisma) {
+            try { await input.assertDispatchAuthorized("whatsapp"); }
+            catch { return { channel: "none", status: "skipped", reason: "notification_authority_changed" }; }
+            const photo = await prepareRecoveryMedia(this.prisma, input.merchantId, input.correlationId, input.recoveryStep!, connection)
+              .catch(() => undefined);
+            if (photo) visual = { name: model.name, ...photo };
+            else Logger.warn("recovery_visual_unavailable", "SendWhatsAppMessageUseCase");
+          }
+          const rendered = (template.metaTemplateBody ?? template.body).replace(/\{\{(\d+)\}\}/g, (_, key: string) => variables[key] ?? "");
           const recordId = journal ? await journal.prepare(input.merchantId, input.correlationId!, "whatsapp_template", {
             name: String(input.variables?.buyerName ?? "") || null, email: input.fallbackEmail ?? null,
             phone: input.toPhone ?? null, recipient: normalizeRecoveryRecipient(input.toPhone!) ?? input.toPhone!,
-            body: (template.metaTemplateBody ?? template.body).replace(/\{\{(\d+)\}\}/g, (_, key: string) => variables[key] ?? ""),
-            subject: null, template: template.twilioContentSid,
+            body: visual ? "🛒 *Seu carrinho*\n" + visual.summary + "\n*Subtotal dos produtos* · " + visual.subtotal + "\n\n" + rendered : rendered,
+            subject: null, template: visual?.name ?? template.twilioContentSid,
             step: input.recoveryStep,
             template_source: selection && selection.source !== "none" ? selection.source : undefined,
             template_revision: version.templateRevision,
@@ -165,7 +179,7 @@ export class SendWhatsAppMessageUseCase {
               language: template.metaLanguage ?? "pt_BR",
               contentVariables: variables,
               ...(selection && selection.source !== "none" ? {
-                expectedRecovery: { step: input.recoveryStep!, source: selection.source, id: template.id, variables: { ...variables } },
+                expectedRecovery: { ...(visual ? { visual } : {}), step: input.recoveryStep!, source: selection.source, id: template.id, variables: { ...variables } },
               } : {}),
               ...(journal || selection ? { expectedConnection: { configId: config!.id, wabaId: connection.wabaId, phoneNumberId: connection.phoneNumberId },
                 expectedTemplate: { revision: template.metaRevision ?? 0, bodyDigest: templateDispatchDigest(template) } } : {}),

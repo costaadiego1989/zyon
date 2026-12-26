@@ -1,3 +1,4 @@
+import { recoveryVisualModel } from "../../domain/recovery-visual.js";
 import { Inject, Injectable, Optional } from "@nestjs/common";
 import { createHash } from "node:crypto";
 import {
@@ -15,7 +16,7 @@ const GRAPH = "https://graph.facebook.com/v23.0";
 const TIMEOUT_MS = 15_000;
 const SNAPSHOT_TTL_MS = 5 * 60_000;
 const RATE_LIMIT_BACKOFF_MS = 60 * 60_000;
-type MetaTemplate = { name?: string; status?: string; category?: string; rejected_reason?: string; language?: string; components?: Array<{ type: string; text?: string; code_expiration_minutes?: number; buttons?: Array<{ type?: string; otp_type?: string; url?: string }> }> };
+type MetaTemplate = { name?: string; status?: string; category?: string; rejected_reason?: string; language?: string; components?: Array<{ type: string; format?: string; text?: string; code_expiration_minutes?: number; buttons?: Array<{ type?: string; otp_type?: string; url?: string }> }> };
 type ExpectedTemplate = { wabaId?: string; fresh?: boolean; language: string; body: string; category?: string; authenticationExpirationMinutes?: 5 | 10 };
 
 function authenticationComponents(expirationMinutes = 10) {
@@ -139,9 +140,16 @@ export class MetaCloudTemplateAdapter implements TemplateSubmissionPort {
       if (expected?.category && item.category !== expected.category) return { contentSid: name, status: "disabled", rejectionReason: "template_category_mismatch" };
       if (expected && !(expected.category === "AUTHENTICATION" ? matchesAuthenticationPreset(item, expected.authenticationExpirationMinutes)
         : item.components?.find(c => c.type === "BODY")?.text === expected.body)) return { contentSid: name, status: "disabled", rejectionReason: "template_content_mismatch" };
+      const model = expected?.category === "MARKETING" && expected.language === "pt_BR"
+        ? recoveryVisualModel(name, expected.body) : undefined;
+      const visual = model && templates?.find(t => t.name === model.name && t.language === item.language
+        && t.category === "MARKETING" && status(t.status) === "approved" && t.components?.length === 2
+        && t.components.some(c => c.type === "HEADER" && c.format === "IMAGE")
+        && t.components.some(c => c.type === "BODY" && c.text === model.text));
       return {
         contentSid: name,
         status: status(item.status),
+        ...(visual && model ? { visualName: model.name } : {}),
         ...(typeof item.rejected_reason === "string" && item.rejected_reason ? { rejectionReason: item.rejected_reason } : {}),
       };
     } catch { return null; }

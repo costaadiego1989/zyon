@@ -66,6 +66,10 @@ export class WhatsAppTemplateSenderAdapter implements WhatsAppTemplateSenderPort
         || templateDispatchDigest(selected.template) !== input.expectedTemplate.bodyDigest) {
         return { messageId: "", status: "skipped", reason: "template_revision_changed" };
       }
+      if (recovery.visual && (selected.visualName !== recovery.visual.name || !/^\d+$/.test(recovery.visual.mediaId)
+        || !recovery.visual.summary.trim() || !/^R\$\s[\d.]+,\d{2}$/.test(recovery.visual.subtotal) || /[\r\n]/.test(recovery.visual.summary))) {
+        return { messageId: "", status: "skipped", reason: "template_revision_changed" };
+      }
       if (canonicalJson(input.contentVariables) !== canonicalJson(recovery.variables)
         || Object.keys(input.contentVariables).sort().join(",") !== Object.keys(selected.template.metaVariableMap ?? {}).sort().join(",")) {
         return { messageId: "", status: "skipped", reason: "template_variable_unavailable" };
@@ -111,6 +115,13 @@ export class WhatsAppTemplateSenderAdapter implements WhatsAppTemplateSenderPort
       language: { code: input.language || "pt_BR" },
     };
     if (parameters.length) template.components = [{ type: "body", parameters }];
+    if (recovery?.visual) {
+      template.name = recovery.visual.name;
+      template.components = [
+        { type: "header", parameters: [{ type: "image", image: { id: recovery.visual.mediaId } }] },
+        { type: "body", parameters: [{ type: "text", text: recovery.visual.summary }, { type: "text", text: recovery.visual.subtotal }, ...parameters] },
+      ];
+    }
     if (isAuthenticationTemplateType(input.type)) {
       if (parameters.length !== 1 || !/^\d{6}$/.test(parameters[0].text)) return { messageId: "", status: "skipped", reason: "authentication_code_invalid" };
       template.components = [{ type: "body", parameters }, { type: "button", sub_type: "url", index: "0", parameters }];

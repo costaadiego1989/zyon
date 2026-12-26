@@ -1,6 +1,6 @@
 import type { WhatsAppStructuredResponse } from "./meta-ui.types.js";
 
-export type PresentationAsset = `${"welcome-v2" | "cart-added-v1" | "cart-empty-v1" | "payment-paid-v1" | "order-shipped-v1"}.${"mp4" | "webp" | "gif"}`;
+export type PresentationAsset = `${"idle-v1" | "welcome-v2" | "cart-added-v1" | "cart-empty-v1" | "payment-paid-v1" | "order-shipped-v1"}.${"mp4" | "webp" | "gif"}`;
 
 export function presentationAssetUrl(asset: PresentationAsset, configuredOrigin = process.env.API_PUBLIC_URL || process.env.PUBLIC_API_BASE_URL || process.env.PUBLIC_API_URL || ""): string | undefined {
   try {

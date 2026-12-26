@@ -1,3 +1,4 @@
+import { presentationAssetUrl } from "../../domain/ui/commerce-animations.js";
 import { RecoveryWorker, type RecoveryTask } from "../../../../shared/recovery/recovery-queue.js";
 import { hasCartItems } from "../../../../shared/commerce/cart-items.js";
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
@@ -205,7 +206,8 @@ export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
         response: { kind: "idle_notification", conversationId: attempt.conversationId, providerAccountId: attempt.scope.accountId } } });
     if (!submission.count) return;
     let started = false;
-    const frame: WhatsAppSubmission = { requestScope: attempt.scope, startRequest: async (request, start) => {
+    let stickerStarted = false;
+    const frame = (sticker: boolean): WhatsAppSubmission => ({ requestScope: attempt.scope, startRequest: async (request, start) => {
       const box = await this.db.$transaction(async tx => {
         // Retain the current channel and policy through synchronous request initiation.
         await tx.$queryRaw(Prisma.sql`SELECT id FROM whatsapp_channel_configs
@@ -214,21 +216,23 @@ export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
           WHERE merchant_id = ${merchantId} FOR SHARE`);
         const live = await this.eligible(tx, candidate);
         if (!live) throw new Error("idle_authority_changed");
-        const reason = this.fence.idleInvalidation(attempt, live, id, request);
-        if (reason || started || !await tx.whatsAppDelivery.findFirst({ where: { ...key, processingToken, state: "sending" } })) {
+        const reason = this.fence.idleInvalidation(attempt, live, sticker ? id + ":sticker" : id, request);
+        if (reason || (sticker ? stickerStarted : started) || !await tx.whatsAppDelivery.findFirst({
+          where: { ...key, processingToken, state: sticker ? "sent" : "sending" } })) {
           this.suppress(reason ?? "reservation_lost");
           throw new Error("idle_authority_changed");
         }
-        started = true;
+        if (sticker) stickerStarted = true;
+        else started = true;
         const pending = start();
         void pending.catch(() => {});
         return { pending };
       });
       return box.pending;
-    } };
+    } });
     let result: WhatsAppSendResult;
     try {
-      result = await withWhatsAppSubmission(frame, () => this.sender.sendText({ provider: "META_CLOUD",
+      result = await withWhatsAppSubmission(frame(false), () => this.sender.sendText({ provider: "META_CLOUD",
         deviceId: attempt.scope.deviceId, toNumber: attempt.scope.recipient!, correlationId: id, text }));
     } catch { result = { messageId: "", status: "unknown" }; }
     const sending = { ...unsubmitted, state: "sending" };
@@ -237,9 +241,21 @@ export class WhatsAppIdleJob implements OnModuleInit, OnModuleDestroy {
       return;
     }
     const accepted = result.status === "sent" && !!result.messageId;
-    await this.db.whatsAppDelivery.updateMany({ where: sending,
+    const recorded = await this.db.whatsAppDelivery.updateMany({ where: sending,
       data: { state: accepted ? "sent" : result.status === "failed" ? "notification_delivery_failed" : "submission_unknown",
         providerMessageId: accepted ? result.messageId : null } });
+    // Only the worker that committed the accepted text may add the sticker.
+    // Recheck the buyer's inactivity before the second provider request.
+    const link = presentationAssetUrl("idle-v1.webp");
+    if (accepted && recorded.count === 1 && link) {
+      try {
+        const sticker = await withWhatsAppSubmission(frame(true), () => this.sender.sendText({
+          provider: "META_CLOUD", deviceId: attempt.scope.deviceId, toNumber: attempt.scope.recipient!,
+          correlationId: id + ":sticker", text: "", uiMessage: { type: "sticker", media: { link } },
+        }));
+        if (sticker.status !== "sent") this.logger.warn("whatsapp_idle_sticker_unavailable");
+      } catch { this.logger.warn("whatsapp_idle_sticker_unavailable"); }
+    }
     return true;
   }
 }
