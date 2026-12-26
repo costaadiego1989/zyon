@@ -1,4 +1,5 @@
-import { recoveryVisualModel } from "../../domain/recovery-visual.js";
+import { readFile } from "node:fs/promises";
+import { recoveryVisualModel, visualReview } from "../../domain/recovery-visual.js";
 import { Inject, Injectable, Optional } from "@nestjs/common";
 import { createHash } from "node:crypto";
 import {
@@ -79,6 +80,56 @@ export class MetaCloudTemplateAdapter implements TemplateSubmissionPort {
     @Optional() @Inject(WHATSAPP_CONFIG_REPOSITORY)
     private readonly configRepo?: WhatsAppConfigRepository,
   ) {}
+
+  private readonly visualRetry = new Map<string, number>();
+
+  async ensureRecoveryVisual(merchantId: string, wabaId: string, name: string, body: string, samples: Record<string, string>) {
+    const model = recoveryVisualModel(name, body);
+    if (!model || this.retryAfter(wabaId)) return;
+    const key = wabaId + "/" + model.name;
+    const credentials = await this.credentials(merchantId);
+    if (credentials?.wabaId !== wabaId) return;
+    const { accessToken } = credentials;
+    const templates = await this.templates(accessToken, wabaId);
+    if (!templates || templates.some(t => t.name === model.name && t.language === "pt_BR")) return;
+    for (const [id, until] of this.visualRetry) if (until <= Date.now()) this.visualRetry.delete(id);
+    if (this.visualRetry.has(key)) return;
+    this.visualRetry.set(key, Date.now() + SNAPSHOT_TTL_MS);
+
+    // Recheck by exact name before writing, including after an ambiguous POST or restart.
+    const endpoint = GRAPH + "/" + wabaId + "/message_templates";
+    const headers = { Authorization: "Bearer " + accessToken };
+    const request = async (url: string, init: RequestInit) => {
+      const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS), ...init });
+      if (!response.ok) {
+        await this.markRateLimit(response, wabaId);
+        throw new Error("visual_registration_failed");
+      }
+      return response.json();
+    };
+    const existing = await request(endpoint + "?fields=name,language&name=" + model.name, { headers });
+    if (!Array.isArray(existing?.data) || existing.paging?.next ||
+        existing.data.some((t: MetaTemplate) => t.name === model.name && t.language === "pt_BR")) return;
+    const app = process.env.META_EMBEDDED_SIGNUP_APP_ID ?? process.env.META_APP_ID;
+    if (!app || !/^\d+$/.test(app)) throw new Error("missing_meta_app");
+    const image = await readFile(new URL("../../../../../assets/whatsapp/recovery-review.jpg", import.meta.url));
+    const params = new URLSearchParams({ file_name: "cart.jpg", file_length: String(image.length), file_type: "image/jpeg" });
+    const session = await request(GRAPH + "/" + app + "/uploads?" + params, { method: "POST", headers });
+    if (typeof session?.id !== "string" || !/^upload:[a-zA-Z0-9_+=:.%?&/-]+$/.test(session.id) || session.id.includes("..")) {
+      throw new Error("invalid_upload_session");
+    }
+    const file = await request(GRAPH + "/" + session.id, {
+      method: "POST", body: new Uint8Array(image),
+      headers: { Authorization: "OAuth " + accessToken, file_offset: "0", "Content-Type": "application/octet-stream" },
+    });
+    if (typeof file?.h !== "string") throw new Error("missing_upload_handle");
+    const review = visualReview(name, body, samples, file.h);
+    const current = await this.credentials(merchantId);
+    if (current?.wabaId !== wabaId || current.accessToken !== accessToken || this.retryAfter(wabaId)) return;
+    this.visualRetry.set(key, Date.now() + RATE_LIMIT_BACKOFF_MS);
+    this.snapshots.delete(wabaId);
+    await request(endpoint, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(review) });
+  }
 
   async createAndSubmit(input: SubmitTemplateInput): Promise<TemplateSubmissionStatus> {
     const credentials = await this.credentials(input.merchantId);

@@ -367,6 +367,7 @@ import "./modules/whatsapp-templates/domain/recovery-template-content.spec.js";
 import "./modules/whatsapp-templates/domain/recovery-email.spec.js";
 import "./modules/whatsapp-templates/application/use-cases/recovery-template-lifecycle.spec.js";
 import "./modules/whatsapp-templates/application/use-cases/submit-template-package.spec.js";
+import "./modules/whatsapp-templates/infrastructure/adapters/recovery-registration.spec.js";
 import "./modules/whatsapp-templates/infrastructure/recovery-template-notice.worker.spec.js";
 import "./modules/whatsapp-templates/infrastructure/adapters/twilio-content-template.adapter.spec.js";
 import "./modules/notifications/infrastructure/adapters/resend-email.adapter.spec.js";

@@ -1,6 +1,6 @@
 import { isAuthenticationTemplateType } from "../../domain/catalog/template-types.js";
 import { prepareSalesWhatsApp, salesDefaults, salesTemplateType, validateSalesEdit } from "../../domain/sales-template-content.js";
-import { BadRequestException, ConflictException, Inject, Injectable } from "@nestjs/common";
+import { BadRequestException, ConflictException, Inject, Injectable, Logger } from "@nestjs/common";
 import { createHash } from "node:crypto";
 import { RECOVERY_TEMPLATE_LIFECYCLE_REPOSITORY, type RecoveryLifecycleRepository, type TemplateTarget, type RecoveryTemplateInitializer, type RecoveryLifecycleRecord, type RecoveryStepEdit, type RecoveryStepRestore } from "../../domain/ports/recovery-template-lifecycle.port.js";
 import { TEMPLATE_SUBMISSION_PORT, type TemplateSubmissionPort } from "../../domain/ports/template-submission.port.js";
@@ -182,6 +182,18 @@ export class RecoveryTemplateLifecycleUseCase implements RecoveryTemplateInitial
     return connectedMetaCloudRecoveryCredentials(config, merchantId)?.wabaId === wabaId;
   }
 
+  private async provisionVisual(row: RecoveryLifecycleRecord, wabaId: string, name: string, body: string) {
+    if (row.type !== "cart_recovery" || !name || !this.submission.ensureRecoveryVisual) return;
+    try {
+      const prepared = prepareSalesWhatsApp(row.type, row.body);
+      if (prepared.metaBody !== body) return;
+      await this.submission.ensureRecoveryVisual(row.merchantId, wabaId, name, body, prepared.sampleVariables);
+    } catch {
+      // The text registration is durable. The next lifecycle poll reconciles the companion.
+      Logger.warn("recovery_visual_registration_deferred", "RecoveryTemplateLifecycleUseCase");
+    }
+  }
+
   private async processRows(rows: RecoveryLifecycleRecord[], at?: Date) {
     const clock = () => at ?? new Date();
     const started = Date.now();
@@ -236,6 +248,9 @@ export class RecoveryTemplateLifecycleUseCase implements RecoveryTemplateInitial
             checkedAt: result.status === "approved" ? clock() : undefined,
             nextCheckAt: uncertain && !result.contentSid ? null : new Date(clock().getTime() + (result.retryAfterMs ?? 60_000)),
           }, true);
+          if (state === "approved" || state === "submitted") {
+            await this.provisionVisual(row, connection.wabaId, result.contentSid, prepared.metaBody);
+          }
         } else if (row.twilioContentSid) {
           const result = await this.submission.syncStatus(row.merchantId, row.twilioContentSid, { ...(row.stepVersion ? { wabaId: connection.wabaId, fresh: row.metaStatus !== "approved" } : {}), language: row.metaLanguage ?? "pt_BR", body: row.metaTemplateBody ?? "", category: row.metaCategory ?? undefined, ...(row.type === "buyer_whatsapp_link_otp" ? { authenticationExpirationMinutes: 5 as const } : {}) });
           const known = ["approved", "submitted", "rejected", "paused", "disabled"].includes(result.status);
@@ -247,6 +262,9 @@ export class RecoveryTemplateLifecycleUseCase implements RecoveryTemplateInitial
             reason: valid ? result.rejectionReason ?? null : undefined,
             checkedAt: valid ? clock() : undefined, nextCheckAt: new Date(clock().getTime() + (result.retryAfterMs ?? 60_000)),
           }, false);
+          if (valid && (result.status === "approved" || result.status === "submitted")) {
+            await this.provisionVisual(row, connection.wabaId, row.twilioContentSid, row.metaTemplateBody ?? "");
+          }
         } else {
           await this.repo.complete(row, { status: row.metaStatus ?? "draft", nextCheckAt: null }, false);
         }

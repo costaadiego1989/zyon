@@ -31,6 +31,7 @@ export interface TemplateSubmissionStatus {
 }
 
 export interface TemplateSubmissionPort {
+  ensureRecoveryVisual?(merchantId: string, wabaId: string, name: string, body: string, samples: Record<string, string>): Promise<void>;
   createAndSubmit(input: SubmitTemplateInput): Promise<TemplateSubmissionStatus>;
   syncStatus(merchantId: string, contentSid: string, expected?: { wabaId?: string; fresh?: boolean; language: string; body: string; category?: string; authenticationExpirationMinutes?: 5 | 10 }): Promise<TemplateSubmissionStatus>;
 }
