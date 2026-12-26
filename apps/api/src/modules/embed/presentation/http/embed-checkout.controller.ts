@@ -185,8 +185,9 @@ export class EmbedCheckoutController {
   @Post("checkout/edit")
   @RequireEmbedScope("payment:intents:create")
   async editCheckout(@Req() request: EmbedHttpRequest,
-    @Body() body: { session_id: string; section: import("@zyon/shared-types").CheckoutEditSection; buyer_access_token?: unknown }) {
-    if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some(key => !["session_id", "section", "buyer_access_token"].includes(key)) ||
+    @Body() body: { session_id: string; section: import("@zyon/shared-types").CheckoutEditSection; buyer_access_token?: unknown; retry_intent_id?: string }) {
+    if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).some(key => !["session_id", "section", "buyer_access_token", "retry_intent_id"].includes(key)) ||
+      (body.retry_intent_id !== undefined && (typeof body.retry_intent_id !== "string" || !/^[a-zA-Z0-9_-]{1,200}$/.test(body.retry_intent_id))) ||
       typeof body.session_id !== "string" || !["payment", "shipping", "address", "coupon"].includes(body.section)) {
       throw new BadRequestException("checkout_edit_invalid");
     }
@@ -196,7 +197,7 @@ export class EmbedCheckoutController {
     const buyer = await this.resolveBuyer.resolve(embed.merchantId, body.buyer_access_token);
     if (!buyer) throw new UnauthorizedException("embed_buyer_token_invalid");
     if (!this.reopenCheckout) throw new ServiceUnavailableException("checkout_edit_unavailable");
-    return this.reopenCheckout.execute(embed.merchantId, body.session_id, body.section, buyer);
+    return this.reopenCheckout.execute(embed.merchantId, body.session_id, body.section, buyer, body.retry_intent_id);
   }
 
   @Post("start")

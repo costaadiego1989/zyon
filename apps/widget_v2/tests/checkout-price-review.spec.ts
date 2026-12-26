@@ -79,12 +79,22 @@ test("malformed totals or a review without authoritative fields cannot enable co
   assert.equal(checkoutPriceReview({ ...review, total_to_pay_cents: 1 }), undefined);
   assert.equal(checkoutPriceReview({ ...review, confirmation_fingerprint: "invalid" }), undefined);
   const f = await fixture(); f.response({ ...review, service_fee_cents: undefined });
-  useCheckoutStore.setState({ paymentIntent: { intent_id: "existing", method: "pix", status: "pending" } });
   await useCheckoutStore.getState().pay("pix");
   assert.equal(useCheckoutStore.getState().pendingPriceReview, null);
   assert.equal(useCheckoutStore.getState().messages.at(-1)?.blocks, undefined);
-  assert.equal(useCheckoutStore.getState().paymentIntent?.intent_id, "existing");
+  assert.equal(useCheckoutStore.getState().paymentIntent, null);
   assert.equal(f.calls.length, 1);
+});
+
+test("an active Pix blocks repeated creation even through direct store actions", async () => {
+  const f = await fixture();
+  useCheckoutStore.setState({ paymentIntent: { intent_id: "existing", method: "pix", status: "pending" } });
+  await useCheckoutStore.getState().pay("pix");
+  await useCheckoutStore.getState().pay("credito");
+  await useCheckoutStore.getState().selectCryptoChain("base");
+  assert.equal(useCheckoutStore.getState().paymentIntent?.intent_id, "existing");
+  assert.equal(useCheckoutStore.getState().pendingPriceReview, null);
+  assert.equal(f.calls.length, 0);
 });
 
 test("double confirmation admits one request and cryptocurrency preserves its selected chain", async () => {

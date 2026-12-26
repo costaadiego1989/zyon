@@ -15,6 +15,7 @@ import {
 } from "../domain/ports/payment-repository.port.js";
 import {
   PAYMENT_PROVIDER_PORT,
+  type FetchPaymentStatusOutput,
   type PaymentProviderPort
 } from "../domain/ports/payment-provider.port.js";
 import { CHECKOUT_PAYMENT_PORT, type CheckoutPaymentPort } from "../domain/ports/checkout-payment.port.js";
@@ -94,7 +95,13 @@ export class ReconcilePaymentIntentsUseCase {
         providerPaymentId: snap.providerPaymentId
       });
 
-      const outcome = await this.applyAuthoritativeState(PaymentIntentEntity.rehydrate(snap), authoritative.state, authoritative.approvedAmountCents);
+      if (authoritative.failureReason && authoritative.externalReference && authoritative.externalReference !== snap.id) {
+        reconciled.push({ paymentIntentId: snap.id, outcome: "unknown" });
+        continue;
+      }
+      const outcome = await this.applyAuthoritativeState(
+        PaymentIntentEntity.rehydrate(snap), authoritative.state, authoritative.approvedAmountCents, authoritative.failureReason,
+      );
       reconciled.push({ paymentIntentId: snap.id, outcome });
       } catch { reconciled.push({ paymentIntentId: snap.id, outcome: "unknown" }); }
     }
@@ -132,7 +139,8 @@ export class ReconcilePaymentIntentsUseCase {
   private async applyAuthoritativeState(
     intent: PaymentIntentEntity,
     state: "approved" | "failed" | "pending" | "unknown" | "chargeback_pending" | "chargeback_won" | "chargeback_lost",
-    approvedAmountCents: number | undefined
+    approvedAmountCents: number | undefined,
+    failureReason?: FetchPaymentStatusOutput["failureReason"]
   ): Promise<ReconcileOutcome> {
     const snap = intent.snapshot();
 
@@ -158,7 +166,7 @@ export class ReconcilePaymentIntentsUseCase {
     }
 
     if (state === "failed") {
-      return this.fail(intent, "reconciliation");
+      return this.fail(intent, failureReason ?? "reconciliation");
     }
 
     // Chargebacks are handled by signed provider webhooks. This reconciler

@@ -272,7 +272,21 @@ export interface ChatResponse {
   expected_input_type?: string;
 }
 
+export type PixRecovery = "expired" | "cancelled" | "rejected";
+export interface PaymentStatus {
+  status: string;
+  intent_id: string;
+  method?: string;
+  amount_cents?: number;
+  checkout_status?: "pending" | "completed";
+  pix_recovery?: PixRecovery;
+  expires_at_unix?: number;
+  paid_at?: string;
+}
+
 export interface PaymentIntent {
+  pix_recovery?: PixRecovery;
+  verification?: "unavailable" | "paused";
   experience?: Experience;
   intent_id: string;
   method: string;
@@ -483,10 +497,10 @@ export class CheckoutSession {
     } finally { this.chatInFlight = false; }
   }
 
-  async reopenCheckout(section: CheckoutEditSection): Promise<Experience> {
+  async reopenCheckout(section: CheckoutEditSection, retryIntentId?: string): Promise<Experience> {
     this.assertSession();
     if (this.pendingMessageId || this.chatInFlight) throw new ChatRecoveryRequired();
-    const body = JSON.stringify({ session_id: this.sessionId, section, buyer_access_token: this.buyerAccessToken || undefined });
+    const body = JSON.stringify({ session_id: this.sessionId, section, ...(retryIntentId ? { retry_intent_id: retryIntentId } : {}), buyer_access_token: this.buyerAccessToken || undefined });
     let response = await fetch(`${this.embedBaseUrl}/embed/checkout/edit`, { method: "POST", headers: this.headers(), body });
     if (!response.ok) {
       const error = await CheckoutApiError.fromResponse("embed_checkout_edit", response);
@@ -943,7 +957,7 @@ export class CheckoutSession {
         amount_atomic: typeof transfer.amountAtomic === "string" ? transfer.amountAtomic : "",
         amount_display: typeof transfer.amountDisplay === "string" ? transfer.amountDisplay : "",
       })),
-      expires_at_unix: expiresAtUnix,
+      expires_at_unix: Number.isSafeInteger(expiresAtUnix) ? expiresAtUnix : undefined,
       amount_cents: raw.amountCents,
     };
   }
@@ -959,17 +973,19 @@ export class CheckoutSession {
     return body;
   }
 
-  async getPaymentStatus(intentId: string): Promise<{ status: string; paid_at?: string }> {
+  async getPaymentStatus(intentId: string): Promise<PaymentStatus> {
     this.assertSession();
     const res = await fetch(
       `${this.embedBaseUrl}/embed/payment/intents/${encodeURIComponent(intentId)}/status?session_id=${encodeURIComponent(this.sessionId!)}`,
       {
-        method: "GET",
+        method: "GET", cache: "no-store", signal: AbortSignal.timeout(10_000),
         headers: this.headers(),
       }
     );
     if (!res.ok) throw new Error(`embed_payment_status_failed: ${res.status}`);
-    return res.json() as Promise<{ status: string; paid_at?: string }>;
+    const status = await res.json() as PaymentStatus;
+    if (status.intent_id !== intentId) throw new Error("payment_status_identity_mismatch");
+    return status;
   }
 
   async confirmStripePayment(intentId: string): Promise<{ status: string; intent_id: string }> {

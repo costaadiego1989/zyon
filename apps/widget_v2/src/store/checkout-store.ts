@@ -27,6 +27,8 @@ import type { AdvancedRule, RuleAction } from "@/lib/advanced-rules";
 import { evaluateRules } from "@/lib/advanced-rules";
 import type { DiscountStage } from "@/components/DiscountBanner";
 import { connectPaymentWs } from "@/lib/payment-ws";
+import { cardLabels } from "@/lib/card-payment";
+import { pixLabels, pixNeedsVerification } from "@/lib/pix-recovery";
 import { paymentPollingOutcome } from "@/lib/payment-status";
 import {
   checkoutChatErrorMessage,
@@ -398,6 +400,8 @@ interface CheckoutState {
   confirmUpdatedOrder: (fingerprint: string) => Promise<void>;
   registerLead: (input: LeadRegistrationInput) => Promise<{ ok: boolean; error?: string }>;
   selectCryptoChain: (chain: "polygon" | "base", confirmedCartFingerprint?: string) => Promise<void>;
+  paymentCheck: object | null;
+  checkPayment: () => Promise<void>;
   pollPayment: () => void;
   stopPolling: () => void;
   setActiveDiscount: (stage: DiscountStage, percent: number, couponCode?: string, message?: string) => void;
@@ -432,10 +436,12 @@ function recoveredMessages(state: ChatState, payment?: PaymentIntent): Message[]
     text: turn.text, timestamp: Date.parse(turn.occurred_at), displayRef: turn.display_ref,
     blocks: turn.blocks, checkoutStage: turn.checkout_stage }));
   if (payment) {
-    const actionable = payment.status === "requires_action";
+    const actionable = payment.status === "requires_action" ||
+      (payment.method === "pix" && ["failed", "cancelled"].includes(payment.status));
     const type = payment.method === "pix" ? "pix_payment" : payment.method === "boleto" ? "boleto_payment"
       : payment.method === "crypto" ? "crypto_payment" : payment.invoice_url ? "hosted_card_payment" : "stripe_card";
     const text = payment.status === "approved" ? "Pagamento confirmado."
+      : payment.method === "pix" && actionable ? "Pix"
       : payment.status === "failed" ? "O pagamento foi recusado."
       : payment.status === "cancelled" ? "Este pagamento foi cancelado."
       : payment.status === "refunded" ? "Este pagamento foi reembolsado."
@@ -557,40 +563,24 @@ function deriveBlocksFromStage(
 }
 
 function startPolling(): void {
-  const state = useCheckoutStore.getState();
-  const { api, paymentIntent } = state;
-  if (!api || !paymentIntent || !paymentIntent.intent_id) return;
-  if (pollTimer) return; // idempotent — a poll loop is already running
-
-  const pollStartTime = Date.now();
-  pollTimer = setInterval(async () => {
-    if (Date.now() - pollStartTime > MAX_POLL_DURATION_MS) {
-      useCheckoutStore.getState().stopPolling();
-      useCheckoutStore.getState().resetSession();
+  const { api, paymentIntent } = useCheckoutStore.getState();
+  if (!api || !paymentIntent?.intent_id || pollTimer) return;
+  const start = Date.now();
+  pollTimer = setInterval(() => {
+    const current = useCheckoutStore.getState();
+    if (current.api !== api || current.paymentIntent?.intent_id !== paymentIntent.intent_id) return;
+    if (Date.now() - start >= MAX_POLL_DURATION_MS) {
+      current.stopPolling();
+      if (paymentIntent.method === "pix") {
+        useCheckoutStore.setState({ paymentIntent: { ...current.paymentIntent, verification: "paused" } });
+      } else {
+        current.resetSession();
+      }
       return;
     }
-    try {
-      const status = await api.getPaymentStatus(paymentIntent.intent_id);
-      if (useCheckoutStore.getState().cartUpdating || useCheckoutStore.getState().paymentIntent?.intent_id !== paymentIntent.intent_id) return;
-      const outcome = paymentPollingOutcome(status.status);
-      if (outcome === "completed") {
-        useCheckoutStore.getState().stopPolling();
-        void trackEvent("order_completed", {
-          intent_id: paymentIntent.intent_id,
-        });
-        useCheckoutStore.setState({
-          cart: { ...useCheckoutStore.getState().cart, status: "paid" },
-          status: "completed",
-        });
-      } else if (outcome === "failed") {
-        useCheckoutStore.getState().stopPolling();
-        useCheckoutStore.setState({ status: "error", error: "payment_failed" });
-      }
-    } catch {
-    }
+    void current.checkPayment();
   }, 3000);
 }
-
 export function fiscalIdentityNeedsRegistration(state: Pick<CheckoutState, "fiscalMode" | "fiscalFields">): boolean {
   return state.fiscalMode === "buyer" && Boolean(state.fiscalFields?.some(field => ["name", "taxId", "email", "phone"].includes(field)));
 }
@@ -642,6 +632,7 @@ export const useCheckoutStore = create<CheckoutState>((set, get) => ({
   pendingPriceReview: null,
   paymentSubmitting: false,
   paymentPolling: false,
+  paymentCheck: null,
   paymentCreating: false,
   cartUpdating: false,
   cartError: null,
@@ -920,6 +911,10 @@ export const useCheckoutStore = create<CheckoutState>((set, get) => ({
     const editSection = text.trim().toLowerCase() === "voltar" && paymentStage ? "payment" : checkoutEditIntent(text);
     if (get().status === "completed" || get().isTyping || get().fiscalUpdating || get().chatRecovery || ((get().crossSellRecoveryRequired || get().api?.requiresCrossSellReconciliation || get().api?.requiresChatRecovery) && !editSection) || get().paymentSubmitting || get().paymentCreating) return;
     const explicitPayment = paymentMethodForQuickReply(text);
+    if ((editSection || explicitPayment) && pixNeedsVerification(get().paymentIntent)) {
+      await get().checkPayment();
+      return;
+    }
     if (explicitPayment && (get().paymentIntent || get().cart.status === "ready_to_pay"
       || (get().selectedPaymentMethod && get().cart.shipping)
       || latestAgent?.checkoutStage === "payment" || latestAgent?.checkoutStage === "payment_pending"
@@ -946,7 +941,8 @@ export const useCheckoutStore = create<CheckoutState>((set, get) => ({
       || (editSection !== "coupon" && (get().cart.shipping || paymentStage)))) {
       set({ isTyping: true });
       try {
-        const experience = await api.reopenCheckout(editSection);
+        const intent = get().paymentIntent;
+        const experience = await api.reopenCheckout(editSection, intent?.pix_recovery ? intent.intent_id : undefined);
         if (get().api !== api || get().status === "completed") return;
         get().stopPolling();
         set(state => ({ paymentIntent: null, pendingPriceReview: null, pendingPayment: null, activeDiscount: null,
@@ -1187,6 +1183,8 @@ export const useCheckoutStore = create<CheckoutState>((set, get) => ({
             status: "pending",
             pix_code: pixBlock.data!.pix_code as string | undefined,
             pix_qr_url: pixBlock.data!.pix_qr_url as string | undefined,
+            expires_at_unix: pixBlock.data!.expires_at_unix as number | undefined,
+            amount_cents: pixBlock.data!.amount_cents as number | undefined,
           },
         }));
       }
@@ -1543,7 +1541,7 @@ export const useCheckoutStore = create<CheckoutState>((set, get) => ({
 
   pay: async (method, installments, confirmedCartFingerprint) => {
     const { api, cart, leadRegistered } = get();
-    if (!api || get().status === "completed" || get().paymentSubmitting || get().paymentCreating || get().cartUpdating || get().crossSellRecoveryRequired || api.requiresCrossSellReconciliation || get().chatRecovery || api.requiresChatRecovery || api.chatState?.payment_intent_id) return;
+    if (!api || get().status === "completed" || get().paymentIntent || get().paymentSubmitting || get().paymentCreating || get().cartUpdating || get().crossSellRecoveryRequired || api.requiresCrossSellReconciliation || get().chatRecovery || api.requiresChatRecovery || api.chatState?.payment_intent_id) return;
     if (get().pendingPriceReview && confirmedCartFingerprint !== get().pendingPriceReview!.review.confirmation_fingerprint) return;
 
     const availableMethods = paymentChoicesForConfig(get().merchantPaymentConfig);
@@ -1635,12 +1633,12 @@ export const useCheckoutStore = create<CheckoutState>((set, get) => ({
             ? "hosted_card_payment"
             : "stripe_card";
       const blockText = method === "pix"
-        ? "Pix gerado! Pague e confirmo seu pedido automaticamente."
+        ? "Pix"
         : method === "boleto"
           ? "Boleto gerado! Abra o link seguro para pagar."
           : intent.invoice_url
             ? "Abra o ambiente seguro para informar o cartão e concluir o pagamento."
-            : "Preencha os dados do cartão para finalizar.";
+            : cardLabels(get().agent.language).title;
       const paymentMsg: Message = {
         id: `agent_pay_${Date.now()}`,
         role: "agent",
@@ -1691,7 +1689,7 @@ export const useCheckoutStore = create<CheckoutState>((set, get) => ({
 
   selectCryptoChain: async (chain, confirmedCartFingerprint) => {
     const { api, leadRegistered } = get();
-    if (!api || get().paymentSubmitting || get().paymentCreating || get().cartUpdating || get().crossSellRecoveryRequired || api.requiresCrossSellReconciliation || get().chatRecovery || api.requiresChatRecovery || api.chatState?.payment_intent_id) return;
+    if (!api || get().paymentIntent || get().paymentSubmitting || get().paymentCreating || get().cartUpdating || get().crossSellRecoveryRequired || api.requiresCrossSellReconciliation || get().chatRecovery || api.requiresChatRecovery || api.chatState?.payment_intent_id) return;
     if (get().pendingPriceReview && confirmedCartFingerprint !== get().pendingPriceReview!.review.confirmation_fingerprint) return;
     if (get().fiscalActive && (get().collectionStage === "data_collection" || get().fiscalFields?.length)) {
       await get().requestCustomerCollection({ method: "crypto", chain, confirmedCartFingerprint });
@@ -1767,40 +1765,65 @@ export const useCheckoutStore = create<CheckoutState>((set, get) => ({
     }
   },
 
+  checkPayment: async () => {
+    const { api, paymentIntent: intent, paymentCheck, status } = get();
+    if (!api || !intent?.intent_id || status !== "active" || paymentCheck || get().cartUpdating) return;
+    const check = {};
+    const stillCurrent = () => get().paymentCheck === check && get().api === api &&
+      get().paymentIntent?.intent_id === intent.intent_id && get().status === "active" && !get().cartUpdating;
+    set({ paymentCheck: check });
+    try {
+      const result = await api.getPaymentStatus(intent.intent_id);
+      if (!stillCurrent()) return;
+      if (intent.method === "pix" && ((result.method !== undefined && result.method !== "pix") ||
+          (result.amount_cents !== undefined && intent.amount_cents !== undefined && result.amount_cents !== intent.amount_cents))) {
+        throw new Error("payment_status_mismatch");
+      }
+      const outcome = paymentPollingOutcome(result.status);
+      if (outcome === "completed" && result.checkout_status !== "pending") {
+        get().stopPolling();
+        void trackEvent("order_completed", { intent_id: intent.intent_id });
+        set({ cart: { ...get().cart, status: "paid" }, status: "completed" });
+      } else if (intent.method === "pix") {
+        const terminal = outcome === "failed";
+        const recovery = (result.status === "failed" || result.status === "cancelled") &&
+          ["expired", "cancelled", "rejected"].includes(result.pix_recovery ?? "") ? result.pix_recovery : undefined;
+        const waiting = result.status === "pending" || result.status === "requires_action";
+        const expires = result.expires_at_unix;
+        if (terminal) get().stopPolling();
+        set({ paymentIntent: { ...get().paymentIntent!, status: result.status, pix_recovery: recovery,
+          expires_at_unix: expires && Number.isSafeInteger(expires) ? expires : intent.expires_at_unix,
+          verification: recovery ? undefined : !waiting ? "unavailable" : get().paymentPolling ? undefined : "paused",
+        } });
+      } else if (outcome === "failed") {
+        get().stopPolling();
+        set({ status: "error", error: "payment_failed" });
+      }
+    } catch {
+      if (stillCurrent() && intent.method === "pix") {
+        set({ paymentIntent: { ...get().paymentIntent!, verification: "unavailable" } });
+      }
+    } finally {
+      if (get().paymentCheck === check) set({ paymentCheck: null });
+    }
+  },
+
   pollPayment: () => {
     const { api, paymentIntent } = get();
-    if (!api || !paymentIntent || !paymentIntent.intent_id) return;
+    if (!api || !paymentIntent?.intent_id || get().paymentPolling || get().status === "completed") return;
     set({ paymentPolling: true });
-
-    // Defensive HTTP polling runs alongside the WS: if the WebSocket connects
-    // but never delivers an event (silent channel, proxy buffering), the 3s
-    // HTTP poll still detects approval. startPolling() is idempotent via
-    // pollTimer, and whichever path wins calls stopPolling() to cancel both.
     startPolling();
-
+    const current = () => get().api === api && get().paymentIntent?.intent_id === paymentIntent.intent_id &&
+      get().paymentPolling && get().status === "active" && !get().cartUpdating;
+    // A websocket event is a prompt to read the same scoped intent, not authority to retry.
+    const refresh = () => { if (current()) void get().checkPayment(); };
     wsCleanup = connectPaymentWs({
       apiBaseUrl: api.apiBaseUrl,
       token: api.authToken,
       intentId: paymentIntent.intent_id,
-      onApproved: () => {
-        if (get().cartUpdating || get().paymentIntent?.intent_id !== paymentIntent.intent_id) return;
-        get().stopPolling();
-        void trackEvent("order_completed", {
-          intent_id: paymentIntent.intent_id,
-        });
-        set({
-          cart: { ...get().cart, status: "paid" },
-          status: "completed",
-        });
-      },
-      onFailed: () => {
-        if (get().cartUpdating || get().paymentIntent?.intent_id !== paymentIntent.intent_id) return;
-        get().stopPolling();
-        set({ status: "error", error: "payment_failed" });
-      },
-      onError: () => {
-        startPolling();
-      },
+      onApproved: refresh,
+      onFailed: refresh,
+      onError: () => { if (current()) startPolling(); },
     });
   },
 
@@ -1813,7 +1836,7 @@ export const useCheckoutStore = create<CheckoutState>((set, get) => ({
       clearInterval(pollTimer);
       pollTimer = null;
     }
-    set({ paymentPolling: false });
+    set({ paymentPolling: false, paymentCheck: null });
   },
 
   setActiveDiscount: (stage, percent, couponCode?, message?) => {
@@ -1836,6 +1859,10 @@ export const useCheckoutStore = create<CheckoutState>((set, get) => ({
     if (current.status === "completed" || current.isTyping || current.paymentSubmitting || current.paymentCreating
       || current.cartUpdating || current.chatRecovery || current.api?.requiresChatRecovery
       || (current.paymentIntent && ["approved", "refunded"].includes(current.paymentIntent.status))) return;
+    if (pixNeedsVerification(current.paymentIntent)) {
+      await current.checkPayment();
+      return;
+    }
     const available = paymentChoicesForConfig(current.merchantPaymentConfig);
     const selected = available.find((payment) => payment.key === method);
     if (!selected) {
@@ -1851,6 +1878,8 @@ export const useCheckoutStore = create<CheckoutState>((set, get) => ({
     if (current.paymentIntent?.status === "requires_action" || current.paymentIntent?.status === "pending") {
       if (current.paymentIntent.method === method || (current.paymentIntent.method === "card" && method === "credito")) return;
     }
+    const previous = current.paymentIntent;
+    if (previous?.method === "pix" && method === "pix" && !previous.pix_recovery) return;
     set({ selectedPaymentMethod: method });
     // No prior intent exists yet: this is a normal first selection.
     if (!current.paymentIntent) {
@@ -1870,7 +1899,8 @@ export const useCheckoutStore = create<CheckoutState>((set, get) => ({
       // `reopenCheckout` is the server-authoritative cancellation barrier. A
       // new Pix/card intent is never started until it has confirmed that the
       // old intent is no longer payable.
-      const experience = await current.api.reopenCheckout("payment");
+      const retryId = previous?.pix_recovery ? previous.intent_id : undefined;
+      const experience = await current.api.reopenCheckout("payment", retryId);
       if (get().api !== current.api || get().status === "completed") return;
       get().stopPolling();
       set((state) => ({
@@ -1897,7 +1927,8 @@ export const useCheckoutStore = create<CheckoutState>((set, get) => ({
         messages: [...state.messages, {
           id: `payment_change_error_${Date.now()}`,
           role: "agent",
-          text: "Ainda não foi possível trocar a forma de pagamento. Aguarde a confirmação do cancelamento do pagamento anterior e tente novamente.",
+          text: previous?.method === "pix" ? pixLabels(current.agent.language).retryBlocked
+            : "Ainda não foi possível trocar a forma de pagamento. Aguarde a confirmação do cancelamento do pagamento anterior e tente novamente.",
           timestamp: Date.now(),
         }],
       }));
@@ -2014,6 +2045,7 @@ export const useCheckoutStore = create<CheckoutState>((set, get) => ({
       pendingPriceReview: null,
       paymentSubmitting: false,
       paymentPolling: false,
+      paymentCheck: null,
       paymentCreating: false,
       cartUpdating: false,
       cartError: null,

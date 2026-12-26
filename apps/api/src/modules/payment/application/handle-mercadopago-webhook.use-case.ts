@@ -10,6 +10,7 @@ import { PaymentDispatchService } from "./services/payment-dispatch.service.js";
 import { PaymentIntentEntity } from "../domain/payment-intent.entity.js";
 import {
   PAYMENT_PROVIDER_PORT,
+  type FetchPaymentStatusOutput,
   type PaymentProviderPort,
 } from "../domain/ports/payment-provider.port.js";
 import { HandleMarketplaceChargebackUseCase } from "../../marketplace/application/use-cases/handle-marketplace-chargeback.use-case.js";
@@ -160,7 +161,8 @@ export class HandleMercadoPagoWebhookUseCase {
       ? await this.payments.getIntentByExternalReference(referenceFromRoute)
       : null);
     const merchantId = ref?.merchantId ?? null;
-    const state = await this.resolveAuthoritativeState(body, paymentId, ref);
+    const result = await this.resolveAuthoritativeState(body, paymentId, ref);
+    const state = result?.state ?? null;
 
     // Mercado Pago identifies every payment.updated notification with the
     // payment id, including transitions such as pending -> approved. Reserve
@@ -179,7 +181,7 @@ export class HandleMercadoPagoWebhookUseCase {
     }
 
     try {
-      const effect = await this.dispatch(body, paymentId, ref, state);
+      const effect = await this.dispatch(body, paymentId, ref, state, result?.failureReason);
       return { outcome: "processed", effect };
     } catch (e) {
       const msg = e instanceof Error ? e.message : "unknown_error";
@@ -202,7 +204,8 @@ export class HandleMercadoPagoWebhookUseCase {
     body: MercadoPagoWebhookInbound,
     paymentId: string,
     ref: { id: string; merchantId: string } | null,
-    state: "approved" | "failed" | "pending" | "unknown" | "chargeback_pending" | "chargeback_won" | "chargeback_lost" | null
+    state: FetchPaymentStatusOutput["state"] | null,
+    failureReason?: FetchPaymentStatusOutput["failureReason"]
   ): Promise<string> {
     const isPaymentUpdated = body.action === "payment.updated";
     const isChargebackUpdated = body.type === "topic_chargebacks_wh";
@@ -225,7 +228,7 @@ export class HandleMercadoPagoWebhookUseCase {
     if (state === "approved") {
       return await this.paymentDispatch.markApprovedAndComplete(intentEntity, paymentId);
     } else if (state === "failed") {
-      await this.paymentDispatch.markFailed(intentEntity, "payment_failed_by_provider");
+      await this.paymentDispatch.markFailed(intentEntity, failureReason ?? "payment_failed_by_provider");
       return "payment_failed";
     } else if (state === "chargeback_pending" || state === "chargeback_won" || state === "chargeback_lost") {
       const chargebackStatus = state.replace("chargeback_", "") as "pending" | "won" | "lost";
@@ -262,7 +265,7 @@ export class HandleMercadoPagoWebhookUseCase {
     body: MercadoPagoWebhookInbound,
     paymentId: string,
     ref: { id: string; merchantId: string } | null
-  ): Promise<"approved" | "failed" | "pending" | "unknown" | "chargeback_pending" | "chargeback_won" | "chargeback_lost" | null> {
+  ): Promise<FetchPaymentStatusOutput | null> {
     if ((body.action !== "payment.updated" && body.type !== "topic_chargebacks_wh") || !ref) return null;
     const provider = this.provider;
     if (!provider?.fetchPaymentStatus) {
@@ -282,7 +285,7 @@ export class HandleMercadoPagoWebhookUseCase {
       // Validate observed facts before consuming an event or dispatching any
       // financial transition. The amount/currency of this intent are immutable.
       const intent = await this.payments.getIntentById(ref.merchantId, ref.id);
-      if (!intent) return statusOutput.state;
+      if (!intent) return statusOutput;
       const snapshot = intent.snapshot();
       if (statusOutput.externalReference !== snapshot.id ||
           snapshot.creation?.input.provider !== undefined && snapshot.creation.input.provider !== "mercadopago") {
@@ -296,7 +299,7 @@ export class HandleMercadoPagoWebhookUseCase {
         throw new BadRequestException("mercadopago_webhook_currency_mismatch");
       }
     }
-    return statusOutput.state;
+    return statusOutput;
   }
 }
 

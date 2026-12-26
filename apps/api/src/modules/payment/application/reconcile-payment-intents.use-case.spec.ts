@@ -53,6 +53,25 @@ function makeProviderWithout(): PaymentProviderPort {
   };
 }
 
+test("Pix reconciliation retains expiration and ignores a foreign reference", async () => {
+  const payments = new InMemoryPaymentRepository();
+  const checkout = new RecordingCheckoutPayment();
+  const responses = new Map<string, FetchPaymentStatusOutput>();
+  const uc = new ReconcilePaymentIntentsUseCase(payments, makeProvider(responses), checkout);
+  const intent = PaymentIntentEntity.create({ merchantId: "shop", sessionId: "cart", method: "pix",
+    amountCents: 400, currency: "BRL", idempotencyKey: "first" });
+  intent.markRequiresAction({ providerPaymentId: "pix-1" });
+  await payments.saveIntent({ intent });
+  for (const ref of ["other", intent.id]) {
+    responses.set("pix-1", { state: "failed", failureReason: "provider_expired", externalReference: ref });
+    const result = await uc.execute({ staleAfterMs: 0 });
+    assert.equal(result.reconciled[0]?.outcome, ref === intent.id ? "failed" : "unknown");
+  }
+  const snapshot = (await payments.getIntentById("shop", intent.id))!.snapshot();
+  assert.equal(snapshot.statusHistory.at(-1)?.reason, "provider_expired");
+  assert.equal(checkout.failures.length, 1);
+});
+
 test("Reconcile: short-circuits when provider lacks fetchPaymentStatus", async () => {
   const payments = new InMemoryPaymentRepository();
   const checkoutPort = new RecordingCheckoutPayment();

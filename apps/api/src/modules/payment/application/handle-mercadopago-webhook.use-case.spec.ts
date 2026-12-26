@@ -6,6 +6,7 @@ import { PaymentIntentEntity, type PaymentIntentStatus } from "../domain/payment
 import { InMemoryPaymentRepository } from "../infrastructure/in-memory-payment.repository.js";
 import { MercadoPagoPaymentAdapter } from "../infrastructure/mercadopago-payment.adapter.js";
 import { HandleMercadoPagoWebhookUseCase, UnauthorizedWebhookError } from "./handle-mercadopago-webhook.use-case.js";
+import { GetPaymentIntentStatusUseCase } from "./get-payment-intent-status.use-case.js";
 import { PaymentDispatchService } from "./services/payment-dispatch.service.js";
 import type { PaymentProviderPort } from "../domain/ports/payment-provider.port.js";
 import { approvedChargebackPayment, ChargebackTestRepository, readOnlyChargebackProvider, RecordingMarketplaceChargeback } from "../__tests__/chargeback-test-fixtures.js";
@@ -48,6 +49,33 @@ function signedChargebackWebhook(paymentId = PAYMENT_ID, chargebackId = "mp_char
   const signature = createHmac("sha256", WEBHOOK_SECRET).update(template).digest("hex");
   return { rawBody, signature: `ts=${timestamp},v1=${signature}` };
 }
+
+for (const [status, detail, expected] of [
+  ["cancelled", "expired", "expired"], ["cancelled", "by_collector", "cancelled"],
+  ["rejected", "declined", "rejected"], ["refunded", "refunded", undefined],
+  ["pending", "pending_waiting_payment", undefined],
+] as const) test(`Pix webhook ${status}/${detail} only releases a confirmed terminal outcome`, async () => {
+  const payments = new InMemoryPaymentRepository();
+  const checkout = new RecordingCheckoutPayment();
+  const intent = PaymentIntentEntity.create({ merchantId: "shop", sessionId: "cart",
+    idempotencyKey: "first", amountCents: 400, currency: "BRL", method: "pix" });
+  intent.markRequiresAction({ providerPaymentId: PAYMENT_ID });
+  intent.setBuyerFacingPayload({ quoteExpiresAt: "2023-11-14T22:13:20Z", qrCodeCopyPaste: "offline" });
+  await payments.saveIntent({ intent });
+  const provider = new MercadoPagoPaymentAdapter("https://provider.test", "offline", undefined,
+    async () => Response.json({ id: PAYMENT_ID, external_reference: intent.id, status, status_detail: detail }));
+  const webhook = new HandleMercadoPagoWebhookUseCase(payments, new PaymentDispatchService(payments, checkout), undefined, provider);
+  const { rawBody, signature } = signedPaymentUpdatedWebhook();
+  const deliver = () => webhook.execute(rawBody, signature, REQUEST_ID, WEBHOOK_SECRET);
+  await deliver();
+  assert.deepEqual(await deliver(), { outcome: "duplicate" });
+  const result = await new GetPaymentIntentStatusUseCase(payments).execute({
+    merchant_id: "shop", session_id: "cart", intent_id: intent.id,
+  });
+  assert.equal(result.expires_at_unix, 1700000000);
+  assert.equal(result.pix_recovery, expected);
+  assert.equal(checkout.approved.length, 0);
+});
 
 test("Mercado Pago processes pending then approved once for the same payment", async () => {
   const payments = new InMemoryPaymentRepository();

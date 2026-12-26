@@ -148,6 +148,8 @@ export type AuthoritativePaymentReceipt = { provider: "stripe" | "asaas" | "merc
 
 export type FetchPaymentStatusOutput = {
   state: AuthoritativePaymentState;
+  /** Normalized by the provider adapter, never copied from a client or callback body. */
+  failureReason?: "provider_expired" | "provider_cancelled" | "provider_rejected";
   approvedAmountCents?: number;
   /** Currency observed on the provider payment, never copied from the local intent. */
   currency?: string;

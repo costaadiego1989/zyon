@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef, useId, useContext, type ReactNode } from "react";
+import { cardLabels, cardStep, submitCard, type CardStep } from "@/lib/card-payment";
+import { copyPix, pixLabels } from "@/lib/pix-recovery";
 import { CheckoutProductDetailContext } from "@/lib/checkout-product-detail-context";
 import { createPortal } from "react-dom";
 import { paymentRequiresCpf } from "@/lib/payment-contact";
@@ -42,6 +44,7 @@ function PaymentPanel({
   children?: ReactNode;
   status?: string;
 }) {
+  const labels = pixLabels(useCheckoutStore(s => s.agent.language));
   return (
     <section data-neu="surface" className="checkout-payment-panel" aria-label={title}>
       <header className="checkout-payment-panel__header">
@@ -53,14 +56,14 @@ function PaymentPanel({
           </svg>
         </span>
         <div>
-          <p className="checkout-payment-panel__eyebrow">Pagamento seguro</p>
+          <p className="checkout-payment-panel__eyebrow">{labels.secure}</p>
           <h3>{title}</h3>
         </div>
       </header>
-      <p className="checkout-payment-panel__description">{description}</p>
+      <p className="checkout-payment-panel__description" aria-live="polite">{description}</p>
       {totalLabel && (
         <div className="checkout-payment-panel__total">
-          <span>Total a pagar</span>
+          <span>{labels.total}</span>
           <strong>{totalLabel}</strong>
         </div>
       )}
@@ -76,13 +79,14 @@ function PaymentPanel({
   );
 }
 
-function PaymentCompleted({ description = "Seu pedido está sendo processado." }: { description?: string }) {
+function PaymentCompleted({ description }: { description?: string }) {
+  const labels = pixLabels(useCheckoutStore(s => s.agent.language));
   return (
-    <section data-neu="surface" className="checkout-payment-panel checkout-payment-panel--completed" aria-label="Pagamento confirmado">
+    <section data-neu="surface" className="checkout-payment-panel checkout-payment-panel--completed" aria-label={labels.confirmed}>
       <span className="checkout-payment-panel__success" aria-hidden="true">✓</span>
       <div>
-        <h3>Pagamento confirmado</h3>
-        <p>{description}</p>
+        <h3>{labels.confirmed}</h3>
+        <p>{description ?? labels.order}</p>
       </div>
     </section>
   );
@@ -264,73 +268,90 @@ function paymentPriority(
 }
 
 function PixPaymentBlock({ data }: { data?: Record<string, unknown> }) {
-  const pollPayment = useCheckoutStore((s) => s.pollPayment);
-  const stopPolling = useCheckoutStore((s) => s.stopPolling);
-  const status = useCheckoutStore((s) => s.status);
-  const language = useCheckoutStore((s) => s.agent.language);
-  const [copied, setCopied] = useState(false);
-
+  const poll = useCheckoutStore(s => s.pollPayment);
+  const stop = useCheckoutStore(s => s.stopPolling);
+  const check = useCheckoutStore(s => s.checkPayment);
+  const method = useCheckoutStore(s => s.changePaymentMethod);
+  const intent = useCheckoutStore(s => s.paymentIntent);
+  const language = useCheckoutStore(s => s.agent.language);
+  const completed = useCheckoutStore(s => s.status === "completed");
+  const busy = useCheckoutStore(s => s.isTyping || s.paymentCreating || s.paymentSubmitting || s.cartUpdating);
+  const checking = useCheckoutStore(s => !!s.paymentCheck);
+  const labels = pixLabels(language);
+  const [copyState, setCopyState] = useState<"ready" | "copied" | "manual">("ready");
+  const [, refreshTime] = useState(0);
+  const id = intent?.method === "pix" && intent.intent_id === data?.intent_id ? intent.intent_id : undefined;
+  const expiry = intent?.expires_at_unix ?? data?.expires_at_unix;
+  const deadline = typeof expiry === "number" && Number.isSafeInteger(expiry) && expiry > 0 && expiry < 8640000000000
+    ? expiry * 1000 : undefined;
+  const elapsed = deadline !== undefined && Date.now() >= deadline;
+  const recovery = intent?.pix_recovery;
+  const showCode = !elapsed && !recovery && !intent?.verification &&
+    (intent?.status === "pending" || intent?.status === "requires_action");
   useEffect(() => {
-    pollPayment();
-    return () => stopPolling();
-  }, [pollPayment, stopPolling]);
+    if (!id || completed || recovery) return;
+    poll();
+    void check();
+    return stop;
+  }, [id, check, poll, stop, completed, recovery]);
+  useEffect(() => {
+    if (!id || !deadline || recovery || completed) return;
+    if (elapsed) { void check(); return; }
+    const tick = () => refreshTime(n => n + 1);
+    const timer = window.setTimeout(tick, Math.min(2147483647, Math.max(1, deadline - Date.now())));
+    document.addEventListener("visibilitychange", tick);
+    return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", tick); };
+  }, [id, deadline, elapsed, recovery, completed, check]);
+  useEffect(() => {
+    if (copyState !== "copied") return;
+    const timer = setTimeout(() => setCopyState("ready"), 2000);
+    return () => clearTimeout(timer);
+  }, [copyState]);
 
-  if (!data) return null;
-  const amountCents = data.amount_cents;
-  const totalLabel = typeof amountCents === "number" && Number.isSafeInteger(amountCents) && amountCents > 0
-    ? new Intl.NumberFormat(checkoutLocale(language), { style: "currency", currency: "BRL" }).format(amountCents / 100)
-    : null;
-
-  if (status === "completed") {
-    return <PaymentCompleted />;
-  }
-
+  if (!id || !data || !intent) return null;
+  if (completed) return <PaymentCompleted />;
+  const amount = intent.amount_cents ?? data.amount_cents;
+  const locale = checkoutLocale(language);
+  const total = typeof amount === "number" && Number.isSafeInteger(amount) && amount > 0
+    ? new Intl.NumberFormat(locale, { style: "currency", currency: "BRL" }).format(amount / 100) : null;
+  const code = typeof data.pix_code === "string" ? data.pix_code : "";
+  const open = safeInvoiceUrl(data.invoice_url);
   const handleCopy = async () => {
-    const code = String(data.pix_code ?? "");
-    if (!code) return;
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      const ta = document.createElement("textarea");
-      ta.value = code;
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand("copy");
-      document.body.removeChild(ta);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
+    if (!code || !showCode || (deadline && Date.now() >= deadline)) return;
+    const copied = await copyPix(code);
+    setCopyState(copied ? "copied" : "manual");
   };
 
   return (
-    <PaymentPanel
-      title="Pix"
-      description="Escaneie o QR Code no app do seu banco ou copie o código. A confirmação aparece aqui automaticamente."
-      totalLabel={totalLabel}
-      status="Aguardando a confirmação do Pix"
-    >
-      {data.pix_qr_url ? (
-        <div className="checkout-payment-panel__qr">
+    <PaymentPanel title="Pix" totalLabel={total}
+      description={showCode ? labels.instructions : recovery ? labels[recovery] :
+        elapsed && !intent.verification ? labels.pending : labels.unknown}
+      status={showCode ? labels.waiting : undefined}>
+      {showCode ? <>
+        {deadline && <time dateTime={new Date(deadline).toISOString()}>
+          {labels.expires} {new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(deadline)}
+        </time>}
+        {data.pix_qr_url ? <div className="checkout-payment-panel__qr">
           <img src={String(data.pix_qr_url)} alt="QR Code Pix" />
-        </div>
-      ) : null}
-      {data.pix_code != null && (
-        <div className="checkout-payment-panel__code">
-          <code>{String(data.pix_code).slice(0, 50)}...</code>
-          <button data-neu="primary" type="button" onClick={handleCopy}>
-            {copied ? "Código copiado" : "Copiar código"}
+        </div> : null}
+        {code && <div className="checkout-payment-panel__code">
+          <code>{code.slice(0, 50)}…</code>
+          <button type="button" data-neu="primary" onClick={handleCopy} aria-live="polite">
+            {copyState === "copied" ? labels.copied : labels.copy}
           </button>
-        </div>
-      )}
-      {safeInvoiceUrl(data.invoice_url) ? (
-          <a className="checkout-payment-panel__action" data-neu="control" href={safeInvoiceUrl(data.invoice_url)!} target="_blank" rel="noopener noreferrer">
-          Abrir página do Pix
-        </a>
-      ) : null}
+        </div>}
+        {copyState === "manual" && <label role="status">{labels.manual}
+          <textarea aria-label={labels.code} value={code} readOnly rows={4}
+            style={{ width: "100%", boxSizing: "border-box" }}
+            onFocus={e => e.currentTarget.select()} onClick={e => e.currentTarget.select()} />
+        </label>}
+        {open && <a className="checkout-payment-panel__action" data-neu="control" href={open}
+          target="_blank" rel="noopener noreferrer">{labels.open}</a>}
+      </> : recovery ?
+        <button className="checkout-payment-panel__action" data-neu="primary" type="button"
+          disabled={busy || checking} onClick={() => void method("pix")}>{labels.retry}</button>
+        : <button className="checkout-payment-panel__action" data-neu="control" type="button"
+          disabled={busy || checking} onClick={() => void check()}>{checking ? labels.checking : labels.check}</button>}
     </PaymentPanel>
   );
 }
@@ -406,85 +427,58 @@ function StripeCardBlockForm({
   const stripe = useStripe();
   const elements = useElements();
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const api = useCheckoutStore((s) => s.api);
-  const brand = useCheckoutStore((s) => s.brand);
+  const [step, setStep] = useState<CardStep>();
+  const api = useCheckoutStore(s => s.api);
+  const brand = useCheckoutStore(s => s.brand);
+  const language = useCheckoutStore(s => s.agent.language);
+  const labels = cardLabels(language);
+  const editing = useCheckoutStore(s => s.cartUpdating || s.isTyping || s.paymentSubmitting || s.paymentCreating);
+  const completed = useCheckoutStore(s => s.status === "completed");
+  const needsCard = step === "details" || step === "declined";
+  useEffect(() => {
+    if (!stripe || completed) return;
+    let active = true;
+    setStep(undefined);
+    void stripe.retrievePaymentIntent(clientSecret).then(({ paymentIntent }) => {
+      if (active) setStep(cardStep(paymentIntent));
+    }).catch(() => { if (active) setStep("unavailable"); });
+    return () => { active = false; };
+  }, [stripe, clientSecret, completed]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (loading) return;
-    if (!stripe || !elements) {
-      setError("Stripe não carregou corretamente");
-      return;
-    }
-
+    const current = () => {
+      const state = useCheckoutStore.getState();
+      return state.api === api && state.status === "active" && !state.cartUpdating &&
+        (!state.paymentIntent || state.paymentIntent.intent_id === intentId);
+    };
+    if (!api || !stripe || !elements || !step || loading || editing || !current() ||
+        useCheckoutStore.getState().paymentSubmitting) return;
     setLoading(true);
-    setError(null);
-
+    useCheckoutStore.setState({ paymentSubmitting: true });
     try {
-      const existing = await stripe.retrievePaymentIntent(clientSecret);
-      if (existing.paymentIntent?.status === "succeeded") {
-        if (!api) {
-          setError("Não foi possível confirmar o pagamento com o servidor. Tente novamente.");
-          return;
-        }
-        const confirmed = await api.confirmStripePayment(intentId);
-        if ((confirmed as { status?: string }).status !== "approved") {
-          setError("Pagamento processado, mas a confirmação do pedido ainda está pendente. Tente novamente.");
-          return;
-        }
-        useCheckoutStore.setState((s) => ({
-          status: "completed",
-          cart: { ...s.cart, status: "paid" },
-        }));
-        void trackEvent("order_completed", { intent_id: intentId });
-        setLoading(false);
-        return;
-      }
-
-      const { paymentIntent, error: confirmError } = await stripe.confirmCardPayment(
-        clientSecret,
-        {
-          payment_method: {
-            card: elements.getElement(CardElement)!,
-          },
-        }
-      );
-
-      if (confirmError) {
-        setError(confirmError.message || "Erro ao processar cartão");
-        setLoading(false);
-        return;
-      }
-
-      if (paymentIntent?.status === "succeeded") {
-        if (!api) {
-          setError("Não foi possível confirmar o pagamento com o servidor. Tente novamente.");
-          return;
-        }
-        const confirmed = await api.confirmStripePayment(intentId);
-        if ((confirmed as { status?: string }).status !== "approved") {
-          setError("Pagamento processado, mas a confirmação do pedido ainda está pendente. Tente novamente.");
-          return;
-        }
-        useCheckoutStore.setState((s) => ({
-          status: "completed",
-          cart: { ...s.cart, status: "paid" },
-        }));
-        void trackEvent("order_completed", { intent_id: intentId });
-      } else {
-        setError(`Pagamento não foi concluído: ${paymentIntent?.status ?? "desconhecido"}`);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Erro desconhecido");
+      const next = await submitCard(stripe, clientSecret, step, elements.getElement(CardElement), current);
+      if (!current()) return;
+      setStep(next);
+      if (next !== "received") return;
+      const confirmed = await api.confirmStripePayment(intentId);
+      if (!current() || confirmed.status !== "approved" || confirmed.intent_id !== intentId) return;
+      useCheckoutStore.getState().stopPolling();
+      useCheckoutStore.setState(s => ({ status: "completed", cart: { ...s.cart, status: "paid" } }));
+      void trackEvent("order_completed", { intent_id: intentId });
+    } catch {
+      if (current()) setStep(previous => previous === "received" ? previous : "unavailable");
     } finally {
+      if (useCheckoutStore.getState().api === api) useCheckoutStore.setState({ paymentSubmitting: false });
       setLoading(false);
     }
   };
 
+  if (completed) return <PaymentCompleted />;
   return (
     <form className="checkout-payment-panel__stripe-form" onSubmit={handleSubmit}>
-      <div className="checkout-payment-panel__card-field">
+      <p role="status">{step ? labels[step] : labels.checking}</p>
+      {needsCard && <div className="checkout-payment-panel__card-field">
         <CardElement
           options={{
             style: {
@@ -502,19 +496,15 @@ function StripeCardBlockForm({
             },
           }}
         />
-      </div>
-      {error && (
-        <div className="checkout-payment-panel__error" role="alert">
-          {error}
-        </div>
-      )}
-      <button data-neu="control"
+      </div>}
+      {step !== "cancelled" && <button data-neu="control"
         className="checkout-payment-panel__action"
         type="submit"
-        disabled={!stripe || loading}
+        disabled={!stripe || !step || editing || loading}
       >
-        {loading ? "Processando..." : `Pagar ${totalLabel}`}
-      </button>
+        {loading || !step ? labels.checking : step === "authenticate" ? labels.authorize
+          : needsCard || step === "confirm" ? `${labels.pay} ${totalLabel}` : labels.check}
+      </button>}
     </form>
   );
 }
@@ -553,8 +543,8 @@ function StripeCardBlock({ data }: { data?: Record<string, unknown> }) {
 
   return (
     <PaymentPanel
-      title="Cartão de crédito"
-      description="Confira o valor e informe o cartão neste ambiente seguro."
+      title={cardLabels(language).title}
+      description={cardLabels(language).summary}
       totalLabel={totalLabel}
     >
       <Elements stripe={stripePromise} options={elementsOptions}>
@@ -1694,7 +1684,7 @@ export function BlockRenderer({ block }: { block: ChatBlock }) {
     case "payment_methods":
       return <PaymentMethodsBlock methods={block.data?.methods} />;
     case "pix_payment":
-      return <PixPaymentBlock data={block.data} />;
+      return <PixPaymentBlock key={String(block.data?.intent_id)} data={block.data} />;
     case "hosted_card_payment":
       return <BoletoPaymentBlock data={{ ...block.data, hosted_card: true }} />;
     case "boleto_payment":

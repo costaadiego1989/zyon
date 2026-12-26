@@ -284,6 +284,9 @@ export class MercadoPagoPaymentAdapter implements PaymentProviderPort {
       currency_id?: string;
       external_reference?: string;
     };
+    if (payment.id !== undefined && String(payment.id) !== input.providerPaymentId) {
+      throw new Error("mercadopago_payment_identity_mismatch");
+    }
     const state = mercadoPagoStateFromStatus(
       typeof payment.status === "string" ? payment.status : undefined,
       typeof payment.status_detail === "string" ? payment.status_detail : undefined,
@@ -302,6 +305,10 @@ export class MercadoPagoPaymentAdapter implements PaymentProviderPort {
       state,
       approvedAmountCents,
       currency: typeof payment.currency_id === "string" ? payment.currency_id : undefined,
+      ...(payment.id === undefined ? {} : payment.status === "cancelled" && payment.status_detail === "expired"
+        ? { failureReason: "provider_expired" as const }
+        : payment.status === "cancelled" ? { failureReason: "provider_cancelled" as const }
+        : payment.status === "rejected" ? { failureReason: "provider_rejected" as const } : {}),
       externalReference: typeof payment.external_reference === "string" ? payment.external_reference : undefined,
     };
   }

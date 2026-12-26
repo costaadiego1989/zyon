@@ -3,6 +3,7 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import { PAYMENT_REPOSITORY, type PaymentRepository } from "../domain/ports/payment-repository.port.js";
 import { PRISMA_CLIENT } from "../../../shared/persistence/persistence.module.js";
 import { assertPaymentAmount, orderTotalCents } from "../domain/payment-amount.js";
+import { pixRecovery } from "../domain/pix-recovery.js";
 import type { PaymentIntentSnapshot } from "../domain/payment-intent.entity.js";
 
 export type GetPaymentIntentStatusRequest = {
@@ -22,6 +23,8 @@ export type GetPaymentIntentStatusResponse = {
   checkout_status?: "pending" | "completed";
   provider_payment_id?: string;
   receipt_url?: string;
+  pix_recovery?: "expired" | "cancelled" | "rejected";
+  expires_at_unix?: number;
 };
 
 /**
@@ -58,12 +61,17 @@ export class GetPaymentIntentStatusUseCase {
     const marketplace = snap.creation?.input.marketplaceFunding !== undefined ||
       snap.creation?.input.marketplacePublicAdmission !== undefined ||
       Boolean(await this.prisma?.marketplaceFundingPlan.findUnique({
-        where: { paymentIntentId: intentId }, select: { paymentIntentId: true },
+        where: { paymentIntentId: intentId, hostMerchantId: merchantId, checkoutSessionId: sessionId }, select: { paymentIntentId: true },
       }));
+    const recovery = marketplace ? undefined : pixRecovery(snap);
+    const expires = snap.method === "pix" && snap.buyerFacing?.quoteExpiresAt
+      ? Date.parse(snap.buyerFacing.quoteExpiresAt) : NaN;
     const completedOrderId = marketplace ? await this.marketplaceCompletedOrder(snap) : undefined;
     return {
       intent_id: intentId,
       status: snap.status,
+      ...(recovery ? { pix_recovery: recovery } : {}),
+      ...(Number.isFinite(expires) ? { expires_at_unix: Math.floor(expires / 1000) } : {}),
       amount_cents: snap.amountCents,
       approved_amount_cents: snap.approvedAmountCents,
       currency: snap.currency,

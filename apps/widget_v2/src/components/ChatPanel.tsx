@@ -1,4 +1,5 @@
 import { CheckoutConversion } from "./CheckoutConversion";
+import { pixNeedsVerification } from "@/lib/pix-recovery";
 import { PerimeterBorder } from "./PerimeterBorder";
 import { useState, useRef, useEffect } from "react";
 import {
@@ -147,10 +148,11 @@ export function ChatPanel() {
     : [];
   const hasMethodChooser = Boolean(lastAgentMsg?.blocks?.some(block => block.type === "payment_methods"));
   const hasCouponInput = Boolean(lastAgentMsg?.blocks?.some(block => block.type === "coupon_input"));
-  const canEditPayment = Boolean(paymentIntent && !["approved", "refunded"].includes(paymentIntent.status));
+  const checkingPix = pixNeedsVerification(paymentIntent);
+  const canEditPayment = Boolean(paymentIntent && !checkingPix && !["approved", "refunded"].includes(paymentIntent.status));
   const activeQuickReplies = checkoutQuickReplies([...(lastAgentMsg?.quickReplies ?? []), ...paymentChoiceReplies], merchantPaymentConfig, {
-    paymentControlsVisible: hasMethodChooser || hasCouponInput || canEditPayment,
-    editControlsVisible: canEditPayment,
+    paymentControlsVisible: hasMethodChooser || hasCouponInput || canEditPayment || checkingPix,
+    editControlsVisible: canEditPayment || checkingPix,
   });
 
   return (

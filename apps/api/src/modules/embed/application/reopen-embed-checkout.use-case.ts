@@ -14,7 +14,7 @@ export class ReopenEmbedCheckoutUseCase {
     @Inject(CHECKOUT_EXPERIENCE_CONFIG) private readonly config: CheckoutExperienceConfig,
   ) {}
 
-  async execute(merchantId: string, sessionId: string, section: CheckoutEditSection, buyer: AuthenticatedCheckoutBuyer) {
+  async execute(merchantId: string, sessionId: string, section: CheckoutEditSection, buyer: AuthenticatedCheckoutBuyer, retryIntentId?: string) {
     if (!this.sessions.reopenForBuyerEdit || !this.sessions.assertBuyerEditAllowed) throw new ServiceUnavailableException("checkout_edit_unavailable");
     const bound = await this.sessions.getSession(merchantId, sessionId);
     if (!bound || bound.merchantId !== merchantId || bound.sessionId !== sessionId || !buyer?.globalUserId || bound.globalUserId !== buyer.globalUserId) {
@@ -25,7 +25,7 @@ export class ReopenEmbedCheckoutUseCase {
       throw new ForbiddenException("payment_cancellation_buyer_mismatch");
     }
     await this.sessions.assertBuyerEditAllowed(merchantId, sessionId);
-    await this.cancelPayment.execute(merchantId, sessionId, buyer);
+    await this.cancelPayment.execute(merchantId, sessionId, buyer, retryIntentId);
     const session = await this.sessions.reopenForBuyerEdit(merchantId, sessionId, section);
     return { experience: buildExperienceFromSession(session, { serviceFee: this.config.platformFeeBrl }), revision: session.persistenceVersion };
   }

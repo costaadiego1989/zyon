@@ -5,6 +5,8 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaCheckoutRepository } from "./prisma-checkout.repository.js";
 import { PrismaPaymentRepository } from "../../../payment/infrastructure/prisma-payment.repository.js";
 import { PaymentIntentEntity } from "../../../payment/domain/payment-intent.entity.js";
+import { CancelPaymentIntentUseCase } from "../../../payment/application/cancel-payment-intent.use-case.js";
+import { GetPaymentIntentStatusUseCase } from "../../../payment/application/get-payment-intent-status.use-case.js";
 import { CancelCheckoutPaymentUseCase } from "../../../payment/application/cancel-checkout-payment.use-case.js";
 import { ReopenEmbedCheckoutUseCase } from "../../../embed/application/reopen-embed-checkout.use-case.js";
 import { ApplyCouponUseCase } from "../../../coupons/application/use-cases/apply-coupon.use-case.js";
@@ -45,31 +47,69 @@ async function pending(session: Awaited<ReturnType<typeof seed>>, method: "pix" 
     amountCents: 33599, currency: "BRL", idempotencyKey: randomUUID() });
   intent.prepareCreation({ merchantId: session.merchantId, sessionId: session.sessionId, intentId: intent.id, method,
     amountCents: 33599, currency: "BRL", provider: "asaas", providerAccountFingerprint: "qa-frozen-route", settlementMode: "immediate_split" });
+  intent.claimCreation("qa-lease", new Date());
+  intent.completeCreation("qa-lease");
   intent.markRequiresAction({ providerPaymentId: `pay_qa_${intent.id}` });
   await payments.saveIntent({ intent });
   return intent;
 }
 
+function owner(session: Awaited<ReturnType<typeof seed>>) {
+  return { globalUserId: session.globalUserId!, customer: { email: session.customer!.email!, email_verified: true as const } };
+}
+
 function reopening(state: "cancelled" | "unknown", calls: string[]) {
   const provider = { createPayment: async () => { throw new Error("No real payment allowed in QA"); },
-    cancelPayment: async (input: { providerPaymentId: string }) => { calls.push(input.providerPaymentId); return { state }; } };
-  return new ReopenEmbedCheckoutUseCase(sessions, new CancelCheckoutPaymentUseCase(payments, provider), { platformFeeBrl: .99 } as never);
+    readCancellationStatus: async () => ({ state: state === "cancelled" ? "cancelled" as const : "pending" as const }),
+    cancelPendingPayment: async (input: { providerPaymentId: string }) => { calls.push(input.providerPaymentId); return { state }; } };
+  const cancel = new CancelPaymentIntentUseCase(payments, sessions, provider);
+  return new ReopenEmbedCheckoutUseCase(sessions, new CancelCheckoutPaymentUseCase(payments, cancel), { platformFeeBrl: .99 } as never);
 }
+
+integration("an expired Pix allows a single live replacement and cannot cancel another tab's payment", async () => {
+  const session = await seed(), other = await seed(), calls: string[] = [];
+  const { merchantId, sessionId } = session;
+  const old = await pending(session);
+  const reopen = reopening("cancelled", calls);
+  const retry = () => reopen.execute(merchantId, sessionId, "payment", owner(session), old.id);
+  await assert.rejects(retry(), /retry_unconfirmed/);
+  old.markFailed("provider_expired");
+  await payments.saveIntent({ intent: old });
+  const read = new GetPaymentIntentStatusUseCase(payments, prisma);
+  const query = { merchant_id: merchantId, session_id: sessionId, intent_id: old.id };
+  const status = await read.execute(query);
+  assert.equal(status.pix_recovery, "expired");
+  assert.equal(status.amount_cents, 33599);
+  await assert.rejects(read.execute({ ...query, merchant_id: other.merchantId }), /not_found/);
+  await assert.rejects(read.execute({ ...query, session_id: other.sessionId }), /not_found/);
+  await assert.rejects(reopen.execute(merchantId, sessionId, "payment", owner(other), old.id), /buyer_mismatch/);
+  await assert.rejects(reopen.execute(other.merchantId, other.sessionId, "payment", owner(other), old.id), /retry_unconfirmed/);
+  const result = await retry();
+  assert.equal(result.experience.totals.total_to_pay, 335.99);
+  const race = await Promise.allSettled([pending(session), pending(session, "card")]);
+  assert.equal(race.filter(r => r.status === "fulfilled").length, 1);
+  await assert.rejects(retry(), /retry_unconfirmed/);
+  assert.deepEqual(calls, []);
+  const rows = await payments.listForSession(merchantId, sessionId);
+  assert.equal(rows.length, 2);
+  assert.equal(rows.filter(row => row.snapshot().status === "requires_action").length, 1);
+});
 
 integration("confirmed cancellation reopens one persisted checkout; an uncertain cancellation never mutates totals", async () => {
   const session = await seed(); session.paymentMethod = "pix"; session.cart.currentDiscount = 30;
   await sessions.saveSession(session); const old = await pending(session), calls: string[] = [];
-  await assert.rejects(reopening("unknown", calls).execute(session.merchantId, session.sessionId, "payment"), /unconfirmed/);
+  await assert.rejects(reopening("unknown", calls).execute(session.merchantId, session.sessionId, "payment", owner(session)), /unconfirmed/);
   assert.equal((await sessions.getSession(session.merchantId, session.sessionId))?.cart.currentDiscount, 30);
   await assert.rejects(pending(session, "card"));
-  const result = await reopening("cancelled", calls).execute(session.merchantId, session.sessionId, "payment");
+  const result = await reopening("cancelled", calls).execute(session.merchantId, session.sessionId, "payment", owner(session));
+  assert.deepEqual(calls, [old.snapshot().providerPaymentId]);
   assert.equal((await payments.getIntentById(session.merchantId, old.id))?.snapshot().status, "cancelled");
   assert.equal((await sessions.getSession(session.merchantId, session.sessionId))?.paymentMethod, undefined);
   assert.equal(result.experience.totals.total_to_pay, 335.99);
   assert.ok(result.revision! > 1);
   await pending((await sessions.getSession(session.merchantId, session.sessionId))!, "card");
   assert.equal((await payments.listForSession(session.merchantId, session.sessionId)).length, 2);
-  await assert.rejects(reopening("cancelled", calls).execute("another-merchant", session.sessionId, "payment"));
+  await assert.rejects(reopening("cancelled", calls).execute("another-merchant", session.sessionId, "payment", owner(session)));
 });
 
 integration("merchant locks prevent two simultaneous payment intents after reopening", async () => {
