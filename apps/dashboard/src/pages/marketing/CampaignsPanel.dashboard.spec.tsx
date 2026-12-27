@@ -96,3 +96,29 @@ it("estimates whole deliveries without rounding a partial message up", () => {
   expect(estimate("11")).toContain("menor que o custo");
   expect(estimate("0")).toContain("Preencha");
 });
+
+
+it("displays a fully refunded order as zero and separates missing attribution", () => {
+  const report = {
+    selected:1, eligible:1, excluded:{}, reservedCents:20, counts:{delivered:1,unknown:0},
+    attributedRevenueCents:0 as number | null,
+    attribution: {currency:"BRL", windowHours:168, firstPaidAt:"2026-12-21T12:00:00Z",lastPaidAt:"2026-12-21T12:00:00Z",
+      totalCents:0,orders:[{orderId:"order-123",paidAt:"2026-12-21T12:00:00Z",grossCents:2400,refundedCents:2400,netCents:0}]},
+  };
+  const selected = {selected:"one",campaign:{id:"one",name:"Oferta",body:"Exemplo",status:"completed",
+      budgetCents:500,maxUnitCostCents:20,templateStatus:"approved",templateName:"test",version:1,approvedVersion:1},report};
+  Object.assign(vm,selected);
+  try {
+    render();
+    const summary = document.querySelector(".marketing-revenue")?.textContent;
+    expect(summary).toContain("order-123");
+    expect(summary).toMatch(/0,00/);
+    expect(summary).toContain("168 horas");
+    report.attributedRevenueCents = null;
+    render();
+    expect(document.querySelector(".marketing-revenue")).toBeNull();
+    expect(document.body.textContent).toContain("Receita atribuída indisponível");
+  } finally {
+    for (const field of Object.keys(selected)) Reflect.deleteProperty(vm,field);
+  }
+});

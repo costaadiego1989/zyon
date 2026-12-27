@@ -760,3 +760,19 @@
   .conversations-page .filter-toolbar .tab-bar__tab { padding-inline: 3px; gap: 4px; font-size: 12px; }
   .conversations-page .filter-toolbar .tab-bar__icon { display: none; }
 }
+
+.marketing-handoff {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: .75rem;
+  overflow-wrap: anywhere;
+  max-height: 16rem;
+  overflow: auto;
+}
+.marketing-handoff p { margin: .5rem 0; }
+.marketing-handoff ul { padding-inline-start: 1.2rem; }
+
+.marketing-revenue { overflow-wrap: anywhere; }
+.marketing-revenue summary { cursor: pointer; }
+.marketing-revenue ul { max-height: 16rem; overflow: auto; padding-left: 1.2rem; }

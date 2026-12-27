@@ -41,6 +41,7 @@ export interface MarketingTransaction {
     messageCount: number;
     conversations: MarketingConversation[];
   }>;
+  handoffCart?(c: MarketingConversation, phone: string | null, now: Date): Promise<import("./handoff-cart.js").HandoffCart | null>;
   conversation(id: string): Promise<MarketingConversation | null>;
   conversationByExternal(
     channel: string,
@@ -78,6 +79,7 @@ export interface MarketingTransaction {
   campaign(id: string): Promise<MarketingCampaign | null>;
   campaigns(): Promise<MarketingCampaign[]>;
   saveCampaign(campaign: MarketingCampaign): Promise<void>;
+  campaignRevenue?(campaignId: string): Promise<import("./campaign-revenue.js").CampaignRevenue | null>;
   recipients(campaignId: string): Promise<MarketingRecipient[]>;
   recipient(id: string): Promise<MarketingRecipient | null>;
   nextRecipient(campaignId: string): Promise<MarketingRecipient | null>;

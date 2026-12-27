@@ -71,6 +71,7 @@ interface BubbleWhatsStatusPayload {
 import { WhatsAppDeliveryService } from "../../application/services/whatsapp-delivery.service.js";
 
 interface MetaInboundMessage {
+  context?: { id?: string };
   referral?: { source_id?: string; source_type?: string };
   id?: string;
   from?: string;
@@ -232,6 +233,8 @@ export class WhatsAppWebhookController {
             ...(message.interactive?.nfm_reply?.response_json ? { flowResponse: this.metaFlowResponse(message.interactive.nfm_reply.response_json) } : {}),
             messageType: message.type ?? "text",
             timestamp: Number(message.timestamp ?? 0) * 1000 || Date.now(),
+            ...(typeof message.context?.id === "string" && /^wamid\.[A-Za-z0-9+_=/.-]{1,490}$/.test(message.context.id)
+              ? { replyToProviderMessageId: message.context.id } : {}),
             ...(message.referral?.source_type === "ad" && /^\d{1,40}$/.test(message.referral.source_id ?? "") ? { adReferral: { adId: message.referral.source_id! } } : {}),
             providerTimestampVerified: typeof message.timestamp === "string" && /^\d{10}$/.test(message.timestamp) && Number(message.timestamp) * 1000 <= Date.now() + 60_000,
           }, { provider: "META_CLOUD", accountId: phoneNumberId });

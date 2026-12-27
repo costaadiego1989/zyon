@@ -98,11 +98,11 @@ export class SendStoreMessageUseCase {
   private readonly marketing?: MarketingRelationshipPort;
   private readonly knowledgeAudit?: KnowledgeResponseAuditService;
 
-  async execute(input: SendStoreMessageInput, deferredContext?: StorefrontDeferredContext, messageFormat?: "whatsapp", serviceBooking?: StorefrontServiceBookingFactory, interactionContext?: StorefrontInteractionContext): Promise<SendStoreMessageOutput> {
-    return this.observation.turn(() => this.executeTurn(input, deferredContext, messageFormat, serviceBooking, interactionContext));
+  async execute(input: SendStoreMessageInput, deferredContext?: StorefrontDeferredContext, messageFormat?: "whatsapp", serviceBooking?: StorefrontServiceBookingFactory, interactionContext?: StorefrontInteractionContext, siteAccess?: { resourceId: string; merchantId: string; expiresAt: number }): Promise<SendStoreMessageOutput> {
+    return this.observation.turn(() => this.executeTurn(input, deferredContext, messageFormat, serviceBooking, interactionContext, siteAccess));
   }
 
-  private async executeTurn(input: SendStoreMessageInput, deferredContext?: StorefrontDeferredContext, messageFormat?: "whatsapp", serviceBooking?: StorefrontServiceBookingFactory, interactionContext?: StorefrontInteractionContext): Promise<SendStoreMessageOutput> {
+  private async executeTurn(input: SendStoreMessageInput, deferredContext?: StorefrontDeferredContext, messageFormat?: "whatsapp", serviceBooking?: StorefrontServiceBookingFactory, interactionContext?: StorefrontInteractionContext, siteAccess?: { resourceId: string; merchantId: string; expiresAt: number }): Promise<SendStoreMessageOutput> {
     const parsedInput = await this.validate("input", () => sendStoreMessageInputSchema.safeParse(input), "invalid_input");
     if (!parsedInput.success) throw new BadRequestException("invalid_storefront_input");
     input = parsedInput.data;
@@ -137,6 +137,9 @@ export class SendStoreMessageUseCase {
         text: conversationHistoryText(input.user_message, 4000),
         receivedAt: new Date().toISOString(),
         accountId: input.global_user_id,
+        verifiedCartUntil: siteAccess && siteAccess.merchantId === input.merchant_id &&
+          siteAccess.resourceId === input.conversation_id && input.cart_id === input.conversation_id
+            ? siteAccess.expiresAt * 1000 : undefined,
         consentChoice: input.marketing_consent,
       });
       if (relationship.human)

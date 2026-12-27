@@ -301,13 +301,23 @@ export function CampaignsPanel({
                   {vm.report.attributedRevenueCents === null ? (
                     <p className="marketing-help">
                       Receita atribuída indisponível: não há vínculo comprovado
-                      entre esta campanha e uma compra.
+                      entre esta campanha e uma compra. Entrega ou leitura, por si só,
+                      não comprova uma venda. Acompanhe os pedidos pagos separadamente.
                     </p>
                   ) : (
-                    <p>
-                      Receita atribuída:{" "}
-                      {marketingMoney(vm.report.attributedRevenueCents)}
-                    </p>
+                    <div className="marketing-revenue">
+                      <p>Receita líquida atribuída · {marketingMoney(vm.report.attributedRevenueCents)}</p>
+                      {vm.report.attribution && (
+                        <details>
+                          <summary>Ver pedidos e regra de atribuição ({vm.report.attribution.orders.length})</summary>
+                          <p>Pagamentos em BRL de {new Date(vm.report.attribution.firstPaidAt).toLocaleDateString("pt-BR")} a {new Date(vm.report.attribution.lastPaidAt).toLocaleDateString("pt-BR")}, descontados os reembolsos.</p>
+                          <p>Contamos a última resposta verificada no WhatsApp até 168 horas antes do pagamento. Pedidos com origem ambígua ou clique de anúncio concorrente ficam de fora. A atribuição não demonstra aumento de vendas.</p>
+                          <ul>{vm.report.attribution.orders.map(order =>
+                            <li key={order.orderId}>Pedido {order.orderId} · {new Date(order.paidAt).toLocaleDateString("pt-BR")} · {marketingMoney(order.grossCents)} em compras · {marketingMoney(order.refundedCents)} em reembolsos · {marketingMoney(order.netCents)} líquidos</li>
+                          )}</ul>
+                        </details>
+                      )}
+                    </div>
                   )}
                 </section>
               )}

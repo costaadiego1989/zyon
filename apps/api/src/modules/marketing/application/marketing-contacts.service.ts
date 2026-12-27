@@ -190,6 +190,13 @@ export class MarketingContactsService {
             responseKey: previousMessage.responseKey ?? input.messageId,
             duplicate: true,
           };
+        if (input.channel === "site") {
+          const until = input.verifiedCartUntil;
+          const now = this.clock.now().getTime();
+          if (!input.historical && typeof until === "number" && Number.isSafeInteger(until)
+              && until > now && until <= now + 3_600_000) conversation.siteCartUntil = until;
+          else delete conversation.siteCartUntil;
+        }
         if (consent)
           conversation.openingChoice =
             consent.status === "granted" ? "granted" : "declined";
@@ -287,6 +294,10 @@ export class MarketingContactsService {
             input.channel === "whatsapp" ? input.messageId : null,
           authorId: contact?.accountId ?? null,
           campaignId: null,
+          ...(input.channel === "whatsapp" && !input.historical && !decision && !optOut &&
+            buyer?.id && contact?.accountId === buyer.id && consent?.status === "granted" &&
+            input.verifiedReplyTo && /^wamid\.[A-Za-z0-9+_=/.-]{1,490}$/.test(input.verifiedReplyTo)
+            ? { replyToProviderMessageId: input.verifiedReplyTo } : {}),
           serviceQuestion: originalQuestion,
           responseKey,
         });

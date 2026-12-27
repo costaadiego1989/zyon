@@ -15,6 +15,7 @@ import { BuyerAccountRepositoryModule } from "../buyer-account/buyer-account-rep
 import { WhatsAppCheckoutIdentityService } from "./application/services/whatsapp-checkout-identity.service.js";
 import { WhatsAppBuyerHubService } from "./application/services/whatsapp-buyer-hub.service.js";
 import { WhatsAppHubAddressesService } from "./application/services/whatsapp-hub-addresses.service.js";
+import { OrderQuotaService } from "../payment/application/services/order-quota.service.js";
 import { PaymentModule } from "../payment/payment.module.js";
 import { CouponsExecutionModule } from "../coupons/coupons-execution.module.js";
 import { MerchantModule } from "../merchant/merchant.module.js";
@@ -123,9 +124,9 @@ import { ServiceSlotHoldsService } from "../../shared/bookings/service-slot-hold
         new WhatsAppServiceBookingAuthority(prisma, turns, identity, holds),
       inject: [PRISMA_CLIENT, WhatsAppTurnContext, WhatsAppCheckoutIdentityService, ServiceSlotHoldsService] },
     { provide: WhatsAppServiceBookingService,
-      useFactory: (prisma: PrismaClient, authority: WhatsAppServiceBookingAuthority, booking: ServiceBookingService, holds: ServiceSlotHoldsService) =>
-        new WhatsAppServiceBookingService(prisma, authority, booking, holds),
-      inject: [PRISMA_CLIENT, WhatsAppServiceBookingAuthority, ServiceBookingService, ServiceSlotHoldsService] },
+      useFactory: (prisma: PrismaClient, authority: WhatsAppServiceBookingAuthority, booking: ServiceBookingService, holds: ServiceSlotHoldsService, sales: OrderQuotaService) =>
+        new WhatsAppServiceBookingService(prisma, authority, booking, holds, undefined, sales),
+      inject: [PRISMA_CLIENT, WhatsAppServiceBookingAuthority, ServiceBookingService, ServiceSlotHoldsService, OrderQuotaService] },
     WhatsAppBuyerHubService,
     WhatsAppHubAddressesService,
     WhatsAppPostCartOfferService,

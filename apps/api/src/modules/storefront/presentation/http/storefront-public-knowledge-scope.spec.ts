@@ -5,14 +5,14 @@ import { TenantContextService } from "../../../../shared/tenant/tenant-context.s
 
 function fixture() {
   const tenant = new TenantContextService(), calls: any[] = [];
-  const claims = { merchantId: "own", resourceId: "conversation", aiUserId: "visitor:verified-capability" };
+  const claims = { merchantId: "own", resourceId: "conversation", expiresAt: 1912345678, aiUserId: "visitor:verified-capability" };
   const controller = Object.assign(Object.create(StorefrontController.prototype), {
     tenantContext: tenant,
     capabilities: { verify: (token: string, purpose: string, origin: string) => {
       assert.equal(token, "synthetic-capability");assert.equal(purpose, "storefront-conversation");assert.equal(origin, "https://own.example.test");return claims;
     } },
     conversationRateLimiter: { consume: async () => { calls.push({ kind: "rate" });return { allowed: true, limit: 10, remaining: 9, resetAt: Date.now() + 10000 }; } },
-    sendStoreMessage: { execute: async (input: unknown) => { calls.push({ kind: "message", input, scope: tenant.get() });return { message: "ok" }; } },
+    sendStoreMessage: { execute: async (input: unknown, ...context: unknown[]) => { calls.push({ kind: "message", input, siteAccess: context[4], scope: tenant.get() });return { message: "ok" }; } },
   }) as StorefrontController;
   const request = { headers: { authorization: "Bearer synthetic-capability", origin: "https://own.example.test" } };
   return { tenant, calls, controller, request };
@@ -44,4 +44,15 @@ test("T69 storefront binds public knowledge to the admitted capability identity"
     assert.equal(message.scope?.userId, "buyer:verified-buyer");assert.equal(message.scope?.buyerGlobalUserId, "verified-buyer");
     assert.equal(message.scope?.correlationId, "original-correlation");assert.equal(message.input.global_user_id, "verified-buyer");
   });
+});
+
+test("the trusted resource and expiration come from the conversation token only", async () => {
+  const { controller, calls, request } = fixture();
+  await assert.rejects(controller.sendMessage("conversation", { user_message:"oi",cart_id:"another" },request), /conversation_cart_mismatch/);
+  await controller.sendMessage("conversation", { user_message:"oi", verified_cart_until:Number.MAX_SAFE_INTEGER } as never,request);
+  const messages = calls.filter(c => c.kind === "message");
+  assert.equal(messages.length,1);
+  assert.equal(messages[0].input.verified_cart_until,undefined);
+  assert.deepEqual(messages[0].siteAccess,{merchantId:"own",resourceId:"conversation",expiresAt:1912345678});
+  assert.equal(messages[0].input.cart_id,"conversation");
 });

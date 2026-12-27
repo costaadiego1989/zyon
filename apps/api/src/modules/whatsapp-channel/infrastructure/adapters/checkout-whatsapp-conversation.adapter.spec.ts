@@ -13,8 +13,8 @@ test("WhatsApp invokes the checkout engine using the tenant session and renders 
       payment_intent: { status: "pending", copy_paste: "PIX-CODE" },
     } };
   } } as any, { getSession: async (merchant: string, session: string) => merchant === "m1" && session === "s1" ? { merchantId: "m1", sessionId: "s1", conversationId: "conv1" } : undefined } as any);
-  const result = await adapter.respond({ merchantId: "m1", checkoutSessionId: "s1", message: "Produtos" });
-  assert.deepEqual(request, { merchant_id: "m1", session_id: "s1", conversation_id: "conv1", user_message: "Produtos" });
+  const result = await adapter.respond({ merchantId: "m1", checkoutSessionId: "s1", message: "Produtos", requestId: "message_test_00001" });
+  assert.deepEqual(request, { merchant_id: "m1", session_id: "s1", conversation_id: "conv1", user_message: "Produtos", message_id: "message_test_00001" });
   assert.match(result.agentMessage, /Produto real/);
   assert.match(result.agentMessage, /12,50/);
   assert.match(result.agentMessage, /PIX-CODE/);

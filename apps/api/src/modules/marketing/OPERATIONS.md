@@ -84,8 +84,27 @@ blindly. Reconcile the provider ID and signed callback before deciding on a new
 campaign. An uncertain template submission retains its deterministic name;
 **Atualizar situação do template** reads that name rather than creating it again.
 Paused campaigns display the reason. Failed imports can be started again;
-completed batches remain safe to repeat. Revenue attribution remains absent
-until a traceable campaign/order relationship exists.
+completed batches remain safe to repeat.
+
+## Local report and conversation context
+
+The campaign report is a read-only projection scoped to the merchant. For BRL
+orders it uses the latest eligible direct WhatsApp reply in the 168 hours
+before payment. It requires the approved text and version, delivery or read
+receipts, consent, authenticated reply evidence, the same buyer and cart, and
+a reconciled payment. Completed refunds reduce the order total. Ambiguous
+payments, tied replies across campaigns and competing ad clicks are excluded.
+Missing evidence or more than 10,000 candidate rows leaves revenue unavailable.
+A fully refunded matched order can yield zero. Never infer a campaign from a
+phone number or reconstruct the reply context for an older inbox event.
+
+Only the current human assignee can read the cart on the first page of a
+conversation. Site access expires at the earlier of the verified conversation
+capability and the cart expiry. Native WhatsApp requires an active session on
+the matching device for that contact. A closed, ambiguous or expired cart
+is unavailable. The panel shows saved items and their discounted total.
+When payment is pending, check the current attempt before asking for another.
+The summary cannot grant a discount, change a price or authorize a payment.
 
 ## Local evidence
 

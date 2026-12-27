@@ -38,7 +38,7 @@ function setup() {
     isPhoneRegistered: async () => { calls.registered++; return true; },
   };
   const repo = { findByMerchantId: async () => structuredClone(config) } as any;
-  const useCase = new ConfigureWhatsAppUseCase(repo, store, authorization, { execute: async () => { calls.templates++; } } as any);
+  const useCase = new ConfigureWhatsAppUseCase(repo, store, authorization, { assertCanAcceptNewSales: async () => {} } as any, { execute: async () => { calls.templates++; } } as any);
   return {
     useCase, authorization, calls, writes,
     config: () => config,
@@ -209,4 +209,35 @@ test("a cancelled or rejected renewal preserves the existing valid grant",async 
   assert.equal(result.status,"active");
   assert.equal(s.config().enabled,true);
   assert.deepEqual(s.config().credentials,credentials);
+});
+
+test("disabled sales permission blocks activation of a registered number but allows disabling it", async () => {
+  const s = setup();
+  s.setConfig({ status: "ACTIVE", credentials: { registrationStatus: "REGISTERED" } });
+  (s.useCase as any).sales = { assertCanAcceptNewSales: async (id: string, _now: Date, scope: any) => {
+    assert.equal(id, input.merchantId);
+    assert.equal(scope.channel, "whatsapp");
+    throw new ForbiddenException({ code: "merchant_sales_unavailable" });
+  } };
+  await assert.rejects(s.useCase.setEnabled(input.merchantId, true), ForbiddenException);
+  assert.equal(s.writes.length, 0);
+  await s.useCase.setEnabled(input.merchantId, false);
+  assert.equal(s.config().enabled, false);
+});
+
+test("a refused signup never contacts Meta and an already enabled number can renew for support", async t => {
+  const s = setup();
+  t.mock.method(s.useCase, "settings", () => ({ configured: true, appId: "12345", configId: "12345" }));
+  (s.useCase as any).sales = { assertCanAcceptNewSales: async () => {
+    throw new ForbiddenException({ code: "merchant_sales_suspended" });
+  } };
+  await assert.rejects(s.useCase.connectViaEmbeddedSignup(input), ForbiddenException);
+  assert.equal(s.calls.authorize, 0);
+  assert.equal(s.writes.length, 0);
+  s.setConfig({ status: "ACTIVE", enabled: true, whatsappNumber: assets.whatsappNumber.slice(1),
+    credentials: { wabaId: input.wabaId, phoneNumberId: input.phoneNumberId, registrationStatus: "REGISTERED" } });
+  await s.useCase.connectViaEmbeddedSignup(input);
+  assert.equal(s.config().enabled, true);
+  await s.useCase.disconnect(input.merchantId);
+  assert.equal(s.config().enabled, false);
 });

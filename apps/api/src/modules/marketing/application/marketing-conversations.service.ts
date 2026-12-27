@@ -1,3 +1,4 @@
+import { canReadCart } from "../domain/handoff-cart.js";
 import { Inject, Injectable } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import {
@@ -55,7 +56,7 @@ export class MarketingConversationsService {
       tx.conversations(limit, offset, filters)
     );
   }
-  async detail(merchantId: string, id: string, before?: string) {
+  async detail(merchantId: string, id: string, before?: string, actorId?: string) {
     await this.contacts.requirePlan(merchantId);
     let cursor: MarketingMessageCursor | undefined;
     if (before) {
@@ -96,10 +97,19 @@ export class MarketingConversationsService {
             message.status = "unknown";
             await tx.saveMessage(message);
           }
+        const contact = conversation.contactId ? await tx.contact(conversation.contactId) : null;
+        const now = this.clock.now();
+        const validContact = contact?.merchantId === merchantId && contact.id === conversation.contactId;
+        const eligible = conversation.channel === "site"
+          ? (conversation.siteCartUntil ?? 0) > now.getTime() && (!conversation.contactId || validContact)
+          : validContact && !!contact?.phone;
+        const cart = !cursor && conversation.merchantId === merchantId && canReadCart(conversation, actorId) && eligible
+          ? await tx.handoffCart?.(conversation, contact?.phone ?? null, now) ?? null
+          : null;
         const first = messages[0];
         return {
           conversation,
-          messages,
+          messages: messages.map(({replyToProviderMessageId: _privateReference, ...visible}) => visible),
           hasMore: rows.length > 50,
           before:
             rows.length > 50 && first
@@ -110,9 +120,8 @@ export class MarketingConversationsService {
                   })
                 ).toString("base64url")
               : null,
-          contact: conversation.contactId
-            ? await tx.contact(conversation.contactId)
-            : null,
+          contact,
+          cart,
         };
       }
     );

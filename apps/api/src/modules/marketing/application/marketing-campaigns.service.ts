@@ -440,6 +440,9 @@ export class MarketingCampaignsService {
           unknown: 0,
         };
         for (const r of recipients) counts[r.status]++;
+        const attribution = recipients.some(r => (r.status === "delivered" || r.status === "read") &&
+          r.providerMessageId && r.campaignVersion === campaign.approvedVersion)
+          ? await tx.campaignRevenue?.(id) ?? null : null;
         return {
           campaign,
           counts,
@@ -447,7 +450,8 @@ export class MarketingCampaignsService {
           eligible: campaign.audience?.eligible ?? 0,
           excluded: campaign.audience?.excluded ?? {},
           reservedCents: campaign.reservedCents,
-          attributedRevenueCents: null,
+          attributedRevenueCents: attribution?.totalCents ?? null,
+          attribution,
         };
       }
     );

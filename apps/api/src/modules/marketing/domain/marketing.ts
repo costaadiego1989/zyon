@@ -60,6 +60,7 @@ export interface MarketingContact {
 }
 
 export interface MarketingConversation {
+  siteCartUntil?: number;
   id: string;
   merchantId: string;
   contactId: string | null;
@@ -77,6 +78,8 @@ export interface MarketingConversation {
 }
 
 export interface MarketingMessage {
+  /** Retained only for a consented, verified buyer response. */
+  replyToProviderMessageId?: string;
   interactionKind?: import("../../../shared/contracts/conversation-interaction.js").ConversationInteractionKind;
   id: string;
   merchantId: string;

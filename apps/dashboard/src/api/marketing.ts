@@ -36,6 +36,7 @@ export interface MarketingContact {
   interests: string[];
 }
 export interface MarketingConversation {
+  pendingQuestion?: string | null;
   id: string;
   contactId: string | null;
   channel: "site" | "whatsapp" | "unknown";
@@ -67,6 +68,14 @@ export interface MarketingMessage {
   authorId: string | null;
 }
 export interface MarketingConversationDetail {
+  cart?: {
+    source: "whatsapp" | "site";
+    stage: "cart" | "checkout" | "pending_payment" | "changed";
+    updatedAt: string;
+    expiresAt: string;
+    totalCents: number;
+    items: { name: string; variant: string; quantity: number }[];
+  } | null;
   conversation: MarketingConversation;
   messages: MarketingMessage[];
   contact: MarketingContact | null;
@@ -158,6 +167,14 @@ export interface MarketingCampaignReport {
   excluded: Record<string, number>;
   reservedCents: number;
   attributedRevenueCents: null | number;
+  attribution?: {
+    currency: "BRL";
+    windowHours: 168;
+    firstPaidAt: string;
+    lastPaidAt: string;
+    totalCents: number;
+    orders: { orderId:string; paidAt:string; grossCents:number; refundedCents:number; netCents:number }[];
+  } | null;
 }
 export interface MarketingSettings {
   timezone: string;

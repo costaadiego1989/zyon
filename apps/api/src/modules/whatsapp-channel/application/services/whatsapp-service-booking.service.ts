@@ -34,7 +34,8 @@ const record = (value: unknown): Record<string, any> => value && typeof value ==
 export class WhatsAppServiceBookingService {
   constructor(private readonly prisma: PrismaClient, private readonly authority: WhatsAppServiceBookingAuthority,
     private readonly booking: ServiceBookingService, private readonly holds: ServiceSlotHoldsService,
-    private readonly publicReader = new PublicServiceBookingReader(prisma)) {}
+    private readonly publicReader = new PublicServiceBookingReader(prisma),
+    private readonly sales?: import("../../../payment/application/services/order-quota.service.js").OrderQuotaService) {}
 
   private async publicPublishedRead<T>(context: NativePublicServiceDispatchContext, read: (tx: Prisma.TransactionClient) => Promise<T>) {
     return this.prisma.$transaction(async tx => {
@@ -328,7 +329,7 @@ export class WhatsAppServiceBookingService {
           const commandId = "wa-service-" + createHash("sha256").update(JSON.stringify([context.scope.merchantId, context.scope.sessionId,
             context.scope.buyer.globalUserId, prepared.cart_fingerprint])).digest("hex");
           const result = await confirmServiceAppointment(tx, { merchantId: context.scope.merchantId, sessionId: context.scope.sessionId,
-            globalUserId: context.scope.buyer.globalUserId, origin: "whatsapp" }, { commandId, cartFingerprint: prepared.cart_fingerprint });
+            globalUserId: context.scope.buyer.globalUserId, origin: "whatsapp" }, { commandId, cartFingerprint: prepared.cart_fingerprint }, { sales: this.sales });
           // Clear only this confirmed, unchanged service source through the
           // existing cart writer. A later cart edit or another binding survives.
           if (prepared.source_cart_fingerprint) {

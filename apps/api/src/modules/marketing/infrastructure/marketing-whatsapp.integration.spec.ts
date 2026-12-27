@@ -21,15 +21,16 @@ import {
 import { SendWhatsAppResponseUseCase } from "../../whatsapp-channel/application/use-cases/send-whatsapp-response.use-case.js";
 import { WhatsAppWebhookController } from "../../whatsapp-channel/presentation/http/whatsapp-webhook.controller.js";
 
-async function setup() {
-  const f = marketingTestFixture();
+async function setup(account?: string) {
+  // The native channel checks the actual 24-hour service window.
+  const f = { ...marketingTestFixture(), now: new Date().toISOString() };
   const clock = { now: () => new Date(f.now) };
   const contacts = new MarketingContactsService(
     f.repository,
     {
       plan: async () => "growth",
       buyer: async () => null,
-      verifiedAccount: async () => null,
+      verifiedAccount: async () => account ? { id:account, name:null, email:null, verifiedPhone:"5511999991234" } : null,
       blockedByPreference: async () => false,
     },
     clock
@@ -163,15 +164,15 @@ test("release native Meta identifies the phone before a checkout session exists"
     const contact=(await f.contacts.list(f.merchantId,{limit:10,offset:0})).items[0];
     assert.equal(contact.phone,"5511999991234");
     assert.equal(contact.name,null);
-    assert.equal(f.prompts.length,0);
-    assert.equal(f.sent[0].kind,"opening");
+    assert.equal(f.prompts.length,1);
+    assert.deepEqual(f.sent.map(m => m.kind), ["service", "opening"]);
     await f.incoming.execute(f.input(MARKETING_DECLINE,"native-choice"));
     assert.equal(f.prompts[0].message,"Quero tênis");
     assert.equal(f.sent.filter(m=>m.kind === "service").length,1);
   } finally {await f.cleanup();}
 });
 
-test("release native opening retains an interpreted attachment as reference across the buyer choice",async()=>{
+test("native service uses the attachment once before the optional consent choice",async()=>{
   const f=await setup();
   try {
     f.media.interpret=async()=>({kind:"attachment_context",context:"Referência do anexo: tênis azul"});
@@ -179,8 +180,9 @@ test("release native opening retains an interpreted attachment as reference acro
     first.metaMedia={id:"photo-id",mimeType:"image/jpeg"};
     const {inboxClaim:_,...payload}=first;first.inboxClaim!.payload=payload;
     await f.incoming.execute(first);
-    assert.equal(f.prompts.length,0);
+    assert.equal(f.prompts.length,1);
     await f.incoming.execute(f.input(MARKETING_DECLINE,"photo-choice"));
+    assert.equal(f.prompts.length,1);
     assert.equal(f.prompts[0].message,"Procuro o produto desta foto");
     assert.equal(f.prompts[0].attachmentContext,"Referência do anexo: tênis azul");
     assert.equal(f.session.conversationState.marketingPendingAttachment,undefined);
@@ -209,18 +211,17 @@ test("release native Meta blocks a generated response when an agent takes over b
   } finally {await f.cleanup();}
 });
 
-test("MKT-02/1 WhatsApp pipeline asks once before service and resumes the original request after decline", async () => {
+test("MKT-02/1 WhatsApp answers once before asking for consent and never repeats the answer after decline", async () => {
   const f = await setup();
   try {
     await f.incoming.execute(f.input("Preciso de tênis", "first"));
     await f.incoming.execute(f.input("Preciso de tênis", "first"));
-    assert.equal(f.sent.length, 1);
-    assert.equal(f.sent[0].kind, "opening");
-    assert.equal(f.prompts.length, 0);
+    assert.deepEqual(f.sent.map(m => m.kind), ["service", "opening"]);
+    assert.equal(f.prompts.length, 1);
     await f.incoming.execute(f.input(MARKETING_DECLINE, "choice"));
     assert.equal(f.prompts[0].message, "Preciso de tênis");
     assert.equal(f.prompts[0].requestId, "first");
-    assert.equal(f.sent.at(-1)?.kind, "service");
+    assert.deepEqual(f.sent.map(m => m.kind), ["service", "opening"]);
     await f.incoming.execute(f.input(MARKETING_DECLINE, "choice"));
     await f.incoming.execute(f.input("Preciso de tênis", "first"));
     assert.equal(f.sent.filter((m) => m.kind === "service").length, 1);
@@ -233,7 +234,7 @@ test("MKT-02/1 WhatsApp pipeline asks once before service and resumes the origin
     const history = await f.port.history(f.merchantId, "whatsapp", "checkout");
     assert.deepEqual(
       history?.map((m) => m.role),
-      ["buyer", "system", "buyer", "ai"]
+      ["buyer", "ai", "system", "buyer"]
     );
   } finally {
     await f.cleanup();
@@ -442,6 +443,7 @@ test("MKT-06/5 only a signed Meta callback updates the scoped message and native
                 messages: [
                   {
                     id: "native-choice",
+                    context: { id:"wamid.original" },
                     from: "5511999991234",
                     type: "interactive",
                     interactive: {
@@ -466,7 +468,7 @@ test("MKT-06/5 only a signed Meta callback updates the scoped message and native
       /invalid_meta_signature/
     );
     assert.equal(
-      (await f.port.history(f.merchantId, "whatsapp", "checkout"))?.at(-1)
+      (await f.port.history(f.merchantId, "whatsapp", "checkout"))?.find(m => m.role === "ai")
         ?.status,
       "accepted"
     );
@@ -480,12 +482,37 @@ test("MKT-06/5 only a signed Meta callback updates the scoped message and native
       rawBody,
     } as never);
     assert.equal(
-      (await f.port.history(f.merchantId, "whatsapp", "checkout"))?.at(-1)
+      (await f.port.history(f.merchantId, "whatsapp", "checkout"))?.find(m => m.role === "ai")
         ?.status,
       "read"
     );
     assert.equal((choice as { body: string }).body, MARKETING_DECLINE);
+    assert.equal((choice as { replyToProviderMessageId:string }).replyToProviderMessageId, "wamid.original");
   } finally {
     await f.cleanup();
   }
+});
+
+test("only a verified current, consented WhatsApp response records its original message privately",async()=>{
+  const f=await setup("verified-account");
+  try {
+    const send = async (id:string, text:string, match=true) => {
+      const input=f.input(text,id);
+      input.replyToProviderMessageId="wamid.campaign";
+      const {inboxClaim,...payload}=input;
+      inboxClaim!.payload={...payload,authenticatedAccount:{provider:"META_CLOUD",accountId:"44"}};
+      if (!match) input.replyToProviderMessageId="wamid.changed";
+      await f.incoming.execute(input);
+    };
+    await send("before","Oi");
+    await send("grant",MARKETING_ACCEPT);
+    await send("changed","Quero entender",false);
+    await send("after","Quero o produto");
+    await send("stop","PARAR");
+    const c=(await f.conversations.list(f.merchantId)).items[0];
+    const stored=await f.repository.transaction(f.merchantId,"private",tx=>tx.messages(c.id));
+    assert.deepEqual(stored.filter(x=>x.replyToProviderMessageId).map(x=>x.providerMessageId),["after"]);
+    const detail=await f.conversations.detail(f.merchantId,c.id);
+    assert.equal(JSON.stringify(detail).includes("wamid.campaign"),false);
+  } finally {await f.cleanup();}
 });

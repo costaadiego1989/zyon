@@ -1,3 +1,5 @@
+import { withWhatsAppCartAdmission } from "../../../../shared/whatsapp/whatsapp-cart-admission.js";
+import { OrderQuotaService } from "../../../payment/application/services/order-quota.service.js";
 import { CheckoutConversionService } from "../../../checkout/application/services/checkout-conversion.service.js";
 import { conversionCharge } from "../../../checkout/application/services/conversion-response.service.js";
 import { answerConversion, conversionButtons } from "../../application/services/whatsapp-conversion-buttons.js";
@@ -64,6 +66,13 @@ function checkoutMessageId(source?: string): string {
   return "wa_" + createHash("sha256").update(source, "utf8").digest("hex");
 }
 
+const salesUnavailable = "Esta loja está temporariamente indisponível para novos pedidos. Para consultar uma compra, escolha Verificar pagamento ou fale com um atendente.";
+
+function isSalesSuspension(error: unknown): boolean {
+  return error instanceof ForbiddenException &&
+    (error.getResponse() as { code?: string }).code === "merchant_sales_suspended";
+}
+
 @Injectable()
 export class CheckoutWhatsAppConversationAdapter implements WhatsAppConversationPort {
   constructor(
@@ -94,11 +103,23 @@ export class CheckoutWhatsAppConversationAdapter implements WhatsAppConversation
     @Optional() private readonly serviceBooking?: WhatsAppServiceBookingService,
     @Optional() private readonly conversionResponses?: ConversionResponseService,
     @Optional() private readonly conversion?: CheckoutConversionService,
+    @Inject(OrderQuotaService) private readonly sales?: OrderQuotaService,
   ) {}
+
+  private async assertSales(merchantId: string, tx?: import("@prisma/client").Prisma.TransactionClient) {
+    await this.sales?.assertCanAcceptNewSales(merchantId, new Date(), { channel: "whatsapp" }, tx);
+  }
+
+  private restricted(error: unknown, state: WhatsAppConversationState, merchantName: string): WhatsAppStructuredResponse {
+    if (!isSalesSuspension(error)) throw error;
+    return { agentMessage: salesUnavailable, quickReplies: ["Falar com atendente"], blocks: [], state, merchantName };
+  }
 
   async respondServiceBooking(input: Parameters<NonNullable<WhatsAppConversationPort["respondServiceBooking"]>>[0]): Promise<WhatsAppStructuredResponse> {
     if (!this.serviceBooking || !this.storeConfig) throw new Error("whatsapp_service_dispatcher_unavailable");
     const config = await this.storeConfig.executeForMerchant(input.merchantId);
+    try { await this.assertSales(input.merchantId); }
+    catch (error) { return this.restricted(error, input.state, config.name); }
     const response = await this.serviceBooking.respond(input, (state, session) => this.checkoutUi({ session_id: session.sessionId,
       experience: buildExperienceFromSession(session, { merchantName: config.name, serviceFee: this.experienceConfig?.platformFeeBrl }),
       missing_fields: missingFieldsForStage(session, deriveChatStage(session)) }, state, config.name, input.message, input.merchantId));
@@ -108,6 +129,11 @@ export class CheckoutWhatsAppConversationAdapter implements WhatsAppConversation
   async respond(input: Parameters<WhatsAppConversationPort["respond"]>[0]) {
     const session = await this.sessions.getSession(input.merchantId, input.checkoutSessionId);
     if (!session || session.merchantId !== input.merchantId) throw new NotFoundException("checkout_session_not_found");
+    try { await this.assertSales(input.merchantId); }
+    catch (error) {
+      if (!isSalesSuspension(error)) throw error;
+      return { agentMessage: salesUnavailable, quickReplies: ["Falar com atendente"] };
+    }
     const benefitResponse = await this.benefits?.respond(session, input.message);
     if (benefitResponse) return benefitResponse;
     if (this.cashback) {
@@ -163,10 +189,39 @@ export class CheckoutWhatsAppConversationAdapter implements WhatsAppConversation
         throw new ForbiddenException("whatsapp_recovered_checkout_owner_required");
     }
     const config = await this.storeConfig.executeForMerchant(input.merchantId);
+    try {
+      await this.assertSales(input.merchantId);
+    } catch (error) {
+      if (!isSalesSuspension(error)) throw error;
+      // Only the existing account hub and an authenticated payment lookup may
+      // run here. Never forward a blocked turn to the agent or a cart tool.
+      const hub = await this.buyerHub?.handle(input, config.name, config.cashbackEnabled === true);
+      if (hub?.kind === "reply") return hub.response;
+      if (input.state.checkoutSessionId && /^verificar pagamento$/i.test(input.message.trim()) &&
+          (!input.action || input.action.kind === "message")) {
+        const session = await this.sessions.getSession(input.merchantId, input.state.checkoutSessionId);
+        if (session?.merchantId === input.merchantId && session.sessionId === input.state.checkoutSessionId &&
+            session.cart.cart_ref === input.state.conversationId && session.customer?.phone_verified === true &&
+            session.customer.phone?.replace(/\D/g, "") === input.buyer.phone.replace(/\D/g, "")) {
+          const state = await this.syncPayment(input.merchantId, { ...input.state, stage: "checkout" });
+          if (state.payment) return this.checkoutUi({ session_id: session.sessionId, resumePayment: true,
+            experience: buildExperienceFromSession(session, { merchantName: config.name, serviceFee: this.experienceConfig?.platformFeeBrl })
+          }, state, config.name, input.message, input.merchantId);
+        }
+      }
+      return this.restricted(error, input.state, config.name);
+    }
     let resolvedBuyerId = input.buyer.globalUserId;
     const serviceInput = input.verifiedSender ? { merchantId: input.merchantId, state: input.state, verifiedSender: input.verifiedSender, message: input.message, action: input.action } : undefined;
     const entry = serviceInput ? await this.serviceBooking?.entry(serviceInput) : undefined;
-    const rawTurn = entry ?? await this.respondStoreTurn(input, config, buyerId => { resolvedBuyerId = buyerId; });
+    let rawTurn: WhatsAppStructuredResponse;
+    try {
+      rawTurn = entry ?? await withWhatsAppCartAdmission({
+        merchantId: input.merchantId, check: tx => this.assertSales(input.merchantId, tx),
+      }, () => this.respondStoreTurn(input, config, buyerId => { resolvedBuyerId = buyerId; }));
+    } catch (error) {
+      return this.restricted(error, input.state, config.name);
+    }
     const checkout = serviceInput ? await this.serviceBooking?.decorateCheckout(serviceInput, rawTurn) : undefined;
     const turn = this.serviceBooking ? await this.serviceBooking.decorateMenu(input.merchantId, checkout ?? rawTurn) : checkout ?? rawTurn;
     const response = this.postCartOffers ? await this.postCartOffers.decorate(input.merchantId, turn, { buyerName: input.buyer.fullName }) : turn;

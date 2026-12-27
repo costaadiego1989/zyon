@@ -300,7 +300,9 @@ export class StorefrontController {
     return tenantContext.run({ merchantId: claims.merchantId, userId, role: "buyer",
       ...(globalUserId ? { buyerGlobalUserId: globalUserId } : {}), ...(correlationId ? { correlationId } : {}) },
       () => withAiMetering({ merchantId: claims.merchantId, conversationId: claims.resourceId, source: "storefront", costCenter: admittedVoice ? "voice" : "text", ...voiceContext },
-        () => deferredContext ? this.sendStoreMessage.execute(input, deferredContext, undefined, this.serviceBookingBridge?.capture({ headers: request.headers, conversationId: claims.resourceId })) : this.sendStoreMessage.execute(input, undefined, undefined, this.serviceBookingBridge?.capture({ headers: request.headers, conversationId: claims.resourceId }))));
+        () => this.sendStoreMessage.execute(input, deferredContext, undefined,
+          this.serviceBookingBridge?.capture({ headers: request.headers, conversationId: claims.resourceId }),
+          undefined, { merchantId: claims.merchantId, resourceId: claims.resourceId, expiresAt: claims.expiresAt })));
   }
 
   @Post("conversations/:conversationId/identity")

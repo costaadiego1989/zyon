@@ -61,6 +61,7 @@ export interface IncomingMessageInput {
   inboxClaim?: import("../../domain/ports/whatsapp-webhook-inbox.port.js").WhatsAppInboxClaim;
   /** Set only by the signature-verified Meta ingress, never by chat text. */
   adReferral?: { adId: string };
+  replyToProviderMessageId?: string;
   merchantId: string;
   deviceId: string;
   fromNumber: string;

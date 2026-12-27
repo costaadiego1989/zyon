@@ -124,3 +124,50 @@ it("CON-05 keeps the reply divider and textarea at full thread width", async () 
     host.remove();
   }
 });
+
+
+it.each([
+  ["seller-1", 60000, "2 × Camisa"],
+  ["seller-1", -1, "Carrinho indisponível"],
+  ["seller-2", 60000, null],
+] as const)("CON-06 scoped handoff for %s with expiry %d", async (assignee, expiry, expected) => {
+  const value = {
+    conversation: { ...item, id:"next", mode:"human", assignedUserId:assignee,
+      lastInboundAt:new Date().toISOString(),pendingQuestion:"Qual o prazo?" },
+    cart: { source:"whatsapp",updatedAt:new Date().toISOString(),expiresAt:new Date(Date.now()+expiry).toISOString(),
+      items:[{name:"Camisa",variant:"Azul",quantity:2}],totalCents:2400 },
+    contact:null,messages:[] as never[],
+  };
+  api.conversation.mockResolvedValueOnce(value);
+  await act(async () => root.render(<ConversationsPage me={{user_id:"seller-1"} as never} apiBaseUrl=""/>));
+  await next();
+  await click(".marketing-thread");
+  const summary = host.querySelector(".marketing-handoff");
+  if (expected === null) expect(summary).toBeNull();
+  else {
+    expect(summary?.textContent).toContain(expected);
+    expect(summary?.textContent).toContain("Qual o prazo?");
+    if (expiry>0) expect(summary?.textContent).toMatch(/Azul.*24,00/);
+    else expect(summary?.textContent).not.toContain("Camisa");
+  }
+});
+
+
+it("CON-07 site payment status expires even before the next poll", async () => {
+  const value = {
+    conversation: { ...item, id:"next", channel:"site", mode:"human", assignedUserId:"seller-1", lastInboundAt:new Date().toISOString() },
+    cart: { source:"site",stage:"pending_payment",updatedAt:new Date().toISOString(),expiresAt:new Date(Date.now()+1800).toISOString(),
+      items:[{name:"Camisa",variant:"Azul",quantity:2}],totalCents:2400 },
+    contact:null,messages:[] as never[],
+  };
+  api.conversation.mockResolvedValueOnce(value);
+  await act(async () => root.render(<ConversationsPage me={{user_id:"seller-1"}} apiBaseUrl=""/>));
+  await next();
+  await click(".marketing-thread");
+  const summary = () => host.querySelector(".marketing-handoff")?.textContent;
+  expect(summary()).toContain("Carrinho da vitrine");
+  expect(summary()).toContain("Pagamento pendente");
+  await act(async () => { await vi.advanceTimersByTimeAsync(1801); });
+  expect(summary()).toContain("Carrinho indisponível");
+  expect(summary()).not.toContain("Camisa");
+});

@@ -146,6 +146,10 @@ export class AcceptBubbleWhatsWebhookUseCase {
         id: input.metaMedia.id, mimeType: boundedString(input.metaMedia.mimeType, 128, false), name: boundedString(input.metaMedia.name, 200, false),
       } } : {}),
       ...(source === "META" && provider === "META_CLOUD" && input.adReferral && /^\d{1,40}$/.test(input.adReferral.adId) ? { adReferral: { adId: input.adReferral.adId } } : {}),
+      ...(account?.provider === "META_CLOUD" && input.providerTimestampVerified === true &&
+          typeof input.replyToProviderMessageId === "string" &&
+          /^wamid\.[A-Za-z0-9+_=/.-]{1,490}$/.test(input.replyToProviderMessageId)
+        ? { replyToProviderMessageId: input.replyToProviderMessageId } : {}),
       ...(input.providerTimestampVerified === true ? { providerTimestampVerified: true } : {}),
       ...(account ? { authenticatedAccount: account } : {}),
     };

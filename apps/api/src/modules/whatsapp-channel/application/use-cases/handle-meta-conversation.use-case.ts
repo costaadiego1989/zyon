@@ -36,6 +36,20 @@ interface SavedTurn { offerConsent?: boolean; marketingConversationId?: string; 
 
 /** Match the exact durable authenticated envelope before paying for media or
  * granting current-speech authority. MIME alone is never provenance. */
+// A message body or an internal replay without the authenticated inbox receipt cannot claim a sale.
+export function verifiedCampaignReply(input: IncomingMessageInput, claim: WhatsAppInboxClaim): string | undefined {
+  const payload = claim.payload;
+  if (claim.kind !== "message" || claim.merchantId !== input.merchantId || claim.deviceId !== input.deviceId ||
+      input.provider !== "META_CLOUD" || input.deviceId !== "META_CLOUD:" + claim.configId ||
+      !claim.leaseToken || !payload || !("fromNumber" in payload) || payload.ignored ||
+      payload.authenticatedAccount?.provider !== "META_CLOUD" || payload.providerTimestampVerified !== true ||
+      input.providerTimestampVerified !== true || payload.timestamp !== input.timestamp ||
+      payload.merchantId !== input.merchantId || payload.deviceId !== input.deviceId ||
+      payload.fromNumber !== input.fromNumber || input.replyToProviderMessageId !== payload.replyToProviderMessageId ||
+      (input.providerMessageId && input.providerMessageId !== claim.eventId)) return;
+  return payload.replyToProviderMessageId;
+}
+
 function matchesMetaMediaEnvelope(input: IncomingMessageInput, claim: WhatsAppInboxClaim): boolean {
   if (!input.metaMedia || input.provider !== "META_CLOUD" || !input.deviceId.startsWith("META_CLOUD:") || input.deviceId.length <= 11
     || claim.kind !== "message" || claim.merchantId !== input.merchantId || claim.deviceId !== input.deviceId
@@ -166,6 +180,7 @@ export class HandleMetaConversationUseCase {
         relationship = await this.marketing.inbound({merchantId:input.merchantId, channel:"whatsapp", conversationKey,
           messageId:input.providerMessageId ?? claim.eventId, text:conversationHistoryText(message,8000),
           verifiedPhone:input.fromNumber, deviceId:input.deviceId,
+          verifiedReplyTo: verifiedCampaignReply(input, claim),
           receivedAt:new Date(input.providerTimestampVerified ? input.timestamp : Date.now()).toISOString()});
         // A preference click only records consent. Keep the existing actionable sales view and its revision.
         if (relationship.human || relationship.preferenceOnly) {await this.save(claim,{phase:"complete"});return;}

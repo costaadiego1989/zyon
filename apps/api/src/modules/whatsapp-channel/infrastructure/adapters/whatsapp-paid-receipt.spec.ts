@@ -76,3 +76,37 @@ test("an incompatible order cannot turn a rejected receipt projection into a pai
   assert.match(legacy.body, /Valor do pedido:/);
   assert.ok(!legacy.body.includes("Total pago: R$"));
 });
+
+test("restricted WhatsApp turns cannot sell, but a verified receipt is still retrievable", async () => {
+  const { ForbiddenException } = await import("@nestjs/common");
+  const { adapter } = fixture();
+  const input = { merchantId: "merchant", buyer: { globalUserId: "buyer", phone: "5521999990000" }, state };
+  (adapter as any).sales = { assertCanAcceptNewSales: async (id: string, _now: Date, scope: any) => {
+    assert.equal(id, "merchant");
+    assert.equal(scope.channel, "whatsapp");
+    throw new ForbiddenException({ code: "merchant_sales_suspended" });
+  } };
+  const denied = await adapter.respondStore({ ...input, message: "Quero comprar" });
+  assert.match(denied.agentMessage, /novos pedidos/i);
+  assert.equal(denied.blocks.length, 0);
+  assert.doesNotMatch(denied.agentMessage, /assinatura|plano|cota|trial/i);
+  const receipt = await adapter.respondStore({ ...input, message: "Verificar pagamento" });
+  assert.match(receipt.agentMessage, /Pagamento confirmado/);
+});
+
+test("a blocked WhatsApp payment lookup still checks the verified phone, cart and merchant", async () => {
+  const { ForbiddenException } = await import("@nestjs/common");
+  const f = fixture();
+  (f.adapter as any).sales = { assertCanAcceptNewSales: async () => {
+    throw new ForbiddenException({ code: "merchant_sales_suspended" });
+  } };
+  const original = { merchantId: "merchant", buyer: { globalUserId: "buyer", phone: "5521999990000" },
+    state, message: "Verificar pagamento" };
+  for (const input of [{ ...original, buyer: { ...original.buyer, phone: "5521999990001" } },
+    { ...original, state: { ...state, conversationId: "unrelated" } },
+    { ...original, merchantId: "unrelated" },
+    { ...original, action: { kind: "tool" as const, tool: "create_payment", args: {} } }]) {
+    assert.match((await f.adapter.respondStore(input)).agentMessage, /novos pedidos/i);
+  }
+  assert.equal(f.statusReads(), 0);
+});

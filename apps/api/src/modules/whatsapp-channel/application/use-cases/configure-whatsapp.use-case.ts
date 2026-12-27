@@ -3,6 +3,7 @@ import { WHATSAPP_CONFIG_REPOSITORY, type WhatsAppChannelConfigEntity, type What
 import { WHATSAPP_ONBOARDING_STORE, TwilioOnboardingError, type OnboardingLease, type WhatsAppOnboardingStore } from "../../domain/ports/whatsapp-onboarding.port.js";
 import { TEMPLATE_PACKAGE_SUBMITTER, type TemplatePackageSubmitter } from "../../domain/ports/template-package-submitter.port.js";
 import { WHATSAPP_SIGNUP_AUTHORIZATION, type MetaCloudAuthorizedAssets, type WhatsAppSignupAuthorization } from "../../domain/ports/whatsapp-signup-authorization.port.js";
+import { OrderQuotaService } from "../../../payment/application/services/order-quota.service.js";
 import { randomInt } from "node:crypto";
 import { MetaNativeAssetsService } from "../services/meta-native-assets.service.js";
 
@@ -24,6 +25,7 @@ export class ConfigureWhatsAppUseCase {
     @Inject(WHATSAPP_CONFIG_REPOSITORY) private readonly configRepo: WhatsAppConfigRepository,
     @Inject(WHATSAPP_ONBOARDING_STORE) private readonly store: WhatsAppOnboardingStore,
     @Inject(WHATSAPP_SIGNUP_AUTHORIZATION) private readonly authorization: WhatsAppSignupAuthorization,
+    @Inject(OrderQuotaService) private readonly sales: OrderQuotaService,
     @Optional() @Inject(TEMPLATE_PACKAGE_SUBMITTER) private readonly templatePackage?: TemplatePackageSubmitter,
     @Optional() private readonly nativeAssets?: MetaNativeAssetsService,
   ) {}
@@ -92,12 +94,15 @@ export class ConfigureWhatsAppUseCase {
         throw new ConflictException("whatsapp_identity_change_requires_support");
       }
 
+      if (previous.status !== "ACTIVE") {
+        await this.sales.assertCanAcceptNewSales(input.merchantId, new Date(), { channel: "whatsapp" });
+      }
       const authorized = await this.authorization.authorize(input);
       if (previous.whatsappNumber && previous.whatsappNumber !== authorized.whatsappNumber.slice(1)) {
         throw new ConflictException("whatsapp_identity_change_requires_support");
       }
       await this.persistAuthorizedConnection(lease, authorized);
-      await this.subscribe(lease);
+      await this.subscribe(lease, previous.status === "ACTIVE" && previous.enabled);
     }, true);
   }
 
@@ -136,15 +141,15 @@ export class ConfigureWhatsAppUseCase {
     return { accessToken, wabaId, phoneNumberId, whatsappNumber: `+${number}` };
   }
 
-  private async subscribe(lease: OnboardingLease) {
+  private async subscribe(lease: OnboardingLease, renewingEnabled: boolean) {
     await this.authorization.subscribe(this.assets(lease.config));
     await this.store.save(lease, {
       credentials: { ...lease.config.credentials, subscriptionStatus: "SUBSCRIBED" },
     });
-    await this.activateRegisteredPhone(lease, lease.config.credentials.registrationStatus === "REGISTERED");
+    await this.activateRegisteredPhone(lease, lease.config.credentials.registrationStatus === "REGISTERED", renewingEnabled);
   }
 
-  private async activateRegisteredPhone(lease: OnboardingLease, registered: boolean) {
+  private async activateRegisteredPhone(lease: OnboardingLease, registered: boolean, renewingEnabled = false) {
     const activateTemplates = lease.config.status !== "ACTIVE";
     if (!registered) {
       if (lease.config.credentials.registrationStatus === "REGISTERING") {
@@ -166,6 +171,10 @@ export class ConfigureWhatsAppUseCase {
         }
         throw error;
       }
+    }
+    // Renewing the already active number keeps support and opt-outs available.
+    if (!renewingEnabled && !lease.config.enabled && lease.config.credentials.desiredEnabled !== false) {
+      await this.sales.assertCanAcceptNewSales(lease.config.merchantId, new Date(), { channel: "whatsapp" });
     }
     await this.store.save(lease, {
       status: "ACTIVE",
@@ -218,6 +227,7 @@ export class ConfigureWhatsAppUseCase {
   async setEnabled(merchantId: string, enabled: boolean) {
     return this.exclusive(merchantId, async lease => {
       if (enabled && lease.config.status !== "ACTIVE") throw new ConflictException("whatsapp_not_active");
+      if (enabled) await this.sales.assertCanAcceptNewSales(merchantId, new Date(), { channel: "whatsapp" });
       if (lease.config.provider === "BUBBLEWHATS") {
         if (enabled && !lease.config.webhookSecret?.trim()) throw new ServiceUnavailableException("whatsapp_webhook_secret_required");
         await this.store.save(lease, { enabled });

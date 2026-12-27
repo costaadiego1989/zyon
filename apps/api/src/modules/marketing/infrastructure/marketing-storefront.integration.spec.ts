@@ -35,14 +35,14 @@ async function setup() {
     port
   );
   const getHistory = new GetConversationHistoryUseCase({} as never, port);
-  const send = (text: string, overrides = {}) =>
+  const send = (text: string, overrides = {}, siteAccess?: { merchantId:string; resourceId:string; expiresAt:number }) =>
     useCase.execute({
       merchant_id: f.merchantId,
       conversation_id: "site-thread",
       user_message: text,
       message_id: randomUUID(),
       ...overrides,
-    });
+    }, undefined, undefined, undefined, undefined, siteAccess);
   return {
     ...f,
     port,
@@ -240,6 +240,68 @@ test("MKT-03/2 takeover during site generation suppresses the late reply and its
       false
     );
   } finally {
+    await f.cleanup();
+  }
+});
+
+
+test("site handoff needs a fresh authenticated cart and only shows the store's open checkout", async () => {
+  const f = await setup();
+  const merchantId = f.merchantId;
+  const other = randomUUID();
+  const cartId = "site-thread", sessionId = randomUUID();
+  const bound = {merchantId,sessionId:cartId};
+  const checkout = {merchantId,sessionId};
+  const now = Date.now();
+  const updatedAt = new Date(now - 5000);
+  const data = {sessionId:cartId,items:[{name:"Camisa",variantId:"v",quantity:1,unitPriceCents:979}],
+    total:979,discount:0,createdAt:new Date(now-6000),updatedAt,expiresAt:new Date(now+600000)};
+  const expires = now + 120000;
+  try {
+    await f.send("Oi");
+    const c = (await f.conversations.list(merchantId)).items[0];
+    const proof = {merchantId,resourceId:cartId,expiresAt:expires/1000};
+    await f.conversations.ownership(merchantId,c.id,"owner","claim",c.version);
+    const read = async (actor = "owner") => (await f.conversations.detail(merchantId,c.id,undefined,actor)).cart;
+    await f.db.storefrontCart.create({data:{...data,merchantId:other}});
+    await f.db.storefrontCart.create({data:{...data,merchantId}});
+    assert.equal(await read(),null);
+    await f.send("Sem vínculo", {cart_id:"another"},proof);
+    assert.equal(await read(),null);
+    await f.send("Prazo vencido", {cart_id:cartId},{...proof,expiresAt:(now-1)/1000});
+    assert.equal(await read(),null);
+    await f.send("Prazo inválido", {cart_id:cartId},{...proof,expiresAt:(now+86400000)/1000});
+    assert.equal(await read(),null);
+    await f.send("Preciso de ajuda", {cart_id:cartId},proof);
+    assert.equal(await read("other"),null);
+    const cart = await read();
+    assert.equal(cart?.source,"site");
+    assert.equal(cart?.stage,"cart");
+    assert.equal(cart?.totalCents,979);
+    assert.equal(cart?.expiresAt,new Date(expires).toISOString());
+    await f.db.checkoutSession.create({data:{...checkout,globalUserId:randomUUID(),conversationId:randomUUID(),
+      cart:{cart_ref:cartId},createdAt:new Date(now-3000),updatedAt:new Date(now-3000)}});
+    assert.equal((await read())?.stage,"checkout");
+    await f.db.storefrontCart.updateMany({where:bound,data:{updatedAt:new Date(now-1000)}});
+    assert.equal((await read())?.stage,"changed");
+    const payment = {...checkout,id:randomUUID(),idempotencyKey:randomUUID(),amountCents:979,
+      currency:"BRL",method:"pix",status:"pending"};
+    await f.db.paymentIntent.create({data:payment});
+    assert.equal((await read())?.stage,"pending_payment");
+    await f.db.paymentIntent.updateMany({where:checkout,data:{status:"approved"}});
+    assert.equal(await read(),null);
+    await f.db.paymentIntent.deleteMany({where:checkout});
+    await f.db.completedOrder.create({data:{...checkout,externalOrderId:randomUUID(),orderTotal:"9.79",currency:"BRL",completedAt:new Date()}});
+    assert.equal(await read(),null);
+    await f.db.completedOrder.deleteMany({where:checkout});
+    await f.db.storefrontCart.deleteMany({where:bound});
+    assert.equal(await read(),null);
+  } finally {
+    await f.db.completedOrder.deleteMany({where:checkout});
+    await f.db.paymentIntent.deleteMany({where:checkout});
+    await f.db.checkoutSession.deleteMany({where:checkout});
+    await f.db.storefrontCart.deleteMany({where:bound});
+    await f.db.storefrontCart.deleteMany({where:{merchantId:other,sessionId:cartId}});
     await f.cleanup();
   }
 });

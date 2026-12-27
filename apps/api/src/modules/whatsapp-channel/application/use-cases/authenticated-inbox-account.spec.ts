@@ -59,3 +59,21 @@ test("F100-1 legacy Twilio replay retains only the existing local timestamp exce
   assert.equal(isEquivalentLegacyAuthenticatedReplay(previous, digest(previous), { ...candidate, extra: "changed" }), false);
   assert.equal(isEquivalentLegacyAuthenticatedReplay(candidate, digest(candidate), { ...candidate, authenticatedAccount: { ...candidate.authenticatedAccount, accountId: "AC" + "b".repeat(32) } }), false);
 });
+
+
+test("Meta reply reference requires the exact authenticated account and verified time. A retry cannot upgrade legacy evidence",async()=>{
+  const f=fixture();
+  const proof={provider:"META_CLOUD" as const,accountId:meta.credentials.phoneNumberId};
+  const input={...message,providerTimestampVerified:true,replyToProviderMessageId:"wamid.abc"};
+  await f.accept.messageForAuthenticatedConfig(meta as never,"META","one",input,proof);
+  await f.accept.messageForAuthenticatedConfig(meta as never,"META","two",input,{...proof,accountId:"100"});
+  await f.accept.messageForAuthenticatedConfig(meta as never,"META","three",{...input,providerTimestampVerified:false},proof);
+  const current=f.events[0].payload as typeof input;
+  assert.equal(current.replyToProviderMessageId,"wamid.abc");
+  assert.equal(Object.hasOwn(f.events[1].payload,"replyToProviderMessageId"),false);
+  assert.equal(Object.hasOwn(f.events[2].payload,"replyToProviderMessageId"),false);
+  const {replyToProviderMessageId:_,...legacy}=current;
+  assert.equal(isEquivalentLegacyAuthenticatedReplay(legacy,digest(legacy),current),true);
+  assert.equal(isEquivalentLegacyAuthenticatedReplay(legacy,digest(legacy),{...current,body:"changed"}),false);
+  assert.equal(isEquivalentLegacyAuthenticatedReplay(current,digest(current),{...current,replyToProviderMessageId:"wamid.other"}),false);
+});

@@ -1,3 +1,5 @@
+import { verifiedCampaignRevenue } from "./verified-campaign-revenue.js";
+import { handoffCart } from "../domain/handoff-cart.js";
 import { Inject, Injectable } from "@nestjs/common";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { PRISMA_CLIENT } from "../../../shared/persistence/persistence.module.js";
@@ -111,6 +113,47 @@ class PrismaMarketingTransaction implements MarketingTransaction {
       Prisma.sql`SELECT data FROM marketing_contacts WHERE ${where} ORDER BY updated_at DESC,id DESC LIMIT ${q.limit} OFFSET ${q.offset}`
     );
     return { items, total: Number(count[0].total) };
+  }
+  async handoffCart(c: MarketingConversation, phone: string | null, now: Date) {
+    if (c.merchantId !== this.merchantId || !c.externalId) return null;
+    const site = c.channel === "site";
+    if (site) {
+      if (!Number.isSafeInteger(c.siteCartUntil) || (c.siteCartUntil ?? 0) <= now.getTime()) return null;
+    } else if (c.channel !== "whatsapp" || !c.deviceId?.startsWith("META_CLOUD:") ||
+        !phone || !/^[1-9]\d{7,14}$/.test(phone)) return null;
+
+    // Conversation capability and cart have the same resource on the site.
+    // Native WhatsApp additionally requires the exact active session and device.
+    const native = site ? Prisma.empty : Prisma.sql`
+      JOIN whatsapp_sessions ws ON ws.merchant_id = sc.merchant_id
+        AND ws.conversation_state->>'conversationId' = sc.session_id
+        AND ws.device_id = ${c.deviceId} AND ws.buyer_phone = ${phone}
+        AND ws.status = 'active' AND ws.conversation_state->>'version' = '1'`;
+    const rows = await this.db.$queryRaw<Array<{
+      stage: "cart" | "checkout" | "pending_payment" | "changed" | "closed";
+    }>>(Prisma.sql`
+      SELECT sc.items, sc.total, sc.discount, sc.updated_at AS "updatedAt", sc.expires_at AS "expiresAt",
+        CASE WHEN coalesce(flow.closed, false) THEN 'closed'
+             WHEN coalesce(flow.pending, false) THEN 'pending_payment'
+             WHEN flow.latest IS NULL THEN 'cart'
+             WHEN sc.updated_at > flow.latest THEN 'changed'
+             ELSE 'checkout' END AS stage
+      FROM storefront_carts sc ${native}
+      LEFT JOIN LATERAL (
+        SELECT max(cs.created_at) AS latest,
+          bool_or(o.id IS NOT NULL OR pi.status IN ('approved','refunded') OR pi.status LIKE 'chargeback%') AS closed,
+          bool_or(pi.status IN ('pending','requires_action')) AS pending
+        FROM checkout_sessions cs
+        LEFT JOIN completed_orders o ON o.merchant_id = cs.merchant_id AND o.session_id = cs.session_id
+        LEFT JOIN payment_intents pi ON pi.merchant_id = cs.merchant_id AND pi.session_id = cs.session_id
+        WHERE cs.merchant_id = sc.merchant_id AND cs.cart->>'cart_ref' = sc.session_id
+          AND cs.created_at >= sc.created_at
+      ) flow ON true
+      WHERE sc.merchant_id = ${this.merchantId} AND sc.session_id = ${c.externalId}
+        AND sc.expires_at > ${now} LIMIT 2`);
+    const row = rows[0];
+    if (rows.length !== 1 || !row || row.stage === "closed") return null;
+    return handoffCart(row, now, site ? "site" : "whatsapp", row.stage, site ? c.siteCartUntil : undefined);
   }
   conversation(id: string) {
     return this.one<MarketingConversation>(
@@ -387,6 +430,9 @@ class PrismaMarketingTransaction implements MarketingTransaction {
       c.scheduledAt ? new Date(c.scheduledAt) : null
     },${new Date(c.updatedAt)},${JSON.stringify(c)}::jsonb)
       ON CONFLICT(merchant_id,id) DO UPDATE SET status=EXCLUDED.status,scheduled_at=EXCLUDED.scheduled_at,updated_at=EXCLUDED.updated_at,data=EXCLUDED.data`;
+  }
+  campaignRevenue(id: string) {
+    return verifiedCampaignRevenue(this.db, this.merchantId, id);
   }
   recipients(id: string) {
     return this.many<MarketingRecipient>(

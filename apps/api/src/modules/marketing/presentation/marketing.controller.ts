@@ -154,11 +154,8 @@ export class MarketingController {
     @Param("id", new ParseUUIDPipe()) id: string,
     @Query() query: MarketingMessagesQueryDto
   ) {
-    return this.conversations.detail(
-      this.actor(request).tenantId,
-      id,
-      query.before
-    );
+    const actor = this.actor(request);
+    return this.conversations.detail(actor.tenantId, id, query.before, actor.userId);
   }
   @Post("conversations/:id/ownership")
   ownership(

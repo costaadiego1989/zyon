@@ -62,6 +62,10 @@ export interface MerchantMarketingMessaging {
   }): Promise<MerchantMarketingSendResult>;
 }
 export interface MarketingInboundMessage {
+  /** Internal storefront proof. Never supplied by an import or message payload. */
+  verifiedCartUntil?: number;
+  /** Quoted message from verified WhatsApp ingress, never free-form content. */
+  verifiedReplyTo?: string;
   merchantId: string;
   channel: "site" | "whatsapp";
   conversationKey: string;

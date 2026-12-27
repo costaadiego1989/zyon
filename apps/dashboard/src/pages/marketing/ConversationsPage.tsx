@@ -175,7 +175,10 @@ export function ConversationsPage({
             };
           });
       } catch (error) {
-        if (active) setError(marketingError(error));
+        if (active) {
+          setDetail(previous => previous ? { ...previous, cart: null } : null);
+          setError(marketingError(error));
+        }
       } finally {
         pending = false;
       }
@@ -187,6 +190,18 @@ export function ConversationsPage({
       clearInterval(timer);
     };
   }, [api, selected]);
+  const cartExpiry = detail?.cart?.expiresAt;
+  useEffect(() => {
+    if (!cartExpiry) return;
+    const expire = () => setDetail(previous => previous?.cart?.expiresAt === cartExpiry
+      ? { ...previous, cart: null } : previous);
+    const remaining = Date.parse(cartExpiry) - Date.now();
+    if (!Number.isFinite(remaining) || remaining <= 0) { expire(); return; }
+    // Longer-lived carts are also checked on each refresh and render.
+    if (remaining > 2147483647) return;
+    const timer = setTimeout(expire, remaining);
+    return () => clearTimeout(timer);
+  }, [cartExpiry]);
   const filter = (
     key: "channel" | "mode" | "assignment" | "search",
     value: string
@@ -205,7 +220,7 @@ export function ConversationsPage({
       );
       if (currentId.current === id)
         setDetail((previous) =>
-          previous ? { ...previous, conversation } : previous
+          previous ? { ...previous, conversation, cart: null } : previous
         );
       setRevision((value) => value + 1);
     } catch (error) {
@@ -283,6 +298,8 @@ export function ConversationsPage({
       setOlder(false);
     }
   };
+  const lastBuyer = detail?.messages.slice().reverse().find(message => message.role === "buyer");
+  const cart = detail?.cart && Date.parse(detail.cart.expiresAt) > Date.now() ? detail.cart : null;
   const conversation = detail?.conversation;
   const own =
     conversation?.mode === "human" &&
@@ -481,6 +498,29 @@ export function ConversationsPage({
                       )}
                     </div>
                   </header>
+                  {own && (
+                    <section className="marketing-handoff" aria-label="Resumo do atendimento">
+                      <strong>Conversa · {originLabel(detail.conversation.channel)}</strong>
+                      {detail.conversation.pendingQuestion
+                        ? <p>Dúvida pendente · {detail.conversation.pendingQuestion}</p>
+                        : lastBuyer && <p>Última mensagem do comprador · {lastBuyer.content}</p>}
+                      {cart ? (
+                        <>
+                          <p>{cart.source === "site" ? "Carrinho da vitrine" : "Carrinho do WhatsApp"} atualizado em {new Date(cart.updatedAt).toLocaleString("pt-BR")}</p>
+                          <p>{cart.stage === "pending_payment"
+                            ? "Pagamento pendente. Confira a tentativa atual antes de pedir outro pagamento."
+                            : cart.stage === "changed"
+                            ? "Carrinho alterado após a abertura do checkout. Confira os itens com o comprador."
+                            : cart.stage === "checkout" ? "Checkout iniciado." : "Carrinho em aberto."}</p>
+                          <ul>{cart.items.map((item, index) =>
+                            <li key={index}>{item.quantity} × {item.name} · {item.variant}</li>)}</ul>
+                          <p>Total dos itens após desconto · {(cart.totalCents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</p>
+                          <small>Confira preço, estoque e regras antes de alterar o pedido. O checkout confirma frete e total final.</small>
+                        </>
+                      ) : <p>Carrinho indisponível</p>}
+                      {expired && <p>Aguarde uma nova mensagem para responder no WhatsApp.</p>}
+                    </section>
+                  )}
                   {detail.hasMore && (
                     <Button
                       variant="ghost"

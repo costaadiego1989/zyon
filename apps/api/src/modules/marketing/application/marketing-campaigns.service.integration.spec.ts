@@ -356,3 +356,77 @@ test("MKT-06/4 unknown template submission keeps a durable name and reconciles w
     await f.cleanup();
   }
 });
+
+
+test("only a delivered exact campaign with a verified reply and reconciled payment earns revenue", async () => {
+  const f = await setup();
+  const merchantId=f.merchantId, accountId=randomUUID(), contactId=f.selectedContact.id;
+  const sessionId=randomUUID(),cartId=randomUUID(),conversationId=randomUUID();
+  const scope={merchantId,sessionId};
+  const sentAt=Date.parse(f.now)+1000, replyAt=sentAt+1000;
+  const paidAt=replyAt+168*3600000;
+  const approved=(ms:number)=>[{status:"approved",occurredAt:new Date(ms).toISOString()}];
+  try {
+    await f.db.merchant.create({data:{id:merchantId,name:"Synthetic campaign QA"}});
+    const c=await f.approved();
+    const report=()=>f.service.report(merchantId,c.id);
+    const provider="wamid."+randomUUID();
+    const version=c.version;
+    await f.repository.transaction(merchantId,"seed-verified",async tx=>{
+      const recipient=(await tx.recipients(c.id))[0];
+      await tx.saveContact({...f.selectedContact,accountId});
+      await tx.saveConversation({id:conversationId,merchantId,channel:"whatsapp",externalId:cartId,contactId,
+        mode:"ai",version:1,lastInboundAt:f.now,updatedAt:f.now,assignedUserId:null,deviceId:"META_CLOUD:qa",
+        openingChoice:"granted",pendingQuestion:null});
+      await tx.saveRecipient({...recipient,providerMessageId:provider,status:"delivered",campaignVersion:version});
+      await tx.appendMessage({id:randomUUID(),merchantId,conversationId,dedupKey:"campaign:"+recipient.id,role:"system",
+        content:c.body,status:"delivered",campaignId:c.id,authorId:c.approvedBy,createdAt:new Date(sentAt).toISOString(),providerMessageId:provider});
+      for (const ms of [replyAt-1,replyAt]) await tx.appendMessage({id:randomUUID(),merchantId,conversationId,
+        dedupKey:randomUUID(),role:"buyer",content:"Tenho interesse",status:"accepted",campaignId:null,
+        authorId:accountId,createdAt:new Date(ms).toISOString(),providerMessageId:"wamid."+randomUUID(),replyToProviderMessageId:provider});
+    });
+    assert.equal((await report()).attribution,null);
+    await f.db.checkoutSession.create({data:{...scope,globalUserId:accountId,conversationId:randomUUID(),cart:{cart_ref:cartId},createdAt:new Date(replyAt),updatedAt:new Date(replyAt)}});
+    const paidOrder = await f.db.completedOrder.create({data:{...scope,externalOrderId:randomUUID(),orderTotal:"24",currency:"BRL",completedAt:new Date(paidAt)}});
+    await f.db.paymentIntent.create({data:{...scope,id:randomUUID(),idempotencyKey:randomUUID(),amountCents:2400,
+      currency:"BRL",method:"pix",status:"pending",statusHistory:approved(paidAt)}});
+    assert.equal((await report()).attributedRevenueCents,null);
+    await f.db.paymentIntent.updateMany({where:scope,data:{status:"approved"}});
+    const result = await report();
+    assert.equal(result.attributedRevenueCents,2400);
+    assert.equal(result.attribution?.orders.length,1);
+    const duplicate = await f.db.paymentIntent.create({data:{...scope,id:randomUUID(),idempotencyKey:randomUUID(),
+      amountCents:2400,currency:"BRL",method:"pix",status:"approved",statusHistory:approved(paidAt)}});
+    assert.equal((await report()).attribution,null);
+    await f.db.paymentIntent.deleteMany({where:{...scope,id:duplicate.id}});
+    await f.db.return.create({data:{merchantId,orderId:paidOrder.id,buyerId:accountId,reason:"OTHER",imageUrls:[],
+      refund:{create:{amountInCents:450,status:"COMPLETED"}}}});
+    assert.equal((await report()).attributedRevenueCents,1950);
+    const ad = await f.db.metaAdsAgentRecord.create({data:{merchantId,key:randomUUID(),kind:"attribution_touch",
+      payload:{sessionId:cartId,observedAt:new Date(replyAt+1000).toISOString()}}});
+    assert.equal((await report()).attribution,null);
+    await f.db.metaAdsAgentRecord.deleteMany({where:{merchantId,id:ad.id}});
+    assert.equal((await report()).attributedRevenueCents,1950);
+    await f.db.paymentIntent.updateMany({where:scope,data:{statusHistory:approved(paidAt+1)}});
+    assert.equal((await report()).attribution,null);
+    await f.db.paymentIntent.updateMany({where:scope,data:{statusHistory:approved(paidAt-10)}});
+    assert.equal((await report()).attribution?.orders.length,1);
+    await f.db.checkoutSession.updateMany({where:scope,data:{globalUserId:randomUUID()}});
+    assert.equal((await report()).attribution,null);
+    await f.db.checkoutSession.updateMany({where:scope,data:{globalUserId:accountId}});
+    await f.db.paymentIntent.updateMany({where:scope,data:{status:"refunded"}});
+    assert.equal((await report()).attributedRevenueCents,0);
+    await f.repository.transaction(merchantId,"mutate",async tx=>{
+      await tx.saveCampaign({...c,body:c.body+" editada"});
+    });
+    assert.equal((await report()).attribution,null);
+  } finally {
+    await f.db.metaAdsAgentRecord.deleteMany({where:{merchantId}});
+    await f.db.return.deleteMany({where:{merchantId,buyerId:accountId}});
+    await f.db.completedOrder.deleteMany({where:scope});
+    await f.db.paymentIntent.deleteMany({where:scope});
+    await f.db.checkoutSession.deleteMany({where:scope});
+    await f.db.merchant.deleteMany({where:{id:merchantId}});
+    await f.cleanup();
+  }
+});

@@ -51,7 +51,7 @@ import {
   providers: [
     { provide: MARKETING_REPOSITORY, useClass: PrismaMarketingRepository },
     { provide: MARKETING_CONTEXT, useClass: MarketingContextAdapter },
-    { provide: MARKETING_CLOCK, useValue: { now: () => new Date() } },
+    { provide: MARKETING_CLOCK, useFactory: () => ({ now: () => new Date() }) },
     { provide: MARKETING_CLASSIFIER, useClass: MarketingInterestClassifier },
     MarketingContactsService,
     MarketingConversationsService,

@@ -64,6 +64,16 @@ export function isEquivalentTwilioReplay(previous: unknown, candidate: unknown):
  * stored. Accept only the original body/hash; never upgrade that old row into
  * an authenticated recipient window. New account-bearing rows stay strict. */
 export function isEquivalentLegacyAuthenticatedReplay(previous: unknown, previousHash: string, candidate: unknown): boolean {
+  if (candidate && typeof candidate === "object" && previous && typeof previous === "object"
+      && "replyToProviderMessageId" in candidate && !("replyToProviderMessageId" in previous)) {
+    const { replyToProviderMessageId, ...withoutReply } = candidate as Record<string,unknown>;
+    if (withoutReply.provider !== "META_CLOUD" || typeof replyToProviderMessageId !== "string"
+        || !/^wamid\.[A-Za-z0-9+_=/.-]{1,490}$/.test(replyToProviderMessageId)) return false;
+    // Preserve the old envelope and its exact digest. A retry cannot backfill attribution.
+    if (canonicalJson(previous) === canonicalJson(withoutReply) &&
+        createHash("sha256").update(JSON.stringify(withoutReply)).digest("hex") === previousHash) return true;
+    return isEquivalentLegacyAuthenticatedReplay(previous,previousHash,withoutReply);
+  }
   const message = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value)
     && ["META_CLOUD", "TWILIO"].includes(String((value as Record<string, unknown>).provider))
     && ["merchantId", "deviceId", "fromNumber", "body", "messageType"].every(key => typeof (value as Record<string, unknown>)[key] === "string")
@@ -126,7 +136,7 @@ export class PrismaWhatsAppWebhookInbox implements WhatsAppWebhookInbox {
         `);
         if (inserted === 0) {
           const rows = await tx.$queryRaw<Array<{ payload_hash: string; payload: unknown }>>(Prisma.sql`
-            SELECT "payload_hash", "payload" FROM "whatsapp_webhook_inbox" WHERE "dedup_key" = ${event.dedupKey}
+            SELECT "payload_hash", "payload" FROM "whatsapp_webhook_inbox" WHERE "merchant_id" = ${event.merchantId} AND "dedup_key" = ${event.dedupKey}
           `);
           if (rows[0]?.payload_hash !== event.payloadHash
             && !(event.kind === "message" && (isEquivalentTwilioReplay(rows[0]?.payload, event.payload)
