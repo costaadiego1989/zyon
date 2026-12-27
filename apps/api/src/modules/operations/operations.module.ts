@@ -6,6 +6,8 @@ import { OrderFulfillmentUseCase } from "./application/order-fulfillment.use-cas
 import type { PrismaClient } from "@prisma/client";
 import { PRISMA_CLIENT } from "../../shared/persistence/persistence.module.js";
 import { DOMAIN_EVENT_BUS, type DomainEventBus } from "../../shared/events/domain-event-bus.port.js";
+import { PaymentModule } from "../payment/payment.module.js";
+import { OrderQuotaService } from "../payment/application/services/order-quota.service.js";
 import { CreateManualServiceAppointmentUseCase } from "./application/create-manual-service-appointment.use-case.js";
 import { TransitionServiceAppointmentUseCase } from "./application/transition-service-appointment.use-case.js";
 import { CancelServiceAppointmentUseCase } from "./application/cancel-service-appointment.use-case.js";
@@ -51,7 +53,7 @@ import { PrismaCustomerDirectory } from "./infrastructure/prisma-customer-direct
 import { CustomerExportController } from "./presentation/http/customer-export.controller.js";
 
 @Module({
-  imports: [IntegrationsModule, CheckoutModule, CommerceModule],
+  imports: [IntegrationsModule, CheckoutModule, CommerceModule, PaymentModule],
   controllers: [
     ServiceMetricsController,
     ServiceAppointmentsController,
@@ -86,8 +88,8 @@ import { CustomerExportController } from "./presentation/http/customer-export.co
       new CancelServiceAppointmentUseCase(prisma), inject: [PRISMA_CLIENT] },
     { provide: TransitionServiceAppointmentUseCase, useFactory: (prisma: PrismaClient) =>
       new TransitionServiceAppointmentUseCase(prisma), inject: [PRISMA_CLIENT] },
-    { provide: CreateManualServiceAppointmentUseCase, useFactory: (prisma: PrismaClient, events: DomainEventBus) =>
-      new CreateManualServiceAppointmentUseCase(prisma, events), inject: [PRISMA_CLIENT, DOMAIN_EVENT_BUS] },
+    { provide: CreateManualServiceAppointmentUseCase, useFactory: (prisma: PrismaClient, events: DomainEventBus, sales: OrderQuotaService) =>
+      new CreateManualServiceAppointmentUseCase(prisma, events, sales), inject: [PRISMA_CLIENT, DOMAIN_EVENT_BUS, OrderQuotaService] },
     OrderFulfillmentUseCase,
     ListOrdersUseCase,
     GetOrderUseCase,

@@ -73,7 +73,9 @@ export class StartCheckoutUseCase {
     if (typeof input.merchant_id !== "string" || !input.merchant_id.trim()) {
       throw new BadRequestException("checkout_merchant_required");
     }
-    await this.orderQuota?.assertCanAcceptNewSales(input.merchant_id);
+    await this.orderQuota?.assertCanAcceptNewSales(input.merchant_id, new Date(), {
+      channel: trustedContext?.serverChannel, sessionId: input.session_id,
+    });
     if (!this.cartAuthority) throw new ServiceUnavailableException("checkout_cart_authority_unavailable");
     const { global_user_id: _untrustedBuyerId, ...untrustedInput } = input as StartCheckoutRequest & { global_user_id?: unknown };
     const existing = input.session_id && !trustedContext?.refreshCart ? await this.sessions.getSession(input.merchant_id.trim(), input.session_id) : undefined;
@@ -308,4 +310,3 @@ export class StartCheckoutUseCase {
     }
   }
 }
-

@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, UnprocessableEntityException } from "@nestjs/common";
+import { assertWhatsAppCartAdmission } from "../../../../shared/whatsapp/whatsapp-cart-admission.js";
 import { appendJourneyEvent } from "../../../checkout/application/services/journey-event-writer.js";
 import { admitWhatsAppEffectInTransaction, currentWhatsAppExecution } from "../../../../shared/whatsapp/whatsapp-automation-context.js";
 import type { Prisma, PrismaClient } from "@prisma/client";
@@ -139,6 +140,9 @@ export async function withStorefrontCartInTransaction<T>(tx: Prisma.TransactionC
       } catch (error) { rethrowStorefrontCommercialFailure(error); }
     }
   }
+  // A conversation can outlive a trial or a change of permissions. Roll back
+  // the mutation (including any coupled coupon work) if admission changed.
+  if (access === "mutate") await assertWhatsAppCartAdmission(tx, merchantId);
   const data = {
     items: cart.items as unknown as Prisma.InputJsonValue, total: cart.total, discount: cart.discount,
     couponCode: cart.couponCode, freeShipping: cart.freeShipping, expiresAt: new Date(Date.now() + 72 * 3600_000),

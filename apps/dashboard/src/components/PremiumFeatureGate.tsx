@@ -60,7 +60,7 @@ export function PremiumFeatureGate({
 
   // Feature locked → upsell
   const label = featureLabel ?? feature;
-  const planLabel = plan === "starter" ? "Starter (Free)" : plan ?? "Free";
+  const planLabel = plan === "starter179" ? "Starter" : plan === "starter" ? "Free" : plan ?? "Free";
 
   return (
     <div style={{

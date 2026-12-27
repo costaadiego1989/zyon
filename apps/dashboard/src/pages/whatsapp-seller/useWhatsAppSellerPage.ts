@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { DashboardHttpError } from "../../api/http/error.js";
 import type { MerchantProfile } from "../../api-client.js";
 import { useApi } from "../../hooks/useApi.js";
 import { showToast } from "../../components/Toast.js";
@@ -23,6 +24,15 @@ const metaErrors: Record<`META_${string}`, string> = {
 };
 
 const legacyConnectionReviewMessage = "Há uma conexão anterior não ativa nesta loja que precisa de revisão antes de usar a conexão oficial da Meta.";
+
+export function salesRestrictionMessage(error: unknown): string | undefined {
+  if (!(error instanceof DashboardHttpError) || error.status !== 403) return;
+  try {
+    if (JSON.parse(error.responseBody)?.code === "merchant_sales_suspended") {
+      return "As vendas pelo WhatsApp estão indisponíveis. Confira a assinatura, os recursos do plano e a cota mensal em Planos.";
+    }
+  } catch { /* Keep the normal connection error for unexpected responses. */ }
+}
 
 export function onboardingErrorMessage(code?: string | null) {
   if (!code) return null;
@@ -132,8 +142,8 @@ export function useWhatsAppSellerPage({ me }: { me: MerchantProfile | null }) {
     try {
       const result = await action();
       if (scope.current === generation) accept(result);
-    } catch {
-      if (scope.current === generation) setConnectError("Não foi possível concluir esta etapa. Atualize o estado antes de tentar novamente.");
+    } catch (error) {
+      if (scope.current === generation) setConnectError(salesRestrictionMessage(error) ?? "Não foi possível concluir esta etapa. Atualize o estado antes de tentar novamente.");
     } finally {
       if (scope.current === generation) { operation.current = false; setSaving(false); }
     }
@@ -164,8 +174,10 @@ export function useWhatsAppSellerPage({ me }: { me: MerchantProfile | null }) {
       setSubmitting(true);
       let response;
       try { response = await api.connectWhatsAppViaEmbeddedSignup(merchantId, result); }
-      catch {
+      catch (error) {
         if (scope.current === generation) {
+          const restriction = salesRestrictionMessage(error);
+          if (restriction) { setConnectError(restriction); return; }
           setConfirmationUnknown(true);
           setConnectError("Não recebemos a confirmação da Meta. Consulte o estado antes de refazer a conexão.");
         }

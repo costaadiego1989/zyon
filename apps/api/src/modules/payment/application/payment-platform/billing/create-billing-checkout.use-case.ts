@@ -1,3 +1,4 @@
+import { FREE_TRIAL_DAYS } from "@zyon/shared-types";
 import type { BillingCycle } from "@zyon/shared-types";
 import { quoteBilling } from "../../../infrastructure/billing-offers.js";
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, Optional } from "@nestjs/common";
@@ -62,7 +63,7 @@ export class CreateBillingCheckoutUseCase {
     if (!profile) throw new NotFoundException("merchant_not_found");
     const billing = await this.repository.getOrCreateTrial(
       input.merchantId,
-      14,
+      FREE_TRIAL_DAYS,
     );
     await scheduleTrialExpiration(this.trialJobs, billing);
     if ((billing.stripeSubscriptionId || billing.asaasSubscriptionId) && ["active", "trialing", "past_due", "unpaid", "incomplete", "paused"].includes(billing.status)) {
@@ -102,4 +103,3 @@ export class CreateBillingCheckoutUseCase {
     }
   }
 }
-

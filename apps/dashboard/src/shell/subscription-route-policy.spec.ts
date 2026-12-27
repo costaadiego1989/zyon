@@ -18,6 +18,14 @@ describe("confirmed expired subscription route policy", () => {
     expect(SUBSCRIPTION_RECOVERY_TABS).toHaveLength(7);
     for (const route of SUBSCRIPTION_RECOVERY_TABS) expect(resolveSubscriptionTab(route, true, "OWNER")).toBe(route);
   });
+  it("preserves after-sale access without bypassing roles during a suspension", () => {
+    for (const tab of ["shipments", "returns", "support", "service-appointments"] as const) {
+      for (const role of ["OWNER", "ADMIN", "STAFF", "SELLER"] as const) {
+        expect(isSubscriptionRouteAllowed(tab, true, role)).toBe(canAccessTab(role, tab));
+      }
+      expect(isSubscriptionRouteAllowed(tab, true, undefined)).toBe(false);
+    }
+  });
   it("keeps billing history, plans and account accessible to the owner", () => {
     for (const route of ["billing-plans", "billing", "account-settings"] as const) expect(resolveSubscriptionTab(route, true, "OWNER")).toBe(route);
   });

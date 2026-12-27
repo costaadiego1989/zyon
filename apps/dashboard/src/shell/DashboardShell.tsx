@@ -704,10 +704,10 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
           {subscriptionRequired ? <>
             <aside className="free-trial-notice" role="status">
               <div className="free-trial-notice__body">
-                <strong className="free-trial-notice__title">Período grátis encerrado</strong>
+                <strong className="free-trial-notice__title">Assinatura necessária para novas vendas</strong>
                 <p className="free-trial-notice__text">{me.role === "OWNER"
-                  ? "Os módulos da loja estão bloqueados. Escolha um plano abaixo para continuar; a liberação depende da confirmação da assinatura."
-                  : "Os módulos da loja estão bloqueados. Peça ao proprietário para regularizar a assinatura. Sua conta continua acessível."}</p>
+                  ? "Confira seu plano e a situação do pagamento. Pedidos existentes, devoluções e suporte continuam disponíveis."
+                  : "Peça ao proprietário para regularizar a assinatura. Você ainda pode acompanhar os pedidos e acessar o suporte conforme suas permissões."}</p>
               </div>
               <Button variant="outline" onClick={() => void onRefreshSubscription?.()}>Atualizar assinatura</Button>
             </aside>
@@ -822,7 +822,7 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
             {tab === "store-settings" ? <RouteGuard me={me} require="store-settings"><StoreSettingsPage /></RouteGuard> : null}
             {tab === "custom-domain" ? (
               <RouteGuard me={me} require="custom-domain">
-                <PremiumFeatureGate feature="customDomain" requiredPlan="Growth" featureLabel="Domínio próprio" description="Use seu próprio domínio na loja a partir do plano Growth.">
+                <PremiumFeatureGate feature="customDomain" requiredPlan="Starter" featureLabel="Domínio próprio" description="Use seu próprio domínio na loja a partir do plano Starter.">
                   <CustomDomainPage slug={me.slug} />
                 </PremiumFeatureGate>
               </RouteGuard>
@@ -905,7 +905,7 @@ export function DashboardShell({ me, initialTab, onLogout, onboardingCompleted: 
             {tab === "delivery" ? <RouteGuard me={me} require="delivery"><DeliveryPage apiBaseUrl={API_BASE_URL} me={me} /></RouteGuard> : null}
             {tab === "post-sale" ? (
               <RouteGuard me={me} require="post-sale">
-                <PremiumFeatureGate feature="postSale" requiredPlan="Growth" featureLabel="Pós-Venda" description="NPS, reviews, win-back, programa de fidelidade e reativação automática de clientes.">
+                <PremiumFeatureGate feature="postSale" requiredPlan="Starter" featureLabel="Pós-Venda" description="NPS, reviews, win-back, programa de fidelidade e reativação automática de clientes.">
                   <PostSalePage apiBaseUrl={API_BASE_URL} me={me} />
                 </PremiumFeatureGate>
               </RouteGuard>

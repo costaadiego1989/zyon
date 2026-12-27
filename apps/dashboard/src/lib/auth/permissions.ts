@@ -73,7 +73,7 @@ export const PERMISSIONS: Partial<Record<TabKey, ReadonlyArray<Role>>> = {
 };
 
 export function canAccessTab(role: Role | undefined, tab: TabKey): boolean {
-  if (!role) return !["fiscal-settings", "fiscal-invoices", "fiscal-detail", "conversations", "marketing"].includes(tab); // sensitive features require a resolved merchant role
+  if (!role) return !["cart-recovery", "fiscal-settings", "fiscal-invoices", "fiscal-detail", "conversations", "marketing"].includes(tab); // sensitive features require a resolved merchant role
   if (role === "SELLER") return tab === "conversations";
   if (role === "OWNER") return true;
   const allow = PERMISSIONS[tab];

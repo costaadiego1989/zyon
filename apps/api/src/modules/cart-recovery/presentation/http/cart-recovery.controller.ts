@@ -1,5 +1,7 @@
+import { RecoveryTestRecipientService } from "../../application/services/recovery-test-recipient.service.js";
 import { GenerateRecoveryLinkUseCase } from "../../application/use-cases/generate-recovery-link.use-case.js";
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -32,6 +34,7 @@ export class CartRecoveryController {
     private readonly updateStrategyPreferences: UpdateStrategyPreferencesUseCase,
     private readonly sendWhatsAppMessage: SendWhatsAppMessageUseCase,
     private readonly recoveryLinks: GenerateRecoveryLinkUseCase,
+    private readonly recipients: RecoveryTestRecipientService,
   ) {}
 
   @Get("metrics")
@@ -114,12 +117,28 @@ export class CartRecoveryController {
     },
   ) {
     const user = currentUser(req);
-    const recoveryLink = await this.recoveryLinks.execute({ merchantId: user.merchantId, sessionId: body.session_id ?? "" });
+    const sessionId = typeof body.session_id === "string" ? body.session_id.trim() : "";
+    const phone = typeof body.phone === "string" ? body.phone.trim() : "";
+    const email = typeof body.email === "string" ? body.email.trim() : "";
+    if (!sessionId) throw new BadRequestException("recovery_session_required");
+    const authorized = (channel: "whatsapp" | "email") => this.recipients.allowed(
+      user.merchantId, sessionId, channel, channel === "whatsapp" ? phone : email
+    );
+    const toPhone = phone && await authorized("whatsapp") ? phone : undefined;
+    const fallbackEmail = email && await authorized("email") ? email : undefined;
+    if (!toPhone && !fallbackEmail) return {
+      sent: false, channel: "none", status: "skipped", reason: "recovery_recipient_unavailable",
+      messageId: undefined, recovery_link: undefined,
+    };
+    const recoveryLink = await this.recoveryLinks.execute({ merchantId: user.merchantId, sessionId });
     const result = await this.sendWhatsAppMessage.execute({
       merchantId: user.merchantId,
       type: "cart_recovery",
-      toPhone: body.phone?.trim() || undefined,
-      fallbackEmail: body.email?.trim() || undefined,
+      toPhone,
+      fallbackEmail,
+      assertDispatchAuthorized: async (channel) => {
+        if (!channel || !(await authorized(channel))) throw new Error("recovery_contact_consent_changed");
+      },
       variables: { link: recoveryLink },
       emailSubject: "Teste de recuperação de carrinho",
       freeformText: `Esta é uma mensagem de teste de recuperação de carrinho.\nAcesse o checkout: ${recoveryLink}`,

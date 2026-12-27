@@ -90,6 +90,21 @@ export class BillingPlanMeteringService {
     };
   }
 
+  /** A request cannot turn an existing WhatsApp checkout into a direct sale. */
+  async isWhatsAppCheckout(merchantId: string, sessionId: string, executor?: Prisma.TransactionClient): Promise<boolean> {
+    const client = executor ?? this.prisma;
+    const persisted = await client.checkoutSession.findUnique({
+      where: { merchantId_sessionId: { merchantId, sessionId } },
+      select: { serviceOrigin: true },
+    });
+    if (persisted?.serviceOrigin) return persisted.serviceOrigin === "whatsapp";
+    // Older checkouts predate the durable channel marker.
+    return !!await client.whatsAppSession.findFirst({
+      where: { merchantId, checkoutSessionId: sessionId },
+      select: { id: true },
+    });
+  }
+
   async getEffectivePlan(merchantId: string, now = new Date(), executor?: Prisma.TransactionClient): Promise<BillingPlan> {
     return effectiveBillingPlan(await this.getSubscription(merchantId, executor), now);
   }
@@ -271,7 +286,7 @@ function toBillingStatus(status: string): BillingSubscriptionSnapshot["status"] 
     status === "cancelled" ||
     status === "incomplete"
   ) return status;
-  return status === "canceled" ? "cancelled" : "trialing";
+  return status === "canceled" ? "cancelled" : "incomplete";
 }
 
 function requiredPlanForFeature(feature: BillingPlanFeatureKey): BillingPlan {

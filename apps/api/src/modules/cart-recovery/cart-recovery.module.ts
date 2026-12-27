@@ -1,6 +1,7 @@
 import { RecoveryResumeOriginService } from "./application/services/recovery-resume-origin.service.js";
 import { AgentRuleReaderModule } from "../agent-rules/agent-rule-reader.module.js";
 import { EmbedModule } from "../embed/embed.module.js";
+import { RecoveryTestRecipientService } from "./application/services/recovery-test-recipient.service.js";
 import { GenerateRecoveryLinkUseCase } from "./application/use-cases/generate-recovery-link.use-case.js";
 import { ResumeRecoveryCheckoutUseCase } from "./application/use-cases/resume-recovery-checkout.use-case.js";
 import { RecoveryLinkTokenService } from "./domain/recovery-link-token.service.js";
@@ -75,6 +76,7 @@ export const UPDATE_STRATEGY_CONFIG_USE_CASE = Symbol("UPDATE_STRATEGY_CONFIG_US
     { provide: RecoveryLinkTokenService, useFactory: () => new RecoveryLinkTokenService() },
     RecoveryResumeOriginService,
     GenerateRecoveryLinkUseCase,
+    RecoveryTestRecipientService,
     ResumeRecoveryCheckoutUseCase,
     GenerateRecoveryTemplatesUseCase,
     {

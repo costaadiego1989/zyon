@@ -1,6 +1,6 @@
 import { ForbiddenException, Inject, Injectable, Logger } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
-import { BILLING_PLANS } from "../../domain/billing-plans.js";
+import { BILLING_PLANS, effectiveBillingPlan, salesRestriction } from "../../domain/billing-plans.js";
 import type { BillingPlan } from "../../domain/payment-platform.types.js";
 import { BillingPlanMeteringService } from "../../domain/billing-plan-guard.js";
 import {
@@ -40,11 +40,26 @@ export class OrderQuotaService {
   async getSnapshot(merchantId: string, now = new Date()): Promise<OrderQuotaSnapshot> {
     const id = merchantId.trim();
     if (!id) throw new Error("order_quota_merchant_id_required");
-    return this.evaluate(id, await this.metering.getEffectivePlan(id, now), now, this.repository);
+    const subscription = await this.metering.getSubscription(id);
+    const quota = await this.evaluate(id, effectiveBillingPlan(subscription, now), now, this.repository);
+    return salesRestriction(subscription, now) ? { ...quota, canAcceptOrders: false } : quota;
   }
 
-  async assertCanAcceptNewSales(merchantId: string, now = new Date()): Promise<OrderQuotaSnapshot> {
-    const snapshot = await this.getSnapshot(merchantId, now);
+  async assertCanAcceptNewSales(merchantId: string, now = new Date(),
+    origin: { channel?: "storefront" | "whatsapp"; sessionId?: string } = {},
+    executor?: Prisma.TransactionClient,
+  ): Promise<OrderQuotaSnapshot> {
+    const id = merchantId.trim();
+    if (!id) throw new Error("order_quota_merchant_id_required");
+    const subscription = await this.metering.getSubscription(id, executor);
+    const plan = effectiveBillingPlan(subscription, now);
+    const restriction = salesRestriction(subscription, now);
+    if (restriction || (!BILLING_PLANS[plan].features.whatsappSeller &&
+      (origin.channel === "whatsapp" || (origin.sessionId && await this.metering.isWhatsAppCheckout(id, origin.sessionId, executor))))) {
+      this.logger.warn({ event: "sales.admission.denied", merchantId: id, reason: restriction ?? "whatsapp_disabled" });
+      throw new ForbiddenException({ code: "merchant_sales_suspended" });
+    }
+    const snapshot = await this.evaluate(id, plan, now, executor ? this.repository.using(executor) : this.repository);
     if (snapshot.canAcceptOrders) return snapshot;
     throw new ForbiddenException({
       code: "merchant_sales_suspended",

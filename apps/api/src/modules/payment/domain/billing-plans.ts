@@ -48,6 +48,21 @@ export function effectiveBillingPlan(
   return planFromPriceId(subscription.stripePriceId) ?? subscription.planKey ?? "starter";
 }
 
+/** Applies only to new sales. The fallback plan still prices existing operations. */
+export function salesRestriction(
+  subscription: Pick<BillingSubscriptionSnapshot, "status" | "trialEndsAt" | "cancelAtPeriodEnd" | "currentPeriodEnd"> | undefined,
+  now = new Date(),
+): "trial_ended" | "subscription_required" | "renewal_overdue" | undefined {
+  if (!subscription) return "subscription_required";
+  if (subscription.status === "active") return undefined;
+  if (subscription.status === "trialing") {
+    return subscription.trialEndsAt && Date.parse(subscription.trialEndsAt) > now.getTime() ? undefined : "trial_ended";
+  }
+  if (subscription.status === "starter") return "trial_ended";
+  if (subscription.status === "past_due" || subscription.status === "unpaid") return "renewal_overdue";
+  return "subscription_required";
+}
+
 /**
  * Resolves an entitlement from either a persisted Prisma row or a billing
  * snapshot. Public hostname resolution uses this before serving a custom

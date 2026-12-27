@@ -70,7 +70,7 @@ function WhatsAppConfigurationPage(props: { apiBaseUrl: string; me: MerchantProf
         {tab === "usage" && <WhatsAppUsageTab vm={usage} onConnect={() => setTab("connection")} />}
 
         {tab === "templates" && <section id="whatsapp-templates" role="tabpanel" aria-labelledby="whatsapp-templates-tab">
-          <PremiumFeatureGate feature="postSale" requiredPlan="Growth" featureLabel="Modelos de mensagem do WhatsApp">
+          <PremiumFeatureGate feature="postSale" requiredPlan="Starter" featureLabel="Modelos de mensagem do WhatsApp" description="O pós-venda está disponível a partir do Starter. O uso de cada modelo depende das permissões da loja e da aprovação da Meta.">
             <WhatsAppTemplatesTab me={props.me} onConnect={() => setTab("connection")} />
           </PremiumFeatureGate>
         </section>}

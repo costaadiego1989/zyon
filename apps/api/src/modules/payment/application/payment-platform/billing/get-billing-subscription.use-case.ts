@@ -1,3 +1,4 @@
+import { FREE_TRIAL_DAYS } from "@zyon/shared-types";
 import { Inject, Injectable, Optional } from "@nestjs/common";
 import {
   BILLING_TRIAL_JOB_QUEUE,
@@ -27,7 +28,7 @@ export class GetBillingSubscriptionUseCase {
   ) {}
 
   async execute(merchantId: string): Promise<BillingSubscriptionWithPlanSnapshot> {
-    const subscription = await this.repository.getOrCreateTrial(merchantId, 14);
+    const subscription = await this.repository.getOrCreateTrial(merchantId, FREE_TRIAL_DAYS);
     await scheduleTrialExpiration(this.trialJobs, subscription);
     const plan = effectiveBillingPlan(subscription);
     const config = BILLING_PLANS[plan];
@@ -44,7 +45,7 @@ export class GetBillingSubscriptionUseCase {
       trialDaysRemaining: trial.daysRemaining,
       buyerServiceFeeCents: readBuyerServiceFeeCents(),
       limits: config.limits,
-      features: config.features,
+      features: commercial?.canAcceptOrders === false ? { ...config.features, whatsappSeller: false } : config.features,
       usage,
       commercial,
     };

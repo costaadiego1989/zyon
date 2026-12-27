@@ -7,7 +7,9 @@ export const SUBSCRIPTION_RECOVERY_TABS = [
   "marketplace-asaas-wallet-returns", "marketplace-contributions",
   "marketplace-fees", "marketplace-host-fees",
 ] as const satisfies readonly TabKey[];
-const recoveryTabs = new Set<TabKey>(SUBSCRIPTION_RECOVERY_TABS);
+const recoveryTabs = new Set<TabKey>([
+  ...SUBSCRIPTION_RECOVERY_TABS, "shipments", "returns", "support", "service-appointments",
+]);
 
 /** UI routing only. API tenant, role and commercial authorization still apply. */
 export function isSubscriptionRouteAllowed(tab: TabKey, required: boolean, role: Role | undefined): boolean {

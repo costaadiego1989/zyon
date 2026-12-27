@@ -46,7 +46,7 @@ export async function load(url, context, nextLoad) {
       fileName: fileURLToPath(url),
       compilerOptions: {
         module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022,
-        experimentalDecorators: true, emitDecoratorMetadata: false,
+        experimentalDecorators: true, emitDecoratorMetadata: process.env.ZYON_TEST_NEST_METADATA === "1",
         jsx: ts.JsxEmit.ReactJSX,
       },
     });

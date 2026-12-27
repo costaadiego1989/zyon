@@ -1,3 +1,4 @@
+import { FREE_TRIAL_DAYS } from "@zyon/shared-types";
 import { ConflictException } from "@nestjs/common";
 import type {
   PaymentPlatformRepository,
@@ -125,7 +126,7 @@ export class InMemoryPaymentPlatformRepository
   async saveBilling(input: SaveBillingSubscriptionInput): Promise<void> {
     const current =
       this.billing.get(input.merchantId) ??
-      (await this.getOrCreateTrial(input.merchantId, 14));
+      (await this.getOrCreateTrial(input.merchantId, FREE_TRIAL_DAYS));
     this.writeBilling(current, input);
   }
 

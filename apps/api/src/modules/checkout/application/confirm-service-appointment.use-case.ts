@@ -18,7 +18,11 @@ import { assertNoActiveServiceCheckoutPayment } from "../../../shared/bookings/s
 export interface ServiceCheckoutBuyer { merchantId: string; sessionId: string; globalUserId: string; origin: "whatsapp" | "storefront" }
 export interface ServiceCheckoutEmbedCapability { merchantId: string; sessionId: string; expiresAtUnix: number; allowedOrigin: string; scope: "appointments:confirm" }
 export interface ConfirmServiceAppointmentCommand { commandId: string; cartFingerprint: string }
-interface ConfirmationContext { clock?: () => Date; store?: () => ProfessionalLeaseStore }
+interface ConfirmationContext {
+  clock?: () => Date;
+  store?: () => ProfessionalLeaseStore;
+  sales?: import("../../payment/application/services/order-quota.service.js").OrderQuotaService;
+}
 type Principal = { kind: "buyer"; buyer: ServiceCheckoutBuyer } | { kind: "embed"; capability: ServiceCheckoutEmbedCapability };
 type AppointmentWithPayments = Prisma.ServiceAppointmentGetPayload<{ include: { payments: true } }>;
 
@@ -74,6 +78,8 @@ async function confirmWithin(tx: Prisma.TransactionClient, principal: Principal,
   }
   if (await tx.completedOrder.findFirst({ where: { merchantId: buyer.merchantId, sessionId: buyer.sessionId } }))
     throw new ConflictException("service_checkout_already_ordered");
+  await context.sales?.assertCanAcceptNewSales(buyer.merchantId, decisionClock(context, capability),
+    { channel: buyer.origin, sessionId: buyer.sessionId }, tx);
   const session = toCheckoutSession(row);
   if (paymentCartFingerprint(session) !== input.cartFingerprint) throw new ConflictException("service_checkout_summary_changed");
   if (session.cart.items.some(item => item.productType !== "service" || item.fulfillmentStrategy !== "scheduled_service"))
@@ -118,11 +124,11 @@ export function confirmServiceAppointmentFromEmbed(tx: Prisma.TransactionClient,
 }
 
 export class ConfirmServiceAppointmentUseCase {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(private readonly prisma: PrismaClient, private readonly sales: NonNullable<ConfirmationContext["sales"]>) {}
   execute(buyer: ServiceCheckoutBuyer, input: ConfirmServiceAppointmentCommand) {
-    return this.prisma.$transaction(tx => confirmServiceAppointment(tx, buyer, input));
+    return this.prisma.$transaction(tx => confirmServiceAppointment(tx, buyer, input, { sales: this.sales }));
   }
   executeFromEmbed(capability: ServiceCheckoutEmbedCapability, input: ConfirmServiceAppointmentCommand) {
-    return this.prisma.$transaction(tx => confirmServiceAppointmentFromEmbed(tx, capability, input));
+    return this.prisma.$transaction(tx => confirmServiceAppointmentFromEmbed(tx, capability, input, { sales: this.sales }));
   }
 }

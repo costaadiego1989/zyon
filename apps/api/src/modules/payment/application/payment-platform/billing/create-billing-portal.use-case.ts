@@ -1,3 +1,4 @@
+import { FREE_TRIAL_DAYS } from "@zyon/shared-types";
 import { ConflictException, Inject, Injectable } from "@nestjs/common";
 import {
   STRIPE_PLATFORM_PORT,
@@ -25,7 +26,7 @@ export class CreateBillingPortalUseCase {
   async execute(merchantId: string): Promise<{ url: string }> {
     const billing = await this.repository.getOrCreateTrial(
       merchantId,
-      14,
+      FREE_TRIAL_DAYS,
     );
     if (!billing.stripeCustomerId) {
       throw new ConflictException("billing_customer_missing_choose_plan");
@@ -40,4 +41,3 @@ export class CreateBillingPortalUseCase {
     }
   }
 }
-

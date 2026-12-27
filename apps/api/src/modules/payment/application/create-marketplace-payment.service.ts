@@ -51,7 +51,7 @@ export class CreateMarketplacePaymentService {
     await this.checkout.assertCouponBindingCommandAllowed?.(merchantId, sessionId);
     if (publiclyAdmitted) this.publicAdmission!.assertRequest(merchantId, body.method);
     if (!session.shipping) throw new BadRequestException("shipping_method_required_before_payment");
-    await this.orderQuota.assertCanAcceptNewSales(merchantId);
+    await this.orderQuota.assertCanAcceptNewSales(merchantId, new Date(), { sessionId });
     const method = (body.method ?? "pix") as "pix" | "card";
     const instructions = await this.prepare.execute({ merchantId, sessionId, method });
     const intent = PaymentIntentEntity.create({ merchantId, sessionId, idempotencyKey, method,

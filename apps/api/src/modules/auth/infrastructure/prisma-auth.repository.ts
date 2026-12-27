@@ -1,3 +1,4 @@
+import { FREE_TRIAL_DAYS } from "@zyon/shared-types";
 import type { PrismaClient } from "@prisma/client";
 import { Prisma } from "@prisma/client";
 import type { AuthMerchant, AuthUser } from "../domain/auth.types.js";
@@ -77,7 +78,7 @@ export class PrismaAuthRepository implements AuthRepository {
               status: "trialing",
               planKey: "starter",
               provider: "stripe",
-              trialEndsAt: new Date(Date.now() + 14 * 86_400_000)
+              trialEndsAt: new Date(Date.now() + FREE_TRIAL_DAYS * 86_400_000)
             }
           },
           users: {
@@ -141,7 +142,7 @@ export class PrismaAuthRepository implements AuthRepository {
               status: "trialing",
               planKey: "starter",
               provider: "stripe",
-              trialEndsAt: new Date(Date.now() + 14 * 86_400_000)
+              trialEndsAt: new Date(Date.now() + FREE_TRIAL_DAYS * 86_400_000)
             }
           },
           users: {
@@ -377,4 +378,3 @@ export class PrismaAuthRepository implements AuthRepository {
     });
   }
 }
-

@@ -342,7 +342,7 @@ export class CreatePaymentIntentUseCase {
     await this.checkout.assertCouponBindingCommandAllowed?.(merchantId, sessionId);
     if (!this.prisma) throw new ServiceUnavailableException("payment_stock_authority_unavailable");
     await assertCartStock(this.prisma, merchantId, session.cart.items);
-    await this.orderQuota?.assertCanAcceptNewSales(merchantId);
+    await this.orderQuota?.assertCanAcceptNewSales(merchantId, new Date(), { sessionId });
     if (sessionSlotRequests(session).length && !this.serviceSlots) throw new ServiceUnavailableException("service_schedule_temporarily_unavailable");
     await this.serviceSlots?.assertBeforePayment(session, { requireOnline: true });
 

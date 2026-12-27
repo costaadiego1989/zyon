@@ -188,7 +188,7 @@ import { ConversionPreviewController } from "../checkout-settings/presentation/h
     ProductAnalyticsGuard,
     { provide: PublicServiceBookingReader, useFactory: (prisma: PrismaClient) => new PublicServiceBookingReader(prisma), inject: [PRISMA_CLIENT] },
     { provide: ServiceBookingService, useFactory: (prisma: PrismaClient, start: StartCheckoutUseCase, holds: ServiceSlotHoldsService, authority: CheckoutCartAuthorityService) => new ServiceBookingService(prisma, start, holds, undefined, authority), inject: [PRISMA_CLIENT, StartCheckoutUseCase, ServiceSlotHoldsService, CheckoutCartAuthorityService] },
-    { provide: ConfirmServiceAppointmentUseCase, useFactory: (prisma: PrismaClient) => new ConfirmServiceAppointmentUseCase(prisma), inject: [PRISMA_CLIENT] },
+    { provide: ConfirmServiceAppointmentUseCase, useFactory: (prisma: PrismaClient, sales: OrderQuotaService) => new ConfirmServiceAppointmentUseCase(prisma, sales), inject: [PRISMA_CLIENT, OrderQuotaService] },
     { provide: STOREFRONT_CROSS_SELL_CART, useFactory: (prisma: PrismaClient) => new PrismaStorefrontCrossSellCartAdapter(prisma), inject: [PRISMA_CLIENT] },
     ListBuyerAddressesUseCase,
     CheckoutSavedAddressService,

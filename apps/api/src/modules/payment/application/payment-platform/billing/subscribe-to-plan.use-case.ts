@@ -1,3 +1,4 @@
+import { FREE_TRIAL_DAYS } from "@zyon/shared-types";
 import type { BillingCycle } from "@zyon/shared-types";
 import { quoteBilling } from "../../../infrastructure/billing-offers.js";
 import { Inject, Injectable, BadRequestException, ConflictException, Optional } from "@nestjs/common";
@@ -62,7 +63,7 @@ export class SubscribeToPlanUseCase {
     let billing = await this.repository.getBilling(input.merchantId);
 
     if (!billing) {
-      billing = await this.repository.getOrCreateTrial(input.merchantId, 14);
+      billing = await this.repository.getOrCreateTrial(input.merchantId, FREE_TRIAL_DAYS);
     }
 
     if ((billing.asaasSubscriptionId || billing.stripeSubscriptionId) && !["cancelled", "starter"].includes(billing.status)) {

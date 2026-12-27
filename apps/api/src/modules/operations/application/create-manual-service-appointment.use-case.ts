@@ -37,7 +37,11 @@ export interface ManualServiceAppointmentCommand {
   customer: ManualCustomer;
   explicitOneOff?: { reason?: string };
 }
-interface ManualContext { clock?: () => Date; store?: () => ProfessionalLeaseStore }
+interface ManualContext {
+  clock?: () => Date;
+  store?: () => ProfessionalLeaseStore;
+  sales?: import("../../payment/application/services/order-quota.service.js").OrderQuotaService;
+}
 type Appointment = Prisma.ServiceAppointmentGetPayload<{ include: { payments: true } }>;
 export interface ManualAppointmentResult {
   appointment: Appointment;
@@ -132,6 +136,7 @@ export async function createManualServiceAppointmentWithin(tx: Prisma.Transactio
       availabilityExceptionId: appointment.availabilityExceptionId };
   }
 
+  await context.sales?.assertCanAcceptNewSales(actor.merchantId, clock(context), {}, tx);
   await assertServiceActivationWithin(tx, actor.merchantId);
   let facts = await readProfessionalServiceLink(tx, { merchantId: actor.merchantId, ...input });
   if (facts.professionalVersion !== input.expectedProfessionalVersion) throw new ConflictException("service_selection_stale");
@@ -189,9 +194,10 @@ export async function createManualServiceAppointmentWithin(tx: Prisma.Transactio
 }
 
 export class CreateManualServiceAppointmentUseCase {
-  constructor(private readonly prisma: PrismaClient, private readonly events?: DomainEventBus) {}
+  constructor(private readonly prisma: PrismaClient, private readonly events: DomainEventBus | undefined,
+    private readonly sales: NonNullable<ManualContext["sales"]>) {}
   async execute(actor: ServiceActor, input: ManualServiceAppointmentCommand, context: ManualContext = {}) {
-    const result = await this.prisma.$transaction(tx => createManualServiceAppointmentWithin(tx, actor, input, context));
+    const result = await this.prisma.$transaction(tx => createManualServiceAppointmentWithin(tx, actor, input, { ...context, sales: this.sales }));
     // Matches existing T22 writer semantics: optional availability notification only after commit.
     if (!result.replayed && result.availabilityExceptionId) await this.events?.publish({ eventType: "service.availability.changed",
       merchantId: actor.merchantId, schemaVersion: 1, payload: { professionalId: result.appointment.professionalId, version: result.professionalVersion } });

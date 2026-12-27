@@ -2,6 +2,7 @@
 import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { it, expect, vi, afterEach } from "vitest";
+import { DashboardHttpError } from "../../api/http/error.js";
 import type { MerchantProfile } from "../../api-client.js";
 import { WhatsAppSellerPage } from "./WhatsAppSellerPage.js";
 const previous = { status: "inactive", whatsappNumber: "5511999900111" };
@@ -82,6 +83,17 @@ it("WPP-03 confirms persisted connection before success", async () => {
   await click("Conectar WhatsApp");
   expect(api.getWhatsAppConfig).toHaveBeenCalledTimes(2);
   expect(host.textContent).toContain("WhatsApp Business ativo");
+});
+it("a refused sales permission directs the owner to the plan and does not retry signup", async () => {
+  await mount();
+  launch.mockResolvedValueOnce({});
+  api.connectWhatsAppViaEmbeddedSignup.mockRejectedValueOnce(
+    new DashboardHttpError(403, JSON.stringify({ code: "merchant_sales_suspended" }))
+  );
+  await click("Conectar WhatsApp");
+  expect(host.textContent).toContain("Confira a assinatura");
+  expect(host.textContent).not.toContain("Não recebemos a confirmação da Meta");
+  expect(api.connectWhatsAppViaEmbeddedSignup).toHaveBeenCalledTimes(1);
 });
 it("WPP-08 failed confirmation does not replay signup", async () => {
   await mount();

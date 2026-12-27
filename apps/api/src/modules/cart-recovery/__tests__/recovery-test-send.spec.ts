@@ -5,7 +5,7 @@ import type { SendWhatsAppMessageInput, SendWhatsAppMessageResult } from "../../
 
 const request = { user: { merchantId: "merchant-a", userId: "owner-a", role: "owner" } };
 
-function setup(result: SendWhatsAppMessageResult) {
+function setup(result: SendWhatsAppMessageResult, allowed = async (_merchant: string, _session: string, _channel: string, _address?: string) => true) {
   const inputs: SendWhatsAppMessageInput[] = [];
   type Dependencies = ConstructorParameters<typeof CartRecoveryController>;
   const router = {
@@ -21,6 +21,7 @@ function setup(result: SendWhatsAppMessageResult) {
       if (!input.sessionId) throw new Error("recovery_session_required");
       return "https://store.example/store/test?show=checkout&recovery=signed";
     } } as Dependencies[4],
+    { allowed } as Dependencies[5],
   );
   return { controller, inputs };
 }
@@ -68,7 +69,7 @@ for (const result of [
   });
 }
 
-test("test-send permits email-only fallback and leaves absent recipients to the shared policy", async () => {
+test("test-send permits consented email only and blocks absent recipients", async () => {
   const { controller, inputs } = setup({ channel: "none", status: "skipped", reason: "no_reachable_channel" });
   await controller.testSend(request, { session_id: "checkout-test", phone: "  ", email: "owner@example.test" });
   assert.equal(inputs[0]?.toPhone, undefined);
@@ -88,4 +89,22 @@ test("test-send requires a real session before dispatch", async () => {
   const { controller, inputs } = setup({ channel: "email", status: "sent", messageId: "id" });
   await assert.rejects(controller.testSend(request, { email: "owner@example.test" }), /recovery_session_required/);
   assert.equal(inputs.length, 0);
+});
+
+test("a test refuses unknown recipients and rechecks the authorized channel immediately before delivery", async () => {
+  let consent = false;
+  const { controller, inputs } = setup({ channel: "none", status: "skipped", reason: "no_reachable_channel" },
+    async (tenant, session, channel, address) => tenant === "merchant-a" && session === "checkout-test" &&
+      channel === "email" && address === "owner@example.test" && consent);
+  const body = {session_id:"checkout-test",email:"owner@example.test",phone:"+5511900000000"};
+  const refused = await controller.testSend(request,body);
+  assert.equal(inputs.length,0);
+  assert.equal(refused.recovery_link,undefined);
+  consent = true;
+  await controller.testSend(request,body);
+  assert.equal(inputs[0].toPhone,undefined);
+  await inputs[0].assertDispatchAuthorized!("email");
+  await assert.rejects(inputs[0].assertDispatchAuthorized!("whatsapp"),/consent_changed/);
+  consent = false;
+  await assert.rejects(inputs[0].assertDispatchAuthorized!("email"),/consent_changed/);
 });

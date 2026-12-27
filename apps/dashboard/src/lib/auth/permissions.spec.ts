@@ -6,6 +6,10 @@ import { canAccessTab, filterNavByRole } from "./permissions.js";
 import { NAV_ITEMS } from "../../shell/nav-config.js";
 
 describe("canAccessTab", () => {
+  it("requires a resolved owner or admin role for cart recovery", () => {
+    for (const role of ["OWNER","ADMIN"] as const) expect(canAccessTab(role,"cart-recovery")).toBe(true);
+    for (const role of [undefined,"STAFF","SELLER"] as const) expect(canAccessTab(role,"cart-recovery")).toBe(false);
+  });
   it("allows OWNER everywhere", () => {
     expect(canAccessTab("OWNER", "catalog")).toBe(true);
     expect(canAccessTab("OWNER", "team")).toBe(true);

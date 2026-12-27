@@ -5,7 +5,7 @@ import type { OrderQuotaNoticeContext } from "./order-quota.types.js";
 export type OrderQuotaNoticeMilestone = "limit" | "grace48" | "grace24" | "grace2" | "suspended" | "reopened";
 
 export function requiredPlanForOrderQuota(plan: BillingPlan): BillingPlan | undefined {
-  return plan === "starter" ? "growth" : plan === "growth" ? "scale" : undefined;
+  return plan === "starter" || plan === "starter179" ? "growth" : plan === "growth" ? "scale" : undefined;
 }
 
 export function graceReminderMilestone(graceExpiresAt: Date, now: Date): OrderQuotaNoticeMilestone | undefined {
@@ -19,18 +19,18 @@ export function graceReminderMilestone(graceExpiresAt: Date, now: Date): OrderQu
 export function orderQuotaNoticeContent(milestone: OrderQuotaNoticeMilestone, context: OrderQuotaNoticeContext) {
   const planName = BILLING_PLANS[context.plan].name;
   const required = requiredPlanForOrderQuota(context.plan);
-  const upgrade = required ? ` Assine o plano ${BILLING_PLANS[required].name} para liberar a operação imediatamente.` : "";
+  const upgrade = required ? ` O plano ${BILLING_PLANS[required].name} oferece uma cota maior.` : "";
 
   if (milestone === "suspended") {
     return {
       title: "Sua loja está temporariamente indisponível para novos pedidos",
-      body: `O limite de ${context.limit} pedidos do plano ${planName} foi ultrapassado e o prazo de 72 horas terminou.${upgrade}`,
+      body: `O limite de ${context.limit} pedidos do plano ${planName} foi atingido e o prazo de 72 horas terminou.${upgrade}`,
     };
   }
   if (milestone === "reopened") {
     return {
-      title: "Sua loja voltou a receber pedidos",
-      body: "A capacidade mensal está disponível novamente. Novas solicitações já podem ser recebidas.",
+      title: "Sua loja tem cota de pedidos disponível",
+      body: "Sua loja voltou a ter saldo na cota mensal de pedidos.",
     };
   }
   if (milestone !== "limit") {
@@ -41,6 +41,6 @@ export function orderQuotaNoticeContent(milestone: OrderQuotaNoticeMilestone, co
   }
   return {
     title: "Você atingiu o limite mensal de pedidos",
-    body: `Sua loja já usou ${context.usedOrders} de ${context.limit} pedidos do plano ${planName}. Ela continuará recebendo pedidos pelos próximos 72 horas.${upgrade}`,
+    body: `Sua loja já usou ${context.usedOrders} de ${context.limit} pedidos do plano ${planName}. A tolerância da cota é de 72 horas.${upgrade}`,
   };
 }

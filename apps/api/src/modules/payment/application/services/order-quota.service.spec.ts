@@ -80,9 +80,10 @@ class MemoryOrderQuotaRepository implements OrderQuotaRepository {
 
 function service(
   repository: MemoryOrderQuotaRepository,
-  plan: { current: "starter" | "growth" | "scale" } = { current: "starter" },
+  plan: { current: "starter" | "starter179" | "growth" | "scale" } = { current: "starter" },
 ) {
-  const metering = { getEffectivePlan: async () => plan.current };
+  const metering = { getEffectivePlan: async () => plan.current,
+    getSubscription: async () => ({ status: "active", planKey: plan.current }) };
   const notices = {
     publish: async (milestone: string, context: any, target: OrderQuotaRepository) =>
       target.persistNotice({
@@ -170,4 +171,50 @@ test("annual subscriber gets a fresh purchase quota each calendar month and dupl
   assert.equal(october.usedOrders, 0);
   assert.equal(october.limit, 500);
   assert.equal(october.canAcceptOrders, true);
+});
+
+test("paid Starter warns at 80, keeps the same grace through 101 and recommends Growth", async () => {
+  const repository = new MemoryOrderQuotaRepository();
+  const quotas = service(repository, { current: "starter179" });
+  const now = new Date("2026-09-10T12:00:00Z");
+  for (const [used, expected] of [[79, "active"], [80, "warning"], [99, "warning"], [100, "grace"], [101, "grace"]] as const) {
+    repository.seedPeriod("shop", new Date("2026-09-01T00:00:00Z"), used);
+    const snapshot = await quotas.assertCanAcceptNewSales("shop", now);
+    assert.equal(snapshot.state, expected);
+    assert.equal(snapshot.requiredPlan, used >= 100 ? "growth" : undefined);
+  }
+  assert.equal(repository.episodes.length, 1);
+  const deadline = now.getTime() + 72 * 3600_000;
+  await quotas.assertCanAcceptNewSales("shop", new Date(deadline - 1));
+  await assert.rejects(quotas.assertCanAcceptNewSales("shop", new Date(deadline)), ForbiddenException);
+  await quotas.assertCanAcceptNewSales("other", new Date(deadline));
+  await quotas.assertCanAcceptNewSales("shop", new Date("2026-10-01T00:00:00Z"));
+});
+
+test("the last trial millisecond admits a WhatsApp sale, the deadline refuses it", async () => {
+  const now = new Date("2026-09-10T12:00:00Z");
+  const metering = { getEffectivePlan: async () => "starter",
+    getSubscription: async () => ({ status: "trialing", trialEndsAt: now.toISOString() }) };
+  const quotas = new OrderQuotaService(new MemoryOrderQuotaRepository(), metering as any, {} as any);
+  await quotas.assertCanAcceptNewSales("shop", new Date(+now - 1), { channel: "whatsapp" });
+  await assert.rejects(quotas.assertCanAcceptNewSales("shop", now, { channel: "whatsapp" }), ForbiddenException);
+});
+
+test("expired trials and overdue renewals refuse new sales across channels and recover immediately", async () => {
+  const now = new Date("2026-09-10T12:00:00Z");
+  const subscription = { status: "trialing", planKey: "starter179", trialEndsAt: now.toISOString(), cancelAtPeriodEnd: false };
+  const metering = { getSubscription: async (id: string) => id === "missing" ? undefined : subscription, getEffectivePlan: async () => "starter" };
+  const quotas = new OrderQuotaService(new MemoryOrderQuotaRepository(), metering as any, {} as any);
+  for (const status of ["trialing", "starter", "past_due", "unpaid", "paused", "cancelled", "incomplete"]) {
+    subscription.status = status;
+    for (const origin of [{}, { channel: "whatsapp" }, { channel: "storefront" }] as const) {
+      await assert.rejects(quotas.assertCanAcceptNewSales("shop", now, origin), (e: unknown) =>
+        e instanceof ForbiddenException && (e.getResponse() as any).code === "merchant_sales_suspended");
+    }
+    assert.equal((await quotas.getSnapshot("shop", now)).canAcceptOrders, false);
+  }
+  await assert.rejects(quotas.assertCanAcceptNewSales("missing", now), ForbiddenException);
+  subscription.status = "active";
+  assert.equal((await quotas.assertCanAcceptNewSales("shop", now)).plan, "starter179");
+  assert.equal((await quotas.getSnapshot("shop", now)).canAcceptOrders, true);
 });

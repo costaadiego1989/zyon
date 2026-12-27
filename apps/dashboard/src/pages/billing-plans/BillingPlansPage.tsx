@@ -59,6 +59,8 @@ export function BillingPlansPage() {
   const sub = vm.subscription;
   if (!sub) return null;
 
+  const nextQuotaPlan = vm.plans.find(p => p.key === sub.usage?.required_plan)?.name;
+  const quotaAdvice = nextQuotaPlan ? ` O plano ${nextQuotaPlan} oferece uma cota maior.` : "";
   const currentPlanIndex = getPlanIndex(vm.currentPlan);
   const currentPlanDef = vm.plans.find((p) => p.key === vm.currentPlan);
 
@@ -87,6 +89,14 @@ export function BillingPlansPage() {
     <div className="billing-plans page-container">
       {header}
 
+      {sub.usage?.can_accept_orders === false && sub.usage.commercial_status !== "suspended" && (
+        <p role="alert">
+          {sub.status === "past_due" || sub.status === "unpaid"
+            ? "O pagamento do plano está em atraso. Novos pedidos serão liberados quando a assinatura voltar a ficar ativa."
+            : "Novos pedidos exigem um teste vigente ou uma assinatura ativa. Confira a situação do plano antes de tentar novamente."}
+        </p>
+      )}
+
       {/* Overage warning: Starter/Growth excedeu limite de pedidos */}
       {sub.usage?.commercial_status === "grace" && (
         <div style={{
@@ -104,7 +114,7 @@ export function BillingPlansPage() {
             <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
           </svg>
           <div style={{ font: "500 12.5px var(--font-sans)", color: "var(--color-text)" }}>
-            O limite mensal de pedidos foi atingido. Sua loja continua recebendo pedidos até {sub.usage?.grace_expires_at ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(sub.usage.grace_expires_at)) : "o fim das 72 horas"}. Atualize o plano para manter a operação ativa.
+            O limite mensal de pedidos foi atingido. A tolerância da cota vai até {sub.usage?.grace_expires_at ? new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(sub.usage.grace_expires_at)) : "o fim das 72 horas"}.{quotaAdvice}
           </div>
         </div>
       )}
@@ -122,7 +132,7 @@ export function BillingPlansPage() {
           color: "var(--color-text)",
           font: "500 12.5px var(--font-sans)",
         }}>
-          Novos pedidos estão suspensos porque a janela de 72 horas terminou. Atualize o plano para reabrir a loja agora ou aguarde o início das cotas do próximo mês.
+          A tolerância de 72 horas terminou. Novos pedidos estão suspensos até a renovação da cota mensal ou a contratação de um plano com saldo disponível.{quotaAdvice}
         </div>
       )}
 

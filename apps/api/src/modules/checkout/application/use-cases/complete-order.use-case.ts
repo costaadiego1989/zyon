@@ -90,7 +90,7 @@ export class CompleteOrderUseCase {
   private readonly logger = new Logger(CompleteOrderUseCase.name);
 
   async execute(input: CompleteOrderRequest): Promise<CompleteOrderResponse> {
-    await this.orderQuota?.assertCanAcceptNewSales(input.merchant_id);
+    await this.orderQuota?.assertCanAcceptNewSales(input.merchant_id, new Date(), { sessionId: input.session_id });
     return this.complete(input);
   }
 

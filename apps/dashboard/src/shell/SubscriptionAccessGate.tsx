@@ -21,7 +21,7 @@ export function SubscriptionAccessGate({ required, role, tab, onViewPlans, onRef
   return <div role="status" aria-label="Acesso ao módulo bloqueado">
     <EmptyState icon={LockKeyhole} title="Assinatura necessária"
       description={role === "OWNER"
-        ? "Seu período gratuito terminou. Escolha um plano para voltar a usar este módulo. Seus dados continuam salvos."
+        ? "Confira a assinatura da loja para voltar a usar este módulo. Seus dados continuam salvos."
         : "Este módulo está bloqueado pela assinatura. Peça ao proprietário para regularizar o plano da loja."}
       action={<>
         {role === "OWNER" && <Button onClick={onViewPlans}>Ver planos</Button>}

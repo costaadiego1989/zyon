@@ -97,7 +97,7 @@ export class SendChatMessageUseCase {
   }
 
   private async preflight(input: ChatMessageRequest, authority?: { aiUserId?: string; voiceAdmitted?: boolean; checkoutSessionBound?: boolean; messageId?: string; humanContext?: Array<{role:"user"|"assistant"; content:string}> }): Promise<void> {
-    await this.orderQuota?.assertCanAcceptNewSales(input.merchant_id);
+    await this.orderQuota?.assertCanAcceptNewSales(input.merchant_id, new Date(), { sessionId: input.session_id });
     const storedSession = !authority?.aiUserId && this.conversationRateLimit
       ? await this.sessions.getSession(input.merchant_id, input.session_id) : undefined;
     const userId = authority?.aiUserId ?? (storedSession?.globalUserId && storedSession.customer?.email_verified
