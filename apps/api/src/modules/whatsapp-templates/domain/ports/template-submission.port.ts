@@ -19,6 +19,7 @@ export interface SubmitTemplateInput {
 
 export interface TemplateSubmissionStatus {
   visualName?: string;
+  cartFlows?: import("../../domain/recovery-cart-flow.js").RecoveryFlowModel[];
   contentSid: string;
   /**
    * submission_unknown means creation/submission may have happened. Preserve a
@@ -31,7 +32,8 @@ export interface TemplateSubmissionStatus {
 }
 
 export interface TemplateSubmissionPort {
+  ensureRecoveryFlows?(merchantId: string, wabaId: string, name: string, body: string, samples: Record<string, string>): Promise<void>;
   ensureRecoveryVisual?(merchantId: string, wabaId: string, name: string, body: string, samples: Record<string, string>): Promise<void>;
   createAndSubmit(input: SubmitTemplateInput): Promise<TemplateSubmissionStatus>;
-  syncStatus(merchantId: string, contentSid: string, expected?: { wabaId?: string; fresh?: boolean; language: string; body: string; category?: string; authenticationExpirationMinutes?: 5 | 10 }): Promise<TemplateSubmissionStatus>;
+  syncStatus(merchantId: string, contentSid: string, expected?: { wabaId?: string; fresh?: boolean; recoveryLinkSlot?: string; language: string; body: string; category?: string; authenticationExpirationMinutes?: 5 | 10 }): Promise<TemplateSubmissionStatus>;
 }

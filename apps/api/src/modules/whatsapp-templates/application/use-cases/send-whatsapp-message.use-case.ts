@@ -1,5 +1,8 @@
 import { resolveTemplateEmailSubject, resolveTemplateEmailBody } from "../../domain/email-template-copy.js";
 import { prepareRecoveryMedia } from "../../infrastructure/adapters/recovery-media.js";
+import { boundCart } from "../../infrastructure/adapters/recovery-cart-binding.js";
+import { whatsappE164 } from "../../../whatsapp-channel/domain/services/whatsapp-phone.js";
+import { RECOVERY_CTA } from "../../../../shared/whatsapp/recovery-cart-flow.js";
 import { recoveryVisualModel } from "../../domain/recovery-visual.js";
 import { Injectable, Inject, Optional, Logger } from "@nestjs/common";
 import {
@@ -150,20 +153,29 @@ export class SendWhatsAppMessageUseCase {
           const model = selection?.visualName && template.metaTemplateBody
             ? recoveryVisualModel(template.twilioContentSid, template.metaTemplateBody) : undefined;
           let visual: { name: string; mediaId: string; summary: string; subtotal: string } | undefined;
-          if (model && model.name === selection?.visualName && input.assertDispatchAuthorized && input.correlationId && this.prisma) {
+          const destination = config?.whatsappNumber && whatsappE164(config.whatsappNumber);
+          const nativeLink = destination && String(input.variables?.link) === "https://wa.me/" + destination.slice(1) + "?text=Ver+carrinho";
+          const cart = nativeLink && selection?.cartFlows?.length && input.assertDispatchAuthorized && input.correlationId && this.prisma
+            ? await boundCart(this.prisma, input.merchantId, config!.id, input.toPhone, input.correlationId, input.recoveryStep!).catch(() => undefined)
+            : undefined;
+          const withPhoto = cart && selection?.cartFlows?.find(flow => flow.image);
+          if (((model && model.name === selection?.visualName) || withPhoto) && input.assertDispatchAuthorized && input.correlationId && this.prisma) {
             try { await input.assertDispatchAuthorized("whatsapp"); }
             catch { return { channel: "none", status: "skipped", reason: "notification_authority_changed" }; }
             const photo = await prepareRecoveryMedia(this.prisma, input.merchantId, input.correlationId, input.recoveryStep!, connection)
               .catch(() => undefined);
-            if (photo) visual = { name: model.name, ...photo };
+            if (photo) visual = { name: withPhoto?.name ?? model!.name, ...photo };
             else Logger.warn("recovery_visual_unavailable", "SendWhatsAppMessageUseCase");
           }
+          const flow = cart && (visual && withPhoto ? withPhoto : selection?.cartFlows?.find(option => !option.image));
           const rendered = (template.metaTemplateBody ?? template.body).replace(/\{\{(\d+)\}\}/g, (_, key: string) => variables[key] ?? "");
+          const flowBody = flow && cart ? flow.text.replace(/\{\{(\d+)\}\}/g, (_, n) => variables[flow.slots[Number(n)-1]] ?? "")
+            + "\n[" + RECOVERY_CTA + "]\n" + cart.summary + "\nSubtotal dos produtos · " + cart.subtotal : undefined;
           const recordId = journal ? await journal.prepare(input.merchantId, input.correlationId!, "whatsapp_template", {
             name: String(input.variables?.buyerName ?? "") || null, email: input.fallbackEmail ?? null,
             phone: input.toPhone ?? null, recipient: normalizeRecoveryRecipient(input.toPhone!) ?? input.toPhone!,
-            body: visual ? "🛒 *Seu carrinho*\n" + visual.summary + "\n*Subtotal dos produtos* · " + visual.subtotal + "\n\n" + rendered : rendered,
-            subject: null, template: visual?.name ?? template.twilioContentSid,
+            body: flowBody ?? (visual ? "🛒 *Seu carrinho*\n" + visual.summary + "\n*Subtotal dos produtos* · " + visual.subtotal + "\n\n" + rendered : rendered),
+            subject: null, template: flow?.name ?? visual?.name ?? template.twilioContentSid,
             step: input.recoveryStep,
             template_source: selection && selection.source !== "none" ? selection.source : undefined,
             template_revision: version.templateRevision,
@@ -179,11 +191,22 @@ export class SendWhatsAppMessageUseCase {
               language: template.metaLanguage ?? "pt_BR",
               contentVariables: variables,
               ...(selection && selection.source !== "none" ? {
-                expectedRecovery: { ...(visual ? { visual } : {}), step: input.recoveryStep!, source: selection.source, id: template.id, variables: { ...variables } },
+                expectedRecovery: { ...(flow && cart && recordId ? { cartButton: {
+                  ...flow, token: "rc1:" + recordId, summary: cart.summary, subtotal: cart.subtotal,
+                  ...(flow.image ? {mediaId:visual!.mediaId} : {}),
+                } } : visual ? { visual } : {}), step: input.recoveryStep!, source: selection.source, id: template.id, variables: { ...variables } },
               } : {}),
               ...(journal || selection ? { expectedConnection: { configId: config!.id, wabaId: connection.wabaId, phoneNumberId: connection.phoneNumberId },
                 expectedTemplate: { revision: template.metaRevision ?? 0, bodyDigest: templateDispatchDigest(template) } } : {}),
-              ...(input.assertDispatchAuthorized ? { assertDispatchAuthorized: () => input.assertDispatchAuthorized!("whatsapp") } : {}),
+              ...(input.assertDispatchAuthorized ? { assertDispatchAuthorized: async () => {
+                if (flow && cart) {
+                  const latest = await boundCart(this.prisma!, input.merchantId, config!.id, input.toPhone!, input.correlationId!, input.recoveryStep!);
+                  if (!latest || latest.conversation !== cart.conversation || latest.summary !== cart.summary || latest.subtotal !== cart.subtotal) {
+                    throw new Error("recovery_cart_changed");
+                  }
+                }
+                await input.assertDispatchAuthorized!("whatsapp");
+              } } : {}),
             });
             if (journal && recordId) await journal.complete(recordId, result);
             if ((result.status === "sent" || result.status === "queued") && result.messageId?.trim()) {

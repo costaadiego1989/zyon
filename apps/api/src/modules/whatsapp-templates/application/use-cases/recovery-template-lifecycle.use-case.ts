@@ -188,6 +188,7 @@ export class RecoveryTemplateLifecycleUseCase implements RecoveryTemplateInitial
       const prepared = prepareSalesWhatsApp(row.type, row.body);
       if (prepared.metaBody !== body) return;
       await this.submission.ensureRecoveryVisual(row.merchantId, wabaId, name, body, prepared.sampleVariables);
+      await this.submission.ensureRecoveryFlows?.(row.merchantId, wabaId, name, body, prepared.sampleVariables);
     } catch {
       // The text registration is durable. The next lifecycle poll reconciles the companion.
       Logger.warn("recovery_visual_registration_deferred", "RecoveryTemplateLifecycleUseCase");

@@ -9,6 +9,7 @@ import { isApprovedSalesTemplateIdentity } from "../../../whatsapp-templates/dom
 
 export interface RecoveryResolution {
   visualName?: string;
+  cartFlows?: import("../../../whatsapp-templates/domain/recovery-cart-flow.js").RecoveryFlowModel[];
   source: "step" | "legacy" | "none";
   template: WhatsAppTemplateRecord | null;
   reason?: string;
@@ -76,12 +77,14 @@ export class RecoveryVersionResolver {
     if (!wabaId) return unavailable("meta_connection_unavailable", true);
 
     let visualName: string | undefined;
+    let cartFlows: RecoveryResolution["cartFlows"];
     const approved = async (template: WhatsAppTemplateRecord | null) => {
       if (!isApprovedSalesTemplateIdentity(template, merchantId, "cart_recovery", wabaId) || !validRecoveryContent(template)) return false;
       const fresh = await this.submission.syncStatus(merchantId, template.twilioContentSid, {
-        fresh: true, wabaId, language: template.metaLanguage!, category: template.metaCategory!, body: template.metaTemplateBody!,
+        fresh: true, wabaId, recoveryLinkSlot: Object.keys(template.metaVariableMap ?? {}).find(k => template.metaVariableMap?.[k] === "link"), language: template.metaLanguage!, category: template.metaCategory!, body: template.metaTemplateBody!,
       }).catch(() => null);
       visualName = fresh?.visualName;
+      cartFlows = fresh?.cartFlows;
       return fresh?.status === "approved" && fresh.contentSid === template.twilioContentSid;
     };
     if (selection) {
@@ -94,13 +97,13 @@ export class RecoveryVersionResolver {
         if (version !== active && !await this.repo.steps.selectApproved(selection, version)) {
           return unavailable("template_revision_changed");
         }
-        return { ...(visualName ? { visualName } : {}), source: "step", template, allowEmail: true };
+        return { ...(cartFlows?.length ? {cartFlows} : {}), ...(visualName ? { visualName } : {}), source: "step", template, allowEmail: true };
       }
     }
     const legacy = await this.templates.findByMerchantAndType(merchantId, "cart_recovery", channel);
     if (await approved(legacy)) {
       if (selection && active && !await this.repo.steps.selectApproved(selection, null)) return unavailable("template_revision_changed");
-      return { ...(visualName ? { visualName } : {}), source: "legacy", template: legacy, allowEmail: true };
+      return { ...(cartFlows?.length ? {cartFlows} : {}), ...(visualName ? { visualName } : {}), source: "legacy", template: legacy, allowEmail: true };
     }
     return unavailable("approved_template_unavailable", true);
   }

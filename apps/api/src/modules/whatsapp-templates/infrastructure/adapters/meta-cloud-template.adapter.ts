@@ -1,3 +1,7 @@
+import type { PrismaClient } from "@prisma/client";
+import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
+import { RECOVERY_FLOW_NAME, recoveryFlowEnabled, recoveryFlowHash } from "../../../../shared/whatsapp/recovery-cart-flow.js";
+import { flowReview, matchesFlow, recoveryFlowModel, type RecoveryFlowModel } from "../../domain/recovery-cart-flow.js";
 import { readFile } from "node:fs/promises";
 import { recoveryVisualModel, visualReview } from "../../domain/recovery-visual.js";
 import { Inject, Injectable, Optional } from "@nestjs/common";
@@ -18,7 +22,7 @@ const TIMEOUT_MS = 15_000;
 const SNAPSHOT_TTL_MS = 5 * 60_000;
 const RATE_LIMIT_BACKOFF_MS = 60 * 60_000;
 type MetaTemplate = { name?: string; status?: string; category?: string; rejected_reason?: string; language?: string; components?: Array<{ type: string; format?: string; text?: string; code_expiration_minutes?: number; buttons?: Array<{ type?: string; otp_type?: string; url?: string }> }> };
-type ExpectedTemplate = { wabaId?: string; fresh?: boolean; language: string; body: string; category?: string; authenticationExpirationMinutes?: 5 | 10 };
+type ExpectedTemplate = { recoveryLinkSlot?: string; wabaId?: string; fresh?: boolean; language: string; body: string; category?: string; authenticationExpirationMinutes?: 5 | 10 };
 
 function authenticationComponents(expirationMinutes = 10) {
   return [{ type: "BODY", add_security_recommendation: true }, { type: "FOOTER", code_expiration_minutes: expirationMinutes },
@@ -79,12 +83,44 @@ export class MetaCloudTemplateAdapter implements TemplateSubmissionPort {
   constructor(
     @Optional() @Inject(WHATSAPP_CONFIG_REPOSITORY)
     private readonly configRepo?: WhatsAppConfigRepository,
+    @Optional() @Inject(PRISMA_CLIENT) private readonly prisma?: PrismaClient,
   ) {}
 
   private readonly visualRetry = new Map<string, number>();
 
   async ensureRecoveryVisual(merchantId: string, wabaId: string, name: string, body: string, samples: Record<string, string>) {
-    const model = recoveryVisualModel(name, body);
+    return this.registerCompanion(merchantId, wabaId, name, body, samples);
+  }
+
+  private async cartModels(merchantId: string, wabaId: string, name: string, body: string, link?: string) {
+    if (!link || !recoveryFlowEnabled(merchantId) || !this.prisma) return [];
+    const config = await this.configRepo?.findByMerchantId(merchantId);
+    const current = connectedMetaCloudCredentials(config, merchantId);
+    if (!config || current?.wabaId !== wabaId) return [];
+    const asset = await this.prisma.whatsAppNativeAsset.findFirst({
+      where: { merchantId, configId: config.id, kind: "flow", name: RECOVERY_FLOW_NAME,
+        sourceHash: recoveryFlowHash(), status: "published" }, select: { providerId: true },
+    });
+    if (!asset?.providerId || !/^\d+$/.test(asset.providerId)) return [];
+    const response = await fetch(GRAPH + "/" + asset.providerId + "?fields=id,name,status", {
+      headers: { Authorization: "Bearer " + current.accessToken }, redirect: "error", signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) { await this.markRateLimit(response, wabaId); return []; }
+    const flow = await response.json();
+    if (flow?.name !== RECOVERY_FLOW_NAME || flow.status !== "PUBLISHED" || flow.id !== asset.providerId) return [];
+    return [false, true].map(image => recoveryFlowModel(name, body, link, flow.id, image))
+      .filter((value): value is RecoveryFlowModel => !!value);
+  }
+
+  async ensureRecoveryFlows(merchantId: string, wabaId: string, name: string, body: string, samples: Record<string,string>) {
+    const link = Object.keys(samples).find(key => samples[key] === "https://loja.example/carrinho");
+    for (const model of await this.cartModels(merchantId, wabaId, name, body, link)) {
+      await this.registerCompanion(merchantId, wabaId, name, body, samples, model);
+    }
+  }
+
+  private async registerCompanion(merchantId: string, wabaId: string, name: string, body: string, samples: Record<string,string>, flow?: RecoveryFlowModel) {
+    const model = flow ?? recoveryVisualModel(name, body);
     if (!model || this.retryAfter(wabaId)) return;
     const key = wabaId + "/" + model.name;
     const credentials = await this.credentials(merchantId);
@@ -110,6 +146,16 @@ export class MetaCloudTemplateAdapter implements TemplateSubmissionPort {
     const existing = await request(endpoint + "?fields=name,language&name=" + model.name, { headers });
     if (!Array.isArray(existing?.data) || existing.paging?.next ||
         existing.data.some((t: MetaTemplate) => t.name === model.name && t.language === "pt_BR")) return;
+    const handle = flow && !flow.image ? undefined : await this.reviewImage(accessToken, request, headers);
+    const review = flow ? flowReview(flow, samples, handle) : visualReview(name, body, samples, handle!);
+    const current = await this.credentials(merchantId);
+    if (current?.wabaId !== wabaId || current.accessToken !== accessToken || this.retryAfter(wabaId)) return;
+    this.visualRetry.set(key, Date.now() + RATE_LIMIT_BACKOFF_MS);
+    this.snapshots.delete(wabaId);
+    await request(endpoint, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(review) });
+  }
+
+  private async reviewImage(accessToken: string, request: (url: string, init: RequestInit) => Promise<any>, headers: Record<string,string>) {
     const app = process.env.META_EMBEDDED_SIGNUP_APP_ID ?? process.env.META_APP_ID;
     if (!app || !/^\d+$/.test(app)) throw new Error("missing_meta_app");
     const image = await readFile(new URL("../../../../../assets/whatsapp/recovery-review.jpg", import.meta.url));
@@ -123,12 +169,7 @@ export class MetaCloudTemplateAdapter implements TemplateSubmissionPort {
       headers: { Authorization: "OAuth " + accessToken, file_offset: "0", "Content-Type": "application/octet-stream" },
     });
     if (typeof file?.h !== "string") throw new Error("missing_upload_handle");
-    const review = visualReview(name, body, samples, file.h);
-    const current = await this.credentials(merchantId);
-    if (current?.wabaId !== wabaId || current.accessToken !== accessToken || this.retryAfter(wabaId)) return;
-    this.visualRetry.set(key, Date.now() + RATE_LIMIT_BACKOFF_MS);
-    this.snapshots.delete(wabaId);
-    await request(endpoint, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(review) });
+    return file.h as string;
   }
 
   async createAndSubmit(input: SubmitTemplateInput): Promise<TemplateSubmissionStatus> {
@@ -179,6 +220,14 @@ export class MetaCloudTemplateAdapter implements TemplateSubmissionPort {
     }
     if (expected?.fresh) this.snapshots.delete(credentials.wabaId);
     const result = await this.findByName(credentials.accessToken, credentials.wabaId, contentSid, expected);
+    if (result?.status === "approved" && expected?.recoveryLinkSlot && expected.category === "MARKETING"
+        && expected.language === "pt_BR" && recoveryFlowEnabled(merchantId)) {
+      const models = await this.cartModels(merchantId, credentials.wabaId, contentSid, expected.body, expected.recoveryLinkSlot).catch(() => []);
+      const templates = await this.templates(credentials.accessToken, credentials.wabaId);
+      const approved = models.filter(model => templates?.filter(t => t.name === model.name && t.language === "pt_BR").length === 1
+        && templates.some(t => matchesFlow(t, model)));
+      if (approved.length) result.cartFlows = approved;
+    }
     const retryAfterMs = this.retryAfter(credentials.wabaId);
     return result ?? { contentSid, status: "unknown", rejectionReason: retryAfterMs ? "provider_rate_limited" : "template_not_found", ...(retryAfterMs ? { retryAfterMs } : {}) };
   }

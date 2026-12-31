@@ -13,6 +13,9 @@ import { SendWhatsAppResponseUseCase } from "./send-whatsapp-response.use-case.j
 import type { IncomingMessageInput } from "./handle-incoming-message.use-case.js";
 import type { RouteResult } from "./route-to-session.use-case.js";
 import { MetaUiCapabilitiesAdapter } from "../../infrastructure/adapters/meta-ui-capabilities.adapter.js";
+import type { PrismaClient } from "@prisma/client";
+import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
+import { authorizedCartReply } from "../../../whatsapp-templates/infrastructure/adapters/recovery-cart-binding.js";
 import { resolveMetaFieldFlow } from "../../domain/ui/meta-flow.js";
 import { MetaInboundMediaAdapter } from "../../infrastructure/adapters/meta-inbound-media.adapter.js";
 import { MetaCatalogOrderAdapter } from "../../infrastructure/adapters/meta-catalog-order.adapter.js";
@@ -88,6 +91,7 @@ export class HandleMetaConversationUseCase {
     @Optional() humanIntake?: WhatsAppHumanIntakeService,
     @Optional() aiFence?: WhatsAppAiDispatchFence,
     @Optional() turnContext?: WhatsAppTurnContext,
+    @Optional() @Inject(PRISMA_CLIENT) private readonly recoveryDb?: PrismaClient,
   ) {
     this.accountLinks = accountLinksOrHuman && "handle" in accountLinksOrHuman ? accountLinksOrHuman : undefined;
     this.humanIntake = accountLinksOrHuman && !("handle" in accountLinksOrHuman) ? accountLinksOrHuman : humanIntake;
@@ -216,6 +220,13 @@ export class HandleMetaConversationUseCase {
         const lines = await this.catalogOrders?.resolve(input.merchantId, state.catalogId, input.catalogOrder);
         invalidSelection = !lines;
         if (lines) action = { kind: "tool", tool: "add_catalog_items", args: { lines } };
+      } else if (input.flowResponse?.action === "review_cart") {
+        const token = input.flowResponse.flow_token;
+        const allowed = this.recoveryDb && input.merchantId === claim.merchantId && input.deviceId === claim.deviceId
+          && typeof token === "string" && await authorizedCartReply(this.recoveryDb, claim, token, input.fromNumber,
+            route.whatsappSession.id, state.conversationId).catch(() => false);
+        invalidSelection = !allowed;
+        if (allowed) action = { kind: "tool", tool: "get_cart", args: {} };
       } else if (input.flowResponse) {
         const message = resolveMetaFieldFlow(state, input.flowResponse);
         invalidSelection = !message;

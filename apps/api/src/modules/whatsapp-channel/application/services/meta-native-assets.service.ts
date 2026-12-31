@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { PRISMA_CLIENT } from "../../../../shared/persistence/persistence.module.js";
 import { WHATSAPP_CONFIG_REPOSITORY, type WhatsAppConfigRepository } from "../../domain/ports/whatsapp-config-repository.port.js";
 import { connectedMetaCloudCredentials } from "../../domain/services/connected-meta-cloud-credentials.js";
+import { RECOVERY_FLOW_NAME, recoveryCartFlowJson, recoveryFlowEnabled } from "../../../../shared/whatsapp/recovery-cart-flow.js";
 import { metaFieldFlowJson, META_FIELD_FLOW_NAMES } from "../../domain/ui/meta-flow.js";
 import { extractOptionGroups } from "../../../storefront/domain/food-options.js";
 import { startWhatsAppRequest } from "../../../../shared/whatsapp/whatsapp-automation-context.js";
@@ -52,8 +53,9 @@ export class MetaNativeAssetsService {
         after = result.paging?.cursors?.after;
         if (!after || page === 9) throw new Error("meta_native_flow_listing_incomplete");
       }
-      for (const [purpose, name] of Object.entries(META_FIELD_FLOW_NAMES)) {
-        const json = JSON.stringify(metaFieldFlowJson(purpose === "address"));
+      const assets = { ...META_FIELD_FLOW_NAMES, ...(recoveryFlowEnabled(merchantId) ? { recovery: RECOVERY_FLOW_NAME } : {}) };
+      for (const [purpose, name] of Object.entries(assets)) {
+        const json = JSON.stringify(purpose === "recovery" ? recoveryCartFlowJson() : metaFieldFlowJson(purpose === "address"));
         const hash = createHash("sha256").update(json).digest("hex");
         // Persist provider intent outside the lock transaction. A process crash
         // must retain the uncertain create even if the advisory lock rolls back.
@@ -69,6 +71,10 @@ export class MetaNativeAssetsService {
         if (row.retryAfter && row.retryAfter > new Date()) continue;
         const found = flows.filter(f => f.name === name);
         if (found.length > 1) { await this.prisma.whatsAppNativeAsset.update({ where: { id: row.id }, data: { status: "unavailable", lastError: "flow_name_ambiguous", retryAfter: new Date(Date.now() + 86400_000) } }); continue; }
+        // A name alone does not prove the remote layout or its owner.
+        if (purpose === "recovery" && (row.providerId || found.length)
+          && (!row.providerId || String(found[0]?.id) !== row.providerId
+            || !["DRAFT","PUBLISHED"].includes(found[0]?.status))) continue;
         let id = row.providerId ?? (found[0]?.id ? String(found[0].id) : undefined);
         try {
           // An unknown create must first be reconciled by the complete WABA list.
@@ -78,7 +84,7 @@ export class MetaNativeAssetsService {
           if (!id) {
             await this.prisma.whatsAppNativeAsset.update({ where: { id: row.id }, data: { status: "creating" } });
             const created = await graph(`${credentials.wabaId}/flows`, { method: "POST", headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ name, categories: [purpose === "address" ? "OTHER" : "SIGN_UP"] }) });
+              body: JSON.stringify({ name, categories: [purpose === "recovery" ? "SHOPPING" : purpose === "address" ? "OTHER" : "SIGN_UP"] }) });
             if (!/^\d+$/.test(String(created.id))) throw new Error("meta_native_create_unknown");
             id = String(created.id);
             row = await this.prisma.whatsAppNativeAsset.update({ where: { id: row.id }, data: { providerId: id, status: "draft" } });

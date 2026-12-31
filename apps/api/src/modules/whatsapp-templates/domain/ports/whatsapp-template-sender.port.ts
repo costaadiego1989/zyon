@@ -23,7 +23,7 @@ export interface TemplateSendInput {
   contentVariables: Record<string, string>;
   /** Server-only durable notification binding, never values accepted from HTTP/model payloads. */
   expectedConnection?:{configId:string;wabaId:string;phoneNumberId:string};
-  expectedRecovery?: { visual?: { name: string; mediaId: string; summary: string; subtotal: string }; step: number; source: "legacy" | "step"; id: string; variables: Record<string, string> };
+  expectedRecovery?: { cartButton?: import("../recovery-cart-flow.js").RecoveryCartButton; visual?: { name: string; mediaId: string; summary: string; subtotal: string }; step: number; source: "legacy" | "step"; id: string; variables: Record<string, string> };
   expectedTemplate?:{revision:number;bodyDigest:string};
   /** A failed guard guarantees that the physical provider POST has not started. */
   assertDispatchAuthorized?:()=>Promise<void>;

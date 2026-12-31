@@ -1,5 +1,6 @@
 import { isAuthenticationTemplateType } from "../../domain/catalog/template-types.js";
 import { TEMPLATE_SUBMISSION_PORT, type TemplateSubmissionPort } from "../../domain/ports/template-submission.port.js";
+import { flowComponents } from "../../domain/recovery-cart-flow.js";
 import { isApprovedSalesTemplate, isApprovedSalesTemplateIdentity } from "../../domain/services/recovery-whatsapp-policy.js";
 import { Injectable, Logger, Inject, Optional } from "@nestjs/common";
 import type {
@@ -66,6 +67,14 @@ export class WhatsAppTemplateSenderAdapter implements WhatsAppTemplateSenderPort
         || templateDispatchDigest(selected.template) !== input.expectedTemplate.bodyDigest) {
         return { messageId: "", status: "skipped", reason: "template_revision_changed" };
       }
+      if (recovery.cartButton) {
+        const { token, summary, subtotal, mediaId, ...model } = recovery.cartButton;
+        const linkKey = Object.keys(selected.template.metaVariableMap ?? {}).find(k => selected.template!.metaVariableMap![k] === "link");
+        if (recovery.visual || !linkKey || !/^https:\/\/wa\.me\/[1-9]\d{7,14}\?text=Ver\+carrinho$/.test(recovery.variables[linkKey])
+          || !selected.cartFlows?.some(current => canonicalJson(current) === canonicalJson(model))) {
+          return { messageId: "", status: "skipped", reason: "template_revision_changed" };
+        }
+      }
       if (recovery.visual && (selected.visualName !== recovery.visual.name || !/^\d+$/.test(recovery.visual.mediaId)
         || !recovery.visual.summary.trim() || !/^R\$\s[\d.]+,\d{2}$/.test(recovery.visual.subtotal) || /[\r\n]/.test(recovery.visual.summary))) {
         return { messageId: "", status: "skipped", reason: "template_revision_changed" };
@@ -115,6 +124,12 @@ export class WhatsAppTemplateSenderAdapter implements WhatsAppTemplateSenderPort
       language: { code: input.language || "pt_BR" },
     };
     if (parameters.length) template.components = [{ type: "body", parameters }];
+    if (recovery?.cartButton) {
+      const components = flowComponents(recovery.cartButton, input.contentVariables);
+      if (!components) return { messageId: "", status: "skipped", reason: "template_variable_unavailable" };
+      template.name = recovery.cartButton.name;
+      template.components = components;
+    }
     if (recovery?.visual) {
       template.name = recovery.visual.name;
       template.components = [
