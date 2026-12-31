@@ -7,7 +7,7 @@ export type RecoveryFlowModel = {
 export type RecoveryCartButton = RecoveryFlowModel & {
   summary: string; subtotal: string; token: string; mediaId?: string;
 };
-type Button = { type?: string; text?: string; flow_id?: string; flow_action?: string; navigate_screen?: string };
+type Button = { type?: string; text?: string; flow_id?: string | number; flow_action?: string; navigate_screen?: string };
 type Candidate = { name?: string; category?: string; language?: string; status?: string;
   components?: Array<{ type: string; format?: string; text?: string; buttons?: Button[] }> };
 
@@ -50,11 +50,14 @@ export function matchesFlow(t: Candidate, model: RecoveryFlowModel) {
   const blocks = t.components ?? [];
   const buttons = blocks.find(c => c.type === "BUTTONS")?.buttons;
   const button = buttons?.[0];
+  // Graph also returns numeric IDs. Never compare rounded JSON numbers to a stored ID.
+  const id = typeof button?.flow_id === "number" && Number.isSafeInteger(button.flow_id)
+    ? String(button.flow_id) : button?.flow_id;
   return t.name === model.name && t.status === "APPROVED" && t.language === "pt_BR" && t.category === "MARKETING"
     && blocks.length === (model.image ? 3 : 2) && (!model.image || blocks.some(c => c.type === "HEADER" && c.format === "IMAGE"))
     && blocks.some(c => c.type === "BODY" && c.text === model.text)
     && buttons?.length === 1 && button?.type === "FLOW" && button.text === RECOVERY_CTA
-    && button.flow_id === model.flowId && (button.flow_action ?? "navigate") === "navigate"
+    && id === model.flowId && (button.flow_action === undefined || button.flow_action === "navigate" || button.flow_action === "NAVIGATE")
     && (button.navigate_screen ?? "FIRST_ENTRY_SCREEN") === "FIRST_ENTRY_SCREEN";
 }
 

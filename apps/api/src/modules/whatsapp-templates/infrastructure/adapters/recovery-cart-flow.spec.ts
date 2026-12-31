@@ -57,6 +57,25 @@ test("native review includes no URL and cannot submit a price or authorize a sal
     "Olá {{1}}\nToque em *Ver carrinho* para conferir os itens.\nEquipe {{2}}");
 });
 
+test("Meta reads back numeric Flow IDs and NAVIGATE without changing the approved identity",()=>{
+  for(const image of [false,true]){
+    const exact=recoveryFlowModel(base,metaBody,"3","1234567890123456",image)!;
+    const review=flowReview(exact,sampleVariables,image?"handle":undefined);
+    const button={type:"FLOW",text:"Ver carrinho",flow_id:1234567890123456,flow_action:"NAVIGATE",navigate_screen:"FIRST_ENTRY_SCREEN"};
+    const result=(change:Record<string,unknown>={})=>({...review,status:"APPROVED",components:[
+      ...review.components.slice(0,-1),{type:"BUTTONS",buttons:[{...button,...change}]},
+    ]});
+    assert(matchesFlow(result(),exact));
+    assert(matchesFlow(result({flow_id:exact.flowId}),exact));
+    for(const change of [{flow_id:1234567890123455},{flow_id:"0"+exact.flowId},{flow_id:1.5},
+        {flow_action:"DATA_EXCHANGE"},{navigate_screen:"OTHER"},{text:"Ir ao site"}]){
+      assert(!matchesFlow(result(change),exact));
+    }
+    assert(!matchesFlow(result({flow_id:9007199254740992}),{...exact,flowId:"9007199254740992"}));
+    assert(!matchesFlow({...result(),status:"PENDING"},exact));
+  }
+});
+
 for (const scenario of ["first","24h","72h","pending","storefront","different account","changed text","provider unknown","consent revoked","already paid during approval","already sent","no photo"]) {
   test("recovery button " + scenario, async t=>{
     const old = process.env.WHATSAPP_RECOVERY_FLOW_MERCHANT_IDS;
