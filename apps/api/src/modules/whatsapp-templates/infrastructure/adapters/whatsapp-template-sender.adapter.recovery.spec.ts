@@ -53,7 +53,7 @@ test("Zyon_TPL_08", async t => {
     biz_opaque_callback_data: "reminder", template: { name: "step_2_v1", language: { code: "pt_BR" },
       components: [{ type: "body", parameters: [{ type: "text", text: "Ana" }, { type: "text", text: "https://shop.invalid/cart" }] }] } }]);
   assert.equal(checks.length, 2);
-  assert.deepEqual(checks[1], ["store-a", "step_2_v1", { fresh: true, wabaId: "123456789", language: "pt_BR",
+  assert.deepEqual(checks[1], ["store-a", "step_2_v1", { fresh: true, recoveryLinkSlot: "2", wabaId: "123456789", language: "pt_BR",
     category: "MARKETING", body: "Etapa 2 v1 para {{1}} em {{2}}" }]);
   const [message] = await new RecoveryMessageJournal(prisma).list("store-a", ["reminder"]);
   assert.equal(message.template, "step_2_v1");

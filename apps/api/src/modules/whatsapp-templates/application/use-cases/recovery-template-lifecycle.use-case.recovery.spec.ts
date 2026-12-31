@@ -88,7 +88,13 @@ test("unknown outcomes with an identifier reconcile via GET only after restart, 
   await service().processDue(later(8));
   await service().processDue(later(16));
   assert.equal(posts.length, 1);
-  assert.equal(gets.length, 2);
+  // Each reconciliation reads the WABA snapshot, then looks for the image
+  // companion by exact name. Neither lookup can submit the held revision.
+  const requests = gets.map(url => new URL(url));
+  assert.deepEqual(requests.map(url => url.searchParams.get("name")), [
+    null, posts[0].name + "_visual_v1", null, posts[0].name + "_visual_v1",
+  ]);
+  assert.ok(requests.every(url => url.pathname.endsWith("/123456789/message_templates")));
   assert.equal((await prisma.recoveryTemplateVersion.findUniqueOrThrow({ where: { id: row.id } })).status, "submitted");
   const held = await prisma.recoveryTemplateVersion.findUniqueOrThrow({ where: { id: crash.id } });
   assert.equal(held.status, "submission_unknown");
